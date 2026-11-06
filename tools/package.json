@@ -7,7 +7,8 @@
   "scripts": {
     "bench": "tsx src/bench.ts",
     "matches": "tsx src/matches.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "gen:trig": "tsx src/gen-trig.ts"
   },
   "dependencies": {
     "@truce-or-war/protocol": "workspace:*",

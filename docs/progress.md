@@ -1,7 +1,19 @@
 # Progress
 
-**Current milestone:** M0, foundation and performance spike. Complete and waiting for the owner's gate approval.
-**Next step:** the owner verifies the remaining M0 gate items (CI on the PR, mid-range laptop FPS) and approves. Then M1, simulation core.
+**Current milestone:** M1, simulation core. In progress.
+**M0:** approved by the owner on 2026-11-06 (PR #1 merged into `develop`). The mid-range laptop FPS check was not run separately; the owner's runs are in `docs/bench/m0/`.
+
+## M1 plan (one PR into `develop` each)
+
+1. [x] `m1/fixed-point-math`: Q16.16, `floorDiv`, `isqrt`, trig tables, `fxAtan2`, named RNG streams (decision 0006).
+2. [ ] `m1/ecs-core`: ECS on typed arrays, stable IDs, command queue (tick, player, seq) with input delay, tick loop, `hashState()`, snapshot and restore.
+3. [ ] `m1/map-generation`: seeded 256×256 tile map, tile types, four fair starts plus fairness checks.
+4. [ ] `m1/pathfinding`: A*, flow fields, group movement, separation.
+5. [ ] `m1/fog-and-protocol`: fog of war per side, Worker protocol, renderer integration with interpolation. Replaces the M0 bench world.
+6. [ ] `m1/selection-and-camera`: selection, right-click move, control groups, minimap, camera; `content` Zod schemas and i18n foundation.
+7. [ ] `m1/headless-runner`: Node runner, replay log, cross-browser hash check (Chromium, Firefox, WebKit).
+
+**Next step:** after `m1/fixed-point-math` is merged, start `m1/ecs-core`.
 
 ## Known issues
 
