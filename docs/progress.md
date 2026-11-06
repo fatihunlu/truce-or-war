@@ -86,7 +86,7 @@ pnpm dev                                               # open the printed URL
 
 ### 4. What the owner must verify
 
-- [ ] Moving units feels responsive: selection, right-click moves, group movement and control groups.
+- [x] Moving units feels responsive: selection, right-click moves, group movement and control groups (owner, 2026-11-07: "flows well").
 - [ ] CI passes on the PR. It now also runs the Firefox and WebKit determinism checks and `pnpm matches`.
 
 ### 5. Lines of code
