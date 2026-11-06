@@ -37,6 +37,14 @@ export const COLUMN_DEFS = {
   taskTarget: Int32Array,
   /** Ticks a citizen has been without orders or work (smart citizens). */
   idleTicks: Uint16Array,
+  /** Building production queue: unit kind + 1 per entry, 0 = empty; q0 is in progress. */
+  q0: Uint8Array,
+  q1: Uint8Array,
+  q2: Uint8Array,
+  q3: Uint8Array,
+  q4: Uint8Array,
+  /** Ticks of training done on q0. */
+  qProgress: Int32Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

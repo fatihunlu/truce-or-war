@@ -8,7 +8,7 @@
 1. [x] `economy-content`: six resources, unit roles and costs, building table, economy settings, Zod validation, per-side state (stock, commerce limit, population cap, city limit, farms per city, smart citizens) in hash and snapshots.
 2. [x] `buildings`: building entities, footprints blocking movement with flow refresh, placement rules with codes, construction, repair, terraced cost (decision 0014).
 3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
-4. [ ] `gathering-and-production`: citizen work, commerce limit, market income, training, population cap, smart citizens.
+4. [x] `gathering-and-production`: worker buildings, market income, commerce limit with exact remainders, training queues with terraced prices and population, cancel, smart citizens (decision 0015).
 5. [ ] `protocol-and-render`: buildings in snapshots, real border overlay, placement preview, UI digest.
 6. [ ] `economy-ui`: resource bar, build menu with placement ghost, idle-citizen button, city panel, production queue.
 7. [ ] `pacing`: scripted economy run with metrics, tuning pass, gate report.
@@ -19,7 +19,7 @@
 - Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
 - Library and research come in M3; Culture Center and Police Station in M4.
 
-**Next step:** `gathering-and-production`.
+**Next step:** `protocol-and-render`.
 
 ## Known issues
 

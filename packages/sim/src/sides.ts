@@ -22,6 +22,8 @@ export const SIDE_FIELDS = {
   smartCitizens: { array: Uint8Array, width: 1 },
   /** Extra territory radius in tiles for all of a side's border sources (research). */
   borderBonus: { array: Uint8Array, width: 1 },
+  /** Income remainder per resource (milli-units x ticks-per-minute), so no fraction is lost. */
+  carry: { array: Int32Array, width: RESOURCE_COUNT },
 } as const;
 
 export type SideFieldName = keyof typeof SIDE_FIELDS;

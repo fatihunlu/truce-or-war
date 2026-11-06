@@ -7,9 +7,11 @@ import { movementSystem } from './systems/movement.js';
 import { fogSystem } from './systems/fog.js';
 import { separationSystem } from './systems/separation.js';
 import { taskSystem } from './systems/tasks.js';
+import { economySystem } from './systems/economy.js';
+import { productionSystem } from './systems/production.js';
 import type { World } from './world.js';
 
-const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, movementSystem, separationSystem, fogSystem];
+const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, movementSystem, separationSystem, economySystem, productionSystem, fogSystem];
 
 export function step(w: World): void {
   runDueCommands(w);

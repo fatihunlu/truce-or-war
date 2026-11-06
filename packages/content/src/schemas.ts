@@ -65,7 +65,7 @@ export const EconomySchema = z
     farmsPerCity: posInt.max(255),
     minCityDistance: posInt,
     economicRadius: posInt.max(32),
-    queueLength: posInt.max(16),
+    queueLength: posInt.max(5),
     smartIdleTicks: posInt,
     smartSearchTiles: posInt.max(64),
     maxBuilders: posInt,

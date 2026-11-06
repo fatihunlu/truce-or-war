@@ -55,7 +55,32 @@ export interface WorkCommand {
   readonly target: number;
 }
 
-export type Command = MoveCommand | StopCommand | BuildCommand | WorkCommand;
+/** Queues units at a building. */
+export interface TrainCommand {
+  readonly kind: 'train';
+  readonly units: readonly number[];
+  readonly building: number;
+  /** Unit kind index in content UNIT_KINDS. */
+  readonly unit: number;
+  readonly count: number;
+}
+
+/** Removes a queue entry (0 = the one in progress) and refunds its base cost. */
+export interface CancelTrainCommand {
+  readonly kind: 'cancelTrain';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly index: number;
+}
+
+/** Turns smart citizens (idle citizens find work on their own) on or off for the issuing side. */
+export interface SetSmartCitizensCommand {
+  readonly kind: 'setSmartCitizens';
+  readonly units: readonly number[];
+  readonly enabled: boolean;
+}
+
+export type Command = MoveCommand | StopCommand | BuildCommand | WorkCommand | TrainCommand | CancelTrainCommand | SetSmartCitizensCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {

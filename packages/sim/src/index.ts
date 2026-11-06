@@ -21,3 +21,5 @@ export { capitalSlot, citySlots, cityCovering, isCityCentre } from './buildings/
 export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen } from './systems/tasks.js';
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
+export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';
+export { checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
