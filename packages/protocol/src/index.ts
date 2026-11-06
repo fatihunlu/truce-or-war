@@ -61,3 +61,33 @@ export interface PauseMessage {
 }
 
 export type MainToWorker = StartMessage | ReturnBufferMessage | PauseMessage;
+
+/* ---------------------------------------------------------------------------
+ * Player commands. Humans and the AI issue exactly these; sim validates them.
+ * Coordinates are Q16.16 tile units; units are entity handles.
+ * ------------------------------------------------------------------------- */
+
+/** Ticks between issuing a command and executing it (100 ms at 20 Hz). */
+export const INPUT_DELAY_TICKS = 2;
+
+export interface MoveCommand {
+  readonly kind: 'move';
+  readonly units: readonly number[];
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface StopCommand {
+  readonly kind: 'stop';
+  readonly units: readonly number[];
+}
+
+export type Command = MoveCommand | StopCommand;
+
+/** A command bound to its execution slot. Processing order: tick, player, seq. */
+export interface ScheduledCommand {
+  readonly tick: number;
+  readonly player: number;
+  readonly seq: number;
+  readonly command: Command;
+}

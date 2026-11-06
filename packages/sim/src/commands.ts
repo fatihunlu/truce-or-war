@@ -1,0 +1,121 @@
+/**
+ * Command scheduling and execution.
+ *
+ * Commands are scheduled INPUT_DELAY_TICKS ahead and processed at the start
+ * of their tick in (tick, player, seq) order. Invalid parts of a command
+ * (dead or foreign units) are ignored, so humans and the AI share one path
+ * and neither can bypass the rules.
+ */
+import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
+import { C_MOVING, C_UNIT } from './ecs/columns.js';
+import { isAlive, slotOf } from './ecs/entities.js';
+import { FX_ONE } from './math/fixed.js';
+import type { World } from './world.js';
+
+/** Sort key comparison: tick, then player, then seq. */
+export function compareScheduled(a: ScheduledCommand, b: ScheduledCommand): number {
+  return a.tick - b.tick || a.player - b.player || a.seq - b.seq;
+}
+
+/** Issues a command for a player, scheduled after the input delay. */
+export function submitCommand(w: World, player: number, command: Command): ScheduledCommand {
+  if (!Number.isInteger(player) || player < 0 || player >= w.playerCount) throw new RangeError(`invalid player ${player}`);
+  const sc: ScheduledCommand = { tick: w.tick + INPUT_DELAY_TICKS, player, seq: w.nextSeq[player]!, command };
+  w.nextSeq[player] = w.nextSeq[player]! + 1;
+  insertScheduled(w, sc);
+  return sc;
+}
+
+/**
+ * Inserts an already-scheduled command (replays, and later lockstep peers).
+ * Commands for past ticks are rejected; they could never be applied identically.
+ */
+export function scheduleCommand(w: World, sc: ScheduledCommand): boolean {
+  if (sc.tick < w.tick || sc.player < 0 || sc.player >= w.playerCount) return false;
+  if (sc.seq >= w.nextSeq[sc.player]!) w.nextSeq[sc.player] = sc.seq + 1;
+  insertScheduled(w, sc);
+  return true;
+}
+
+function insertScheduled(w: World, sc: ScheduledCommand): void {
+  const q = w.commands;
+  let lo = 0;
+  let hi = q.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (compareScheduled(q[mid]!, sc) <= 0) lo = mid + 1;
+    else hi = mid;
+  }
+  q.splice(lo, 0, sc);
+}
+
+/** Applies every command due this tick, in order. */
+export function runDueCommands(w: World): void {
+  const q = w.commands;
+  let n = 0;
+  while (n < q.length && q[n]!.tick <= w.tick) n++;
+  if (n === 0) return;
+  const due = q.splice(0, n);
+  for (const sc of due) applyCommand(w, sc.player, sc.command);
+}
+
+/** Slots of the listed units that are alive, commandable and owned by `player`. Duplicates are dropped. */
+function ownedUnitSlots(w: World, player: number, units: readonly number[]): number[] {
+  const slots: number[] = [];
+  for (const h of units) {
+    if (!isAlive(w.entities, h)) continue;
+    const slot = slotOf(h);
+    if ((w.cols.mask[slot]! & C_UNIT) === 0 || w.cols.owner[slot] !== player) continue;
+    if (!slots.includes(slot)) slots.push(slot);
+  }
+  return slots;
+}
+
+function applyCommand(w: World, player: number, cmd: Command): void {
+  const c = w.cols;
+  switch (cmd.kind) {
+    case 'move': {
+      if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return;
+      // Clamp the target inside the map.
+      const x = Math.min(Math.max(cmd.x, 0), w.map.width * FX_ONE - 1);
+      const y = Math.min(Math.max(cmd.y, 0), w.map.height * FX_ONE - 1);
+      for (const slot of ownedUnitSlots(w, player, cmd.units)) {
+        c.moveX[slot] = x;
+        c.moveY[slot] = y;
+        c.mask[slot] = c.mask[slot]! | C_MOVING;
+      }
+      return;
+    }
+    case 'stop':
+      for (const slot of ownedUnitSlots(w, player, cmd.units)) {
+        c.mask[slot] = c.mask[slot]! & ~C_MOVING;
+        c.moveX[slot] = 0;
+        c.moveY[slot] = 0;
+      }
+      return;
+  }
+}
+
+/* Integer encoding shared by hashState() and snapshots. */
+
+const KIND_CODES = { move: 1, stop: 2 } as const;
+
+export function encodeCommand(cmd: Command, out: number[]): void {
+  out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
+  if (cmd.kind === 'move') out.push(cmd.x, cmd.y);
+}
+
+/** Decodes one command starting at `at`; returns it and the next offset. */
+export function decodeCommand(data: ArrayLike<number>, at: number): [Command, number] {
+  const code = data[at]!;
+  const n = data[at + 1]!;
+  const units = Array.from({ length: n }, (_, i) => data[at + 2 + i]!);
+  let p = at + 2 + n;
+  if (code === KIND_CODES.move) {
+    const cmd: Command = { kind: 'move', units, x: data[p]!, y: data[p + 1]! };
+    p += 2;
+    return [cmd, p];
+  }
+  if (code === KIND_CODES.stop) return [{ kind: 'stop', units }, p];
+  throw new RangeError(`unknown command code ${code}`);
+}

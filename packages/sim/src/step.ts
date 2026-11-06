@@ -1,0 +1,19 @@
+/**
+ * The fixed tick. Order is part of the rules: commands first, then systems
+ * in a fixed sequence. AI systems will run here too, with their own streams.
+ */
+import { runDueCommands } from './commands.js';
+import { movementSystem } from './systems/movement.js';
+import type { World } from './world.js';
+
+const SYSTEMS: readonly ((w: World) => void)[] = [movementSystem];
+
+export function step(w: World): void {
+  runDueCommands(w);
+  for (const system of SYSTEMS) system(w);
+  w.tick++;
+}
+
+export function stepN(w: World, ticks: number): void {
+  for (let i = 0; i < ticks; i++) step(w);
+}

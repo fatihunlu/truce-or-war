@@ -1,0 +1,163 @@
+/**
+ * hashState(), snapshot and restore.
+ *
+ * visitState() walks every piece of gameplay state as a sequence of 32-bit
+ * integers. The hash and the snapshot writer both consume that one stream,
+ * so they can never disagree about what is covered. restoreWorld() reads
+ * the same order back.
+ */
+import type { ScheduledCommand } from '@truce-or-war/protocol';
+import { decodeCommand, encodeCommand } from './commands.js';
+import { COLUMN_NAMES } from './ecs/columns.js';
+import { createWorld, type World } from './world.js';
+
+const MAGIC = 0x544f5753; // "TOWS"
+export const SNAPSHOT_VERSION = 1;
+
+type Sink = (v: number) => void;
+
+function visitState(w: World, out: Sink): void {
+  out(MAGIC);
+  out(SNAPSHOT_VERSION);
+  out(w.seed);
+  out(w.map.width);
+  out(w.map.height);
+  out(w.playerCount);
+  out(w.entities.capacity);
+  out(w.tick);
+
+  out(w.rng.states.length);
+  for (const s of w.rng.states) out(s);
+  for (const s of w.nextSeq) out(s);
+
+  const e = w.entities;
+  const hw = e.highWater;
+  out(hw);
+  out(e.count);
+  out(e.freeCount);
+  for (let i = 0; i < e.freeCount; i++) out(e.freeList[i]!);
+  for (let i = 0; i < hw; i++) out(e.generation[i]!);
+  for (let i = 0; i < hw; i++) out(e.alive[i]!);
+
+  for (const name of COLUMN_NAMES) {
+    const col = w.cols[name];
+    for (let i = 0; i < hw; i++) out(col[i]!);
+  }
+
+  out(w.commands.length);
+  const buf: number[] = [];
+  for (const sc of w.commands) {
+    buf.length = 0;
+    encodeCommand(sc.command, buf);
+    out(sc.tick);
+    out(sc.player);
+    out(sc.seq);
+    out(buf.length);
+    for (const v of buf) out(v);
+  }
+}
+
+/* ------------------------------- hashing -------------------------------- */
+
+function rotl(x: number, r: number): number {
+  return (x << r) | (x >>> (32 - r));
+}
+
+/**
+ * 64-bit state hash as 16 hex characters: an FNV-1a lane and a murmur3 lane
+ * over the same word stream.
+ */
+export function hashState(w: World): string {
+  let a = 0x811c9dc5;
+  let b = 0x9747b28c;
+  let n = 0;
+  visitState(w, (v) => {
+    const k0 = v | 0;
+    a = Math.imul(a ^ k0, 0x01000193);
+    let k = Math.imul(k0, 0xcc9e2d51);
+    k = Math.imul(rotl(k, 15), 0x1b873593);
+    b = (Math.imul(rotl(b ^ k, 13), 5) + 0xe6546b64) | 0;
+    n++;
+  });
+  b ^= n;
+  b ^= b >>> 16;
+  b = Math.imul(b, 0x85ebca6b);
+  b ^= b >>> 13;
+  b = Math.imul(b, 0xc2b2ae35);
+  b ^= b >>> 16;
+  const hex = (x: number): string => (x >>> 0).toString(16).padStart(8, '0');
+  return hex(a) + hex(b);
+}
+
+/* ------------------------------ snapshots ------------------------------- */
+
+/** Serializes the world to a versioned little-endian binary snapshot. */
+export function snapshotWorld(w: World): Uint8Array {
+  const words: number[] = [];
+  visitState(w, (v) => words.push(v));
+  const bytes = new Uint8Array(words.length * 4);
+  const view = new DataView(bytes.buffer);
+  words.forEach((v, i) => view.setUint32(i * 4, v >>> 0, true));
+  return bytes;
+}
+
+/** Rebuilds a world from snapshotWorld() output. Throws on a bad or newer snapshot. */
+export function restoreWorld(bytes: Uint8Array): World {
+  if (bytes.byteLength % 4 !== 0) throw new RangeError('snapshot: truncated');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = bytes.byteLength / 4;
+  let p = 0;
+  const u32 = (): number => {
+    if (p >= count) throw new RangeError('snapshot: truncated');
+    return view.getUint32(4 * p++, true);
+  };
+  const i32 = (): number => {
+    if (p >= count) throw new RangeError('snapshot: truncated');
+    return view.getInt32(4 * p++, true);
+  };
+
+  if (u32() !== MAGIC) throw new RangeError('snapshot: bad magic');
+  const version = u32();
+  if (version !== SNAPSHOT_VERSION) throw new RangeError(`snapshot: unsupported version ${version}`);
+  const seed = u32();
+  const width = u32();
+  const height = u32();
+  const playerCount = u32();
+  const capacity = u32();
+  const w = createWorld({ seed, map: { width, height }, playerCount, capacity });
+  w.tick = u32();
+
+  const streams = u32();
+  if (streams !== w.rng.states.length) throw new RangeError('snapshot: RNG stream count mismatch');
+  for (let i = 0; i < streams; i++) w.rng.states[i] = u32();
+  for (let i = 0; i < playerCount; i++) w.nextSeq[i] = u32();
+
+  const e = w.entities;
+  e.highWater = u32();
+  e.count = u32();
+  e.freeCount = u32();
+  for (let i = 0; i < e.freeCount; i++) e.freeList[i] = i32();
+  for (let i = 0; i < e.highWater; i++) e.generation[i] = u32();
+  for (let i = 0; i < e.highWater; i++) e.alive[i] = u32();
+
+  for (const name of COLUMN_NAMES) {
+    const col = w.cols[name];
+    // Typed arrays convert on assignment; Int32 columns read back as signed.
+    const signed = col instanceof Int32Array;
+    for (let i = 0; i < e.highWater; i++) col[i] = signed ? i32() : u32();
+  }
+
+  const n = u32();
+  for (let i = 0; i < n; i++) {
+    const tick = u32();
+    const player = u32();
+    const seq = u32();
+    const len = u32();
+    const enc = Array.from({ length: len }, () => i32());
+    const [command] = decodeCommand(enc, 0);
+    const sc: ScheduledCommand = { tick, player, seq, command };
+    w.commands.push(sc);
+  }
+  if (p !== count) throw new RangeError('snapshot: trailing data');
+  return w;
+}
