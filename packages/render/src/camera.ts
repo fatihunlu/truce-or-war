@@ -64,6 +64,13 @@ export class CameraController {
     this.apply();
   }
 
+  /** Centres the view on a world position in tile units. */
+  focusOn(x: number, z: number): void {
+    this.focusX = Math.min(this.mapW, Math.max(0, x));
+    this.focusZ = Math.min(this.mapH, Math.max(0, z));
+    this.apply();
+  }
+
   dispose(): void {
     this.abort.abort();
   }

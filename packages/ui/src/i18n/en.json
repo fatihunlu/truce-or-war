@@ -11,7 +11,8 @@
     "tick": "Tick #",
     "entities": "Entities",
     "backend": "Backend",
-    "ms": "{{value}} ms"
+    "ms": "{{value}} ms",
+    "downloadReplay": "Download replay"
   },
   "backend": {
     "webgpu": "WebGPU",
@@ -24,10 +25,48 @@
     "download": "Download JSON"
   },
   "unit": {
-    "citizen": { "name": "Citizen" },
-    "spearman": { "name": "Spearman" },
-    "archer": { "name": "Archer" },
-    "light_cavalry": { "name": "Light Cavalry" },
-    "scout": { "name": "Scout" }
+    "citizen": {
+      "name": "Citizen"
+    },
+    "spearman": {
+      "name": "Spearman"
+    },
+    "archer": {
+      "name": "Archer"
+    },
+    "light_cavalry": {
+      "name": "Light Cavalry"
+    },
+    "scout": {
+      "name": "Scout"
+    },
+    "unknown": {
+      "name": "Unknown unit"
+    }
+  },
+  "tile": {
+    "open": {
+      "name": "Open ground"
+    },
+    "forest": {
+      "name": "Forest"
+    },
+    "hills": {
+      "name": "Hills"
+    },
+    "mountain": {
+      "name": "Mountains"
+    },
+    "lake": {
+      "name": "Lake"
+    }
+  },
+  "selection": {
+    "none": "No units selected",
+    "count_one": "{{value}} unit selected",
+    "count_other": "{{value}} units selected"
+  },
+  "minimap": {
+    "label": "Minimap"
   }
 }

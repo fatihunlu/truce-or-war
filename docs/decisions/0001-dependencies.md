@@ -10,6 +10,7 @@ Status: accepted (M0). Append a row for every new dependency. All licenses below
 | @types/three | MIT | Types for three |
 | react, react-dom, @types/react, @types/react-dom | MIT | DOM UI overlay (brief stack) |
 | zustand | MIT | UI state store (brief stack) |
+| zod | MIT | Content data validation (brief stack) |
 | i18next | MIT | `t()` backend for the English catalog (brief default) |
 | vitest | MIT | Unit, rule and determinism tests (brief stack) |
 | @playwright/test | Apache-2.0 | Browser smoke tests now, cross-browser hash checks in M1 (brief stack) |
@@ -19,4 +20,4 @@ Status: accepted (M0). Append a row for every new dependency. All licenses below
 
 Transitive: `esbuild` (MIT) is allowed to run its install script in `pnpm-workspace.yaml` because tsx needs its binary.
 
-Zod is deferred to M1, when the content schemas are written.
+

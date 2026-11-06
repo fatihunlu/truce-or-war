@@ -1,0 +1,110 @@
+/**
+ * Match creation, replay recording and replay verification.
+ *
+ * A replay re-issues every command on the tick it was originally issued,
+ * so the pending-command queue (which is hashed) matches the live run at
+ * every checkpoint.
+ */
+import { MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
+import {
+  REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
+} from '@truce-or-war/protocol';
+import { scheduleCommand } from './commands.js';
+import { spawnStartingUnits } from './scenario.js';
+import { hashState } from './state.js';
+import { step } from './step.js';
+import { createWorld, type World } from './world.js';
+
+/** Creates the standard match world: generated map plus starting units. */
+export function createMatch(setup: MatchSetup): { world: World; sides: number[][] } {
+  const world = createWorld({ seed: setup.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: setup.playerCount, mapGen: MAP_GEN });
+  const sides = spawnStartingUnits(world, setup.unitsPerSide);
+  return { world, sides };
+}
+
+/** FNV-1a fingerprint of the content tables that affect simulation. */
+export function contentFingerprint(): string {
+  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+export class ReplayRecorder {
+  private readonly commands: ReplayCommand[] = [];
+  private readonly checkpoints: ReplayCheckpoint[] = [];
+
+  constructor(private readonly setup: MatchSetup) {}
+
+  /** Records a command returned by submitCommand(), issued on tick `issued`. */
+  record(issued: number, sc: ScheduledCommand): void {
+    this.commands.push({ issued, tick: sc.tick, player: sc.player, seq: sc.seq, command: sc.command });
+  }
+
+  checkpoint(w: World): void {
+    this.checkpoints.push({ tick: w.tick, hash: hashState(w) });
+  }
+
+  finish(w: World): Replay {
+    return {
+      version: REPLAY_VERSION,
+      content: contentFingerprint(),
+      setup: this.setup,
+      ticks: w.tick,
+      commands: [...this.commands],
+      checkpoints: [...this.checkpoints],
+      finalHash: hashState(w),
+    };
+  }
+}
+
+export interface ReplayResult {
+  readonly finalHash: string;
+  readonly checkpoints: readonly ReplayCheckpoint[];
+}
+
+/**
+ * Re-simulates a replay. Checkpoint hashes are taken at the same ticks as the
+ * recorded ones. `beforeStep` runs before each tick (used by tests to snapshot
+ * and restore mid-replay); it may return a replacement world.
+ */
+export function runReplay(replay: Replay, beforeStep?: (w: World) => World | void): ReplayResult {
+  if (replay.version !== REPLAY_VERSION) throw new Error(`replay: unsupported version ${replay.version}`);
+  let w = createMatch(replay.setup).world;
+  const wanted = new Set(replay.checkpoints.map((c) => c.tick));
+  const checkpoints: ReplayCheckpoint[] = [];
+  let next = 0;
+  const cmds = [...replay.commands].sort((a, b) => a.issued - b.issued || a.player - b.player || a.seq - b.seq);
+  while (w.tick < replay.ticks) {
+    while (next < cmds.length && cmds[next]!.issued <= w.tick) {
+      const c = cmds[next++]!;
+      scheduleCommand(w, { tick: c.tick, player: c.player, seq: c.seq, command: c.command });
+    }
+    if (wanted.has(w.tick)) checkpoints.push({ tick: w.tick, hash: hashState(w) });
+    w = beforeStep?.(w) ?? w;
+    step(w);
+  }
+  // Commands issued on the final tick are pending in the recorded final state too.
+  while (next < cmds.length && cmds[next]!.issued <= w.tick) {
+    const c = cmds[next++]!;
+    scheduleCommand(w, { tick: c.tick, player: c.player, seq: c.seq, command: c.command });
+  }
+  if (wanted.has(w.tick)) checkpoints.push({ tick: w.tick, hash: hashState(w) });
+  return { finalHash: hashState(w), checkpoints };
+}
+
+export interface ReplayVerification {
+  readonly ok: boolean;
+  readonly contentMatches: boolean;
+  /** First checkpoint whose hash differs, if any. */
+  readonly firstMismatch: ReplayCheckpoint | null;
+  readonly finalHash: string;
+}
+
+export function verifyReplay(replay: Replay): ReplayVerification {
+  const r = runReplay(replay);
+  const byTick = new Map(r.checkpoints.map((c) => [c.tick, c.hash]));
+  const firstMismatch = replay.checkpoints.find((c) => byTick.get(c.tick) !== c.hash) ?? null;
+  const contentMatches = replay.content === contentFingerprint();
+  return { ok: firstMismatch === null && r.finalHash === replay.finalHash, contentMatches, firstMismatch, finalHash: r.finalHash };
+}

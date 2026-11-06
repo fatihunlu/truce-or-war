@@ -48,3 +48,10 @@ export const debugStore = createStore<DebugState>(() => ({
 export function useDebug<T>(selector: (s: DebugState) => T): T {
   return useStore(debugStore, selector);
 }
+
+/** Actions the app wires into debug controls. */
+export interface DebugActions {
+  downloadReplay?: () => void;
+}
+
+export const debugActions: DebugActions = {};

@@ -17,7 +17,9 @@
     "test:e2e": "playwright test --project chromium",
     "bench": "pnpm --filter @truce-or-war/tools bench",
     "matches": "pnpm --filter @truce-or-war/tools matches",
-    "test:e2e:webgpu": "playwright test --project webgpu-chrome"
+    "test:e2e:webgpu": "playwright test --project webgpu-chrome",
+    "replay": "pnpm --filter @truce-or-war/tools replay",
+    "test:determinism:browsers": "playwright test --project chromium-determinism --project firefox-determinism --project webkit-determinism"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -14,10 +14,15 @@ pnpm lint | pnpm typecheck | pnpm test | pnpm test:determinism
 pnpm test:e2e                # Playwright smoke, bundled Chromium (needs pnpm build)
 pnpm test:e2e:webgpu         # same, installed Chrome with GPU; asserts WebGPU (local only)
 pnpm bench                   # headless sim tick benchmark -> tools/out/bench-sim.json
-pnpm matches -- --n 4 --seed 1
+pnpm matches -- --n 4 --seed 1   # scripted matches; records and re-verifies replays
+pnpm replay -- <file.json>       # verify a replay (e.g. downloaded from the debug overlay)
+pnpm test:determinism:browsers   # fixture replay hashes in Chromium, Firefox, WebKit (needs pnpm build)
+pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture deliberately
+pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
+pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
 ```
 
-App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds, `?count=500`, `?seed=1`.
+App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog.
 
 ## Permanent rules
 
@@ -26,10 +31,11 @@ App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds, `?count=50
 - Game rules live only in `packages/sim`. `render`/`ui` read `protocol`/`content` and never import `sim` or `ai`.
 - `sim` and `ai`: no DOM, Three.js, React, timers, `Date`, `performance`, `Math.random`, float trig/pow/sqrt, `**`. Integers or Q16.16 only. ESLint enforces this; `tools/src/lint-boundaries.test.ts` proves it.
 - Determinism: 20 Hz fixed tick, seeded PRNG, iterate in ascending entity ID, commands ordered by (tick, player, seq).
+- Math: use `packages/sim/src/math` (Q16.16 with floor rounding and saturation, 4096-unit angles, named RNG streams). See decision 0006.
 - Every gameplay rule gets a test; bug fixes get regression tests.
 - New dependency: one-line justification and license in `docs/decisions/0001-dependencies.md` (AGPL-3.0 compatible).
 - Keep command output short (about 30 lines); write details to files.
-- Branch and PR per unit of work; never push to `main`. No parallel agents unless the owner asks.
+- One branch and one PR into `develop` per milestone (e.g. `m1/simulation-core`), with one commit per planned piece. Never push to `main`. No parallel agents unless the owner asks.
 - Update `docs/progress.md`, `docs/budget.md` and `docs/decisions/` as you go.
 
 ## Architecture

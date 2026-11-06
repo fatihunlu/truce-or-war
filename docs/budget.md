@@ -11,7 +11,7 @@ git ls-files -- '*.ts' '*.tsx' '*.js' '*.css' '*.html' | xargs cat | grep -cvE '
 | Milestone | Est. lines | Actual lines | Of which tests | Token share (pause at) | Usage observed (owner, `/usage`) | Notes |
 |---|---|---|---|---|---|---|
 | M0 | ~1,000 | 1,405 | 168 | not set (ceiling decided after M0) | | +40%, below the 50% pause threshold. The extra lines are mostly e2e and lint-proof tests, the benchmark recorder and Playwright config |
-| M1 | ~7,000 | | | ~60M (~90M) | | |
+| M1 | ~7,000 | 4,680 | ~1,214 | ~60M (~90M) | | 67% of the estimate. Includes 137 generated lines of trig tables. Repository total is 6,085 |
 | M2 | ~6,000 | | | ~52M (~78M) | | |
 | M3 | ~6,000 | | | ~52M (~78M) | | |
 | M4 | ~4,000 | | | ~34M (~52M) | | |

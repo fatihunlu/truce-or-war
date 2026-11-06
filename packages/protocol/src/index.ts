@@ -1,8 +1,8 @@
 /**
  * Messages shared by the simulation Worker and the main thread.
  *
- * Positions travel as Q16.16 fixed-point integers in tile units, packed as
- * [x0, z0, x1, z1, ...] in an Int32Array whose buffer is transferred, not copied.
+ * Positions are Q16.16 fixed-point integers in tile units. Large arrays
+ * travel as transferable typed arrays and are returned for reuse.
  */
 
 /** Simulation rate. Fixed by the brief. */
@@ -13,46 +13,139 @@ export const TICK_MS = 1000 / TICK_RATE;
 export const FX_SHIFT = 16;
 export const FX_ONE = 1 << FX_SHIFT;
 
-/** Ints per entity in a position snapshot. */
-export const SNAPSHOT_STRIDE = 2;
-
 export interface MapInfo {
   readonly width: number;
   readonly height: number;
 }
 
-/** Static data about the entities in the benchmark scene, sent once. */
+/* ---------------------------------------------------------------------------
+ * Player commands. Humans and the AI issue exactly these; sim validates them.
+ * Coordinates are Q16.16 tile units; units are entity handles.
+ * ------------------------------------------------------------------------- */
+
+/** Ticks between issuing a command and executing it (100 ms at 20 Hz). */
+export const INPUT_DELAY_TICKS = 2;
+
+export interface MoveCommand {
+  readonly kind: 'move';
+  readonly units: readonly number[];
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface StopCommand {
+  readonly kind: 'stop';
+  readonly units: readonly number[];
+}
+
+export type Command = MoveCommand | StopCommand;
+
+/** A command bound to its execution slot. Processing order: tick, player, seq. */
+export interface ScheduledCommand {
+  readonly tick: number;
+  readonly player: number;
+  readonly seq: number;
+  readonly command: Command;
+}
+
+/* ---------------------------------------------------------------------------
+ * Render snapshot layout: ENT_STRIDE int32 per entity slot.
+ *   [handle, x, y, meta]   handle 0 = empty slot or hidden by fog
+ *   meta = owner | kind << 8 | flags << 16
+ * Slots keep their index between snapshots, so the renderer interpolates
+ * slot i when its handle is unchanged.
+ * ------------------------------------------------------------------------- */
+
+export const ENT_STRIDE = 4;
+export const ENT_HANDLE = 0;
+export const ENT_X = 1;
+export const ENT_Y = 2;
+export const ENT_META = 3;
+export const META_OWNER_MASK = 0xff;
+export const META_KIND_SHIFT = 8;
+export const META_KIND_MASK = 0xff;
+export const META_FLAG_SHIFT = 16;
+export const META_FLAG_MOVING = 1;
+
+export function packMeta(owner: number, kind: number, flags: number): number {
+  return (owner & META_OWNER_MASK) | ((kind & META_KIND_MASK) << META_KIND_SHIFT) | (flags << META_FLAG_SHIFT);
+}
+
+export function metaOwner(meta: number): number {
+  return meta & META_OWNER_MASK;
+}
+
+export function metaKind(meta: number): number {
+  return (meta >>> META_KIND_SHIFT) & META_KIND_MASK;
+}
+
+/** Fog bytes per tile, from the viewing side's perspective. */
+export const FOG_UNEXPLORED = 0;
+export const FOG_EXPLORED = 1;
+export const FOG_VISIBLE = 2;
+
+/* ------------------------------- Worker -> main ------------------------------ */
+
+export interface TilePosition {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Sent once after start. */
 export interface InitMessage {
   readonly type: 'init';
   readonly map: MapInfo;
-  readonly count: number;
-  /** Entity kind index per entity, into the content kind list. */
-  readonly kinds: Uint8Array;
-  /** Team index per entity. */
-  readonly teams: Uint8Array;
+  /** Tile bytes (type code | flags), row-major. Transferred. */
+  readonly tiles: Uint8Array;
+  readonly starts: readonly TilePosition[];
+  readonly playerCount: number;
+  /** The side the local human controls. */
+  readonly humanPlayer: number;
+  /** Entity slot capacity; snapshot buffers hold capacity * ENT_STRIDE ints. */
+  readonly capacity: number;
 }
 
-/** Per-tick render snapshot. `positions` is transferred. */
+/** Per-tick render snapshot. `ents` is transferred. */
 export interface SnapshotMessage {
   readonly type: 'snapshot';
   readonly tick: number;
   /** Wall time the Worker spent in the last simulation step, in milliseconds. */
   readonly tickMs: number;
-  readonly positions: Int32Array;
+  /** Number of slots in use (high-water mark). */
+  readonly count: number;
+  readonly ents: Int32Array;
 }
 
-export type WorkerToMain = InitMessage | SnapshotMessage;
+/** Fog for the human side, sent whenever it is recomputed. `fog` is transferred. */
+export interface FogMessage {
+  readonly type: 'fog';
+  readonly tick: number;
+  readonly fog: Uint8Array;
+}
+
+export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage;
+
+/* ------------------------------- main -> Worker ------------------------------ */
 
 export interface StartMessage {
   readonly type: 'start';
   readonly seed: number;
-  readonly count: number;
+  /** Starting units per side. */
+  readonly unitsPerSide: number;
+  /** Debug and benchmark: show every unit and the whole map to the human side. */
+  readonly revealMap: boolean;
 }
 
-/** Returns a consumed snapshot buffer to the Worker for reuse. */
+export interface CommandMessage {
+  readonly type: 'command';
+  readonly command: Command;
+}
+
+/** Returns consumed buffers to the Worker for reuse. */
 export interface ReturnBufferMessage {
   readonly type: 'returnBuffer';
-  readonly positions: Int32Array;
+  readonly ents?: Int32Array;
+  readonly fog?: Uint8Array;
 }
 
 export interface PauseMessage {
@@ -60,4 +153,48 @@ export interface PauseMessage {
   readonly paused: boolean;
 }
 
-export type MainToWorker = StartMessage | ReturnBufferMessage | PauseMessage;
+export type MainToWorker = StartMessage | CommandMessage | ReturnBufferMessage | PauseMessage | RequestReplayMessage;
+
+/* ---------------------------------------------------------------------------
+ * Replay log: everything needed to reproduce a match bit for bit.
+ * ------------------------------------------------------------------------- */
+
+export const REPLAY_VERSION = 1;
+
+export interface MatchSetup {
+  readonly seed: number;
+  readonly playerCount: number;
+  readonly unitsPerSide: number;
+}
+
+/** A scheduled command plus the tick it was issued on. */
+export interface ReplayCommand extends ScheduledCommand {
+  readonly issued: number;
+}
+
+export interface ReplayCheckpoint {
+  readonly tick: number;
+  readonly hash: string;
+}
+
+export interface Replay {
+  readonly version: number;
+  /** Fingerprint of the content data the match ran with. */
+  readonly content: string;
+  readonly setup: MatchSetup;
+  /** Ticks simulated. */
+  readonly ticks: number;
+  readonly commands: readonly ReplayCommand[];
+  /** State hash after the given tick count, ascending. */
+  readonly checkpoints: readonly ReplayCheckpoint[];
+  readonly finalHash: string;
+}
+
+export interface RequestReplayMessage {
+  readonly type: 'requestReplay';
+}
+
+export interface ReplayMessage {
+  readonly type: 'replay';
+  readonly replay: Replay;
+}

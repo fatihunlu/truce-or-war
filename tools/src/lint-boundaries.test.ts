@@ -53,6 +53,15 @@ describe('lint boundaries', () => {
     expect(await ruleIds(code, 'packages/protocol/src/__lint_probe__.ts')).toContain('no-restricted-imports');
   });
 
+  it('ui and app JSX may not contain hardcoded text', async () => {
+    for (const file of ['packages/ui/src/__lint_probe__.tsx', 'apps/web/src/__lint_probe__.tsx']) {
+      expect(await ruleIds('export const A = () => <div>Hello</div>;', file)).toContain('no-restricted-syntax');
+      expect(await ruleIds('export const A = () => <div title="Hi" />;', file)).toContain('no-restricted-syntax');
+    }
+    const ok = "declare const t: (k: string) => string;\nexport const A = () => <div title={t('a.b')}>{t('a.b')}</div>;";
+    expect(await ruleIds(ok, 'packages/ui/src/__lint_probe__.tsx')).toEqual([]);
+  });
+
   it('render may use Math.sin (cosmetic only)', async () => {
     expect(await ruleIds('export const v = Math.sin(1);', 'packages/render/src/__lint_probe__.ts')).toEqual([]);
   });

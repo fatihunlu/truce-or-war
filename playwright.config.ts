@@ -1,11 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * `chromium`: bundled Chromium, runs in CI. Headless, so WebGPU is usually
- * unavailable and the default-backend test exercises the WebGL2 fallback.
- * `webgpu-chrome`: installed Google Chrome with the GPU enabled, local only.
- * It asserts the WebGPU backend.
+ * Smoke tests:
+ *   `chromium`       bundled Chromium, runs in CI. Headless, so WebGPU is usually
+ *                    unavailable and the default-backend test exercises the WebGL2 fallback.
+ *   `webgpu-chrome`  installed Google Chrome with the GPU enabled, local only; asserts WebGPU.
+ * Determinism: the same replay fixture in Chromium, Firefox and WebKit.
  */
+const smoke = 'smoke.spec.ts';
+const determinism = 'determinism.spec.ts';
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
@@ -18,14 +22,18 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testMatch: smoke, use: { ...devices['Desktop Chrome'] } },
     {
       name: 'webgpu-chrome',
+      testMatch: smoke,
       use: {
         ...devices['Desktop Chrome'],
         channel: 'chrome',
         launchOptions: { args: ['--enable-unsafe-webgpu', '--enable-gpu', '--ignore-gpu-blocklist'] },
       },
     },
+    { name: 'chromium-determinism', testMatch: determinism, use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox-determinism', testMatch: determinism, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit-determinism', testMatch: determinism, use: { ...devices['Desktop Safari'] } },
   ],
 });
