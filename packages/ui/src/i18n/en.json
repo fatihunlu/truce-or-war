@@ -1,0 +1,33 @@
+{
+  "app": {
+    "title": "Truce or War",
+    "loading": "Loading…",
+    "error": "Something went wrong: {{message}}"
+  },
+  "debug": {
+    "fps": "FPS",
+    "frameTime": "Frame",
+    "tickTime": "Tick",
+    "tick": "Tick #",
+    "entities": "Entities",
+    "backend": "Backend",
+    "ms": "{{value}} ms"
+  },
+  "backend": {
+    "webgpu": "WebGPU",
+    "webgl2": "WebGL2"
+  },
+  "bench": {
+    "running": "Benchmark running: {{seconds}} s left",
+    "done": "Benchmark done",
+    "summary": "Average {{fps}} FPS, 1% low {{low}} FPS, average tick {{tick}} ms",
+    "download": "Download JSON"
+  },
+  "unit": {
+    "citizen": { "name": "Citizen" },
+    "spearman": { "name": "Spearman" },
+    "archer": { "name": "Archer" },
+    "light_cavalry": { "name": "Light Cavalry" },
+    "scout": { "name": "Scout" }
+  }
+}

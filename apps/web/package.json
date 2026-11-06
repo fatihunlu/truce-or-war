@@ -1,0 +1,24 @@
+{
+  "name": "@truce-or-war/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@truce-or-war/content": "workspace:*",
+    "@truce-or-war/protocol": "workspace:*",
+    "@truce-or-war/render": "workspace:*",
+    "@truce-or-war/sim": "workspace:*",
+    "@truce-or-war/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.2.1",
+    "vite": "^8.3.6"
+  }
+}

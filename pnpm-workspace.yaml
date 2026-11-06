@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools
+
+# esbuild (used by tsx) installs its platform binary in a postinstall step.
+allowBuilds:
+  esbuild: true
