@@ -10,9 +10,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Fast checks without browsers.
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,10 +28,31 @@ jobs:
       - run: pnpm test:determinism
       - run: pnpm build
       - run: pnpm bench
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm matches -- --n 2 --seed 1 --ticks 600
+
+  # Browser tests in the official Playwright image: Chromium, Firefox, WebKit
+  # and their system libraries are preinstalled, so nothing is downloaded.
+  # The tag must match the @playwright/test version in pnpm-lock.yaml
+  # (tools/src/ci-playwright.test.ts checks this).
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble
+    env:
+      # Firefox refuses to start as root when HOME belongs to another user.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - run: pnpm test:e2e
       - run: pnpm test:determinism:browsers
-      - run: pnpm matches -- --n 2 --seed 1 --ticks 600
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
