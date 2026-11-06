@@ -11,3 +11,5 @@ export * from './nav/index.js';
 export { fogBytes, isExplored, isVisible, recomputeFog, type FogState } from './systems/fog.js';
 export { kindSpeed, spawnStartingUnits } from './scenario.js';
 export { writeRenderSnapshot } from './view.js';
+export { createMatch, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
+export { scriptedOrders } from './scripted.js';

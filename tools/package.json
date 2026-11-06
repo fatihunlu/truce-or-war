@@ -9,7 +9,9 @@
     "matches": "tsx src/matches.ts",
     "typecheck": "tsc -p .",
     "gen:trig": "tsx src/gen-trig.ts",
-    "map-stats": "tsx src/map-stats.ts"
+    "map-stats": "tsx src/map-stats.ts",
+    "replay": "tsx src/replay.ts",
+    "determinism:fixture": "tsx src/determinism-fixture.ts"
   },
   "dependencies": {
     "@truce-or-war/content": "workspace:*",

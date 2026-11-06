@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone:** M1, simulation core. In progress.
+**Current milestone:** M1, simulation core. Complete and waiting for the owner's gate approval (branch `m1/simulation-core`).
 **M0:** approved by the owner on 2026-11-06 (PR #1 merged into `develop`). The mid-range laptop FPS check was not run separately; the owner's runs are in `docs/bench/m0/`.
 
 ## M1 plan
@@ -13,17 +13,99 @@ Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for 
 4. [x] `pathfinding`: A* (small groups), shared flow fields (6+ units), formation spots, separation, no entry into blocked tiles (decision 0009). Bench: 1.2 ms average tick, flow-field ticks up to about 17 ms.
 5. [x] `fog-and-protocol`: visible and explored fog per side (hashed), fog-filtered render snapshots, real World in the Worker, terrain, trees and fog rendered from sim tiles, M0 bench world removed (decision 0010).
 6. [x] `selection-and-camera`: click, box, Shift and double-click selection with rings, right-click move, control groups, minimap, selection panel; Zod content schemas; lint and test enforcement of i18n (decision 0011).
-7. [ ] `headless-runner`: Node runner, replay log, cross-browser hash check (Chromium, Firefox, WebKit).
+7. [x] `headless-runner`: replay format in `protocol`, recorder and verifier, replay download in the game, `pnpm matches` and `pnpm replay`, cross-browser hash check against a checked-in fixture (decision 0012).
 
-**Next step:** `headless-runner`, then the M1 gate report.
+**Next step:** the owner verifies the M1 gate (below) and merges the PR into `develop`. Then M2, economy and cities.
 
 ## Known issues
 
 - WebGPU cannot be tested in CI. Headless bundled Chromium has no WebGPU device, so CI covers WebGL2 and the fallback. Use `pnpm test:e2e:webgpu` locally (decision 0004).
 - The in-browser tick time is coarse (about 0.1 ms resolution in Workers). Use `pnpm bench` for precise numbers.
-- `pnpm matches` is a placeholder until M5.
+- `pnpm matches` drives matches with scripted orders until the M5 AI exists.
+- Command latency is about 150 ms: the 2-tick input delay plus one tick of interpolation. There is no instant click feedback (such as a move marker) yet.
+- Territory is still the M0 stub (discs around starts). The real territory grid arrives in M2.
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 17 ms (decision 0009). Average is far below budget; optimise if AI order volume grows.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
+
+## M1 gate report
+
+### 1. What was completed
+
+All seven planned pieces, one commit each, on `m1/simulation-core`. Decisions 0006-0012 record the design.
+- **Math:** Q16.16 fixed point that never exceeds 2^53, integer square root, checked-in trig tables, named RNG streams.
+- **ECS:** typed-array columns with generation-checked handles. The command queue orders commands by tick, player and sequence, with a 2-tick input delay. A fixed tick drives everything.
+- **State:** a single walk over all gameplay state feeds both `hashState()` and versioned binary snapshots.
+- **Map:** a seeded 256×256 map (open ground, forest, hills with mine sites, mountains, lakes) with four starts normalised to identical resource targets, plus a validator.
+- **Movement:**
+  - A* with path smoothing for small groups;
+  - shared flow fields for groups of 6 or more;
+  - formation spots, separation, and no entry into blocked tiles.
+- **Fog:** visible and explored fog per side (hashed). Enemy units outside the human's sight are stripped in the Worker.
+- **Worker and renderer:** the Worker runs the real match. The renderer draws sim tiles, trees, mine sites and fog in TSL, and interpolates by handle.
+- **Controls:**
+  - click, Shift-click, box and double-click selection with rings;
+  - right-click move;
+  - control groups (Ctrl/Alt+digit to assign, digit to recall, double-tap to focus);
+  - a minimap with fog, units and the camera outline, plus a selection panel.
+- **Content and i18n:** Zod schemas validate all content at Worker startup. A lint rule rejects hardcoded JSX text, and a test checks that every translation key exists in the catalog.
+- **Replays:** a replay log records the setup, content fingerprint, commands with issue tick, and checkpoints. The game can download one, and `pnpm replay` verifies it. `pnpm matches` records and re-verifies replays.
+- **Cross-browser:** a checked-in fixture is replayed in Chromium, Firefox and WebKit.
+
+### 2. Evidence (development machine, 2026-11-06)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass.
+- `pnpm test`: 167 tests in 17 files pass. `pnpm test:determinism`: 21 tests pass.
+- **Same seed and commands give identical hashes across repeated runs in Node:** `state.determinism.test.ts` runs 500 units and 1,200 ticks of scripted input four times, and the replay tests confirm it.
+- **Hashes match in Chromium, Firefox and WebKit:** `pnpm test:determinism:browsers` passes 3/3. Every checkpoint and the final hash equal the Node recording.
+- **Restoring a snapshot and continuing gives the same hash as an uninterrupted run:** covered on open ground, on a generated map with active paths and flow fields, and mid-replay.
+- **Banned APIs fail lint inside `sim` and `ai`:** `tools/src/lint-boundaries.test.ts` passes 25 cases.
+- **Average tick is within budget with 500 units:**
+  - `pnpm bench` in Node, with a group order every 5 ticks: 1.16 ms average, p99 8.9 ms, max 15 ms, against the 10 ms budget.
+  - In the browser Worker: about 0.13 ms average during normal play.
+- `pnpm matches -- --n 3 --ticks 600`: all replays verify, at about 0.6 ms per tick.
+- Rendering on WebGPU (Chrome, 1400×800, 500 units, whole map in view): 144 FPS, at the display cap.
+- e2e: `pnpm test:e2e` 4/4 and `pnpm test:e2e:webgpu` 4/4, including a selection and move test.
+- Map generation over 100 seeds: no failures. The worst within-map start ratios are 1.26 for open ground and 1.20 for forest.
+
+### 3. How to try it
+
+```
+pnpm install
+pnpm exec playwright install chromium firefox webkit   # once, for browser tests
+pnpm dev                                               # open the printed URL
+```
+
+- Your red side starts at the top left. Everything else is black (unexplored) or dimmed (explored, not in sight).
+- Drag a box over your units and right-click somewhere: groups of 6 or more share a flow field and fan out into spots.
+- Try Shift-click and double-click (selects all of one kind on screen), Esc, Ctrl+1 or Alt+1 then 1, and press 1 twice quickly.
+- Click or drag on the minimap to look, and right-click it to send the selection there.
+- Pan with WASD, the arrows or the screen edges, and zoom with the wheel.
+- `?reveal` shows the whole map, `?seed=7` gives a different map, and `?units=50` changes the starting units per side.
+- "Download replay" (top-right overlay) saves your session. Check it with `pnpm replay -- <file>`.
+- Headless: `pnpm bench`, `pnpm matches -- --n 4 --seed 1`, `pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1`.
+
+### 4. What the owner must verify
+
+- [ ] Moving units feels responsive: selection, right-click moves, group movement and control groups.
+- [ ] CI passes on the PR. It now also runs the Firefox and WebKit determinism checks and `pnpm matches`.
+
+### 5. Lines of code
+
+M1 adds 4,680 non-blank lines (repository total 6,085) against about 7,000 estimated, which is 67% of the estimate. That includes about 1,214 lines of new tests and 137 generated lines of trig tables. Usage on Pro: please add what `/usage` showed for M1 to `docs/budget.md`.
+
+### 6. Deviations, risks, decisions
+
+- **Fog factor:** unexplored terrain renders fully black. It was dimmed at first, but that leaked lake and forest shapes.
+- **Command latency:** about 150 ms (input delay plus interpolation), with no instant click feedback yet. If movement feels laggy, the cheapest fix is a cosmetic move marker on right-click. Reducing the input delay to 1 tick is also possible.
+- **Tidy home areas:** start areas have no lakes or mountains within 22 tiles (decision 0008), chosen for fairness. This can be relaxed if starts feel samey.
+- **Flow-field spikes:** flow-field builds cause single-tick spikes of up to about 15 ms. This is harmless at 20 Hz in the Worker, and can be optimised if AI order volume grows.
+- **Control group keys:** Chrome reserves Ctrl+1..8 for tabs, so Alt+digit also assigns a group.
+- **Content format:** content stays as typed TS objects validated by Zod at runtime, not JSON files (decision 0011).
+- **No decisions needed** unless the movement feel is off.
+
+### 7. Proposed next step
+
+After approval: M2, economy and cities. Start with resources and citizen work, then building placement and construction, then cities, territory and the borders overlay, which replaces the stub.
 
 ## M0 gate report
 

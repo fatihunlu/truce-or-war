@@ -10,7 +10,7 @@
  */
 import { TICK_MS, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
 import './main.css';
@@ -62,6 +62,15 @@ async function start(): Promise<void> {
         case 'init':
           init = msg;
           return;
+        case 'replay': {
+          const blob = new Blob([JSON.stringify(msg.replay)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `replay-seed${msg.replay.setup.seed}-t${msg.replay.ticks}.json`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+          return;
+        }
         case 'fog':
           if (pendingFog) send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
           pendingFog = msg.fog;
@@ -99,6 +108,7 @@ async function start(): Promise<void> {
     snapshot: () => cur!,
     send: (command) => send({ type: 'command', command }),
   });
+  debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);

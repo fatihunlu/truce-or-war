@@ -6,7 +6,7 @@ import type { Minimap } from './minimap.js';
 import './ui.css';
 
 export { t, formatNumber } from './i18n/index.js';
-export { debugStore, type BenchResult, type BackendId, type DebugState } from './store.js';
+export { debugActions, debugStore, type BenchResult, type BackendId, type DebugActions, type DebugState } from './store.js';
 export { gameStore, type GameUiState, type DragRect } from './game-store.js';
 export { Minimap, type MinimapHandlers } from './minimap.js';
 

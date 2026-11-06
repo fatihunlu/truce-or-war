@@ -85,3 +85,8 @@
   background: rgb(240 240 200 / 12%);
   pointer-events: none;
 }
+
+.tow-debug-action {
+  margin-top: 6px;
+  font: inherit;
+}

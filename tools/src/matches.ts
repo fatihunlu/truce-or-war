@@ -1,33 +1,47 @@
 /**
  * Headless match runner.
- * Usage: pnpm matches -- --n <count> --seed <seed> [--ticks 1200]
+ * Usage: pnpm matches -- --n <count> --seed <seed> [--ticks 1200] [--units 125]
  *
- * Until the AI exists (M5) a "match" is the real World on a generated map
- * with scripted group orders; it prints the final state hash per seed.
- * The replay-log runner arrives later in M1.
+ * Until the AI exists (M5), a match is the standard World driven by scripted
+ * orders. Each run records a replay to tools/out/replays/, then re-simulates
+ * it from scratch and checks every checkpoint hash.
  */
-import { MAP_GEN } from '@truce-or-war/content';
-import { FX_ONE, createPrng, createWorld, hashState, nextInt, spawnStartingUnits, step, submitCommand } from '@truce-or-war/sim';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
+import { ReplayRecorder, createMatch, scriptedOrders, step, verifyReplay } from '@truce-or-war/sim';
 import { intArg } from './args.js';
 
 const argv = process.argv.slice(2);
 const n = intArg(argv, 'n', 4);
 const seed = intArg(argv, 'seed', 1);
 const ticks = intArg(argv, 'ticks', 1200);
+const units = intArg(argv, 'units', 125);
+const CHECKPOINT = 100;
 
-console.log(`${n} headless runs, ${ticks} ticks each (AI matches arrive in M5)`);
+const outDir = new URL('../out/replays/', import.meta.url);
+mkdirSync(outDir, { recursive: true });
+
+console.log(`${n} headless matches, ${ticks} ticks, ${units} units per side (scripted orders until the M5 AI)`);
+let failures = 0;
 for (let i = 0; i < n; i++) {
   const s = seed + i;
-  const w = createWorld({ seed: s, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: 4, mapGen: MAP_GEN });
-  const sides = spawnStartingUnits(w, 125);
-  const input = createPrng(s ^ 0x6a7c);
-  for (let t = 0; t < ticks; t++) {
-    if (t % 40 === 0) {
-      const p = (t / 40) % 4;
-      const units = sides[p]!.slice(0, 1 + nextInt(input, 30));
-      submitCommand(w, p, { kind: 'move', units, x: nextInt(input, 256 * FX_ONE), y: nextInt(input, 256 * FX_ONE) });
-    }
-    step(w);
+  const setup = { seed: s, playerCount: 4, unitsPerSide: units };
+  const t0 = performance.now();
+  const { world, sides } = createMatch(setup);
+  const rec = new ReplayRecorder(setup);
+  const orders = scriptedOrders(s ^ 0x6a7c, sides);
+  while (world.tick < ticks) {
+    orders(world, rec);
+    if (world.tick % CHECKPOINT === 0) rec.checkpoint(world);
+    step(world);
   }
-  console.log(`  seed ${s}: hash ${hashState(w)}`);
+  const replay = rec.finish(world);
+  const ms = performance.now() - t0;
+  writeFileSync(new URL(`seed-${s}.json`, outDir), JSON.stringify(replay));
+  const v = verifyReplay(replay);
+  if (!v.ok) failures++;
+  const status = v.ok ? 'replay OK' : `REPLAY MISMATCH at tick ${v.firstMismatch?.tick ?? 'final'}`;
+  console.log(`  seed ${s}: hash ${replay.finalHash}  ${replay.commands.length} commands  ${(ms / ticks).toFixed(2)} ms/tick  ${status}`);
 }
+console.log(`replays: tools/out/replays/  failures: ${failures}`);
+if (failures > 0) process.exitCode = 1;

@@ -27,8 +27,10 @@ jobs:
       - run: pnpm test:determinism
       - run: pnpm build
       - run: pnpm bench
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:e2e
+      - run: pnpm test:determinism:browsers
+      - run: pnpm matches -- --n 2 --seed 1 --ticks 600
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

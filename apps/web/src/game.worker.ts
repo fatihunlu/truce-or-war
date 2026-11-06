@@ -3,9 +3,9 @@
  * the human's commands and posts transferable render snapshots and fog.
  * Wall-clock timing lives here, never in sim.
  */
-import { FOG_INTERVAL_TICKS, MAP_GEN, validateContent } from '@truce-or-war/content';
+import { FOG_INTERVAL_TICKS, validateContent } from '@truce-or-war/content';
 import { ENT_STRIDE, TICK_MS, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
-import { createWorld, fogBytes, spawnStartingUnits, step, submitCommand, writeRenderSnapshot, type World } from '@truce-or-war/sim';
+import { ReplayRecorder, createMatch, fogBytes, step, submitCommand, writeRenderSnapshot, type World } from '@truce-or-war/sim';
 
 interface WorkerScope {
   postMessage(message: WorkerToMain, transfer?: Transferable[]): void;
@@ -18,8 +18,11 @@ validateContent();
 const PLAYERS = 4;
 const HUMAN = 0;
 const MAX_CATCH_UP_STEPS = 4;
+/** Replay checkpoint interval: a state hash every 5 seconds of game time. */
+const CHECKPOINT_TICKS = 100;
 
 let world: World | null = null;
+let recorder: ReplayRecorder | null = null;
 let reveal = false;
 let paused = false;
 let nextTickAt = 0;
@@ -61,6 +64,8 @@ function loop(): void {
   } else {
     let steps = 0;
     while (now >= nextTickAt && steps < MAX_CATCH_UP_STEPS) {
+      // Checkpoints are taken just before a step, after that tick's commands arrived.
+      if (w.tick % CHECKPOINT_TICKS === 0) recorder?.checkpoint(w);
       const t0 = performance.now();
       step(w);
       const tickMs = performance.now() - t0;
@@ -81,8 +86,9 @@ scope.onmessage = (e) => {
   switch (msg.type) {
     case 'start': {
       reveal = msg.revealMap;
-      const w = createWorld({ seed: msg.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: PLAYERS, mapGen: MAP_GEN });
-      spawnStartingUnits(w, msg.unitsPerSide);
+      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide };
+      const w = createMatch(setup).world;
+      recorder = new ReplayRecorder(setup);
       world = w;
       const tiles = w.terrain.tiles.slice();
       scope.postMessage(
@@ -90,6 +96,7 @@ scope.onmessage = (e) => {
         [tiles.buffer],
       );
       // First tick computes fog, so the opening snapshot already respects it.
+      recorder.checkpoint(w);
       step(w);
       postSnapshot(w, 0);
       postFog(w);
@@ -98,7 +105,10 @@ scope.onmessage = (e) => {
       break;
     }
     case 'command':
-      if (world) submitCommand(world, HUMAN, msg.command);
+      if (world) recorder?.record(world.tick, submitCommand(world, HUMAN, msg.command));
+      break;
+    case 'requestReplay':
+      if (world && recorder) scope.postMessage({ type: 'replay', replay: recorder.finish(world) });
       break;
     case 'returnBuffer':
       if (msg.ents) entPool.push(msg.ents);

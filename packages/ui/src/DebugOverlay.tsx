@@ -1,5 +1,5 @@
 import { formatNumber, t } from './i18n/index.js';
-import { useDebug, type BenchResult } from './store.js';
+import { debugActions, useDebug, type BenchResult } from './store.js';
 
 function downloadJson(result: BenchResult): void {
   const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
@@ -47,6 +47,11 @@ export function DebugOverlay() {
             {t('bench.download')}
           </button>
         </div>
+      )}
+      {debugActions.downloadReplay && (
+        <button type="button" className="tow-debug-action" data-testid="download-replay" onClick={() => debugActions.downloadReplay?.()}>
+          {t('debug.downloadReplay')}
+        </button>
       )}
       {s.error && <div className="tow-debug-error">{t('app.error', { message: s.error })}</div>}
     </div>

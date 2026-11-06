@@ -11,7 +11,8 @@
     "tick": "Tick #",
     "entities": "Entities",
     "backend": "Backend",
-    "ms": "{{value}} ms"
+    "ms": "{{value}} ms",
+    "downloadReplay": "Download replay"
   },
   "backend": {
     "webgpu": "WebGPU",

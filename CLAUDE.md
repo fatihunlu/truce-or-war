@@ -14,7 +14,10 @@ pnpm lint | pnpm typecheck | pnpm test | pnpm test:determinism
 pnpm test:e2e                # Playwright smoke, bundled Chromium (needs pnpm build)
 pnpm test:e2e:webgpu         # same, installed Chrome with GPU; asserts WebGPU (local only)
 pnpm bench                   # headless sim tick benchmark -> tools/out/bench-sim.json
-pnpm matches -- --n 4 --seed 1
+pnpm matches -- --n 4 --seed 1   # scripted matches; records and re-verifies replays
+pnpm replay -- <file.json>       # verify a replay (e.g. downloaded from the debug overlay)
+pnpm test:determinism:browsers   # fixture replay hashes in Chromium, Firefox, WebKit (needs pnpm build)
+pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture deliberately
 pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
 pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
 ```

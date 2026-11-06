@@ -123,7 +123,7 @@ export interface FogMessage {
   readonly fog: Uint8Array;
 }
 
-export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage;
+export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage;
 
 /* ------------------------------- main -> Worker ------------------------------ */
 
@@ -153,4 +153,48 @@ export interface PauseMessage {
   readonly paused: boolean;
 }
 
-export type MainToWorker = StartMessage | CommandMessage | ReturnBufferMessage | PauseMessage;
+export type MainToWorker = StartMessage | CommandMessage | ReturnBufferMessage | PauseMessage | RequestReplayMessage;
+
+/* ---------------------------------------------------------------------------
+ * Replay log: everything needed to reproduce a match bit for bit.
+ * ------------------------------------------------------------------------- */
+
+export const REPLAY_VERSION = 1;
+
+export interface MatchSetup {
+  readonly seed: number;
+  readonly playerCount: number;
+  readonly unitsPerSide: number;
+}
+
+/** A scheduled command plus the tick it was issued on. */
+export interface ReplayCommand extends ScheduledCommand {
+  readonly issued: number;
+}
+
+export interface ReplayCheckpoint {
+  readonly tick: number;
+  readonly hash: string;
+}
+
+export interface Replay {
+  readonly version: number;
+  /** Fingerprint of the content data the match ran with. */
+  readonly content: string;
+  readonly setup: MatchSetup;
+  /** Ticks simulated. */
+  readonly ticks: number;
+  readonly commands: readonly ReplayCommand[];
+  /** State hash after the given tick count, ascending. */
+  readonly checkpoints: readonly ReplayCheckpoint[];
+  readonly finalHash: string;
+}
+
+export interface RequestReplayMessage {
+  readonly type: 'requestReplay';
+}
+
+export interface ReplayMessage {
+  readonly type: 'replay';
+  readonly replay: Replay;
+}
