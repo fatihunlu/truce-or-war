@@ -90,6 +90,12 @@ function visitState(w: World, out: Sink): void {
     out(p.length);
     for (const v of p) out(v);
   }
+
+  // Fog of war: visible and explored bitsets per side.
+  for (let p = 0; p < w.playerCount; p++) {
+    for (const v of w.fog.visible[p]!) out(v);
+    for (const v of w.fog.explored[p]!) out(v);
+  }
 }
 
 /* ------------------------------- hashing -------------------------------- */
@@ -222,6 +228,13 @@ export function restoreWorld(bytes: Uint8Array): World {
     const path = new Int32Array(len);
     for (let k = 0; k < len; k++) path[k] = i32();
     w.nav.paths[slot] = path;
+  }
+
+  for (let pl = 0; pl < playerCount; pl++) {
+    const vis = w.fog.visible[pl]!;
+    const exp = w.fog.explored[pl]!;
+    for (let k = 0; k < vis.length; k++) vis[k] = u32();
+    for (let k = 0; k < exp.length; k++) exp[k] = u32();
   }
   if (p !== count) throw new RangeError('snapshot: trailing data');
   return w;

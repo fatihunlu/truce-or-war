@@ -2,7 +2,6 @@
  * Rendering entry point. Reads snapshots; holds no gameplay authority.
  */
 import { Color, DirectionalLight, Group, HemisphereLight, Scene, WebGPURenderer } from 'three/webgpu';
-import { TEAM_COUNT } from '@truce-or-war/content';
 import type { InitMessage } from '@truce-or-war/protocol';
 import { CameraController } from './camera.js';
 import { SKY_COLOR } from './palette.js';
@@ -11,17 +10,24 @@ import { createUnits } from './units.js';
 
 export type Backend = 'webgpu' | 'webgl2';
 
+export interface Snapshot {
+  readonly ents: Int32Array;
+  readonly count: number;
+}
+
 export interface GameView {
   readonly backend: Backend;
-  /** Draws a frame. `dt` in seconds; `alpha` blends prev to cur snapshot. */
-  frame(dt: number, prev: Int32Array, cur: Int32Array, alpha: number): void;
+  /** Draws a frame and returns the number of units drawn. `alpha` blends prev to cur. */
+  frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number): number;
+  setFog(fog: Uint8Array): void;
   resize(): void;
   dispose(): void;
 }
 
 export interface ViewOptions {
   readonly forceWebGL: boolean;
-  readonly terrainSeed: number;
+  /** Seed for cosmetic variation only. */
+  readonly cosmeticSeed: number;
   /** Start zoomed out over the whole map (used by the benchmark). */
   readonly overview: boolean;
 }
@@ -40,15 +46,17 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   scene.add(sun);
 
   const { width, height } = init.map;
-  const terrain = createTerrain(width, height, opts.terrainSeed);
-  terrain.setTerritory(stubTerritory(width, height, TEAM_COUNT, 44));
+  const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed);
+  terrain.setTerritory(stubTerritory(width, height, init.starts, 30));
   scene.add(terrain.group);
 
   const unitGroup = new Group();
   scene.add(unitGroup);
-  const units = createUnits(unitGroup, init.kinds, init.teams, terrain.heightfield);
+  const units = createUnits(unitGroup, init.capacity, terrain.heightfield);
 
   const cam = new CameraController(canvas, width, height, opts.overview);
+  const home = init.starts[init.humanPlayer];
+  if (home && !opts.overview) cam.focusOn(home.x, home.y);
 
   const resize = (): void => {
     const w = canvas.clientWidth;
@@ -62,9 +70,11 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     backend,
     frame(dt, prev, cur, alpha) {
       cam.update(dt);
-      units.update(prev, cur, alpha);
+      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha);
       renderer.render(scene, cam.camera);
+      return drawn;
     },
+    setFog: (fog) => terrain.setFog(fog),
     resize,
     dispose() {
       cam.dispose();

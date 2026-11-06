@@ -1,14 +1,15 @@
 /**
- * App composition: starts the sim Worker, the renderer and the UI overlay.
+ * App composition: starts the game Worker, the renderer and the UI overlay.
  *
  * URL flags:
  *   ?webgl2        force the WebGL2 backend
- *   ?bench[=60]    run a benchmark for N seconds (default 60) and produce JSON
- *   ?count=500     entity count
- *   ?seed=1        simulation seed
+ *   ?bench[=60]    run a benchmark for N seconds (default 60) and produce JSON; implies ?reveal
+ *   ?units=125     starting units per side (4 sides)
+ *   ?seed=1        match seed
+ *   ?reveal        debug: no fog, show every unit
  */
-import { TICK_MS, type MainToWorker, type WorkerToMain, type InitMessage } from '@truce-or-war/protocol';
-import { createGameView } from '@truce-or-war/render';
+import { TICK_MS, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
+import { createGameView, type Snapshot } from '@truce-or-war/render';
 import { debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { BenchRecorder } from './bench.js';
 import './main.css';
@@ -21,11 +22,13 @@ declare global {
 }
 
 const params = new URLSearchParams(location.search);
+const benchS = params.has('bench') ? Number(params.get('bench')) || 60 : 0;
 const flags = {
   forceWebGL: params.has('webgl2'),
-  benchS: params.has('bench') ? Number(params.get('bench')) || 60 : 0,
-  count: Math.min(5000, Math.max(1, Number(params.get('count')) || 500)),
+  benchS,
+  unitsPerSide: Math.min(1000, Math.max(1, Number(params.get('units')) || 125)),
   seed: Number(params.get('seed')) || 1,
+  reveal: params.has('reveal') || benchS > 0,
 };
 
 const STATS_INTERVAL_MS = 250;
@@ -35,12 +38,13 @@ async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   mountUi(document.getElementById('ui')!);
 
-  const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' });
   const send = (msg: MainToWorker, transfer: Transferable[] = []): void => worker.postMessage(msg, transfer);
 
   let init: InitMessage | null = null;
-  let prev: Int32Array | null = null;
-  let cur: Int32Array | null = null;
+  let prev: Snapshot | null = null;
+  let cur: Snapshot | null = null;
+  let pendingFog: Uint8Array | null = null;
   let curAt = 0;
   let tick = 0;
   let tickMsSum = 0;
@@ -50,29 +54,37 @@ async function start(): Promise<void> {
   const ready = new Promise<void>((resolve) => {
     worker.onmessage = (e: MessageEvent<WorkerToMain>) => {
       const msg = e.data;
-      if (msg.type === 'init') {
-        init = msg;
-        return;
+      switch (msg.type) {
+        case 'init':
+          init = msg;
+          return;
+        case 'fog':
+          if (pendingFog) send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
+          pendingFog = msg.fog;
+          return;
+        case 'snapshot': {
+          if (prev && prev !== cur) send({ type: 'returnBuffer', ents: prev.ents }, [prev.ents.buffer]);
+          const snap: Snapshot = { ents: msg.ents, count: msg.count };
+          prev = cur ?? snap;
+          cur = snap;
+          curAt = performance.now();
+          tick = msg.tick;
+          if (msg.tick > 1) {
+            tickMsSum += msg.tickMs;
+            tickCount++;
+            bench?.recordTick(msg.tickMs);
+          }
+          resolve();
+        }
       }
-      if (prev && prev !== cur) send({ type: 'returnBuffer', positions: prev }, [prev.buffer]);
-      prev = cur ?? msg.positions;
-      cur = msg.positions;
-      curAt = performance.now();
-      tick = msg.tick;
-      if (msg.tick > 0) {
-        tickMsSum += msg.tickMs;
-        tickCount++;
-        bench?.recordTick(msg.tickMs);
-      }
-      resolve();
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, count: flags.count });
+  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal });
   await ready;
 
-  const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, terrainSeed: flags.seed, overview: flags.benchS > 0 });
-  debugStore.setState({ backend: view.backend, entities: init!.count });
+  const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
+  debugStore.setState({ backend: view.backend });
   window.addEventListener('resize', () => view.resize());
   document.addEventListener('visibilitychange', () => send({ type: 'pause', paused: document.hidden }));
 
@@ -81,13 +93,19 @@ async function start(): Promise<void> {
   let statsAt = last;
   let statFrames = 0;
   let statFrameMs = 0;
+  let drawn = 0;
   let benchDone = false;
 
   const frame = (now: number): void => {
     const dt = now - last;
     last = now;
+    if (pendingFog) {
+      view.setFog(pendingFog);
+      send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
+      pendingFog = null;
+    }
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
-    view.frame(dt / 1000, prev!, cur!, alpha);
+    drawn = view.frame(dt / 1000, prev!, cur!, alpha);
 
     statFrames++;
     statFrameMs += dt;
@@ -96,7 +114,7 @@ async function start(): Promise<void> {
       secondsLeft = bench.recordFrame(now, dt, firstFrameAt);
       if (secondsLeft === 0) {
         benchDone = true;
-        const result = bench.result(view.backend, init!.count, canvas);
+        const result = bench.result(view.backend, drawn, canvas);
         window.__towBench = result;
         console.info('[bench]', JSON.stringify(result));
         debugStore.setState({ bench: { status: 'done', result } });
@@ -108,6 +126,7 @@ async function start(): Promise<void> {
         frameMs: statFrameMs / statFrames,
         tickMs: tickCount > 0 ? tickMsSum / tickCount : 0,
         tick,
+        entities: drawn,
         ...(secondsLeft > 0 ? { bench: { status: 'running', secondsLeft: Math.ceil(secondsLeft) } as const } : {}),
       });
       statsAt = now;

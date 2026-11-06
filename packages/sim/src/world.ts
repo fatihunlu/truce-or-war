@@ -9,6 +9,7 @@ import { C_MOVER, C_OWNED, C_POSITION, C_UNIT, clearSlot, createColumns, type Co
 import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type EntityStore, type Handle } from './ecs/entities.js';
 import { generateMap } from './map/generate.js';
 import { createNavState, releaseNav, type NavState } from './nav/orders.js';
+import { createFog, type FogState } from './systems/fog.js';
 import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
@@ -26,6 +27,8 @@ export interface World {
   readonly cols: Columns;
   /** Paths and flow fields; see nav/orders.ts for what is hashed. */
   readonly nav: NavState;
+  /** Fog of war per side. */
+  readonly fog: FogState;
   /** Next command sequence number per player. */
   readonly nextSeq: Uint32Array;
   /** Pending commands, kept sorted by (tick, player, seq). */
@@ -70,6 +73,7 @@ export function createWorld(opts: WorldOptions): World {
     entities: createEntityStore(capacity),
     cols: createColumns(capacity),
     nav: createNavState(terrain, capacity),
+    fog: createFog(map.width, map.height, opts.playerCount),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],
   };

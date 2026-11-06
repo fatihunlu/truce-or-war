@@ -31,12 +31,12 @@ async function distinctColours(page: Page): Promise<number> {
 }
 
 for (const [name, query, expected] of [
-  ['forced WebGL2', '?webgl2', 'WebGL2'],
-  ['default backend', '', null],
+  ['forced WebGL2', '?webgl2&reveal', 'WebGL2'],
+  ['default backend', '?reveal', null],
 ] as const) {
   test(`renders with ${name}`, async ({ page }, info) => {
     const errors = await collectErrors(page);
-    await page.goto(`/${query}`);
+    await page.goto(`/${query}`); // ?reveal: every unit is drawn, so the count is exact
     const backend = page.getByTestId('debug-backend');
     await expect(backend).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
     const want = expected ?? (info.project.name === 'webgpu-chrome' ? 'WebGPU' : null);
