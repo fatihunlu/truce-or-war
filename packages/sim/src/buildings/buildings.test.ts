@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_KINDS, ECONOMY, TILE, TILE_MINE_SITE, resourceIndex } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, MAP_GEN, TILE, TILE_MINE_SITE, resourceIndex } from '@truce-or-war/content';
 import { C_CAPITAL, C_COMPLETE } from '../ecs/columns.js';
 import { handleOf, slotOf } from '../ecs/entities.js';
 import { submitCommand } from '../commands.js';
@@ -191,29 +191,30 @@ describe('construction and repair', () => {
 describe('territory', () => {
   it('claims a disc around finished cities and forts; unfinished forts claim nothing', () => {
     const { w } = base();
+    // Capital centre (20.5, 20.5), city border radius 16.
     expect(w.territory[20 * W + 20]).toBe(0);
-    expect(w.territory[20 * W + 30]).toBe(0);
-    expect(w.territory[20 * W + 33]).toBe(NO_OWNER);
+    expect(w.territory[20 * W + 36]).toBe(0);
+    expect(w.territory[20 * W + 38]).toBe(NO_OWNER);
     const before = w.territory.filter((o) => o === 0).length;
-    const fort = spawnBuilding(w, 0, FORT, 28, 19, { complete: false });
+    const fort = spawnBuilding(w, 0, FORT, 34, 19, { complete: false });
     recomputeTerritory(w);
     expect(w.territory.filter((o) => o === 0).length).toBe(before);
     w.cols.mask[slotOf(fort)] = w.cols.mask[slotOf(fort)]! | C_COMPLETE;
     recomputeTerritory(w);
-    expect(w.territory[20 * W + 37]).toBe(0);
+    expect(w.territory[20 * W + 42]).toBe(0);
     removeBuilding(w, fort);
-    expect(w.territory[20 * W + 37]).toBe(NO_OWNER);
+    expect(w.territory[20 * W + 42]).toBe(NO_OWNER);
   });
 
   it('keeps contested tiles with their current owner while it still covers them', () => {
     const { w } = base();
-    spawnBuilding(w, 1, CITY, 34, 19, { complete: true });
+    spawnBuilding(w, 1, CITY, 44, 19, { complete: true });
     recomputeTerritory(w);
-    // x = 29 is nearer side 1, but side 0 owned it first and still covers it.
-    expect(w.territory[20 * W + 29]).toBe(0);
-    expect(w.territory[20 * W + 33]).toBe(1);
+    // x = 33 is nearer side 1 (12 tiles vs 13), but side 0 owned it first and still covers it.
+    expect(w.territory[20 * W + 33]).toBe(0);
+    expect(w.territory[20 * W + 40]).toBe(1);
     removeBuilding(w, handleOf(w.entities, capitalSlot(w, 0)));
-    expect(w.territory[20 * W + 29]).toBe(1);
+    expect(w.territory[20 * W + 33]).toBe(1);
   });
 });
 
@@ -247,5 +248,40 @@ describe('standard match setup', () => {
     stepN(w, 300);
     stepN(r, 300);
     expect(hashState(r)).toBe(hashState(w));
+  });
+});
+
+describe('home area is buildable on generated maps', () => {
+  /** Every footprint origin within `r` tiles of the start where placement is ok. */
+  function validSpots(w: World, player: number, kind: number, r: number): [number, number][] {
+    const s = w.terrain.starts[player]!;
+    const out: [number, number][] = [];
+    for (let y = s.y - r; y <= s.y + r; y++) for (let x = s.x - r; x <= s.x + r; x++) if (checkPlacement(w, player, kind, x, y).code === 'ok') out.push([x, y]);
+    return out;
+  }
+
+  it.each([3, 17, 42])('seed %i: each side can mine all home sites, cut timber and found a second city', (seed) => {
+    const { world: w } = createMatch({ seed, playerCount: 4, unitsPerSide: 0 });
+    for (let p = 0; p < 4; p++) {
+      rich(w, p);
+      const s = w.terrain.starts[p]!;
+      // Each home mine site is covered by at least one valid mine footprint.
+      const mines = validSpots(w, p, MINE, 14);
+      const covered = new Set<number>();
+      for (const [x, y] of mines) {
+        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (w.terrain.tiles[(y + dy) * w.map.width + x + dx]! & TILE_MINE_SITE) covered.add((y + dy) * w.map.width + x + dx);
+      }
+      let homeSites = 0;
+      for (let y = s.y - 16; y <= s.y + 16; y++) {
+        for (let x = s.x - 16; x <= s.x + 16; x++) {
+          const i = y * w.map.width + x;
+          if ((w.terrain.tiles[i]! & TILE_MINE_SITE) && (x - s.x) ** 2 + (y - s.y) ** 2 <= MAP_GEN.resourceRadius ** 2) homeSites++;
+        }
+      }
+      expect(homeSites, `side ${p} home mine sites`).toBe(3);
+      expect(covered.size, `side ${p} minable home sites`).toBeGreaterThanOrEqual(homeSites);
+      expect(validSpots(w, p, CAMP, 14).length, `side ${p} camp spots`).toBeGreaterThan(0);
+      expect(validSpots(w, p, CITY, 16).length, `side ${p} second city spots`).toBeGreaterThan(0);
+    }
   });
 });

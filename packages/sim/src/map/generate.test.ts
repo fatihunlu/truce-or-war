@@ -31,7 +31,7 @@ describe('map generation', () => {
     expect({ hash: tileHash(terrain.tiles), starts: terrain.starts, attempt }).toMatchInlineSnapshot(`
       {
         "attempt": 1,
-        "hash": 2133745240,
+        "hash": 2531816037,
         "starts": [
           {
             "x": 54,

@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
+import type { DigestMessage } from '@truce-or-war/protocol';
 
 export interface DragRect {
   readonly x0: number;
@@ -14,11 +15,17 @@ export interface GameUiState {
   readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[] };
   /** Box-selection rectangle in client pixels while dragging. */
   readonly drag: DragRect | null;
+  /** Latest economy digest from the Worker. */
+  readonly economy: DigestMessage | null;
+  /** Building placement mode: kind being placed and the latest placement code. */
+  readonly placing: { readonly building: number; readonly code: string } | null;
 }
 
 export const gameStore = createStore<GameUiState>(() => ({
   selection: { count: 0, byKind: [] },
   drag: null,
+  economy: null,
+  placing: null,
 }));
 
 export function useGame<T>(selector: (s: GameUiState) => T): T {

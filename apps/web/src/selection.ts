@@ -3,7 +3,10 @@
  * from the render snapshot and a CPU tile grid, never per-instance raycasts.
  * Only the local side's units are selectable.
  */
-import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, metaKind, metaOwner } from '@truce-or-war/protocol';
+import { BUILDING_KINDS } from '@truce-or-war/content';
+import {
+  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, metaKind, metaOwner,
+} from '@truce-or-war/protocol';
 
 export interface SnapshotView {
   readonly ents: Int32Array;
@@ -19,14 +22,14 @@ export interface Rect {
 
 export type ToScreen = (x: number, z: number) => { x: number; y: number; inFront: boolean };
 
-/** Calls fn for each of `owner`'s units in the snapshot. Positions in tile units. */
+/** Calls fn for each of `owner` units (not buildings) in the snapshot. Positions in tile units. */
 export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: number, kind: number, x: number, z: number) => void): void {
   for (let i = 0; i < snap.count; i++) {
     const o = i * ENT_STRIDE;
     const h = snap.ents[o + ENT_HANDLE]!;
     if (h === 0) continue;
     const meta = snap.ents[o + ENT_META]!;
-    if (metaOwner(meta) !== owner) continue;
+    if (metaOwner(meta) !== owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue;
     fn(h, metaKind(meta), snap.ents[o + ENT_X]! / FX_ONE, snap.ents[o + ENT_Y]! / FX_ONE);
   }
 }
@@ -165,4 +168,26 @@ export class ControlGroups {
   pruneAll(present: ReadonlySet<number>): void {
     for (let i = 0; i < this.groups.length; i++) this.groups[i] = prune(this.groups[i]!, present);
   }
+}
+
+/**
+ * Handle of the visible building whose footprint contains (x, z), or 0.
+ * `owner` -1 accepts any side's building (inspection); otherwise only that side.
+ */
+export function pickBuilding(snap: SnapshotView, owner: number, x: number, z: number): number {
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    if (h === 0) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) === 0) continue;
+    if (owner >= 0 && metaOwner(meta) !== owner) continue;
+    const k = BUILDING_KINDS[metaKind(meta)];
+    if (!k) continue;
+    const half = k.size / 2;
+    const cx = snap.ents[o + ENT_X]! / FX_ONE;
+    const cz = snap.ents[o + ENT_Y]! / FX_ONE;
+    if (Math.abs(x - cx) <= half && Math.abs(z - cz) <= half) return h;
+  }
+  return 0;
 }

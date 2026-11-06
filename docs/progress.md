@@ -9,7 +9,7 @@
 2. [x] `buildings`: building entities, footprints blocking movement with flow refresh, placement rules with codes, construction, repair, terraced cost (decision 0014).
 3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
 4. [x] `gathering-and-production`: worker buildings, market income, commerce limit with exact remainders, training queues with terraced prices and population, cancel, smart citizens (decision 0015).
-5. [ ] `protocol-and-render`: buildings in snapshots, real border overlay, placement preview, UI digest.
+5. [x] `protocol-and-render`: territory, digest and placement messages; building rendering; real borders; building selection and work orders; home-area retune so mines, camps and a second city fit inside the borders (decision 0016).
 6. [ ] `economy-ui`: resource bar, build menu with placement ghost, idle-citizen button, city panel, production queue.
 7. [ ] `pacing`: scripted economy run with metrics, tuning pass, gate report.
 
@@ -19,7 +19,7 @@
 - Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
 - Library and research come in M3; Culture Center and Police Station in M4.
 
-**Next step:** `protocol-and-render`.
+**Next step:** `economy-ui`.
 
 ## Known issues
 
@@ -27,7 +27,7 @@
 - The in-browser tick time is coarse (about 0.1 ms resolution in Workers). Use `pnpm bench` for precise numbers.
 - `pnpm matches` drives matches with scripted orders until the M5 AI exists.
 - Command latency is about 150 ms: the 2-tick input delay plus one tick of interpolation. There is no instant click feedback (such as a move marker) yet.
-- Territory is still the M0 stub (discs around starts). The real territory grid arrives in M2.
+- Enemy buildings are shown only while in sight (no "last seen" memory yet).
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 17 ms (decision 0009). Average is far below budget; optimise if AI order volume grows.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
 

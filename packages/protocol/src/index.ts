@@ -170,7 +170,7 @@ export interface FogMessage {
   readonly fog: Uint8Array;
 }
 
-export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage;
+export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage | TerritoryMessage | DigestMessage | PlacementMessage;
 
 /* ------------------------------- main -> Worker ------------------------------ */
 
@@ -200,7 +200,14 @@ export interface PauseMessage {
   readonly paused: boolean;
 }
 
-export type MainToWorker = StartMessage | CommandMessage | ReturnBufferMessage | PauseMessage | RequestReplayMessage;
+export type MainToWorker =
+  | StartMessage
+  | CommandMessage
+  | ReturnBufferMessage
+  | PauseMessage
+  | RequestReplayMessage
+  | InspectMessage
+  | QueryPlacementMessage;
 
 /* ---------------------------------------------------------------------------
  * Replay log: everything needed to reproduce a match bit for bit.
@@ -244,4 +251,92 @@ export interface RequestReplayMessage {
 export interface ReplayMessage {
   readonly type: 'replay';
   readonly replay: Replay;
+}
+
+/* ---------------------------------------------------------------------------
+ * Economy UI: territory, digest, building inspection and placement preview.
+ * ------------------------------------------------------------------------- */
+
+/** Owner per tile (255 = none), sent when territory changes. `owners` is transferred. */
+export interface TerritoryMessage {
+  readonly type: 'territory';
+  readonly owners: Uint8Array;
+}
+
+export interface TrainOption {
+  /** Unit kind index. */
+  readonly unit: number;
+  /** Current terraced price, whole units per resource (content RESOURCES order). */
+  readonly price: readonly number[];
+  /** 'ok' or a train.* code. */
+  readonly code: string;
+}
+
+export interface BuildingInfo {
+  readonly handle: number;
+  /** Building kind index. */
+  readonly kind: number;
+  readonly owner: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly complete: boolean;
+  readonly capital: boolean;
+  /** Construction progress, 0..1000. */
+  readonly progressMilli: number;
+  readonly workers: number;
+  readonly maxWorkers: number;
+  /** Queued unit kinds; the first is in progress. */
+  readonly queue: readonly number[];
+  /** Progress of the first queue entry, 0..1000. */
+  readonly queueMilli: number;
+  readonly trains: readonly TrainOption[];
+  /** City centre only: buildings that belong to it, by building kind index. */
+  readonly cityBuildings: readonly (readonly [number, number])[];
+}
+
+export interface BuildOption {
+  readonly building: number;
+  /** Current terraced price, whole units per resource. */
+  readonly price: readonly number[];
+}
+
+/** Throttled summary of the local side's economy for the HUD. */
+export interface DigestMessage {
+  readonly type: 'digest';
+  readonly tick: number;
+  /** Whole units per resource, content RESOURCES order. */
+  readonly stock: readonly number[];
+  /** Current income per minute after the commerce limit. */
+  readonly rates: readonly number[];
+  readonly commerce: readonly number[];
+  readonly pop: number;
+  readonly popCap: number;
+  /** Idle citizen handles, ascending. */
+  readonly idle: readonly number[];
+  readonly smartCitizens: boolean;
+  readonly cities: number;
+  readonly cityLimit: number;
+  readonly build: readonly BuildOption[];
+  readonly inspected: BuildingInfo | null;
+}
+
+/** Answer to a placement query; `code` is 'ok' or a place.* code. */
+export interface PlacementMessage {
+  readonly type: 'placement';
+  readonly id: number;
+  readonly code: string;
+}
+
+export interface InspectMessage {
+  readonly type: 'inspect';
+  /** Building handle to describe in the digest, or 0 for none. */
+  readonly handle: number;
+}
+
+export interface QueryPlacementMessage {
+  readonly type: 'queryPlacement';
+  readonly id: number;
+  readonly building: number;
+  readonly tileX: number;
+  readonly tileY: number;
 }

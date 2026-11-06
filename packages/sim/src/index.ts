@@ -23,3 +23,4 @@ export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
 export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';
 export { checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
+export { buildDigest } from './digest.js';

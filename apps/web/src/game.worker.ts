@@ -5,7 +5,9 @@
  */
 import { FOG_INTERVAL_TICKS, validateContent } from '@truce-or-war/content';
 import { ENT_STRIDE, TICK_MS, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
-import { ReplayRecorder, createMatch, fogBytes, step, submitCommand, writeRenderSnapshot, type World } from '@truce-or-war/sim';
+import {
+  ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, step, submitCommand, writeRenderSnapshot, type World,
+} from '@truce-or-war/sim';
 
 interface WorkerScope {
   postMessage(message: WorkerToMain, transfer?: Transferable[]): void;
@@ -20,9 +22,14 @@ const HUMAN = 0;
 const MAX_CATCH_UP_STEPS = 4;
 /** Replay checkpoint interval: a state hash every 5 seconds of game time. */
 const CHECKPOINT_TICKS = 100;
+/** HUD digest every 5 ticks (4 Hz); territory change check every 10 ticks. */
+const DIGEST_TICKS = 5;
+const TERRITORY_TICKS = 10;
 
 let world: World | null = null;
 let recorder: ReplayRecorder | null = null;
+let inspected = 0;
+let territorySum = -1;
 let reveal = false;
 let paused = false;
 let nextTickAt = 0;
@@ -55,6 +62,21 @@ function postFog(w: World): void {
   scope.postMessage({ type: 'fog', tick: w.tick, fog }, [fog.buffer]);
 }
 
+function territoryChecksum(w: World): number {
+  let h = 0x811c9dc5;
+  for (const b of w.territory) h = Math.imul(h ^ b, 0x01000193);
+  return h >>> 0;
+}
+
+function postTerritory(w: World): void {
+  const sum = territoryChecksum(w);
+  if (sum === territorySum) return;
+  territorySum = sum;
+  // Borders of other sides are drawn under fog on the main thread, so no filtering is needed here.
+  const owners = w.territory.slice();
+  scope.postMessage({ type: 'territory', owners }, [owners.buffer]);
+}
+
 function loop(): void {
   const w = world;
   if (!w) return;
@@ -72,6 +94,8 @@ function loop(): void {
       postSnapshot(w, tickMs);
       // Fog is recomputed on ticks divisible by the interval; w.tick is now one past it.
       if ((w.tick - 1) % FOG_INTERVAL_TICKS === 0) postFog(w);
+      if (w.tick % DIGEST_TICKS === 0) scope.postMessage(buildDigest(w, HUMAN, inspected));
+      if (w.tick % TERRITORY_TICKS === 0) postTerritory(w);
       nextTickAt += TICK_MS;
       steps++;
     }
@@ -100,12 +124,21 @@ scope.onmessage = (e) => {
       step(w);
       postSnapshot(w, 0);
       postFog(w);
+      postTerritory(w);
+      scope.postMessage(buildDigest(w, HUMAN, inspected));
       nextTickAt = performance.now() + TICK_MS;
       loop();
       break;
     }
     case 'command':
       if (world) recorder?.record(world.tick, submitCommand(world, HUMAN, msg.command));
+      break;
+    case 'inspect':
+      inspected = msg.handle;
+      if (world) scope.postMessage(buildDigest(world, HUMAN, inspected));
+      break;
+    case 'queryPlacement':
+      if (world) scope.postMessage({ type: 'placement', id: msg.id, code: checkPlacement(world, HUMAN, msg.building, msg.tileX, msg.tileY).code });
       break;
     case 'requestReplay':
       if (world && recorder) scope.postMessage({ type: 'replay', replay: recorder.finish(world) });

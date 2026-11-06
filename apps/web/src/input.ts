@@ -6,7 +6,8 @@
  * Controls
  *   left click / drag        select (Shift: toggle / add)
  *   double click             select all own units of that kind on screen
- *   right click              move selection
+ *   left click building      select a building (shows its panel)
+ *   right click              move selection; on an own building: citizens build, repair or work there
  *   Ctrl+0..9 or Alt+0..9    assign control group (Chrome reserves Ctrl+1..8 for tabs)
  *   0..9                     recall group; press twice quickly to centre the camera
  *   Escape                   clear selection
@@ -14,7 +15,9 @@
 import { FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
-import { ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, prune, unitsInRect, type SnapshotView } from './selection.js';
+import {
+  ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, pickBuilding, prune, unitsInRect, type SnapshotView,
+} from './selection.js';
 
 const DRAG_THRESHOLD_PX = 5;
 const PICK_RADIUS_TILES = 0.9;
@@ -29,10 +32,14 @@ export interface InputDeps {
   /** Current render snapshot. */
   snapshot(): SnapshotView;
   send(command: Command): void;
+  /** Ask the Worker to describe a building in the digest (0 = none). */
+  inspect(handle: number): void;
 }
 
 export class InputController {
   selection: Set<number> = new Set();
+  /** Selected building handle (0 = none); exclusive with unit selection. */
+  selectedBuilding = 0;
   private readonly groups = new ControlGroups();
   private readonly grid: UnitGrid;
   private dragStart: { x: number; y: number } | null = null;
@@ -76,7 +83,14 @@ export class InputController {
 
   private setSelection(next: Set<number>): void {
     this.selection = next;
+    if (next.size > 0) this.selectBuilding(0);
     this.refresh();
+  }
+
+  private selectBuilding(handle: number): void {
+    if (this.selectedBuilding === handle) return;
+    this.selectedBuilding = handle;
+    this.d.inspect(handle);
   }
 
   private onDown(e: MouseEvent): void {
@@ -85,7 +99,10 @@ export class InputController {
       this.dragging = false;
     } else if (e.button === 2) {
       const p = this.d.view.pickGround(e.clientX, e.clientY);
-      if (p) this.orderMove(p.x, p.z);
+      if (!p || this.selection.size === 0) return;
+      const target = pickBuilding(this.d.snapshot(), this.d.owner, p.x, p.z);
+      if (target !== 0) this.d.send({ kind: 'work', units: [...this.selection], target });
+      else this.orderMove(p.x, p.z);
     }
   }
 
@@ -114,8 +131,14 @@ export class InputController {
       this.grid.build(snap, this.d.owner);
       h = this.grid.nearest(p.x, p.z, PICK_RADIUS_TILES);
     }
-    if (h !== 0) this.setSelection(applyPick(this.selection, [h], e.shiftKey));
-    else if (!e.shiftKey) this.setSelection(new Set());
+    if (h !== 0) {
+      this.setSelection(applyPick(this.selection, [h], e.shiftKey));
+      return;
+    }
+    if (e.shiftKey) return;
+    const b = p ? pickBuilding(snap, -1, p.x, p.z) : 0;
+    this.setSelection(new Set());
+    this.selectBuilding(b);
   }
 
   private onDoubleClick(e: MouseEvent): void {
@@ -137,6 +160,7 @@ export class InputController {
   private onKey(e: KeyboardEvent): void {
     if (e.code === 'Escape') {
       this.setSelection(new Set());
+      this.selectBuilding(0);
       return;
     }
     const m = /^Digit(\d)$/.exec(e.code);

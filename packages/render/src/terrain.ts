@@ -203,15 +203,3 @@ export function createTerrain(width: number, height: number, tiles: Uint8Array, 
   };
 }
 
-/** Stub territory until M2: a disc around each start. */
-export function stubTerritory(width: number, height: number, starts: readonly { x: number; y: number }[], radius: number): Uint8Array {
-  const owners = new Uint8Array(width * height).fill(255);
-  starts.forEach((s, t) => {
-    for (let z = Math.max(0, s.y - radius); z < Math.min(height, s.y + radius); z++) {
-      for (let x = Math.max(0, s.x - radius); x < Math.min(width, s.x + radius); x++) {
-        if ((x - s.x) * (x - s.x) + (z - s.y) * (z - s.y) <= radius * radius) owners[z * width + x] = t;
-      }
-    }
-  });
-  return owners;
-}

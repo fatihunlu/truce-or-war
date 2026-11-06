@@ -10,7 +10,7 @@
  */
 import { TICK_MS, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, gameStore, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
 import './main.css';
@@ -50,7 +50,10 @@ async function start(): Promise<void> {
   let cur: Snapshot | null = null;
   let pendingFog: Uint8Array | null = null;
   let lastFog: Uint8Array | null = null;
+  let pendingTerritory: Uint8Array | null = null;
   let curAt = 0;
+  // Set by the build-placement controller; a holder object so callbacks see later assignments.
+  const placement: { listener: ((id: number, code: string) => void) | null } = { listener: null };
   let tick = 0;
   let tickMsSum = 0;
   let tickCount = 0;
@@ -72,6 +75,15 @@ async function start(): Promise<void> {
           URL.revokeObjectURL(a.href);
           return;
         }
+        case 'territory':
+          pendingTerritory = msg.owners;
+          return;
+        case 'digest':
+          gameStore.setState({ economy: msg });
+          return;
+        case 'placement':
+          placement.listener?.(msg.id, msg.code);
+          return;
         case 'fog':
           if (pendingFog) send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
           pendingFog = msg.fog;
@@ -108,6 +120,7 @@ async function start(): Promise<void> {
     capacity: init!.capacity,
     snapshot: () => cur!,
     send: (command) => send({ type: 'command', command }),
+    inspect: (handle) => send({ type: 'inspect', handle }),
   });
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
@@ -128,6 +141,10 @@ async function start(): Promise<void> {
   const frame = (now: number): void => {
     const dt = now - last;
     last = now;
+    if (pendingTerritory) {
+      view.setTerritory(pendingTerritory);
+      pendingTerritory = null;
+    }
     if (pendingFog) {
       view.setFog(pendingFog);
       lastFog ??= new Uint8Array(pendingFog.length);
@@ -136,7 +153,7 @@ async function start(): Promise<void> {
       pendingFog = null;
     }
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
-    drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection);
+    drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
     if (now - minimapAt >= MINIMAP_INTERVAL_MS) {
       minimapAt = now;
       minimap.draw(lastFog, cur!.ents, cur!.count, view.viewCorners());
