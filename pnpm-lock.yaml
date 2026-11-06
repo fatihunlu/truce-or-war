@@ -123,6 +123,9 @@ importers:
 
   tools:
     dependencies:
+      '@truce-or-war/content':
+        specifier: workspace:*
+        version: link:../packages/content
       '@truce-or-war/protocol':
         specifier: workspace:*
         version: link:../packages/protocol

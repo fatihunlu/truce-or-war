@@ -3,9 +3,12 @@
  * snapshots cover it completely. Anything not reachable from World is not
  * gameplay state.
  */
+import type { MapGenConfig } from '@truce-or-war/content';
 import type { MapInfo, ScheduledCommand } from '@truce-or-war/protocol';
 import { C_MOVER, C_OWNED, C_POSITION, C_UNIT, clearSlot, createColumns, type Columns } from './ecs/columns.js';
 import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type EntityStore, type Handle } from './ecs/entities.js';
+import { generateMap } from './map/generate.js';
+import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
 
@@ -15,6 +18,7 @@ export interface World {
   tick: number;
   readonly seed: number;
   readonly map: MapInfo;
+  readonly terrain: Terrain;
   readonly playerCount: number;
   readonly rng: Rng;
   readonly entities: EntityStore;
@@ -30,24 +34,42 @@ export interface WorldOptions {
   readonly map: MapInfo;
   readonly playerCount: number;
   readonly capacity?: number;
+  /** Use this terrain (snapshots, tests). */
+  readonly terrain?: Terrain;
+  /** Generate terrain from the world's map stream. Ignored when `terrain` is given. */
+  readonly mapGen?: MapGenConfig;
+}
+
+/** Terrain of open ground with no start areas. */
+export function openTerrain(map: MapInfo): Terrain {
+  return { width: map.width, height: map.height, tiles: new Uint8Array(map.width * map.height), starts: [] };
 }
 
 export function createWorld(opts: WorldOptions): World {
   if (opts.playerCount < 1 || opts.playerCount > MAX_PLAYERS) throw new RangeError(`invalid player count ${opts.playerCount}`);
   const capacity = opts.capacity ?? 4096;
+  const rng = createRng(opts.seed);
+  let map: MapInfo = { width: opts.map.width, height: opts.map.height };
+  let terrain: Terrain;
+  if (opts.terrain) terrain = opts.terrain;
+  else if (opts.mapGen) {
+    terrain = generateMap(opts.mapGen, rng).terrain;
+    map = { width: terrain.width, height: terrain.height };
+  } else terrain = openTerrain(map);
+  if (terrain.width !== map.width || terrain.height !== map.height) throw new RangeError('terrain size does not match map');
   return {
     tick: 0,
     seed: opts.seed >>> 0,
-    map: { width: opts.map.width, height: opts.map.height },
+    map,
+    terrain,
     playerCount: opts.playerCount,
-    rng: createRng(opts.seed),
+    rng,
     entities: createEntityStore(capacity),
     cols: createColumns(capacity),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],
   };
 }
-
 export interface UnitSpec {
   readonly kind: number;
   readonly owner: number;

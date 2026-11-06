@@ -21,3 +21,4 @@ export const BENCH_KINDS: readonly EntityKind[] = [
 ];
 
 export const TEAM_COUNT = 4;
+export * from './map.js';

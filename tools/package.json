@@ -8,9 +8,11 @@
     "bench": "tsx src/bench.ts",
     "matches": "tsx src/matches.ts",
     "typecheck": "tsc -p .",
-    "gen:trig": "tsx src/gen-trig.ts"
+    "gen:trig": "tsx src/gen-trig.ts",
+    "map-stats": "tsx src/map-stats.ts"
   },
   "dependencies": {
+    "@truce-or-war/content": "workspace:*",
     "@truce-or-war/protocol": "workspace:*",
     "@truce-or-war/sim": "workspace:*"
   },

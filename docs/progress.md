@@ -9,13 +9,13 @@ Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for 
 
 1. [x] `fixed-point-math`: Q16.16, `floorDiv`, `isqrt`, trig tables, `fxAtan2`, named RNG streams (decision 0006).
 2. [x] `ecs-core`: ECS on typed arrays, generation-checked handles, command queue (tick, player, seq) with input delay, tick loop, `hashState()`, snapshot and restore (decision 0007). Node tick with 500 units: 0.04 ms.
-3. [ ] `map-generation`: seeded 256×256 tile map, tile types, four fair starts plus fairness checks.
+3. [x] `map-generation`: seeded 256×256 tile map, 5 tile types and mine sites, four starts normalised to identical targets, validator and generated-map checks over 100 seeds (decision 0008).
 4. [ ] `pathfinding`: A*, flow fields, group movement, separation.
 5. [ ] `fog-and-protocol`: fog of war per side, Worker protocol, renderer integration with interpolation. Replaces the M0 bench world.
 6. [ ] `selection-and-camera`: selection, right-click move, control groups, minimap, camera; `content` Zod schemas and i18n foundation.
 7. [ ] `headless-runner`: Node runner, replay log, cross-browser hash check (Chromium, Firefox, WebKit).
 
-**Next step:** `map-generation`.
+**Next step:** `pathfinding`.
 
 ## Known issues
 

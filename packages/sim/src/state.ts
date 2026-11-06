@@ -9,6 +9,7 @@
 import type { ScheduledCommand } from '@truce-or-war/protocol';
 import { decodeCommand, encodeCommand } from './commands.js';
 import { COLUMN_NAMES } from './ecs/columns.js';
+import type { TilePos } from './map/terrain.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
@@ -25,6 +26,18 @@ function visitState(w: World, out: Sink): void {
   out(w.playerCount);
   out(w.entities.capacity);
   out(w.tick);
+
+  // Terrain: start tiles, then tile bytes packed four per word.
+  const t = w.terrain;
+  out(t.starts.length);
+  for (const s of t.starts) {
+    out(s.x);
+    out(s.y);
+  }
+  const tiles = t.tiles;
+  for (let i = 0; i < tiles.length; i += 4) {
+    out(tiles[i]! | ((tiles[i + 1] ?? 0) << 8) | ((tiles[i + 2] ?? 0) << 16) | ((tiles[i + 3] ?? 0) << 24));
+  }
 
   out(w.rng.states.length);
   for (const s of w.rng.states) out(s);
@@ -124,8 +137,22 @@ export function restoreWorld(bytes: Uint8Array): World {
   const height = u32();
   const playerCount = u32();
   const capacity = u32();
-  const w = createWorld({ seed, map: { width, height }, playerCount, capacity });
-  w.tick = u32();
+  const tick = u32();
+
+  const startCount = u32();
+  const starts: TilePos[] = [];
+  for (let i = 0; i < startCount; i++) starts.push({ x: u32(), y: u32() });
+  const tiles = new Uint8Array(width * height);
+  for (let i = 0; i < tiles.length; i += 4) {
+    const v = u32();
+    tiles[i] = v & 0xff;
+    if (i + 1 < tiles.length) tiles[i + 1] = (v >>> 8) & 0xff;
+    if (i + 2 < tiles.length) tiles[i + 2] = (v >>> 16) & 0xff;
+    if (i + 3 < tiles.length) tiles[i + 3] = v >>> 24;
+  }
+
+  const w = createWorld({ seed, map: { width, height }, playerCount, capacity, terrain: { width, height, tiles, starts } });
+  w.tick = tick;
 
   const streams = u32();
   if (streams !== w.rng.states.length) throw new RangeError('snapshot: RNG stream count mismatch');
