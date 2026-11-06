@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "backend": "webgl2",
+  "durationS": 60,
+  "entities": 500,
+  "frames": 8631,
+  "fpsAvg": 143.8,
+  "fps1Low": 127.5,
+  "frameMs": {
+    "p50": 6.9,
+    "p95": 7,
+    "p99": 7.1,
+    "max": 20.9
+  },
+  "tickMs": {
+    "avg": 0.011,
+    "p95": 0.1,
+    "max": 0.1
+  },
+  "ticks": 1200,
+  "viewport": {
+    "width": 817,
+    "height": 548,
+    "pixelRatio": 1
+  },
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.145.2 Chrome/150.0.7871.250 Electron/43.8.3 Safari/537.36"
+}

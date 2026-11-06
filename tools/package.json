@@ -1,0 +1,21 @@
+{
+  "name": "@truce-or-war/tools",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "bench": "tsx src/bench.ts",
+    "matches": "tsx src/matches.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@truce-or-war/protocol": "workspace:*",
+    "@truce-or-war/sim": "workspace:*"
+  },
+  "devDependencies": {
+    "eslint": "^10.14.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  }
+}

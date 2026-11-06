@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test';
+
+declare global {
+  interface Window {
+    __towBench?: { entities: number; frames: number; ticks: number; backend: string };
+  }
+}
+
+async function collectErrors(page: Page): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  return errors;
+}
+
+/** Counts distinct colours in a screenshot sample to prove the scene drew something. */
+async function distinctColours(page: Page): Promise<number> {
+  const png = await page.locator('#scene').screenshot();
+  return page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const c = new OffscreenCanvas(img.width, img.height);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, img.width, img.height).data;
+    const set = new Set<number>();
+    for (let i = 0; i < d.length; i += 4 * 97) set.add((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!);
+    return set.size;
+  }, png.toString('base64'));
+}
+
+for (const [name, query, expected] of [
+  ['forced WebGL2', '?webgl2', 'WebGL2'],
+  ['default backend', '', null],
+] as const) {
+  test(`renders with ${name}`, async ({ page }, info) => {
+    const errors = await collectErrors(page);
+    await page.goto(`/${query}`);
+    const backend = page.getByTestId('debug-backend');
+    await expect(backend).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
+    const want = expected ?? (info.project.name === 'webgpu-chrome' ? 'WebGPU' : null);
+    if (want) await expect(backend).toHaveText(want);
+    await expect(page.getByTestId('debug-entities')).toHaveText('500');
+    await expect.poll(async () => Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, '')), { timeout: 10_000 }).toBeGreaterThan(20);
+    expect(await distinctColours(page)).toBeGreaterThan(20);
+    info.annotations.push({ type: 'backend', description: (await backend.textContent()) ?? '' });
+    await page.locator('#scene').screenshot({ path: info.outputPath('scene.png') });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('benchmark mode produces a JSON result', async ({ page }) => {
+  test.setTimeout(45_000);
+  await page.goto('/?webgl2&bench=3');
+  await expect(page.getByTestId('bench-done')).toBeVisible({ timeout: 30_000 });
+  const result = await page.evaluate(() => window.__towBench);
+  expect(result?.entities).toBe(500);
+  expect(result?.frames).toBeGreaterThan(0);
+  expect(result?.ticks).toBeGreaterThan(30);
+});

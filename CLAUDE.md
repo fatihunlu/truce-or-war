@@ -1,0 +1,48 @@
+# Truce or War
+
+Browser RTS in TypeScript. The implementation spec is [docs/design/stage-1-brief.md](docs/design/stage-1-brief.md); intent is in [docs/design/stage-1-design.md](docs/design/stage-1-design.md). If they conflict or a requirement cannot work, stop and ask the owner.
+
+Start every session by reading [docs/progress.md](docs/progress.md). Do not start a milestone until the owner approves the previous gate.
+
+## Commands
+
+```
+pnpm install                 # pnpm 11, Node >= 22.18
+pnpm dev                     # Vite dev server (apps/web)
+pnpm build                   # static build to apps/web/dist
+pnpm lint | pnpm typecheck | pnpm test | pnpm test:determinism
+pnpm test:e2e                # Playwright smoke, bundled Chromium (needs pnpm build)
+pnpm test:e2e:webgpu         # same, installed Chrome with GPU; asserts WebGPU (local only)
+pnpm bench                   # headless sim tick benchmark -> tools/out/bench-sim.json
+pnpm matches -- --n 4 --seed 1
+```
+
+App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds, `?count=500`, `?seed=1`.
+
+## Permanent rules
+
+- Everything in English. All UI text via `t()` from `packages/ui/src/i18n/en.json`; content stores IDs and translation keys; `sim` emits codes, never text.
+- No Rise of Nations names, assets, values, tables or layouts. Our own values only.
+- Game rules live only in `packages/sim`. `render`/`ui` read `protocol`/`content` and never import `sim` or `ai`.
+- `sim` and `ai`: no DOM, Three.js, React, timers, `Date`, `performance`, `Math.random`, float trig/pow/sqrt, `**`. Integers or Q16.16 only. ESLint enforces this; `tools/src/lint-boundaries.test.ts` proves it.
+- Determinism: 20 Hz fixed tick, seeded PRNG, iterate in ascending entity ID, commands ordered by (tick, player, seq).
+- Every gameplay rule gets a test; bug fixes get regression tests.
+- New dependency: one-line justification and license in `docs/decisions/0001-dependencies.md` (AGPL-3.0 compatible).
+- Keep command output short (about 30 lines); write details to files.
+- Branch and PR per unit of work; never push to `main`. No parallel agents unless the owner asks.
+- Update `docs/progress.md`, `docs/budget.md` and `docs/decisions/` as you go.
+
+## Architecture
+
+```
+apps/web          composition, Worker bootstrap (wall-clock timing lives here)
+packages/protocol Worker <-> main messages      (no game deps)
+packages/content  data, IDs, translation keys   (no game deps)
+packages/sim      deterministic rules           (content, protocol)
+packages/ai       deterministic AI              (sim, content, protocol)
+packages/render   Three.js WebGPURenderer, TSL  (content, protocol)
+packages/ui       React + Zustand overlay, i18n (content, protocol)
+tools             headless runners, benchmarks
+```
+
+Import Three.js only from `three/webgpu` and `three/tsl` (never `three`), so only one copy is bundled. Shaders are TSL only.

@@ -4,16 +4,13 @@
 
 You are the lead engineer of **Truce or War**, a new browser-based real-time strategy game written in TypeScript. The repository owner is a senior software developer. The owner makes product decisions and verifies the human gates in this brief.
 
-**Language rules**
-
-- Talk to the owner in Turkish.
-- Everything stored in the repository is in English: code, identifiers, comments, commit messages, pull requests, documentation, UI text and content data.
+**Language rule:** Everything is in English: conversation with the owner, code, identifiers, comments, commit messages, pull requests, documentation, UI text and content data.
 
 **First actions, in this order**
 
 1. Read this brief completely, then read `docs/design/stage-1-design.md`. It is the owner's design document. If it is missing, ask the owner for it before continuing.
 2. Save this brief verbatim as `docs/design/stage-1-brief.md`.
-3. Give the owner a short plan for M0, in Turkish, including anything that blocks it.
+3. Give the owner a short plan for M0, including anything that blocks it.
 4. Implement **M0 only**. Do not start a later milestone until the owner approves the previous gate.
 
 **Source of truth:** This brief is the implementation specification. The design document explains intent. If they conflict, or if a requirement cannot work as written, stop and ask. Do not silently change scope.
@@ -486,7 +483,7 @@ Do not implement these. Preserve only the hooks requested above.
 
 ## 11. Gate report format
 
-At the end of every milestone, send the owner this report in Turkish and keep an English copy in `docs/progress.md`:
+At the end of every milestone, send the owner this report and keep a copy in `docs/progress.md`:
 
 1. What was completed.
 2. Evidence: test results, benchmark numbers, hash checks.
