@@ -31,7 +31,7 @@ App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds, `?count=50
 - Every gameplay rule gets a test; bug fixes get regression tests.
 - New dependency: one-line justification and license in `docs/decisions/0001-dependencies.md` (AGPL-3.0 compatible).
 - Keep command output short (about 30 lines); write details to files.
-- Branch from `develop` and open PRs into `develop`, one per unit of work; never push to `main`. No parallel agents unless the owner asks.
+- One branch and one PR into `develop` per milestone (e.g. `m1/simulation-core`), with one commit per planned piece. Never push to `main`. No parallel agents unless the owner asks.
 - Update `docs/progress.md`, `docs/budget.md` and `docs/decisions/` as you go.
 
 ## Architecture
