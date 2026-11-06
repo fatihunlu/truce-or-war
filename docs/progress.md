@@ -38,7 +38,14 @@
   - WebGL2: average 60 FPS, 1% low 59.5 FPS, p99 frame 16.8 ms. Bundled headless Chromium caps animation frames at 60 Hz, so this shows only that 60 is reached.
 - `pnpm bench` (Node, 500 entities, 2,400 ticks): average 0.003 ms per tick against the 10 ms budget. The bench mover is trivial, so this only proves the harness.
 - Determinism: same seed gives the same hash. Golden hashes for the bench world and PRNG are recorded in the tests.
-- CI has not run yet: the branch is not pushed.
+- Owner's 60 s runs ([docs/bench/m0/](bench/m0/)), in the VS Code built-in browser (Electron, Chrome 150) at an 817×548 viewport, pixel ratio 1:
+
+  | Backend | Avg FPS | 1% low | p99 frame | Max frame | Avg tick |
+  |---|---|---|---|---|---|
+  | WebGPU | 143.9 | 134.6 | 7.1 ms | 13.9 ms | 0.008 ms |
+  | WebGL2 | 143.8 | 127.5 | 7.1 ms | 20.9 ms | 0.011 ms |
+
+  Both backends render 500 units at the display cap. These runs were in a small viewport on a fast machine with a 144 Hz display, not a full-screen mid-range laptop, so the laptop check below is still open.
 
 ### 3. How to try it
 
@@ -55,8 +62,8 @@ pnpm dev                     # open the printed URL
 ### 4. What the owner must verify
 
 - [ ] CI passes on GitHub after the branch is pushed.
-- [ ] The scene renders on WebGPU and on forced WebGL2 on your machine.
-- [ ] About 60 FPS with 500 units on a mid-range laptop. Please share both benchmark JSON files.
+- [x] The scene renders on WebGPU and on forced WebGL2 on your machine (owner runs, 2026-11-06).
+- [ ] About 60 FPS with 500 units on a mid-range laptop, in a full-screen browser window.
 
 ### 5. Lines of code
 
@@ -66,7 +73,7 @@ pnpm dev                     # open the printed URL
 
 - TypeScript is pinned to 6.0.3, because typescript-eslint does not support 7.x yet (decision 0002).
 - `pnpm bench` is a Node sim benchmark. The browser benchmark is `?bench`. The brief does not say which one `pnpm bench` should run.
-- Needed from the owner: the budget ceiling before M1, which PR base branch to use (`develop` or `main`), and permission to push.
+- Owner decisions: PRs target `develop`; pushing branches is allowed. Still needed: the budget ceiling before M1.
 
 ### 7. Proposed next step
 
