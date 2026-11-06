@@ -1,7 +1,7 @@
 # Progress
 
 **Current milestone:** M0, foundation and performance spike. Complete and waiting for the owner's gate approval.
-**Next step:** the owner verifies the M0 gate (below) and sets a budget ceiling. Then M1, simulation core.
+**Next step:** the owner verifies the remaining M0 gate items (CI on the PR, mid-range laptop FPS) and approves. Then M1, simulation core.
 
 ## Known issues
 
@@ -73,7 +73,7 @@ pnpm dev                     # open the printed URL
 
 - TypeScript is pinned to 6.0.3, because typescript-eslint does not support 7.x yet (decision 0002).
 - `pnpm bench` is a Node sim benchmark. The browser benchmark is `?bench`. The brief does not say which one `pnpm bench` should run.
-- Owner decisions: PRs target `develop`; pushing branches is allowed. Still needed: the budget ceiling before M1.
+- Owner decisions: PRs target `develop`; pushing branches is allowed; budget is a soft ceiling per milestone, with a pause at 1.5× (decision 0005).
 
 ### 7. Proposed next step
 
