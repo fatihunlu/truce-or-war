@@ -8,9 +8,12 @@ describe('content validation', () => {
   });
 
   it('rejects bad unit data', () => {
-    expect(() => UnitKindSchema.parse({ id: 'Spear Man', nameKey: 'unit.x.name', speedMilli: 1000, sightTiles: 5 })).toThrow();
-    expect(() => UnitKindSchema.parse({ id: 'spearman', nameKey: 'Spearman', speedMilli: 1000, sightTiles: 5 })).toThrow();
-    expect(() => UnitKindSchema.parse({ id: 'spearman', nameKey: 'unit.spearman.name', speedMilli: 1.5, sightTiles: 5 })).toThrow();
+    const unit = { id: 'spearman', nameKey: 'unit.spearman.name', role: 'military', speedMilli: 1000, sightTiles: 5, cost: { food: 10 }, trainTicks: 100, pop: 1, terraceMilli: 0 };
+    expect(() => UnitKindSchema.parse(unit)).not.toThrow();
+    expect(() => UnitKindSchema.parse({ ...unit, id: 'Spear Man' })).toThrow();
+    expect(() => UnitKindSchema.parse({ ...unit, cost: { gold: 5 } })).toThrow();
+    expect(() => UnitKindSchema.parse({ ...unit, nameKey: 'Spearman' })).toThrow();
+    expect(() => UnitKindSchema.parse({ ...unit, speedMilli: 1.5 })).toThrow();
   });
 
   it('rejects inconsistent map settings', () => {

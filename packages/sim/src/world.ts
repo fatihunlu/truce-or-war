@@ -10,6 +10,7 @@ import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type
 import { generateMap } from './map/generate.js';
 import { createNavState, releaseNav, type NavState } from './nav/orders.js';
 import { createFog, type FogState } from './systems/fog.js';
+import { createSides, type Sides } from './sides.js';
 import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
@@ -29,6 +30,8 @@ export interface World {
   readonly nav: NavState;
   /** Fog of war per side. */
   readonly fog: FogState;
+  /** Per-side resources, limits and settings. */
+  readonly sides: Sides;
   /** Next command sequence number per player. */
   readonly nextSeq: Uint32Array;
   /** Pending commands, kept sorted by (tick, player, seq). */
@@ -74,6 +77,7 @@ export function createWorld(opts: WorldOptions): World {
     cols: createColumns(capacity),
     nav: createNavState(terrain, capacity),
     fog: createFog(map.width, map.height, opts.playerCount),
+    sides: createSides(opts.playerCount),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],
   };

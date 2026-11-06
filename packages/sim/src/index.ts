@@ -13,3 +13,4 @@ export { kindSpeed, spawnStartingUnits } from './scenario.js';
 export { writeRenderSnapshot } from './view.js';
 export { createMatch, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
 export { scriptedOrders } from './scripted.js';
+export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf, terracedCost, type Sides } from './sides.js';

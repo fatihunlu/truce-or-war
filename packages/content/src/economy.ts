@@ -1,0 +1,143 @@
+/**
+ * Economy content: resources, buildings and economy settings.
+ * All numbers are our own initial values, tuned through testing.
+ * Rates are per minute of game time (1,200 ticks); costs are whole units.
+ */
+
+/** Resource ids in a fixed order (their index is used in arrays). Append only. */
+export const RESOURCES = ['food', 'timber', 'metal', 'knowledge', 'wealth', 'culture'] as const;
+export type ResourceId = (typeof RESOURCES)[number];
+export const RESOURCE_COUNT = RESOURCES.length;
+
+export function resourceIndex(id: ResourceId): number {
+  return RESOURCES.indexOf(id);
+}
+
+export function resourceNameKey(id: ResourceId): string {
+  return `resource.${id}.name`;
+}
+
+/** A price in whole resource units. Missing resources cost nothing. */
+export type Cost = Partial<Record<ResourceId, number>>;
+
+export type BuildingCategory = 'city' | 'economy' | 'civic' | 'military';
+
+/** Where a building may stand beyond the common rules. */
+export type PlacementRule =
+  /** At least `forestTiles` forest tiles within `radius` of the footprint edge. */
+  | { readonly kind: 'forestNearby'; readonly radius: number; readonly forestTiles: number }
+  /** The footprint must cover a mine site. */
+  | { readonly kind: 'mineSite' };
+
+export interface WorkerSlots {
+  readonly max: number;
+  readonly resource: ResourceId;
+  /** Output per worker per minute. */
+  readonly ratePerMin: number;
+}
+
+export interface BuildingKind {
+  readonly id: string;
+  readonly nameKey: string;
+  readonly category: BuildingCategory;
+  /** Square footprint edge in tiles. */
+  readonly size: number;
+  readonly cost: Cost;
+  /** Construction effort: ticks for a single builder. */
+  readonly buildTicks: number;
+  readonly hp: number;
+  /** Each existing building of this kind raises the price by this much (per mille of base). */
+  readonly terraceMilli: number;
+  /** Must stand inside an own city's economic radius. */
+  readonly needsEconomicRadius: boolean;
+  /** At most this many per city (0 = no per-city limit). */
+  readonly perCity: number;
+  readonly placement?: PlacementRule;
+  readonly workers?: WorkerSlots;
+  readonly passiveIncome?: { readonly resource: ResourceId; readonly perMin: number };
+  /** Tiles of territory this building claims around itself. */
+  readonly territoryRadius?: number;
+  /** Unit ids this building can train. */
+  readonly trains?: readonly string[];
+}
+
+export const BUILDING_KINDS: readonly BuildingKind[] = [
+  {
+    id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
+    cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, terraceMilli: 250,
+    needsEconomicRadius: false, perCity: 0, territoryRadius: 10, trains: ['citizen', 'scout'],
+  },
+  {
+    id: 'farm', nameKey: 'building.farm.name', category: 'economy', size: 2,
+    cost: { timber: 40 }, buildTicks: 300, hp: 400, terraceMilli: 60,
+    needsEconomicRadius: true, perCity: 0, workers: { max: 2, resource: 'food', ratePerMin: 36 },
+  },
+  {
+    id: 'woodcutter_camp', nameKey: 'building.woodcutter_camp.name', category: 'economy', size: 2,
+    cost: { timber: 50 }, buildTicks: 300, hp: 500, terraceMilli: 60,
+    needsEconomicRadius: true, perCity: 0, placement: { kind: 'forestNearby', radius: 4, forestTiles: 8 },
+    workers: { max: 5, resource: 'timber', ratePerMin: 30 },
+  },
+  {
+    id: 'mine', nameKey: 'building.mine.name', category: 'economy', size: 2,
+    cost: { timber: 60, food: 20 }, buildTicks: 400, hp: 600, terraceMilli: 60,
+    needsEconomicRadius: true, perCity: 0, placement: { kind: 'mineSite' },
+    workers: { max: 5, resource: 'metal', ratePerMin: 24 },
+  },
+  {
+    id: 'university', nameKey: 'building.university.name', category: 'civic', size: 3,
+    cost: { timber: 120, wealth: 60 }, buildTicks: 800, hp: 900, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'knowledge', ratePerMin: 18 },
+  },
+  {
+    id: 'market', nameKey: 'building.market.name', category: 'civic', size: 3,
+    cost: { timber: 100, food: 50 }, buildTicks: 700, hp: 800, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1, passiveIncome: { resource: 'wealth', perMin: 30 },
+  },
+  {
+    id: 'fort', nameKey: 'building.fort.name', category: 'military', size: 3,
+    cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2000, terraceMilli: 200,
+    needsEconomicRadius: false, perCity: 0, territoryRadius: 8,
+  },
+];
+
+export interface EconomyConfig {
+  readonly startingStock: Readonly<Record<ResourceId, number>>;
+  /** Commerce limit: the cap on each resource's gathering rate per side, per minute. */
+  readonly commerceLimitPerMin: Readonly<Record<ResourceId, number>>;
+  readonly startingPopCap: number;
+  /** Absolute population cap per side (keeps a 4-side match near 500 units). */
+  readonly maxPopCap: number;
+  readonly startingCityLimit: number;
+  readonly farmsPerCity: number;
+  /** City centres may not stand closer than this to another city centre (tiles, centre to centre). */
+  readonly minCityDistance: number;
+  /** Economic radius around a city centre, in tiles. */
+  readonly economicRadius: number;
+  /** Production queue length per building. */
+  readonly queueLength: number;
+  /** Idle citizens look for work after this many ticks (smart citizens). */
+  readonly smartIdleTicks: number;
+  /** How far an idle citizen looks for work, in tiles. */
+  readonly smartSearchTiles: number;
+  /** At most this many citizens add construction progress to one building. */
+  readonly maxBuilders: number;
+  /** Hit points restored per builder per tick when repairing. */
+  readonly repairPerTick: number;
+}
+
+export const ECONOMY: EconomyConfig = {
+  startingStock: { food: 200, timber: 250, metal: 50, knowledge: 0, wealth: 100, culture: 0 },
+  commerceLimitPerMin: { food: 400, timber: 350, metal: 250, knowledge: 200, wealth: 200, culture: 150 },
+  startingPopCap: 30,
+  maxPopCap: 125,
+  startingCityLimit: 2,
+  farmsPerCity: 6,
+  minCityDistance: 20,
+  economicRadius: 12,
+  queueLength: 5,
+  smartIdleTicks: 60,
+  smartSearchTiles: 14,
+  maxBuilders: 6,
+  repairPerTick: 2,
+};

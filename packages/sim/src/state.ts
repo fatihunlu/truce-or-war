@@ -11,6 +11,7 @@ import { decodeCommand, encodeCommand } from './commands.js';
 import { COLUMN_NAMES } from './ecs/columns.js';
 import type { TilePos } from './map/terrain.js';
 import { restoreFlow } from './nav/orders.js';
+import { SIDE_FIELD_NAMES } from './sides.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
@@ -96,6 +97,9 @@ function visitState(w: World, out: Sink): void {
     for (const v of w.fog.visible[p]!) out(v);
     for (const v of w.fog.explored[p]!) out(v);
   }
+
+  // Per-side state, field by field in table order.
+  for (const name of SIDE_FIELD_NAMES) for (const v of w.sides[name]) out(v);
 }
 
 /* ------------------------------- hashing -------------------------------- */
@@ -235,6 +239,12 @@ export function restoreWorld(bytes: Uint8Array): World {
     const exp = w.fog.explored[pl]!;
     for (let k = 0; k < vis.length; k++) vis[k] = u32();
     for (let k = 0; k < exp.length; k++) exp[k] = u32();
+  }
+
+  for (const name of SIDE_FIELD_NAMES) {
+    const field = w.sides[name];
+    const signed = field instanceof Int32Array;
+    for (let k = 0; k < field.length; k++) field[k] = signed ? i32() : u32();
   }
   if (p !== count) throw new RangeError('snapshot: trailing data');
   return w;

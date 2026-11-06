@@ -68,5 +68,48 @@
   },
   "minimap": {
     "label": "Minimap"
+  },
+  "resource": {
+    "food": {
+      "name": "Food"
+    },
+    "timber": {
+      "name": "Timber"
+    },
+    "metal": {
+      "name": "Metal"
+    },
+    "knowledge": {
+      "name": "Knowledge"
+    },
+    "wealth": {
+      "name": "Wealth"
+    },
+    "culture": {
+      "name": "Culture"
+    }
+  },
+  "building": {
+    "city_center": {
+      "name": "City Center"
+    },
+    "farm": {
+      "name": "Farm"
+    },
+    "woodcutter_camp": {
+      "name": "Woodcutter Camp"
+    },
+    "mine": {
+      "name": "Mine"
+    },
+    "university": {
+      "name": "University"
+    },
+    "market": {
+      "name": "Market"
+    },
+    "fort": {
+      "name": "Fort"
+    }
   }
 }

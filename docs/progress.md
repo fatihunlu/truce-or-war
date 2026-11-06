@@ -1,21 +1,25 @@
 # Progress
 
-**Current milestone:** M1, simulation core. Complete and waiting for the owner's gate approval (branch `m1/simulation-core`).
-**M0:** approved by the owner on 2026-11-06 (PR #1 merged into `develop`). The mid-range laptop FPS check was not run separately; the owner's runs are in `docs/bench/m0/`.
+**Current milestone:** M2, economy and cities. In progress on branch `m2/economy-and-cities` (one PR into `develop` at the end).
+**M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
 
-## M1 plan
+## M2 plan
 
-Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for the whole milestone, with one commit per piece below.
+1. [x] `economy-content`: six resources, unit roles and costs, building table, economy settings, Zod validation, per-side state (stock, commerce limit, population cap, city limit, farms per city, smart citizens) in hash and snapshots.
+2. [ ] `buildings`: building entities, footprints blocking movement, placement rules, construction, repair, terraced cost.
+3. [ ] `cities-and-territory`: capital, city limit, economic radius, one-per-city and farm limits, territory grid from cities and forts.
+4. [ ] `gathering-and-production`: citizen work, commerce limit, market income, training, population cap, smart citizens.
+5. [ ] `protocol-and-render`: buildings in snapshots, real border overlay, placement preview, UI digest.
+6. [ ] `economy-ui`: resource bar, build menu with placement ghost, idle-citizen button, city panel, production queue.
+7. [ ] `pacing`: scripted economy run with metrics, tuning pass, gate report.
 
-1. [x] `fixed-point-math`: Q16.16, `floorDiv`, `isqrt`, trig tables, `fxAtan2`, named RNG streams (decision 0006).
-2. [x] `ecs-core`: ECS on typed arrays, generation-checked handles, command queue (tick, player, seq) with input delay, tick loop, `hashState()`, snapshot and restore (decision 0007). Node tick with 500 units: 0.04 ms.
-3. [x] `map-generation`: seeded 256×256 tile map, 5 tile types and mine sites, four starts normalised to identical targets, validator and generated-map checks over 100 seeds (decision 0008).
-4. [x] `pathfinding`: A* (small groups), shared flow fields (6+ units), formation spots, separation, no entry into blocked tiles (decision 0009). Bench: 1.2 ms average tick, flow-field ticks up to about 17 ms.
-5. [x] `fog-and-protocol`: visible and explored fog per side (hashed), fog-filtered render snapshots, real World in the Worker, terrain, trees and fog rendered from sim tiles, M0 bench world removed (decision 0010).
-6. [x] `selection-and-camera`: click, box, Shift and double-click selection with rings, right-click move, control groups, minimap, selection panel; Zod content schemas; lint and test enforcement of i18n (decision 0011).
-7. [x] `headless-runner`: replay format in `protocol`, recorder and verifier, replay download in the game, `pnpm matches` and `pnpm replay`, cross-browser hash check against a checked-in fixture (decision 0012).
+**Owner-facing choices made for M2** (stop me if wrong):
+- Fort is in M2 for border growth only; its combat role arrives in M3.
+- New cities, like all buildings, go only on own territory.
+- Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
+- Library and research come in M3; Culture Center and Police Station in M4.
 
-**Next step:** the owner verifies the M1 gate (below) and merges the PR into `develop`. Then M2, economy and cities.
+**Next step:** `buildings`.
 
 ## Known issues
 
