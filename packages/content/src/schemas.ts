@@ -39,6 +39,7 @@ export const BuildingKindSchema = z.object({
   cost: CostSchema,
   buildTicks: posInt,
   hp: posInt,
+  sightTiles: posInt.max(32),
   terraceMilli: nonNegInt.max(1000),
   needsEconomicRadius: z.boolean(),
   perCity: nonNegInt,
@@ -69,6 +70,7 @@ export const EconomySchema = z
     smartSearchTiles: posInt.max(64),
     maxBuilders: posInt,
     repairPerTick: posInt,
+    startingUnits: z.record(id, nonNegInt.max(50)),
   })
   .refine((e) => e.startingPopCap <= e.maxPopCap, 'startingPopCap above maxPopCap');
 
@@ -152,6 +154,9 @@ export function validateContent(): void {
   }
   if (!BUILDING_KINDS.some((b) => b.category === 'city' && b.territoryRadius)) throw new Error('content: no city building with territory');
   EconomySchema.parse(ECONOMY);
+  for (const u of Object.keys(ECONOMY.startingUnits)) {
+    if (!UNIT_KINDS.some((k) => k.id === u)) throw new Error(`content: unknown starting unit "${u}"`);
+  }
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */

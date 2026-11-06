@@ -38,7 +38,24 @@ export interface StopCommand {
   readonly units: readonly number[];
 }
 
-export type Command = MoveCommand | StopCommand;
+/** Places a building foundation (footprint origin in tiles) and sends builders. */
+export interface BuildCommand {
+  readonly kind: 'build';
+  /** Building kind index in content BUILDING_KINDS. */
+  readonly building: number;
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly units: readonly number[];
+}
+
+/** Sends citizens to a building: they construct, repair or work there as it needs. */
+export interface WorkCommand {
+  readonly kind: 'work';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+export type Command = MoveCommand | StopCommand | BuildCommand | WorkCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -66,6 +83,11 @@ export const META_KIND_SHIFT = 8;
 export const META_KIND_MASK = 0xff;
 export const META_FLAG_SHIFT = 16;
 export const META_FLAG_MOVING = 1;
+/** The entity is a building; its kind indexes BUILDING_KINDS. */
+export const META_FLAG_BUILDING = 2;
+/** A building still under construction. */
+export const META_FLAG_CONSTRUCTING = 4;
+export const META_FLAG_CAPITAL = 8;
 
 export function packMeta(owner: number, kind: number, flags: number): number {
   return (owner & META_OWNER_MASK) | ((kind & META_KIND_MASK) << META_KIND_SHIFT) | (flags << META_FLAG_SHIFT);

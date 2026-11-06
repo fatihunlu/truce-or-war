@@ -6,8 +6,8 @@
 ## M2 plan
 
 1. [x] `economy-content`: six resources, unit roles and costs, building table, economy settings, Zod validation, per-side state (stock, commerce limit, population cap, city limit, farms per city, smart citizens) in hash and snapshots.
-2. [ ] `buildings`: building entities, footprints blocking movement, placement rules, construction, repair, terraced cost.
-3. [ ] `cities-and-territory`: capital, city limit, economic radius, one-per-city and farm limits, territory grid from cities and forts.
+2. [x] `buildings`: building entities, footprints blocking movement with flow refresh, placement rules with codes, construction, repair, terraced cost (decision 0014).
+3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
 4. [ ] `gathering-and-production`: citizen work, commerce limit, market income, training, population cap, smart citizens.
 5. [ ] `protocol-and-render`: buildings in snapshots, real border overlay, placement preview, UI digest.
 6. [ ] `economy-ui`: resource bar, build menu with placement ghost, idle-citizen button, city panel, production queue.
@@ -19,7 +19,7 @@
 - Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
 - Library and research come in M3; Culture Center and Police Station in M4.
 
-**Next step:** `buildings`.
+**Next step:** `gathering-and-production`.
 
 ## Known issues
 

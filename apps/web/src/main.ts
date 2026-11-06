@@ -4,7 +4,7 @@
  * URL flags:
  *   ?webgl2        force the WebGL2 backend
  *   ?bench[=60]    run a benchmark for N seconds (default 60) and produce JSON; implies ?reveal
- *   ?units=125     starting units per side (4 sides)
+ *   ?units=125     extra stress-test units per side (default 0; ?bench uses 125)
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
@@ -27,7 +27,8 @@ const benchS = params.has('bench') ? Number(params.get('bench')) || 60 : 0;
 const flags = {
   forceWebGL: params.has('webgl2'),
   benchS,
-  unitsPerSide: Math.min(1000, Math.max(1, Number(params.get('units')) || 125)),
+  // Extra mixed units per side for stress tests; normal games start with bases only.
+  unitsPerSide: Math.min(1000, Math.max(0, Number(params.get('units')) || (benchS > 0 ? 125 : 0))),
   seed: Number(params.get('seed')) || 1,
   reveal: params.has('reveal') || benchS > 0,
 };

@@ -31,8 +31,8 @@ async function distinctColours(page: Page): Promise<number> {
 }
 
 for (const [name, query, expected] of [
-  ['forced WebGL2', '?webgl2&reveal', 'WebGL2'],
-  ['default backend', '?reveal', null],
+  ['forced WebGL2', '?webgl2&reveal&units=125', 'WebGL2'],
+  ['default backend', '?reveal&units=125', null],
 ] as const) {
   test(`renders with ${name}`, async ({ page }, info) => {
     const errors = await collectErrors(page);
@@ -41,7 +41,8 @@ for (const [name, query, expected] of [
     await expect(backend).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
     const want = expected ?? (info.project.name === 'webgpu-chrome' ? 'WebGPU' : null);
     if (want) await expect(backend).toHaveText(want);
-    await expect(page.getByTestId('debug-entities')).toHaveText('500');
+    // 500 stress units plus each side's starting units (buildings are not counted).
+    await expect(page.getByTestId('debug-entities')).toHaveText(/^5[0-9]{2}$/);
     await expect.poll(async () => Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, '')), { timeout: 10_000 }).toBeGreaterThan(20);
     expect(await distinctColours(page)).toBeGreaterThan(20);
     info.annotations.push({ type: 'backend', description: (await backend.textContent()) ?? '' });
@@ -55,7 +56,7 @@ test('benchmark mode produces a JSON result', async ({ page }) => {
   await page.goto('/?webgl2&bench=3');
   await expect(page.getByTestId('bench-done')).toBeVisible({ timeout: 30_000 });
   const result = await page.evaluate(() => window.__towBench);
-  expect(result?.entities).toBe(500);
+  expect(result?.entities).toBeGreaterThanOrEqual(500);
   expect(result?.frames).toBeGreaterThan(0);
   expect(result?.ticks).toBeGreaterThan(30);
 });

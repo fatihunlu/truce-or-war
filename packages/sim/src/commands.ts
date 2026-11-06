@@ -11,6 +11,10 @@ import { C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
 import { FX_ONE } from './math/fixed.js';
 import { orderMove, releaseNav } from './nav/orders.js';
+import { buildingPrice, buildingSlot, spawnBuilding } from './buildings/buildings.js';
+import { checkPlacement } from './buildings/placement.js';
+import { pay } from './sides.js';
+import { assignWork, clearTask } from './systems/tasks.js';
 import type { World } from './world.js';
 
 /** Sort key comparison: tick, then player, then seq. */
@@ -80,27 +84,47 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       // Clamp the target inside the map.
       const x = Math.min(Math.max(cmd.x, 0), w.map.width * FX_ONE - 1);
       const y = Math.min(Math.max(cmd.y, 0), w.map.height * FX_ONE - 1);
-      orderMove(w, ownedUnitSlots(w, player, cmd.units), x, y);
+      const slots = ownedUnitSlots(w, player, cmd.units);
+      for (const slot of slots) clearTask(w, slot);
+      orderMove(w, slots, x, y);
       return;
     }
     case 'stop':
       for (const slot of ownedUnitSlots(w, player, cmd.units)) {
+        clearTask(w, slot);
         releaseNav(w, slot);
         c.mask[slot] = c.mask[slot]! & ~C_MOVING;
         c.moveX[slot] = 0;
         c.moveY[slot] = 0;
       }
       return;
+    case 'build': {
+      // Invalid placements are ignored; the UI previews with checkPlacement first.
+      const r = checkPlacement(w, player, cmd.building, cmd.tileX, cmd.tileY);
+      if (r.code !== 'ok') return;
+      if (!pay(w.sides, player, buildingPrice(w, player, cmd.building))) return;
+      const h = spawnBuilding(w, player, cmd.building, cmd.tileX, cmd.tileY, { complete: false, city: r.city });
+      if (h !== 0) assignWork(w, ownedUnitSlots(w, player, cmd.units), h);
+      return;
+    }
+    case 'work': {
+      const b = buildingSlot(w, cmd.target);
+      if (b < 0 || c.owner[b] !== player) return;
+      assignWork(w, ownedUnitSlots(w, player, cmd.units), cmd.target);
+      return;
+    }
   }
 }
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
   if (cmd.kind === 'move') out.push(cmd.x, cmd.y);
+  else if (cmd.kind === 'build') out.push(cmd.building, cmd.tileX, cmd.tileY);
+  else if (cmd.kind === 'work') out.push(cmd.target);
 }
 
 /** Decodes one command starting at `at`; returns it and the next offset. */
@@ -115,5 +139,7 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
     return [cmd, p];
   }
   if (code === KIND_CODES.stop) return [{ kind: 'stop', units }, p];
+  if (code === KIND_CODES.build) return [{ kind: 'build', units, building: data[p]!, tileX: data[p + 1]!, tileY: data[p + 2]! }, p + 3];
+  if (code === KIND_CODES.work) return [{ kind: 'work', units, target: data[p]! }, p + 1];
   throw new RangeError(`unknown command code ${code}`);
 }

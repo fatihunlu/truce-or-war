@@ -46,6 +46,8 @@ export interface BuildingKind {
   /** Construction effort: ticks for a single builder. */
   readonly buildTicks: number;
   readonly hp: number;
+  /** Sight radius in tiles, from the footprint centre. */
+  readonly sightTiles: number;
   /** Each existing building of this kind raises the price by this much (per mille of base). */
   readonly terraceMilli: number;
   /** Must stand inside an own city's economic radius. */
@@ -64,39 +66,39 @@ export interface BuildingKind {
 export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
     id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
-    cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, terraceMilli: 250,
+    cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, sightTiles: 10, terraceMilli: 250,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 10, trains: ['citizen', 'scout'],
   },
   {
     id: 'farm', nameKey: 'building.farm.name', category: 'economy', size: 2,
-    cost: { timber: 40 }, buildTicks: 300, hp: 400, terraceMilli: 60,
+    cost: { timber: 40 }, buildTicks: 300, hp: 400, sightTiles: 4, terraceMilli: 60,
     needsEconomicRadius: true, perCity: 0, workers: { max: 2, resource: 'food', ratePerMin: 36 },
   },
   {
     id: 'woodcutter_camp', nameKey: 'building.woodcutter_camp.name', category: 'economy', size: 2,
-    cost: { timber: 50 }, buildTicks: 300, hp: 500, terraceMilli: 60,
+    cost: { timber: 50 }, buildTicks: 300, hp: 500, sightTiles: 4, terraceMilli: 60,
     needsEconomicRadius: true, perCity: 0, placement: { kind: 'forestNearby', radius: 4, forestTiles: 8 },
     workers: { max: 5, resource: 'timber', ratePerMin: 30 },
   },
   {
     id: 'mine', nameKey: 'building.mine.name', category: 'economy', size: 2,
-    cost: { timber: 60, food: 20 }, buildTicks: 400, hp: 600, terraceMilli: 60,
+    cost: { timber: 60, food: 20 }, buildTicks: 400, hp: 600, sightTiles: 4, terraceMilli: 60,
     needsEconomicRadius: true, perCity: 0, placement: { kind: 'mineSite' },
     workers: { max: 5, resource: 'metal', ratePerMin: 24 },
   },
   {
     id: 'university', nameKey: 'building.university.name', category: 'civic', size: 3,
-    cost: { timber: 120, wealth: 60 }, buildTicks: 800, hp: 900, terraceMilli: 100,
+    cost: { timber: 120, wealth: 60 }, buildTicks: 800, hp: 900, sightTiles: 5, terraceMilli: 100,
     needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'knowledge', ratePerMin: 18 },
   },
   {
     id: 'market', nameKey: 'building.market.name', category: 'civic', size: 3,
-    cost: { timber: 100, food: 50 }, buildTicks: 700, hp: 800, terraceMilli: 100,
+    cost: { timber: 100, food: 50 }, buildTicks: 700, hp: 800, sightTiles: 5, terraceMilli: 100,
     needsEconomicRadius: true, perCity: 1, passiveIncome: { resource: 'wealth', perMin: 30 },
   },
   {
     id: 'fort', nameKey: 'building.fort.name', category: 'military', size: 3,
-    cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2000, terraceMilli: 200,
+    cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2000, sightTiles: 9, terraceMilli: 200,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 8,
   },
 ];
@@ -124,6 +126,8 @@ export interface EconomyConfig {
   readonly maxBuilders: number;
   /** Hit points restored per builder per tick when repairing. */
   readonly repairPerTick: number;
+  /** Units each side starts with, by unit id, next to its capital. */
+  readonly startingUnits: Readonly<Record<string, number>>;
 }
 
 export const ECONOMY: EconomyConfig = {
@@ -140,4 +144,5 @@ export const ECONOMY: EconomyConfig = {
   smartSearchTiles: 14,
   maxBuilders: 6,
   repairPerTick: 2,
+  startingUnits: { citizen: 6, scout: 1 },
 };

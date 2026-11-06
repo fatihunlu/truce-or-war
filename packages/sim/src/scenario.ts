@@ -1,11 +1,15 @@
 /**
  * Match setup helpers shared by the Worker, the headless runner and tests.
  */
-import { UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
 import { rngInt, rngRange } from './math/rng.js';
-import { passable } from './nav/grid.js';
+import { passable, spiralPassable, tileCenter } from './nav/grid.js';
+import { spawnBuilding } from './buildings/buildings.js';
+import { C_CAPITAL } from './ecs/columns.js';
+import { slotOf } from './ecs/entities.js';
+import { recomputeTerritory } from './systems/territory.js';
 import { spawnUnit, type World } from './world.js';
 
 /** Speed of a unit kind in Q16.16 tiles per tick. */
@@ -38,6 +42,49 @@ export function spawnStartingUnits(w: World, perSide: number, radius = 14): numb
       const oy = rngInt(w.rng, 'spawn', 0x10000);
       const h = spawnUnit(w, { kind, owner: p, x: fxFromInt(x) + ox, y: fxFromInt(y) + oy, speed: kindSpeed(kind) });
       if (h !== 0) handles.push(h);
+    }
+    out.push(handles);
+  }
+  return out;
+}
+
+const CITY_CENTRE = BUILDING_KINDS.findIndex((b) => b.category === 'city');
+
+/**
+ * Standard start: a finished capital centred on each side's start tile,
+ * territory claimed, and the configured starting units around it.
+ * Returns the starting unit handles per side.
+ */
+export function setupBases(w: World): number[][] {
+  const size = BUILDING_KINDS[CITY_CENTRE]!.size;
+  const out: number[][] = [];
+  for (let p = 0; p < w.playerCount; p++) {
+    const s = w.terrain.starts[p];
+    if (!s) {
+      out.push([]);
+      continue;
+    }
+    const half = Math.floor(size / 2);
+    const h = spawnBuilding(w, p, CITY_CENTRE, s.x - half, s.y - half, { complete: true });
+    if (h !== 0) w.cols.mask[slotOf(h)] = w.cols.mask[slotOf(h)]! | C_CAPITAL;
+  }
+  recomputeTerritory(w);
+
+  for (let p = 0; p < w.playerCount; p++) {
+    const s = w.terrain.starts[p];
+    const handles: number[] = [];
+    if (s) {
+      const kinds = Object.entries(ECONOMY.startingUnits).flatMap(([id, n]) => new Array<number>(n).fill(unitKindIndex(id)));
+      // Open tiles nearest the capital, skipping its own footprint (blocked).
+      const spots = spiralPassable(w.nav.grid, s.x, s.y + 3, kinds.length, 12);
+      kinds.forEach((kind, i) => {
+        const t = spots[i % Math.max(1, spots.length)];
+        if (t === undefined) return;
+        const x = t % w.map.width;
+        const y = (t - x) / w.map.width;
+        const h = spawnUnit(w, { kind, owner: p, x: tileCenter(x), y: tileCenter(y), speed: kindSpeed(kind) });
+        if (h !== 0) handles.push(h);
+      });
     }
     out.push(handles);
   }

@@ -16,6 +16,8 @@ import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
 
 export const MAX_PLAYERS = 8;
+/** Territory value for unowned tiles. */
+export const NO_OWNER = 255;
 
 export interface World {
   tick: number;
@@ -32,6 +34,8 @@ export interface World {
   readonly fog: FogState;
   /** Per-side resources, limits and settings. */
   readonly sides: Sides;
+  /** Owner side per tile (NO_OWNER = none). Recomputed from cities and forts. */
+  readonly territory: Uint8Array;
   /** Next command sequence number per player. */
   readonly nextSeq: Uint32Array;
   /** Pending commands, kept sorted by (tick, player, seq). */
@@ -78,6 +82,7 @@ export function createWorld(opts: WorldOptions): World {
     nav: createNavState(terrain, capacity),
     fog: createFog(map.width, map.height, opts.playerCount),
     sides: createSides(opts.playerCount),
+    territory: new Uint8Array(map.width * map.height).fill(NO_OWNER),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],
   };

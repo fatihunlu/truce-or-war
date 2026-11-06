@@ -4,8 +4,8 @@
  * positions and sight radii. Both are gameplay state: AI decisions read them
  * and must obey them, so both are hashed and snapshotted.
  */
-import { FOG_INTERVAL_TICKS, UNIT_KINDS } from '@truce-or-war/content';
-import { C_OWNED, C_POSITION } from '../ecs/columns.js';
+import { BUILDING_KINDS, FOG_INTERVAL_TICKS, UNIT_KINDS } from '@truce-or-war/content';
+import { C_BUILDING, C_OWNED, C_POSITION } from '../ecs/columns.js';
 import { FX_SHIFT } from '../math/fixed.js';
 import type { World } from '../world.js';
 
@@ -60,7 +60,7 @@ export function recomputeFog(w: World): void {
     if (alive[s] !== 1 || (c.mask[s]! & need) !== need) continue;
     const owner = c.owner[s]!;
     if (owner >= w.playerCount) continue;
-    const kind = UNIT_KINDS[c.kind[s]!];
+    const kind = (c.mask[s]! & C_BUILDING) !== 0 ? BUILDING_KINDS[c.kind[s]!] : UNIT_KINDS[c.kind[s]!];
     if (!kind) continue;
     const r = kind.sightTiles;
     const d = disc(r);

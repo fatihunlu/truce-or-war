@@ -12,6 +12,7 @@ import { COLUMN_NAMES } from './ecs/columns.js';
 import type { TilePos } from './map/terrain.js';
 import { restoreFlow } from './nav/orders.js';
 import { SIDE_FIELD_NAMES } from './sides.js';
+import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
@@ -100,6 +101,12 @@ function visitState(w: World, out: Sink): void {
 
   // Per-side state, field by field in table order.
   for (const name of SIDE_FIELD_NAMES) for (const v of w.sides[name]) out(v);
+
+  // Territory owners, packed four tiles per word.
+  const terr = w.territory;
+  for (let i = 0; i < terr.length; i += 4) {
+    out(terr[i]! | ((terr[i + 1] ?? 0) << 8) | ((terr[i + 2] ?? 0) << 16) | ((terr[i + 3] ?? 0) << 24));
+  }
 }
 
 /* ------------------------------- hashing -------------------------------- */
@@ -201,10 +208,13 @@ export function restoreWorld(bytes: Uint8Array): World {
 
   for (const name of COLUMN_NAMES) {
     const col = w.cols[name];
-    // Typed arrays convert on assignment; Int32 columns read back as signed.
-    const signed = col instanceof Int32Array;
+    // Typed arrays convert on assignment; signed columns read back as signed.
+    const signed = col instanceof Int32Array || col instanceof Int16Array;
     for (let i = 0; i < e.highWater; i++) col[i] = signed ? i32() : u32();
   }
+  // The nav grid is derived from terrain plus building footprints; rebuild it
+  // before flow fields are restored below.
+  reapplyFootprints(w);
 
   const n = u32();
   for (let i = 0; i < n; i++) {
@@ -245,6 +255,15 @@ export function restoreWorld(bytes: Uint8Array): World {
     const field = w.sides[name];
     const signed = field instanceof Int32Array;
     for (let k = 0; k < field.length; k++) field[k] = signed ? i32() : u32();
+  }
+
+  const terr = w.territory;
+  for (let i = 0; i < terr.length; i += 4) {
+    const v = u32();
+    terr[i] = v & 0xff;
+    if (i + 1 < terr.length) terr[i + 1] = (v >>> 8) & 0xff;
+    if (i + 2 < terr.length) terr[i + 2] = (v >>> 16) & 0xff;
+    if (i + 3 < terr.length) terr[i + 3] = v >>> 24;
   }
   if (p !== count) throw new RangeError('snapshot: trailing data');
   return w;

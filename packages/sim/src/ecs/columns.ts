@@ -23,6 +23,20 @@ export const COLUMN_DEFS = {
   pathCursor: Uint16Array,
   /** Flow field id in NAV_FLOW mode. */
   flowId: Int32Array,
+  /** Hit points (buildings now; units from M3). */
+  hp: Int32Array,
+  /** Building: construction progress in builder-ticks (complete at the kind's buildTicks). */
+  progress: Int32Array,
+  /** Building: footprint origin tile. */
+  tileX: Int16Array,
+  tileY: Int16Array,
+  /** Building: handle of the city it belongs to (a city centre stores its own handle). */
+  city: Int32Array,
+  /** Citizen task (TASK_* in systems/tasks.ts) and its target building handle. */
+  task: Uint8Array,
+  taskTarget: Int32Array,
+  /** Ticks a citizen has been without orders or work (smart citizens). */
+  idleTicks: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;
@@ -38,6 +52,12 @@ export const C_MOVER = 1 << 2;
 export const C_MOVING = 1 << 3;
 /** A player-commandable unit. */
 export const C_UNIT = 1 << 4;
+/** A building; `kind` indexes BUILDING_KINDS instead of UNIT_KINDS. */
+export const C_BUILDING = 1 << 5;
+/** A building whose construction is finished. */
+export const C_COMPLETE = 1 << 6;
+/** A city centre that is its side's capital. */
+export const C_CAPITAL = 1 << 7;
 
 export function createColumns(capacity: number): Columns {
   const cols = {} as Record<ColumnName, Column>;

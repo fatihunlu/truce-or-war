@@ -7,7 +7,7 @@ import {
   BoxGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshLambertNodeMaterial,
   OctahedronGeometry, RingGeometry, type BufferGeometry, type Group,
 } from 'three/webgpu';
-import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, metaKind, metaOwner } from '@truce-or-war/protocol';
+import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, metaKind, metaOwner } from '@truce-or-war/protocol';
 import { TEAM_COLORS } from './palette.js';
 import type { Heightfield } from './terrain.js';
 
@@ -63,6 +63,7 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         const h = cur[o + ENT_HANDLE]!;
         if (h === 0) continue;
         const meta = cur[o + ENT_META]!;
+        if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue; // drawn by buildings.ts
         const k = metaKind(meta);
         const mesh = meshes[k];
         if (!mesh) continue;

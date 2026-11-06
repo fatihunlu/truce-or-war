@@ -20,6 +20,8 @@ export const SIDE_FIELDS = {
   farmsPerCity: { array: Uint8Array, width: 1 },
   /** Smart citizens setting: idle citizens find work on their own (1 = on). */
   smartCitizens: { array: Uint8Array, width: 1 },
+  /** Extra territory radius in tiles for all of a side's border sources (research). */
+  borderBonus: { array: Uint8Array, width: 1 },
 } as const;
 
 export type SideFieldName = keyof typeof SIDE_FIELDS;
