@@ -19,7 +19,8 @@
     "matches": "pnpm --filter @truce-or-war/tools matches",
     "test:e2e:webgpu": "playwright test --project webgpu-chrome",
     "replay": "pnpm --filter @truce-or-war/tools replay",
-    "test:determinism:browsers": "playwright test --project chromium-determinism --project firefox-determinism --project webkit-determinism"
+    "test:determinism:browsers": "playwright test --project chromium-determinism --project firefox-determinism --project webkit-determinism",
+    "economy": "pnpm --filter @truce-or-war/tools economy"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

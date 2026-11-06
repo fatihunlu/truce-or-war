@@ -20,6 +20,7 @@ pnpm test:determinism:browsers   # fixture replay hashes in Chromium, Firefox, W
 pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture deliberately
 pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
 pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
+pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing metrics
 ```
 
 App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog.

@@ -11,7 +11,8 @@
     "gen:trig": "tsx src/gen-trig.ts",
     "map-stats": "tsx src/map-stats.ts",
     "replay": "tsx src/replay.ts",
-    "determinism:fixture": "tsx src/determinism-fixture.ts"
+    "determinism:fixture": "tsx src/determinism-fixture.ts",
+    "economy": "tsx src/economy-run.ts"
   },
   "dependencies": {
     "@truce-or-war/content": "workspace:*",
