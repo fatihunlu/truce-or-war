@@ -8,7 +8,7 @@ import { C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { type Handle } from '../ecs/entities.js';
 import { FX_ONE } from '../math/fixed.js';
 import { tileCenter } from '../nav/grid.js';
-import { orderMove, releaseNav } from '../nav/orders.js';
+import { orderMove } from '../nav/orders.js';
 import { approachTile, buildingSlot, constructionHp, distanceToFootprint, isComplete, kindOf } from '../buildings/buildings.js';
 import { onBuildingComplete } from './territory.js';
 import type { World } from '../world.js';
@@ -46,8 +46,29 @@ export function taskFor(w: World, bslot: number, target: Handle): number {
   return TASK_NONE;
 }
 
+/**
+ * Claims a work tile on the ring around the building that no other citizen
+ * working there holds, nearest to this citizen; falls back to the nearest
+ * tile when every ring tile is taken.
+ */
+function claimSpot(w: World, slot: number, bslot: number): number {
+  const c = w.cols;
+  const target = c.taskTarget[slot]!;
+  const taken = new Set<number>();
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (s !== slot && w.entities.alive[s] === 1 && c.taskTarget[s] === target && c.workSpot[s]! > 0) taken.add(c.workSpot[s]! - 1);
+  }
+  let t = approachTile(w, bslot, c.posX[slot]!, c.posY[slot]!, taken);
+  if (t < 0) t = approachTile(w, bslot, c.posX[slot]!, c.posY[slot]!);
+  c.workSpot[slot] = t + 1;
+  return t;
+}
+
 function walkTo(w: World, slot: number, bslot: number): void {
-  const t = approachTile(w, bslot, w.cols.posX[slot]!, w.cols.posY[slot]!);
+  const c = w.cols;
+  let t = c.workSpot[slot]! - 1;
+  // Re-claim when there is no spot yet or it became blocked (a new building).
+  if (t < 0 || w.nav.grid.cost[t] === 0) t = claimSpot(w, slot, bslot);
   if (t < 0) return;
   const x = t % w.map.width;
   orderMove(w, [slot], tileCenter(x), tileCenter((t - x) / w.map.width));
@@ -56,8 +77,11 @@ function walkTo(w: World, slot: number, bslot: number): void {
 /** Sets a citizen's task toward a building and starts the walk there. */
 export function setTask(w: World, slot: number, task: number, target: Handle): void {
   const c = w.cols;
+  const next = task === TASK_NONE ? 0 : target;
+  // A spot belongs to one building: drop it when the target changes or the task ends.
+  if (c.taskTarget[slot] !== next) c.workSpot[slot] = 0;
   c.task[slot] = task;
-  c.taskTarget[slot] = task === TASK_NONE ? 0 : target;
+  c.taskTarget[slot] = next;
   c.idleTicks[slot] = 0;
   const bslot = buildingSlot(w, target);
   if (task !== TASK_NONE && bslot >= 0) walkTo(w, slot, bslot);
@@ -76,6 +100,7 @@ export function assignWork(w: World, unitSlots: readonly number[], target: Handl
 export function clearTask(w: World, slot: number): void {
   w.cols.task[slot] = TASK_NONE;
   w.cols.taskTarget[slot] = 0;
+  w.cols.workSpot[slot] = 0;
   w.cols.idleTicks[slot] = 0;
 }
 
@@ -107,10 +132,8 @@ export function taskSystem(w: World): void {
       c.idleTicks[s] = (c.idleTicks[s]! + 1) & 0xffff;
       continue;
     }
-    if ((c.mask[s]! & C_MOVING) !== 0) {
-      releaseNav(w, s);
-      c.mask[s] = c.mask[s]! & ~C_MOVING;
-    }
+    // Within reach but still walking to the claimed spot: arrive first, then work.
+    if ((c.mask[s]! & C_MOVING) !== 0) continue;
     c.idleTicks[s] = 0;
 
     const k = kindOf(w, b);

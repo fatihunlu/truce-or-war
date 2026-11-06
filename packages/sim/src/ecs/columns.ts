@@ -45,6 +45,8 @@ export const COLUMN_DEFS = {
   q4: Uint8Array,
   /** Ticks of training done on q0. */
   qProgress: Int32Array,
+  /** Citizen: claimed work tile next to its task building, as tile index + 1 (0 = none). */
+  workSpot: Int32Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

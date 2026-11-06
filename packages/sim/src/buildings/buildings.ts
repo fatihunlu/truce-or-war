@@ -81,6 +81,7 @@ export function removeBuilding(w: World, h: Handle): void {
     if (w.entities.alive[s] === 1 && c.taskTarget[s] === h) {
       c.task[s] = 0;
       c.taskTarget[s] = 0;
+      c.workSpot[s] = 0;
     }
   }
   releaseNav(w, slot);
@@ -127,9 +128,9 @@ export function distanceToFootprint(w: World, slot: number, x: Fx, y: Fx): Fx {
 
 /**
  * The passable tile on the ring around a footprint closest to (x, y), or -1.
- * Ties break by tile index, so the choice is deterministic.
+ * Tiles in `taken` are skipped. Ties break by tile index, so the choice is deterministic.
  */
-export function approachTile(w: World, slot: number, x: Fx, y: Fx): number {
+export function approachTile(w: World, slot: number, x: Fx, y: Fx, taken?: ReadonlySet<number>): number {
   const c = w.cols;
   const size = kindOf(w, slot).size;
   const x0 = c.tileX[slot]! - 1;
@@ -143,8 +144,9 @@ export function approachTile(w: World, slot: number, x: Fx, y: Fx): number {
     for (let tx = x0; tx <= x0 + size + 1; tx++) {
       const ring = tx === x0 || ty === y0 || tx === x0 + size + 1 || ty === y0 + size + 1;
       if (!ring || !passable(g, tx, ty)) continue;
-      const d = (tx - ux) * (tx - ux) + (ty - uy) * (ty - uy);
       const i = ty * g.width + tx;
+      if (taken?.has(i)) continue;
+      const d = (tx - ux) * (tx - ux) + (ty - uy) * (ty - uy);
       if (best < 0 || d < bestD || (d === bestD && i < best)) {
         best = i;
         bestD = d;

@@ -113,9 +113,32 @@ export const META_FLAG_BUILDING = 2;
 /** A building still under construction. */
 export const META_FLAG_CONSTRUCTING = 4;
 export const META_FLAG_CAPITAL = 8;
+/** A citizen at work at its spot (cosmetic animation only). */
+export const META_FLAG_WORKING = 16;
+/** Work type in flag bits 5-7 and facing toward the work in bits 8-15 (1/256 turns, 0 = +x). */
+export const META_WORK_SHIFT = 5;
+export const META_FACING_SHIFT = 8;
+export const WORK_BUILD = 1;
+export const WORK_FARM = 2;
+export const WORK_CHOP = 3;
+export const WORK_MINE = 4;
+export const WORK_STUDY = 5;
+
+export function metaFlags(meta: number): number {
+  return meta >>> META_FLAG_SHIFT;
+}
+
+export function metaWork(meta: number): number {
+  return (metaFlags(meta) >>> META_WORK_SHIFT) & 7;
+}
+
+/** Facing toward the work, in radians (0 = +x, increasing toward +y). */
+export function metaFacing(meta: number): number {
+  return (((metaFlags(meta) >>> META_FACING_SHIFT) & 0xff) / 256) * 2 * Math.PI;
+}
 
 export function packMeta(owner: number, kind: number, flags: number): number {
-  return (owner & META_OWNER_MASK) | ((kind & META_KIND_MASK) << META_KIND_SHIFT) | (flags << META_FLAG_SHIFT);
+  return (owner & META_OWNER_MASK) | ((kind & META_KIND_MASK) << META_KIND_SHIFT) | ((flags & 0xffff) << META_FLAG_SHIFT);
 }
 
 export function metaOwner(meta: number): number {

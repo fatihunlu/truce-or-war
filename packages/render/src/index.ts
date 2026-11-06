@@ -72,6 +72,8 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const home = init.starts[init.humanPlayer];
   if (home && !opts.overview) cam.focusOn(home.x, home.y);
 
+  /** Animation clock in seconds (cosmetic). */
+  let time = 0;
   const ray = new Raycaster();
   const ndc = new Vector2();
   const tmp = new Vector3();
@@ -88,7 +90,8 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     backend,
     frame(dt, prev, cur, alpha, selected, selectedBuilding) {
       cam.update(dt);
-      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected);
+      time += dt;
+      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
       buildings.update(cur.ents, cur.count, selectedBuilding);
       renderer.render(scene, cam.camera);
       return drawn;

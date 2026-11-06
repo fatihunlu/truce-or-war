@@ -167,3 +167,32 @@ describe('training and population', () => {
     expect(hashState(r)).toBe(hashState(w));
   });
 });
+
+describe('workers hold their place', () => {
+  it('each worker claims its own spot and stays there while working', () => {
+    const { w, capital } = base();
+    w.sides.smartCitizens[0] = 0;
+    const CAMP = buildingKindIndex('woodcutter_camp');
+    const camp = spawnBuilding(w, 0, CAMP, 24, 20, { complete: true, city: capital });
+    // All five start bunched together on one side, so they would pick the same nearest tile.
+    const workers = Array.from({ length: 5 }, (_, i) => citizen(w, 28, 24 + (i % 2)));
+    submitCommand(w, 0, { kind: 'work', units: workers, target: camp });
+    stepN(w, 300);
+    const tiles = workers.map((h) => `${w.cols.posX[slotOf(h)]! >> 16},${w.cols.posY[slotOf(h)]! >> 16}`);
+    expect(new Set(tiles).size).toBe(5);
+    const before = workers.map((h) => [w.cols.posX[slotOf(h)], w.cols.posY[slotOf(h)]]);
+    stepN(w, 300);
+    expect(workers.map((h) => [w.cols.posX[slotOf(h)], w.cols.posY[slotOf(h)]])).toEqual(before);
+    expect(workers.every((h) => w.cols.task[slotOf(h)] === TASK_GATHER)).toBe(true);
+  });
+
+  it('a unit walking through a work site is pushed aside, the worker is not', () => {
+    const { w } = farmWithWorkers(1);
+    const worker = [...Array(w.entities.highWater).keys()].find((s) => w.cols.task[s] === TASK_GATHER)!;
+    const at = [w.cols.posX[worker], w.cols.posY[worker]];
+    const walker = citizen(w, (w.cols.posX[worker]! >> 16) - 3, w.cols.posY[worker]! >> 16);
+    submitCommand(w, 0, { kind: 'move', units: [walker], x: w.cols.posX[worker]! + 3 * 65536, y: w.cols.posY[worker]! });
+    stepN(w, 200);
+    expect([w.cols.posX[worker], w.cols.posY[worker]]).toEqual(at);
+  });
+});

@@ -47,3 +47,35 @@ describe('starting units', () => {
     expect(Array.from(make().w.cols.posX.slice(0, 500))).toEqual(Array.from(w.cols.posX.slice(0, 500)));
   });
 });
+
+describe('work flags in the render snapshot', () => {
+  it('marks working citizens with the work type and facing toward the building', async () => {
+    const { buildingKindIndex, spawnBuilding } = await import('./buildings/buildings.js');
+    const { recomputeTerritory } = await import('./systems/territory.js');
+    const { submitCommand } = await import('./commands.js');
+    const p = await import('@truce-or-war/protocol');
+    const w = createWorld({ seed: 1, map: { width: 64, height: 64 }, playerCount: 1 });
+    w.sides.smartCitizens[0] = 0;
+    const city = spawnBuilding(w, 0, buildingKindIndex('city_center'), 19, 19, { complete: true });
+    recomputeTerritory(w);
+    const farm = spawnBuilding(w, 0, buildingKindIndex('farm'), 24, 20, { complete: true, city });
+    const site = spawnBuilding(w, 0, buildingKindIndex('market'), 14, 24, { complete: false, city });
+    const farmer = spawnUnit(w, { kind: 0, owner: 0, x: fxFromInt(29), y: fxFromInt(21), speed: 8192 });
+    const builder = spawnUnit(w, { kind: 0, owner: 0, x: fxFromInt(18), y: fxFromInt(25), speed: 8192 });
+    const walker = spawnUnit(w, { kind: 0, owner: 0, x: fxFromInt(30), y: fxFromInt(30), speed: 8192 });
+    submitCommand(w, 0, { kind: 'work', units: [farmer], target: farm });
+    submitCommand(w, 0, { kind: 'work', units: [builder], target: site });
+    submitCommand(w, 0, { kind: 'move', units: [walker], x: fxFromInt(60), y: fxFromInt(60) });
+    stepN(w, 120);
+    const out = new Int32Array(w.entities.capacity * ENT_STRIDE);
+    writeRenderSnapshot(w, 0, out);
+    const meta = (h: number) => out[slotOf(h) * ENT_STRIDE + ENT_META]!;
+    expect(p.metaFlags(meta(farmer)) & p.META_FLAG_WORKING).toBe(p.META_FLAG_WORKING);
+    expect(p.metaWork(meta(farmer))).toBe(p.WORK_FARM);
+    expect(p.metaWork(meta(builder))).toBe(p.WORK_BUILD);
+    expect(p.metaFlags(meta(walker)) & p.META_FLAG_WORKING).toBe(0);
+    // The farmer stands east of the farm, so it faces roughly -x (half a turn).
+    const facing = p.metaFacing(meta(farmer));
+    expect(Math.abs(facing - Math.PI)).toBeLessThan(Math.PI / 3);
+  });
+});

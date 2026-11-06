@@ -12,6 +12,7 @@
 5. [x] `protocol-and-render`: territory, digest and placement messages; building rendering; real borders; building selection and work orders; home-area retune so mines, camps and a second city fit inside the borders (decision 0016).
 6. [x] `economy-ui`: resource bar with commerce-limit marker, idle-citizen button and smart-citizen toggle, build menu with prices, placement ghost with sim-checked reasons, building and city panel with training and a cancellable queue; city sight raised to 16 so the home area is visible.
 7. [x] `pacing`: `pnpm economy` scripted four-side build order with per-minute metrics; gate report (decision 0017).
+8. [x] Owner request after the gate report: workers hold their own work spot instead of drifting, and show simple procedural work animations (decision 0018).
 
 **Owner-facing choices made for M2** (stop me if wrong):
 - Fort is in M2 for border growth only; its combat role arrives in M3.
