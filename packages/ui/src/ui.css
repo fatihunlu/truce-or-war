@@ -32,3 +32,56 @@
   margin-top: 6px;
   color: #ff8a80;
 }
+
+.tow-panel {
+  position: absolute;
+  background: rgb(16 20 26 / 82%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 6px;
+  color: #e8edf2;
+  font: 13px/1.45 system-ui, 'Segoe UI', sans-serif;
+  pointer-events: auto;
+}
+
+.tow-minimap {
+  left: 10px;
+  bottom: 10px;
+  width: 208px;
+  height: 208px;
+  padding: 4px;
+}
+
+.tow-minimap-canvas {
+  width: 200px;
+  height: 200px;
+  display: block;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.tow-selection {
+  left: 230px;
+  bottom: 10px;
+  min-width: 200px;
+  max-width: 320px;
+  padding: 8px 12px;
+}
+
+.tow-selection-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.tow-selection-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  opacity: 0.9;
+}
+
+.tow-drag {
+  position: absolute;
+  border: 1px solid rgb(240 240 200 / 90%);
+  background: rgb(240 240 200 / 12%);
+  pointer-events: none;
+}

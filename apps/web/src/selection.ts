@@ -1,0 +1,168 @@
+/**
+ * Selection rules, kept pure for tests. Picking uses simulation positions
+ * from the render snapshot and a CPU tile grid, never per-instance raycasts.
+ * Only the local side's units are selectable.
+ */
+import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, metaKind, metaOwner } from '@truce-or-war/protocol';
+
+export interface SnapshotView {
+  readonly ents: Int32Array;
+  readonly count: number;
+}
+
+export interface Rect {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+export type ToScreen = (x: number, z: number) => { x: number; y: number; inFront: boolean };
+
+/** Calls fn for each of `owner`'s units in the snapshot. Positions in tile units. */
+export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: number, kind: number, x: number, z: number) => void): void {
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    if (h === 0) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    if (metaOwner(meta) !== owner) continue;
+    fn(h, metaKind(meta), snap.ents[o + ENT_X]! / FX_ONE, snap.ents[o + ENT_Y]! / FX_ONE);
+  }
+}
+
+/**
+ * Tile-bucket grid over unit positions for click picking. Rebuilt on demand
+ * from a snapshot; cost is linear in the unit count.
+ */
+export class UnitGrid {
+  private readonly head: Int32Array;
+  private readonly next: Int32Array;
+  private readonly handles: Int32Array;
+  private readonly xs: Float64Array;
+  private readonly zs: Float64Array;
+  private n = 0;
+
+  constructor(private readonly width: number, private readonly height: number, capacity: number) {
+    this.head = new Int32Array(width * height);
+    this.next = new Int32Array(capacity);
+    this.handles = new Int32Array(capacity);
+    this.xs = new Float64Array(capacity);
+    this.zs = new Float64Array(capacity);
+  }
+
+  build(snap: SnapshotView, owner: number): void {
+    this.head.fill(-1);
+    this.n = 0;
+    forEachOwnUnit(snap, owner, (h, _k, x, z) => {
+      const tx = Math.min(this.width - 1, Math.max(0, Math.floor(x)));
+      const tz = Math.min(this.height - 1, Math.max(0, Math.floor(z)));
+      const i = this.n++;
+      this.handles[i] = h;
+      this.xs[i] = x;
+      this.zs[i] = z;
+      this.next[i] = this.head[tz * this.width + tx]!;
+      this.head[tz * this.width + tx] = i;
+    });
+  }
+
+  /** Handle of the unit nearest (x, z) within `radius` tiles, or 0. Ties go to the lower handle. */
+  nearest(x: number, z: number, radius: number): number {
+    let best = 0;
+    let bestD = radius * radius;
+    const r = Math.ceil(radius);
+    const tx = Math.floor(x);
+    const tz = Math.floor(z);
+    for (let y = Math.max(0, tz - r); y <= Math.min(this.height - 1, tz + r); y++) {
+      for (let xx = Math.max(0, tx - r); xx <= Math.min(this.width - 1, tx + r); xx++) {
+        for (let i = this.head[y * this.width + xx]!; i !== -1; i = this.next[i]!) {
+          const d = (this.xs[i]! - x) ** 2 + (this.zs[i]! - z) ** 2;
+          const h = this.handles[i]!;
+          if (d < bestD || (d === bestD && best !== 0 && h < best)) {
+            best = h;
+            bestD = d;
+          }
+        }
+      }
+    }
+    return best;
+  }
+}
+
+function normalise(r: Rect): Rect {
+  return { x0: Math.min(r.x0, r.x1), y0: Math.min(r.y0, r.y1), x1: Math.max(r.x0, r.x1), y1: Math.max(r.y0, r.y1) };
+}
+
+/** Own units whose screen position falls inside the rectangle (client pixels). */
+export function unitsInRect(snap: SnapshotView, owner: number, rect: Rect, toScreen: ToScreen, kind = -1): number[] {
+  const r = normalise(rect);
+  const out: number[] = [];
+  forEachOwnUnit(snap, owner, (h, k, x, z) => {
+    if (kind >= 0 && k !== kind) return;
+    const p = toScreen(x, z);
+    if (p.inFront && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) out.push(h);
+  });
+  return out;
+}
+
+/** Applies a pick to the current selection: replace, or toggle/add with Shift. */
+export function applyPick(current: ReadonlySet<number>, picked: readonly number[], additive: boolean): Set<number> {
+  if (!additive) return new Set(picked);
+  const next = new Set(current);
+  if (picked.length === 1) {
+    // Shift-click toggles a single unit.
+    const h = picked[0]!;
+    if (next.has(h)) next.delete(h);
+    else next.add(h);
+  } else {
+    for (const h of picked) next.add(h);
+  }
+  return next;
+}
+
+/** Drops handles that are no longer present (dead) from a selection or group. */
+export function prune(handles: ReadonlySet<number>, present: ReadonlySet<number>): Set<number> {
+  const out = new Set<number>();
+  for (const h of handles) if (present.has(h)) out.add(h);
+  return out;
+}
+
+/** Count of selected units per kind index, ascending by kind. */
+export function countByKind(snap: SnapshotView, owner: number, selected: ReadonlySet<number>): [number, number][] {
+  const counts = new Map<number, number>();
+  forEachOwnUnit(snap, owner, (h, k) => {
+    if (selected.has(h)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  });
+  return [...counts.entries()].sort((a, b) => a[0] - b[0]);
+}
+
+/** Average position (tile units) of the given units, or null when none are present. */
+export function centroid(snap: SnapshotView, owner: number, handles: ReadonlySet<number>): { x: number; z: number } | null {
+  let sx = 0;
+  let sz = 0;
+  let n = 0;
+  forEachOwnUnit(snap, owner, (h, _k, x, z) => {
+    if (!handles.has(h)) return;
+    sx += x;
+    sz += z;
+    n++;
+  });
+  return n === 0 ? null : { x: sx / n, z: sz / n };
+}
+
+/** Ten control groups (keys 0-9) of unit handles. */
+export class ControlGroups {
+  private readonly groups: Set<number>[] = Array.from({ length: 10 }, () => new Set<number>());
+
+  assign(index: number, handles: ReadonlySet<number>): void {
+    this.groups[index] = new Set(handles);
+  }
+
+  get(index: number): ReadonlySet<number> {
+    return this.groups[index]!;
+  }
+
+  pruneAll(present: ReadonlySet<number>): void {
+    for (let i = 0; i < this.groups.length; i++) this.groups[i] = prune(this.groups[i]!, present);
+  }
+}

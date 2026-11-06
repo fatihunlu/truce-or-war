@@ -3,7 +3,7 @@
  * the human's commands and posts transferable render snapshots and fog.
  * Wall-clock timing lives here, never in sim.
  */
-import { FOG_INTERVAL_TICKS, MAP_GEN } from '@truce-or-war/content';
+import { FOG_INTERVAL_TICKS, MAP_GEN, validateContent } from '@truce-or-war/content';
 import { ENT_STRIDE, TICK_MS, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createWorld, fogBytes, spawnStartingUnits, step, submitCommand, writeRenderSnapshot, type World } from '@truce-or-war/sim';
 
@@ -12,6 +12,8 @@ interface WorkerScope {
   onmessage: ((e: MessageEvent<MainToWorker>) => void) | null;
 }
 const scope = self as unknown as WorkerScope;
+
+validateContent();
 
 const PLAYERS = 4;
 const HUMAN = 0;

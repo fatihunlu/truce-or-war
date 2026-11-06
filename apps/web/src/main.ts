@@ -10,8 +10,9 @@
  */
 import { TICK_MS, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { BenchRecorder } from './bench.js';
+import { InputController } from './input.js';
 import './main.css';
 
 declare global {
@@ -32,11 +33,13 @@ const flags = {
 };
 
 const STATS_INTERVAL_MS = 250;
+const MINIMAP_INTERVAL_MS = 200;
 const BENCH_WARMUP_S = 3;
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
-  mountUi(document.getElementById('ui')!);
+  const uiRoot = document.getElementById('ui')!;
+  mountUi(uiRoot);
 
   const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' });
   const send = (msg: MainToWorker, transfer: Transferable[] = []): void => worker.postMessage(msg, transfer);
@@ -45,6 +48,7 @@ async function start(): Promise<void> {
   let prev: Snapshot | null = null;
   let cur: Snapshot | null = null;
   let pendingFog: Uint8Array | null = null;
+  let lastFog: Uint8Array | null = null;
   let curAt = 0;
   let tick = 0;
   let tickMsSum = 0;
@@ -85,6 +89,20 @@ async function start(): Promise<void> {
 
   const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
   debugStore.setState({ backend: view.backend });
+
+  const input = new InputController({
+    canvas,
+    view,
+    owner: init!.humanPlayer,
+    map: init!.map,
+    capacity: init!.capacity,
+    snapshot: () => cur!,
+    send: (command) => send({ type: 'command', command }),
+  });
+  const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
+  minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
+  mountUi(uiRoot, minimap);
+  let minimapAt = 0;
   window.addEventListener('resize', () => view.resize());
   document.addEventListener('visibilitychange', () => send({ type: 'pause', paused: document.hidden }));
 
@@ -101,11 +119,17 @@ async function start(): Promise<void> {
     last = now;
     if (pendingFog) {
       view.setFog(pendingFog);
+      lastFog ??= new Uint8Array(pendingFog.length);
+      lastFog.set(pendingFog);
       send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
       pendingFog = null;
     }
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
-    drawn = view.frame(dt / 1000, prev!, cur!, alpha);
+    drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection);
+    if (now - minimapAt >= MINIMAP_INTERVAL_MS) {
+      minimapAt = now;
+      minimap.draw(lastFog, cur!.ents, cur!.count, view.viewCorners());
+    }
 
     statFrames++;
     statFrameMs += dt;
@@ -121,6 +145,7 @@ async function start(): Promise<void> {
       }
     }
     if (now - statsAt >= STATS_INTERVAL_MS) {
+      input.refresh();
       debugStore.setState({
         fps: (statFrames * 1000) / (now - statsAt),
         frameMs: statFrameMs / statFrames,

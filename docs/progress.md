@@ -12,10 +12,10 @@ Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for 
 3. [x] `map-generation`: seeded 256×256 tile map, 5 tile types and mine sites, four starts normalised to identical targets, validator and generated-map checks over 100 seeds (decision 0008).
 4. [x] `pathfinding`: A* (small groups), shared flow fields (6+ units), formation spots, separation, no entry into blocked tiles (decision 0009). Bench: 1.2 ms average tick, flow-field ticks up to about 17 ms.
 5. [x] `fog-and-protocol`: visible and explored fog per side (hashed), fog-filtered render snapshots, real World in the Worker, terrain, trees and fog rendered from sim tiles, M0 bench world removed (decision 0010).
-6. [ ] `selection-and-camera`: selection, right-click move, control groups, minimap, camera; `content` Zod schemas and i18n foundation.
+6. [x] `selection-and-camera`: click, box, Shift and double-click selection with rings, right-click move, control groups, minimap, selection panel; Zod content schemas; lint and test enforcement of i18n (decision 0011).
 7. [ ] `headless-runner`: Node runner, replay log, cross-browser hash check (Chromium, Firefox, WebKit).
 
-**Next step:** `selection-and-camera`.
+**Next step:** `headless-runner`, then the M1 gate report.
 
 ## Known issues
 

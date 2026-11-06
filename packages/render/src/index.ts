@@ -1,7 +1,7 @@
 /**
  * Rendering entry point. Reads snapshots; holds no gameplay authority.
  */
-import { Color, DirectionalLight, Group, HemisphereLight, Scene, WebGPURenderer } from 'three/webgpu';
+import { Color, DirectionalLight, Group, HemisphereLight, Raycaster, Scene, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
 import type { InitMessage } from '@truce-or-war/protocol';
 import { CameraController } from './camera.js';
 import { SKY_COLOR } from './palette.js';
@@ -18,7 +18,14 @@ export interface Snapshot {
 export interface GameView {
   readonly backend: Backend;
   /** Draws a frame and returns the number of units drawn. `alpha` blends prev to cur. */
-  frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number): number;
+  frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number, selected: ReadonlySet<number>): number;
+  /** Ground point (tile units) under a client-space pixel, or null if the ray misses the map. */
+  pickGround(clientX: number, clientY: number): { x: number; z: number } | null;
+  /** Projects a ground point (tile units) to client-space pixels. */
+  toScreen(x: number, z: number): { x: number; y: number; inFront: boolean };
+  /** Ground points under the four canvas corners (for the minimap view outline). */
+  viewCorners(): { x: number; z: number }[];
+  focusOn(x: number, z: number): void;
   setFog(fog: Uint8Array): void;
   resize(): void;
   dispose(): void;
@@ -58,6 +65,10 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const home = init.starts[init.humanPlayer];
   if (home && !opts.overview) cam.focusOn(home.x, home.y);
 
+  const ray = new Raycaster();
+  const ndc = new Vector2();
+  const tmp = new Vector3();
+
   const resize = (): void => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -68,13 +79,51 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   return {
     backend,
-    frame(dt, prev, cur, alpha) {
+    frame(dt, prev, cur, alpha, selected) {
       cam.update(dt);
-      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha);
+      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected);
       renderer.render(scene, cam.camera);
       return drawn;
     },
     setFog: (fog) => terrain.setFog(fog),
+    pickGround(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, cam.camera);
+      const o = ray.ray.origin;
+      const d = ray.ray.direction;
+      if (d.y >= 0) return null;
+      // Intersect the height-adjusted ground: refine the plane height a few times.
+      let h = 0;
+      let x = 0;
+      let z = 0;
+      for (let i = 0; i < 4; i++) {
+        const t = (h - o.y) / d.y;
+        x = o.x + d.x * t;
+        z = o.z + d.z * t;
+        h = terrain.heightfield.sample(x, z);
+      }
+      if (x < 0 || z < 0 || x >= width || z >= height) return null;
+      return { x, z };
+    },
+    toScreen(x, z) {
+      const r = canvas.getBoundingClientRect();
+      tmp.set(x, terrain.heightfield.sample(x, z), z).project(cam.camera);
+      return { x: r.left + ((tmp.x + 1) / 2) * r.width, y: r.top + ((1 - tmp.y) / 2) * r.height, inFront: tmp.z < 1 };
+    },
+    viewCorners() {
+      const corners: { x: number; z: number }[] = [];
+      for (const [nx, ny] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) {
+        ndc.set(nx, ny);
+        ray.setFromCamera(ndc, cam.camera);
+        const o = ray.ray.origin;
+        const d = ray.ray.direction;
+        const t = d.y < -1e-3 ? -o.y / d.y : 2000;
+        corners.push({ x: o.x + d.x * t, z: o.z + d.z * t });
+      }
+      return corners;
+    },
+    focusOn: (x, z) => cam.focusOn(x, z),
     resize,
     dispose() {
       cam.dispose();

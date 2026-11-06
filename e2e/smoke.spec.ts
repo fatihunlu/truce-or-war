@@ -59,3 +59,25 @@ test('benchmark mode produces a JSON result', async ({ page }) => {
   expect(result?.frames).toBeGreaterThan(0);
   expect(result?.ticks).toBeGreaterThan(30);
 });
+
+test('box selection, move order and clearing', async ({ page }, info) => {
+  await page.goto('/');
+  await expect(page.getByTestId('debug-backend')).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
+  await expect(page.getByTestId('selection-count')).toHaveText('No units selected');
+  await expect(page.getByTestId('minimap')).toBeVisible();
+  // The camera starts over the home area, so a large central box catches own units.
+  await page.mouse.move(340, 160);
+  await page.mouse.down();
+  await page.mouse.move(940, 560, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId('selection-count')).toHaveText(/^\d+ units? selected$/);
+  const selected = Number((await page.getByTestId('selection-count').textContent())!.split(' ')[0]);
+  expect(selected).toBeGreaterThan(5);
+  await page.locator('#scene').screenshot({ path: info.outputPath('selection.png') });
+  // Double-click narrows to one kind.
+  await page.mouse.dblclick(640, 360);
+  // Right-click issues a move; the app must stay healthy.
+  await page.mouse.click(700, 420, { button: 'right' });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('selection-count')).toHaveText('No units selected');
+});

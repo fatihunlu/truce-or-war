@@ -45,6 +45,17 @@ export default tseslint.config(
     files: ['tools/**/*.ts', 'e2e/**/*.ts', '*.config.{js,ts}'],
     languageOptions: { globals: { ...globals.node } },
   },
+  // Localization: no hardcoded UI text; everything goes through t().
+  {
+    files: ["apps/web/**/*.tsx", "packages/ui/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: "JSXText[value=/\\S/]", message: "Hardcoded UI text: use t() with a key in packages/ui/src/i18n/en.json." },
+        { selector: "JSXAttribute[name.name=/^(title|placeholder|alt|aria-label)$/] > Literal", message: "Hardcoded UI text: use t()." },
+      ],
+    },
+  },
   // Determinism and portability: sim and ai.
   {
     files: DETERMINISTIC,

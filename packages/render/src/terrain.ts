@@ -10,15 +10,15 @@ import {
   MeshLambertNodeMaterial, NearestFilter, RGBAFormat, SRGBColorSpace, UnsignedByteType,
 } from 'three/webgpu';
 import { float, mix, positionWorld, texture, vec2, vec3 } from 'three/tsl';
-import { TEAM_COLORS } from './palette.js';
+import { MINE_SITE_COLOR, TEAM_COLORS, TILE_COLORS } from './palette.js';
 
 export const CHUNK_TILES = 32;
 
 /** Base cosmetic height per tile type, indexed by tile code. */
 const TYPE_HEIGHT = [0.2, 0.35, 1.5, 4.2, -0.7];
-/** sRGB colours per tile type, indexed by tile code. */
-const TYPE_COLOR = [0x7aa65a, 0x4f7f3c, 0x9c8a63, 0x8f8a84, 0x4f86b8];
-const MINE_COLOR = 0xc9a640;
+
+
+
 
 /** Cosmetic heightfield at tile corners: (w + 1) x (h + 1). */
 export class Heightfield {
@@ -123,7 +123,7 @@ export function createTerrain(width: number, height: number, tiles: Uint8Array, 
   const cd = colorTex.image.data as Uint8Array;
   for (let i = 0; i < width * height; i++) {
     const b = tiles[i]!;
-    const rgb = (b & TILE_MINE_SITE) !== 0 ? MINE_COLOR : TYPE_COLOR[b & TILE_TYPE_MASK]!;
+    const rgb = (b & TILE_MINE_SITE) !== 0 ? MINE_SITE_COLOR : TILE_COLORS[b & TILE_TYPE_MASK]!;
     // Slight per-tile variation so large areas do not look flat.
     const v = 0.92 + hash2(i % width, Math.floor(i / width), seed + 7) * 0.16;
     cd[i * 4] = Math.min(255, ((rgb >> 16) & 0xff) * v);
@@ -135,8 +135,8 @@ export function createTerrain(width: number, height: number, tiles: Uint8Array, 
   const fogTex = rgbaTexture(width, height, LinearFilter, false);
 
   const mapUv = positionWorld.xz.div(vec2(width, height));
-  // Unexplored is near black so it leaks no terrain; explored is dimmed.
-  const fogLight = mix(float(0.03), float(1), texture(fogTex, mapUv).r);
+  // Unexplored is black so it leaks no terrain (even 0.03 linear shows after sRGB output); explored is dimmed.
+  const fogLight = mix(float(0), float(1), texture(fogTex, mapUv).r);
   const territory = texture(territoryTex, mapUv);
 
   const groundMat = new MeshLambertNodeMaterial();

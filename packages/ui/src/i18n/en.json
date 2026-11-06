@@ -38,6 +38,9 @@
     },
     "scout": {
       "name": "Scout"
+    },
+    "unknown": {
+      "name": "Unknown unit"
     }
   },
   "tile": {
@@ -56,5 +59,13 @@
     "lake": {
       "name": "Lake"
     }
+  },
+  "selection": {
+    "none": "No units selected",
+    "count_one": "{{value}} unit selected",
+    "count_other": "{{value}} units selected"
+  },
+  "minimap": {
+    "label": "Minimap"
   }
 }
