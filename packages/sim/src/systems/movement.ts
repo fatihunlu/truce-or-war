@@ -1,33 +1,109 @@
 /**
- * Straight-line movement toward the target. The pathfinding step replaces
- * the target with path waypoints; this system stays the integrator.
+ * Movement: each moving unit steers toward a point chosen by its nav mode
+ * (next path waypoint, next flow-field tile, or its own destination) and
+ * advances by its speed without entering impassable tiles.
  */
 import { C_MOVER, C_MOVING } from '../ecs/columns.js';
-import { floorDiv } from '../math/fixed.js';
+import { floorDiv, type Fx } from '../math/fixed.js';
 import { fxLength } from '../math/isqrt.js';
+import { DIR_X, DIR_Y, NO_DIR, passable, tileCenter, tileOfFx } from '../nav/grid.js';
+import { FLOW_ARRIVE_FX, NAV_FLOW, NAV_PATH, findFlow, releaseNav } from '../nav/orders.js';
 import type { World } from '../world.js';
 
 const REQUIRED = C_MOVER | C_MOVING;
 
+/** Moves a slot toward (tx, ty) by up to `speed`. Returns true when it reached the point. */
+function advance(w: World, slot: number, tx: Fx, ty: Fx, speed: Fx): boolean {
+  const c = w.cols;
+  const px = c.posX[slot]!;
+  const py = c.posY[slot]!;
+  const dx = tx - px;
+  const dy = ty - py;
+  const dist = fxLength(dx, dy);
+  let nx: Fx;
+  let ny: Fx;
+  let reached = false;
+  if (dist <= speed) {
+    nx = tx;
+    ny = ty;
+    reached = true;
+  } else {
+    // |dx| < 2^24 and speed < 2^20 on maps up to 256 tiles, so products stay exact.
+    nx = px + floorDiv(dx * speed, dist);
+    ny = py + floorDiv(dy * speed, dist);
+  }
+  return moveTo(w, slot, nx, ny) && reached;
+}
+
+/**
+ * Moves a slot to (nx, ny) if that tile is passable, otherwise slides along
+ * one axis. Returns true when the full move was applied.
+ */
+export function moveTo(w: World, slot: number, nx: Fx, ny: Fx): boolean {
+  const c = w.cols;
+  const g = w.nav.grid;
+  const px = c.posX[slot]!;
+  const py = c.posY[slot]!;
+  // A unit standing on an obstacle (e.g. spawned there) may always move out.
+  const free = !passable(g, tileOfFx(px), tileOfFx(py));
+  if (free || passable(g, tileOfFx(nx), tileOfFx(ny))) {
+    c.posX[slot] = nx;
+    c.posY[slot] = ny;
+    return true;
+  }
+  if (passable(g, tileOfFx(nx), tileOfFx(py))) c.posX[slot] = nx;
+  else if (passable(g, tileOfFx(px), tileOfFx(ny))) c.posY[slot] = ny;
+  return false;
+}
+
+function arrive(w: World, slot: number): void {
+  const c = w.cols;
+  releaseNav(w, slot);
+  c.mask[slot] = c.mask[slot]! & ~C_MOVING;
+  c.moveX[slot] = 0;
+  c.moveY[slot] = 0;
+}
+
 export function movementSystem(w: World): void {
   const c = w.cols;
   const { alive, highWater } = w.entities;
+  const width = w.map.width;
   for (let slot = 0; slot < highWater; slot++) {
     if (alive[slot] !== 1 || (c.mask[slot]! & REQUIRED) !== REQUIRED) continue;
-    const dx = c.moveX[slot]! - c.posX[slot]!;
-    const dy = c.moveY[slot]! - c.posY[slot]!;
-    const dist = fxLength(dx, dy);
+    const destX = c.moveX[slot]!;
+    const destY = c.moveY[slot]!;
     const speed = c.speed[slot]!;
-    if (dist <= speed) {
-      c.posX[slot] = c.moveX[slot]!;
-      c.posY[slot] = c.moveY[slot]!;
-      c.mask[slot] = c.mask[slot]! & ~C_MOVING;
-      c.moveX[slot] = 0;
-      c.moveY[slot] = 0;
+    const mode = c.navMode[slot]!;
+
+    if (mode === NAV_PATH) {
+      const path = w.nav.paths[slot];
+      const cursor = c.pathCursor[slot]!;
+      if (path && cursor < path.length - 1) {
+        const wp = path[cursor]!;
+        const wx = wp % width;
+        if (advance(w, slot, tileCenter(wx), tileCenter((wp - wx) / width), speed)) c.pathCursor[slot] = cursor + 1;
+        continue;
+      }
+      // Last leg: straight to the exact destination.
+      if (advance(w, slot, destX, destY, speed)) arrive(w, slot);
       continue;
     }
-    // |dx| < 2^24 and speed < 2^20 on a 256-tile map, so the products stay exact.
-    c.posX[slot] = c.posX[slot]! + floorDiv(dx * speed, dist);
-    c.posY[slot] = c.posY[slot]! + floorDiv(dy * speed, dist);
+
+    if (mode === NAV_FLOW) {
+      const px = c.posX[slot]!;
+      const py = c.posY[slot]!;
+      const near = Math.abs(destX - px) <= FLOW_ARRIVE_FX && Math.abs(destY - py) <= FLOW_ARRIVE_FX;
+      const flow = near ? undefined : findFlow(w.nav, c.flowId[slot]!);
+      const tx = tileOfFx(px);
+      const ty = tileOfFx(py);
+      const d = flow ? flow.dirs[ty * width + tx]! : NO_DIR;
+      if (d !== NO_DIR) {
+        advance(w, slot, tileCenter(tx + DIR_X[d]!), tileCenter(ty + DIR_Y[d]!), speed);
+        continue;
+      }
+    }
+
+    // Direct mode, or flow units close to their spot.
+    if (advance(w, slot, destX, destY, speed)) arrive(w, slot);
   }
 }

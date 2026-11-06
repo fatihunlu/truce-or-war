@@ -14,3 +14,4 @@ export { submitCommand, scheduleCommand, compareScheduled } from './commands.js'
 export { step, stepN } from './step.js';
 export { hashState, snapshotWorld, restoreWorld, SNAPSHOT_VERSION } from './state.js';
 export * from './map/index.js';
+export * from './nav/index.js';

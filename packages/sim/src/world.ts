@@ -8,6 +8,7 @@ import type { MapInfo, ScheduledCommand } from '@truce-or-war/protocol';
 import { C_MOVER, C_OWNED, C_POSITION, C_UNIT, clearSlot, createColumns, type Columns } from './ecs/columns.js';
 import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type EntityStore, type Handle } from './ecs/entities.js';
 import { generateMap } from './map/generate.js';
+import { createNavState, releaseNav, type NavState } from './nav/orders.js';
 import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
@@ -23,6 +24,8 @@ export interface World {
   readonly rng: Rng;
   readonly entities: EntityStore;
   readonly cols: Columns;
+  /** Paths and flow fields; see nav/orders.ts for what is hashed. */
+  readonly nav: NavState;
   /** Next command sequence number per player. */
   readonly nextSeq: Uint32Array;
   /** Pending commands, kept sorted by (tick, player, seq). */
@@ -66,6 +69,7 @@ export function createWorld(opts: WorldOptions): World {
     rng,
     entities: createEntityStore(capacity),
     cols: createColumns(capacity),
+    nav: createNavState(terrain, capacity),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],
   };
@@ -96,6 +100,7 @@ export function spawnUnit(w: World, spec: UnitSpec): Handle {
 export function despawn(w: World, h: Handle): void {
   if (!isAlive(w.entities, h)) return;
   const slot = slotOf(h);
+  releaseNav(w, slot);
   clearSlot(w.cols, slot);
   freeSlot(w.entities, slot);
 }

@@ -91,3 +91,25 @@ export const MAP_GEN: MapGenConfig = {
   minStartDistance: 96,
   maxAttempts: 8,
 };
+
+/** Movement and pathfinding tuning. */
+export interface MovementConfig {
+  /** Groups of at least this many units share a flow field instead of running A* each. */
+  readonly flowGroupThreshold: number;
+  /** A* gives up after this many expansions and returns the best partial path. */
+  readonly maxAstarExpansions: number;
+  /** Units closer than this (per mille of a tile) push each other apart. */
+  readonly separationMilli: number;
+  /** Share of the overlap resolved per tick, per mille. */
+  readonly separationStrengthMilli: number;
+  /** Flow-field units steer straight to their own spot within this many tiles of it. */
+  readonly flowArriveTiles: number;
+}
+
+export const MOVEMENT: MovementConfig = {
+  flowGroupThreshold: 6,
+  maxAstarExpansions: 30000,
+  separationMilli: 650,
+  separationStrengthMilli: 500,
+  flowArriveTiles: 3,
+};

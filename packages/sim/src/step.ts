@@ -4,9 +4,10 @@
  */
 import { runDueCommands } from './commands.js';
 import { movementSystem } from './systems/movement.js';
+import { separationSystem } from './systems/separation.js';
 import type { World } from './world.js';
 
-const SYSTEMS: readonly ((w: World) => void)[] = [movementSystem];
+const SYSTEMS: readonly ((w: World) => void)[] = [movementSystem, separationSystem];
 
 export function step(w: World): void {
   runDueCommands(w);

@@ -10,6 +10,7 @@ import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-o
 import { C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
 import { FX_ONE } from './math/fixed.js';
+import { orderMove, releaseNav } from './nav/orders.js';
 import type { World } from './world.js';
 
 /** Sort key comparison: tick, then player, then seq. */
@@ -79,15 +80,12 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       // Clamp the target inside the map.
       const x = Math.min(Math.max(cmd.x, 0), w.map.width * FX_ONE - 1);
       const y = Math.min(Math.max(cmd.y, 0), w.map.height * FX_ONE - 1);
-      for (const slot of ownedUnitSlots(w, player, cmd.units)) {
-        c.moveX[slot] = x;
-        c.moveY[slot] = y;
-        c.mask[slot] = c.mask[slot]! | C_MOVING;
-      }
+      orderMove(w, ownedUnitSlots(w, player, cmd.units), x, y);
       return;
     }
     case 'stop':
       for (const slot of ownedUnitSlots(w, player, cmd.units)) {
+        releaseNav(w, slot);
         c.mask[slot] = c.mask[slot]! & ~C_MOVING;
         c.moveX[slot] = 0;
         c.moveY[slot] = 0;

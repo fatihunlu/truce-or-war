@@ -10,6 +10,7 @@ import type { ScheduledCommand } from '@truce-or-war/protocol';
 import { decodeCommand, encodeCommand } from './commands.js';
 import { COLUMN_NAMES } from './ecs/columns.js';
 import type { TilePos } from './map/terrain.js';
+import { restoreFlow } from './nav/orders.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
@@ -67,6 +68,27 @@ function visitState(w: World, out: Sink): void {
     out(sc.seq);
     out(buf.length);
     for (const v of buf) out(v);
+  }
+
+  // Navigation: flow ids, goals and reference counts (directions are derived),
+  // then waypoint paths by ascending slot.
+  const nav = w.nav;
+  out(nav.nextFlowId);
+  out(nav.flows.length);
+  for (const f of nav.flows) {
+    out(f.id);
+    out(f.goal);
+    out(f.refs);
+  }
+  let pathCount = 0;
+  for (let i = 0; i < hw; i++) if (nav.paths[i]) pathCount++;
+  out(pathCount);
+  for (let i = 0; i < hw; i++) {
+    const p = nav.paths[i];
+    if (!p) continue;
+    out(i);
+    out(p.length);
+    for (const v of p) out(v);
   }
 }
 
@@ -184,6 +206,22 @@ export function restoreWorld(bytes: Uint8Array): World {
     const [command] = decodeCommand(enc, 0);
     const sc: ScheduledCommand = { tick, player, seq, command };
     w.commands.push(sc);
+  }
+
+  w.nav.nextFlowId = u32();
+  const flows = u32();
+  for (let i = 0; i < flows; i++) {
+    const id = u32();
+    const goal = u32();
+    restoreFlow(w.nav, id, goal, u32());
+  }
+  const paths = u32();
+  for (let i = 0; i < paths; i++) {
+    const slot = u32();
+    const len = u32();
+    const path = new Int32Array(len);
+    for (let k = 0; k < len; k++) path[k] = i32();
+    w.nav.paths[slot] = path;
   }
   if (p !== count) throw new RangeError('snapshot: trailing data');
   return w;

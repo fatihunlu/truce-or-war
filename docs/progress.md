@@ -10,18 +10,19 @@ Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for 
 1. [x] `fixed-point-math`: Q16.16, `floorDiv`, `isqrt`, trig tables, `fxAtan2`, named RNG streams (decision 0006).
 2. [x] `ecs-core`: ECS on typed arrays, generation-checked handles, command queue (tick, player, seq) with input delay, tick loop, `hashState()`, snapshot and restore (decision 0007). Node tick with 500 units: 0.04 ms.
 3. [x] `map-generation`: seeded 256×256 tile map, 5 tile types and mine sites, four starts normalised to identical targets, validator and generated-map checks over 100 seeds (decision 0008).
-4. [ ] `pathfinding`: A*, flow fields, group movement, separation.
+4. [x] `pathfinding`: A* (small groups), shared flow fields (6+ units), formation spots, separation, no entry into blocked tiles (decision 0009). Bench: 1.2 ms average tick, flow-field ticks up to about 17 ms.
 5. [ ] `fog-and-protocol`: fog of war per side, Worker protocol, renderer integration with interpolation. Replaces the M0 bench world.
 6. [ ] `selection-and-camera`: selection, right-click move, control groups, minimap, camera; `content` Zod schemas and i18n foundation.
 7. [ ] `headless-runner`: Node runner, replay log, cross-browser hash check (Chromium, Firefox, WebKit).
 
-**Next step:** `pathfinding`.
+**Next step:** `fog-and-protocol`.
 
 ## Known issues
 
 - WebGPU cannot be tested in CI. Headless bundled Chromium has no WebGPU device, so CI covers WebGL2 and the fallback. Use `pnpm test:e2e:webgpu` locally (decision 0004).
 - The in-browser tick time is coarse (about 0.1 ms resolution in Workers). Use `pnpm bench` for precise numbers.
 - `pnpm matches` is a placeholder until M5.
+- Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 17 ms (decision 0009). Average is far below budget; optimise if AI order volume grows.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
 
 ## M0 gate report
