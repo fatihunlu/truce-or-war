@@ -31,3 +31,14 @@ export const gameStore = createStore<GameUiState>(() => ({
 export function useGame<T>(selector: (s: GameUiState) => T): T {
   return useStore(gameStore, selector);
 }
+
+/** HUD actions the app wires up; the UI never talks to the Worker directly. */
+export interface HudActions {
+  selectIdle?: (all: boolean) => void;
+  startPlacing?: (building: number) => void;
+  train?: (unit: number) => void;
+  cancelTrain?: (index: number) => void;
+  setSmartCitizens?: (enabled: boolean) => void;
+}
+
+export const hudActions: HudActions = {};

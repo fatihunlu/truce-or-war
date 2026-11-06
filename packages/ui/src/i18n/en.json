@@ -111,5 +111,55 @@
     "fort": {
       "name": "Fort"
     }
+  },
+  "hud": {
+    "rate": "{{value}}/min",
+    "atLimit": "At commerce limit ({{limit}}/min)",
+    "population": "Population",
+    "populationValue": "{{used}} / {{cap}}",
+    "cities": "Cities",
+    "citiesValue": "{{count}} / {{limit}}",
+    "idleCitizens_one": "{{value}} idle citizen",
+    "idleCitizens_other": "{{value}} idle citizens",
+    "idleHint": "Click: next idle citizen. Shift-click: all idle citizens.",
+    "smartCitizens": "Smart citizens",
+    "build": "Build",
+    "placing": "Placing {{name}}",
+    "placingHint": "Left-click to build, Shift to place several, right-click or Esc to cancel.",
+    "price": "Price",
+    "hp": "Hit points",
+    "hpValue": "{{hp}} / {{max}}",
+    "construction": "Under construction: {{percent}}",
+    "workers": "Workers",
+    "workersValue": "{{count}} / {{max}}",
+    "capital": "Capital",
+    "city": "City",
+    "cityBuildings": "Buildings in this city",
+    "train": "Train",
+    "queue": "Queue",
+    "queueHint": "Click an entry to cancel it.",
+    "enemy": "Another side"
+  },
+  "place": {
+    "ok": "Can build here",
+    "unknownKind": "Unknown building",
+    "outOfBounds": "Outside the map",
+    "blocked": "Something is in the way",
+    "notOwnTerritory": "Must be inside your borders",
+    "noForest": "Needs forest nearby",
+    "noMineSite": "Must cover a mine site",
+    "outsideEconomicRadius": "Too far from a city",
+    "perCityLimit": "Only one per city",
+    "farmLimit": "This city has the maximum number of farms",
+    "cityLimit": "City limit reached",
+    "tooCloseToCity": "Too close to another city",
+    "cannotAfford": "Not enough resources"
+  },
+  "train": {
+    "ok": "Ready",
+    "notTrainable": "Cannot train here",
+    "queueFull": "Queue is full",
+    "popCap": "Population limit reached",
+    "cannotAfford": "Not enough resources"
   }
 }

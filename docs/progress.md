@@ -10,7 +10,7 @@
 3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
 4. [x] `gathering-and-production`: worker buildings, market income, commerce limit with exact remainders, training queues with terraced prices and population, cancel, smart citizens (decision 0015).
 5. [x] `protocol-and-render`: territory, digest and placement messages; building rendering; real borders; building selection and work orders; home-area retune so mines, camps and a second city fit inside the borders (decision 0016).
-6. [ ] `economy-ui`: resource bar, build menu with placement ghost, idle-citizen button, city panel, production queue.
+6. [x] `economy-ui`: resource bar with commerce-limit marker, idle-citizen button and smart-citizen toggle, build menu with prices, placement ghost with sim-checked reasons, building and city panel with training and a cancellable queue; city sight raised to 16 so the home area is visible.
 7. [ ] `pacing`: scripted economy run with metrics, tuning pass, gate report.
 
 **Owner-facing choices made for M2** (stop me if wrong):
@@ -19,7 +19,7 @@
 - Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
 - Library and research come in M3; Culture Center and Police Station in M4.
 
-**Next step:** `economy-ui`.
+**Next step:** `pacing`, then the M2 gate report.
 
 ## Known issues
 

@@ -90,3 +90,183 @@
   margin-top: 6px;
   font: inherit;
 }
+
+.tow-resources {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.tow-resource {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 56px;
+  line-height: 1.25;
+}
+
+.tow-resource-name {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.tow-resource-stock {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tow-resource-rate {
+  font-size: 11px;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.tow-at-limit {
+  color: #ffd166;
+  opacity: 1;
+}
+
+.tow-idle {
+  left: 10px;
+  bottom: 226px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tow-panel button {
+  font: inherit;
+  color: inherit;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tow-panel button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 16%);
+}
+
+.tow-panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tow-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.tow-build,
+.tow-building {
+  right: 10px;
+  bottom: 10px;
+  width: 260px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.tow-building {
+  bottom: auto;
+  top: 180px;
+}
+
+.tow-panel-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tow-subtitle {
+  margin-top: 6px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.tow-tag {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.tow-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tow-build-option {
+  display: flex;
+  flex-direction: column;
+}
+
+.tow-build-name {
+  font-weight: 500;
+}
+
+.tow-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.tow-short {
+  color: #ff8a80;
+}
+
+.tow-ok {
+  color: #8ee59a;
+}
+
+.tow-queue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tow-queue-entry {
+  position: relative;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.tow-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #8ee59a;
+}
+
+.tow-placing {
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.tow-hint {
+  font-size: 11px;
+  opacity: 0.7;
+}

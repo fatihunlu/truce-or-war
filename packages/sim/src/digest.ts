@@ -57,6 +57,7 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
   return {
     type: 'digest',
     tick: w.tick,
+    player,
     stock: r.map((i) => stockOf(w.sides, player, i)),
     rates: r.map((i) => cappedRate(w, raw, player, i)),
     commerce: r.map((i) => w.sides.commerce[player * RESOURCE_COUNT + i]!),

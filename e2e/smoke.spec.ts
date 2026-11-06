@@ -82,3 +82,45 @@ test('box selection, move order and clearing', async ({ page }, info) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('selection-count')).toHaveText('No units selected');
 });
+
+test('economy by hand: select idle citizens, place a farm, train a citizen', async ({ page }, info) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await expect(page.getByTestId('resource-bar')).toBeVisible({ timeout: 20_000 });
+  const timber = async () => Number((await page.getByTestId('stock-timber').textContent())!.replace(/\D/g, ''));
+  const before = await timber();
+
+  // Shift-click the idle button selects every idle citizen; the build menu appears.
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('selection-count')).toHaveText(/^\d+ units? selected$/);
+  await page.getByTestId('build-farm').click();
+  await expect(page.getByTestId('placement-status')).toBeVisible();
+
+  // Sweep the cursor around the capital (screen centre) until the Worker says the spot is valid.
+  let placed = false;
+  outer: for (const dy of [90, -90, 140, -140]) {
+    for (const dx of [-160, 160, -240, 240, 0]) {
+      await page.mouse.move(640 + dx, 360 + dy);
+      try {
+        await expect(page.getByTestId('placement-code')).toHaveText('Can build here', { timeout: 1500 });
+      } catch {
+        continue;
+      }
+      await page.mouse.down();
+      await page.mouse.up();
+      placed = true;
+      break outer;
+    }
+  }
+  expect(placed).toBe(true);
+  await expect(page.getByTestId('placement-status')).toBeHidden();
+  await expect.poll(timber, { timeout: 5000 }).toBeLessThan(before);
+  await page.locator('#scene').screenshot({ path: info.outputPath('farm.png') });
+
+  // Select the capital and queue a citizen.
+  await page.keyboard.press('Escape');
+  await page.mouse.click(640, 352);
+  await expect(page.getByTestId('building-panel')).toBeVisible({ timeout: 5000 });
+  await page.getByTestId('train-citizen').click();
+  await expect(page.getByTestId('queue')).toBeVisible({ timeout: 5000 });
+});

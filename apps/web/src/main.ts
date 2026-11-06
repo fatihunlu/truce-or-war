@@ -8,9 +8,9 @@
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
-import { TICK_MS, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
+import { TICK_MS, type Command, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, gameStore, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
 import './main.css';
@@ -121,7 +121,19 @@ async function start(): Promise<void> {
     snapshot: () => cur!,
     send: (command) => send({ type: 'command', command }),
     inspect: (handle) => send({ type: 'inspect', handle }),
+    queryPlacement: (id, building, tileX, tileY) => send({ type: 'queryPlacement', id, building, tileX, tileY }),
   });
+  placement.listener = (id, code) => input.onPlacementResult(id, code);
+  const command = (c: Command): void => send({ type: 'command', command: c });
+  hudActions.selectIdle = (all) => input.selectIdle(gameStore.getState().economy?.idle ?? [], all);
+  hudActions.startPlacing = (building) => input.startPlacing(building);
+  hudActions.train = (unit) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'train', units: [], building: input.selectedBuilding, unit, count: 1 });
+  };
+  hudActions.cancelTrain = (index) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'cancelTrain', units: [], building: input.selectedBuilding, index });
+  };
+  hudActions.setSmartCitizens = (enabled) => command({ kind: 'setSmartCitizens', units: [], enabled });
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });

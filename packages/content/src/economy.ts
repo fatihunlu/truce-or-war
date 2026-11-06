@@ -66,7 +66,7 @@ export interface BuildingKind {
 export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
     id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
-    cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, sightTiles: 10, terraceMilli: 250,
+    cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, sightTiles: 16, terraceMilli: 250,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 16, trains: ['citizen', 'scout'],
   },
   {

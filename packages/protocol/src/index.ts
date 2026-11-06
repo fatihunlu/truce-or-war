@@ -304,6 +304,8 @@ export interface BuildOption {
 export interface DigestMessage {
   readonly type: 'digest';
   readonly tick: number;
+  /** The side this digest describes. */
+  readonly player: number;
   /** Whole units per resource, content RESOURCES order. */
   readonly stock: readonly number[];
   /** Current income per minute after the commerce limit. */

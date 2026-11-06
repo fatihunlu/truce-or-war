@@ -6,6 +6,7 @@ import type { InitMessage } from '@truce-or-war/protocol';
 import { CameraController } from './camera.js';
 import { SKY_COLOR } from './palette.js';
 import { createBuildings } from './buildings.js';
+import { createGhost } from './ghost.js';
 import { createTerrain } from './terrain.js';
 import { createUnits } from './units.js';
 
@@ -22,6 +23,8 @@ export interface GameView {
   frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number, selected: ReadonlySet<number>, selectedBuilding: number): number;
   /** Owner per tile (255 = none). */
   setTerritory(owners: Uint8Array): void;
+  /** Placement ghost for building `kind` at a footprint origin; kind -1 hides it. */
+  setGhost(kind: number, tileX: number, tileY: number, valid: boolean): void;
   /** Ground point (tile units) under a client-space pixel, or null if the ray misses the map. */
   pickGround(clientX: number, clientY: number): { x: number; z: number } | null;
   /** Projects a ground point (tile units) to client-space pixels. */
@@ -63,6 +66,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   scene.add(unitGroup);
   const units = createUnits(unitGroup, init.capacity, terrain.heightfield);
   const buildings = createBuildings(unitGroup, terrain.heightfield);
+  const ghost = createGhost(unitGroup, terrain.heightfield);
 
   const cam = new CameraController(canvas, width, height, opts.overview);
   const home = init.starts[init.humanPlayer];
@@ -91,6 +95,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     },
     setFog: (fog) => terrain.setFog(fog),
     setTerritory: (owners) => terrain.setTerritory(owners),
+    setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
     pickGround(clientX, clientY) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
