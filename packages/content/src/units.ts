@@ -100,6 +100,16 @@ export interface CombatConfig {
   readonly maxWaypoints: number;
   /** Attack-moving or idle units leave a target that gets this far beyond their sight (tiles). */
   readonly leashTiles: number;
+  /** Units on another side's (non-allied) territory lose this much of their full hit points per second, per mille. */
+  readonly attritionPerSecMilli: number;
+  /** Strength around a fallen city centre is counted within this radius of its centre (tiles). */
+  readonly captureRadiusTiles: number;
+  /** The capturer's strength must exceed the defender's times this, per mille. */
+  readonly captureSuperiorityMilli: number;
+  /** A captured city assimilates for this long: its buildings produce nothing. */
+  readonly assimilateTicks: number;
+  /** A captured city centre restarts with this share of its full hit points, per mille. */
+  readonly capturedHpMilli: number;
 }
 
 export const COMBAT: CombatConfig = {
@@ -108,4 +118,9 @@ export const COMBAT: CombatConfig = {
   gridCellTiles: 8,
   maxWaypoints: 4,
   leashTiles: 4,
+  attritionPerSecMilli: 8,
+  captureRadiusTiles: 10,
+  captureSuperiorityMilli: 1000,
+  assimilateTicks: 1200,
+  capturedHpMilli: 250,
 };

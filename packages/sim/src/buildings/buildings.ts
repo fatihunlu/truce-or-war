@@ -56,6 +56,7 @@ export function spawnBuilding(w: World, player: number, kind: number, tx: number
   c.mask[slot] = C_POSITION | C_OWNED | C_BUILDING | (opts.complete ? C_COMPLETE : 0);
   c.kind[slot] = kind;
   c.owner[slot] = player;
+  c.origOwner[slot] = player;
   c.tileX[slot] = tx;
   c.tileY[slot] = ty;
   // Position is the footprint centre.

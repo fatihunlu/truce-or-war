@@ -9,7 +9,7 @@
 1. [x] `research-and-ages`: four ages, five fields, 20-25 techs with prerequisites and typed effects (pop cap, commerce limits, city limit, border range, stat modifiers, unlocks); Library; one research at a time per side; age advancement from techs plus resources. (decision 0021)
 2. [x] `military-and-nations`: Spearman, Swordsman, Archer, Light Cavalry, Heavy Cavalry, Musketeer with age gating and age upgrades; Barracks, Stable, Tower; Türkiye and England data with soldiers per production (1-3) and its cost and time trade-off. (decision 0022)
 3. [x] `combat`: health, damage, original counter table; attack, attack-move, waypoint queue, stop; auto-targeting; towers and forts shoot; buildings take damage and citizens repair; per-pair Neutral/War state with a `declareWar` command (decision below). (decision 0023)
-4. [ ] `attrition-and-capture`: attrition on non-allied territory; city capture (city center at zero health plus superior strength in its radius), assimilation timer, territory transfer.
+4. [x] `attrition-and-capture`: attrition on non-allied territory; city capture (city center at zero health plus superior strength in its radius), assimilation timer, territory transfer. (decision 0024)
 5. [ ] `victory`: capital, territory and score victories, match time limit, match-end state.
 6. [ ] `scripted-opponents`: a fixed script in `packages/ai` (build order, research, army, attack waves, war declaration after a set time).
 7. [ ] `protocol-and-render`: health bars, attack feedback, unit looks per kind and age, scout auto-explore.
@@ -22,7 +22,7 @@
 
 **Defaults I chose** (stop me if wrong): match time limit 30 minutes; territory victory at 40% of land tiles held for 2 minutes; capital victory after holding an enemy capital for 90 seconds. All are content values to tune in the match run.
 
-**Next step:** piece 4, `attrition-and-capture`.
+**Next step:** piece 5, `victory`.
 
 ## Known issues
 

@@ -15,6 +15,7 @@ import { FX_ONE } from '../math/fixed.js';
 import { addStockMilli, MILLI } from '../sides.js';
 import { buildingSlot, distanceToFootprint, isBuilding, isComplete, kindOf } from '../buildings/buildings.js';
 import type { World } from '../world.js';
+import { isAssimilating } from '../buildings/cities.js';
 import { TASK_GATHER, TASK_NONE, isCitizen, setTask, taskFor } from './tasks.js';
 
 const TICKS_PER_MIN = TICK_RATE * 60;
@@ -43,6 +44,8 @@ export function rawRates(w: World): Int32Array {
     if (c.task[s] !== TASK_GATHER || w.entities.alive[s] !== 1) continue;
     const b = buildingSlot(w, c.taskTarget[s]!);
     if (b < 0 || !isComplete(w, b) || (c.mask[s]! & C_MOVING) !== 0) continue;
+    // Only for its own side, and not while the city assimilates after a capture.
+    if (c.owner[b] !== c.owner[s] || isAssimilating(w, b)) continue;
     const slots = kindOf(w, b).workers;
     if (!slots || working[b]! >= slots.max) continue;
     if (distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) continue;
@@ -59,7 +62,7 @@ export function rawRates(w: World): Int32Array {
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & need) !== need) continue;
     const income = BUILDING_KINDS[c.kind[s]!]?.passiveIncome;
-    if (!income) continue;
+    if (!income || isAssimilating(w, s)) continue;
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(income.resource)!;
     rate[i] = rate[i]! + income.perMin;
   }

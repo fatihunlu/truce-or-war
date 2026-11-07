@@ -17,7 +17,7 @@ export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf
 export { setupBases } from './scenario.js';
 export * from './buildings/buildings.js';
 export { checkPlacement, type PlacementCode, type PlacementResult } from './buildings/placement.js';
-export { capitalSlot, citySlots, cityCovering, isCityCentre } from './buildings/cities.js';
+export { capitalSlot, citySlots, cityCovering, isAssimilating, isCityCentre } from './buildings/cities.js';
 export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen } from './systems/tasks.js';
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
@@ -29,3 +29,6 @@ export {
   type AdvanceCode, type ResearchCode,
 } from './systems/research.js';
 export { batchSize, batchTicks, unitAge, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
+export { ORDER_IDLE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, isHostileTo } from './systems/combat.js';
+export { captureCity } from './systems/capture.js';
+export { RELATION_NEUTRAL, RELATION_WAR, atWar } from './sides.js';

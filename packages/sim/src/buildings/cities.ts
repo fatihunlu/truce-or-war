@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, ECONOMY } from '@truce-or-war/content';
 import { C_CAPITAL, C_COMPLETE } from '../ecs/columns.js';
-import { handleOf, type Handle } from '../ecs/entities.js';
+import { handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
 import { isBuilding, kindOf } from './buildings.js';
@@ -24,8 +24,16 @@ export function citySlots(w: World, player: number): number[] {
   return out;
 }
 
+/** The side's own capital (one it founded and still holds), or -1. */
 export function capitalSlot(w: World, player: number): number {
-  return citySlots(w, player).find((s) => (w.cols.mask[s]! & C_CAPITAL) !== 0) ?? -1;
+  return citySlots(w, player).find((s) => (w.cols.mask[s]! & C_CAPITAL) !== 0 && w.cols.origOwner[s] === player) ?? -1;
+}
+
+/** True while the building's city is assimilating after a capture. */
+export function isAssimilating(w: World, slot: number): boolean {
+  const city = w.cols.city[slot]!;
+  if (city === 0 || !isAlive(w.entities, city)) return false;
+  return w.cols.assimilate[slotOf(city)]! > 0;
 }
 
 function distSq(ax: Fx, ay: Fx, bx: Fx, by: Fx): number {

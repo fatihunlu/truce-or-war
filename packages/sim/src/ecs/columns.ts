@@ -69,6 +69,12 @@ export const COLUMN_DEFS = {
   wp2y: Int32Array,
   wp3x: Int32Array,
   wp3y: Int32Array,
+  /** City centre: the side that founded it (capital victory). */
+  origOwner: Uint8Array,
+  /** City centre: ticks of assimilation left after a capture (0 = none). */
+  assimilate: Uint16Array,
+  /** City centre: ticks a capturer has held this capital (capital victory). */
+  holdTicks: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

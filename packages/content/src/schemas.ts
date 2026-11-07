@@ -52,6 +52,11 @@ export const CombatSchema = z.object({
   gridCellTiles: posInt.max(64),
   maxWaypoints: posInt.max(8),
   leashTiles: nonNegInt.max(32),
+  attritionPerSecMilli: nonNegInt.max(1000),
+  captureRadiusTiles: posInt.max(32),
+  captureSuperiorityMilli: posInt.max(10000),
+  assimilateTicks: nonNegInt.max(65535),
+  capturedHpMilli: posInt.max(1000),
 });
 
 export const BuildingKindSchema = z.object({
