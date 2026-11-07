@@ -42,6 +42,15 @@
     },
     "unknown": {
       "name": "Unknown unit"
+    },
+    "swordsman": {
+      "name": "Swordsman"
+    },
+    "heavy_cavalry": {
+      "name": "Heavy Cavalry"
+    },
+    "musketeer": {
+      "name": "Musketeer"
     }
   },
   "tile": {
@@ -113,6 +122,15 @@
     },
     "library": {
       "name": "Library"
+    },
+    "barracks": {
+      "name": "Barracks"
+    },
+    "stable": {
+      "name": "Stable"
+    },
+    "tower": {
+      "name": "Tower"
     }
   },
   "hud": {
@@ -163,7 +181,8 @@
     "notTrainable": "Cannot train here",
     "queueFull": "Queue is full",
     "popCap": "Population limit reached",
-    "cannotAfford": "Not enough resources"
+    "cannotAfford": "Not enough resources",
+    "age": "Needs a later age"
   },
   "age": {
     "ancient": {
@@ -177,7 +196,14 @@
     },
     "gunpowder": {
       "name": "Gunpowder Age"
-    }
+    },
+    "ok": "Ready to advance",
+    "final": "Final age reached",
+    "busy": "Already advancing",
+    "needTechs": "Needs more research",
+    "needFields": "Needs research in more fields",
+    "needPrevious": "Needs more research from this age",
+    "cannotAfford": "Not enough resources"
   },
   "research": {
     "field": {
@@ -186,7 +212,14 @@
       "commerce": "Commerce",
       "science": "Science",
       "culture": "Culture"
-    }
+    },
+    "ok": "Ready",
+    "notLibrary": "Needs a Library",
+    "busy": "Already researching",
+    "done": "Researched",
+    "age": "Needs a later age",
+    "requires": "Needs earlier research",
+    "cannotAfford": "Not enough resources"
   },
   "tech": {
     "drill": {
@@ -280,6 +313,14 @@
     "humanism": {
       "name": "Humanism",
       "desc": "People at the centre of the realm."
+    }
+  },
+  "nation": {
+    "turkiye": {
+      "name": "Türkiye"
+    },
+    "england": {
+      "name": "England"
     }
   }
 }

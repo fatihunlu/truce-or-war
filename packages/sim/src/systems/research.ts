@@ -9,8 +9,9 @@
  *   just before, plus the age's price.
  * - Effects are typed content data, applied once on completion.
  */
-import { AGES, BUILDING_KINDS, RESEARCH, RESOURCES, RESOURCE_COUNT, TECHS, type TechEffect, type UnitClass, type UnitStat } from '@truce-or-war/content';
-import { C_BUILDING } from '../ecs/columns.js';
+import { AGES, BUILDING_KINDS, RESEARCH, RESOURCES, RESOURCE_COUNT, TECHS, type TechEffect } from '@truce-or-war/content';
+import { C_BUILDING, C_UNIT } from '../ecs/columns.js';
+import { unitMaxHp, unitSpeed } from '../units/stats.js';
 import { buildingSlot, isComplete, maxHp } from '../buildings/buildings.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
 import type { World } from '../world.js';
@@ -179,46 +180,49 @@ function applyEffect(w: World, player: number, e: TechEffect): boolean {
       s.gatherBonus[i] = s.gatherBonus[i]! + e.addMilli;
       return false;
     }
-    case 'buildingHp': {
-      // Raise current hit points by the increase, so full buildings stay full.
-      const c = w.cols;
-      const before: number[] = [];
-      for (let b = 0; b < w.entities.highWater; b++) before.push(isOwnBuilding(w, b, player) ? maxHp(w, b) : 0);
+    case 'buildingHp':
       s.buildingHp[player] = s.buildingHp[player]! + e.addMilli;
-      for (let b = 0; b < w.entities.highWater; b++) {
-        if (isOwnBuilding(w, b, player)) c.hp[b] = Math.max(1, c.hp[b]! + maxHp(w, b) - before[b]!);
-      }
       return false;
-    }
     case 'stability':
       s.stabilityBonus[player] = s.stabilityBonus[player]! + e.add;
       return false;
     case 'unitStat':
-      // Derived from completed techs when used (unitStatBonus).
+      // Derived from completed techs when used (units/stats.ts).
       return false;
   }
 }
 
-function isOwnBuilding(w: World, slot: number, player: number): boolean {
-  return w.entities.alive[slot] === 1 && (w.cols.mask[slot]! & C_BUILDING) !== 0 && w.cols.owner[slot] === player;
+/** A unit's or building's full hit points. */
+function entityMaxHp(w: World, slot: number): number {
+  const c = w.cols;
+  if ((c.mask[slot]! & C_BUILDING) !== 0) return maxHp(w, slot);
+  return unitMaxHp(w, c.owner[slot]!, c.kind[slot]!);
 }
 
-function applyEffects(w: World, player: number, effects: readonly TechEffect[]): void {
+/**
+ * Applies effects (techs completed, ages entered). Hit points of the side's
+ * units and buildings rise by any increase of their maximum, so full ones
+ * stay full; unit speeds are refreshed.
+ */
+export function applyEffects(w: World, player: number, effects: readonly TechEffect[], commit?: () => void): void {
+  const c = w.cols;
+  const own: number[] = [];
+  const before: number[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || c.owner[s] !== player || (c.mask[s]! & (C_BUILDING | C_UNIT)) === 0) continue;
+    own.push(s);
+    before.push(entityMaxHp(w, s));
+  }
+  // State that derived stats read (completed techs, age) changes only after
+  // the old maxima are captured.
+  commit?.();
   let territory = false;
   for (const e of effects) territory = applyEffect(w, player, e) || territory;
+  own.forEach((s, i) => {
+    c.hp[s] = Math.max(1, c.hp[s]! + entityMaxHp(w, s) - before[i]!);
+    if ((c.mask[s]! & C_UNIT) !== 0) c.speed[s] = unitSpeed(w, player, c.kind[s]!);
+  });
   if (territory) recomputeTerritory(w);
-}
-
-/** Sum of a side's completed unit-stat modifiers for a class and stat, per mille. */
-export function unitStatBonus(w: World, player: number, unitClass: UnitClass, stat: UnitStat): number {
-  let sum = 0;
-  for (let t = 0; t < TECHS.length; t++) {
-    if (!hasTech(w, player, t)) continue;
-    for (const e of TECHS[t]!.effects) {
-      if (e.kind === 'unitStat' && e.stat === stat && (e.unitClass === unitClass || e.unitClass === 'all')) sum += e.addMilli;
-    }
-  }
-  return sum;
 }
 
 export function researchSystem(w: World): void {
@@ -233,9 +237,8 @@ export function researchSystem(w: World): void {
         s.researchProgress[p] = s.researchProgress[p]! + 1;
         const tech = current - 1;
         if (s.researchProgress[p]! >= TECHS[tech]!.ticks) {
-          s.techs[p * TECHS.length + tech] = 1;
           clearResearch(w, p);
-          applyEffects(w, p, TECHS[tech]!.effects);
+          applyEffects(w, p, TECHS[tech]!.effects, () => (s.techs[p * TECHS.length + tech] = 1));
         }
       }
     }
@@ -243,10 +246,9 @@ export function researchSystem(w: World): void {
       const next = s.age[p]! + 1;
       s.ageProgress[p] = s.ageProgress[p]! + 1;
       if (s.ageProgress[p]! >= AGES[next]!.advance.ticks) {
-        s.age[p] = next;
         s.advancing[p] = 0;
         s.ageProgress[p] = 0;
-        applyEffects(w, p, AGES[next]!.effects);
+        applyEffects(w, p, AGES[next]!.effects, () => (s.age[p] = next));
       }
     }
   }

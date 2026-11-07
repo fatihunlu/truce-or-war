@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
 import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
-import { FOG_INTERVAL_TICKS, TEAM_COUNT, UNIT_KINDS } from './units.js';
+import { BATCH, NATIONS } from './nations.js';
+import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
 const translationKey = z.string().regex(/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/, 'keys are dotted lowerCamel/snake segments');
@@ -30,6 +31,27 @@ export const UnitKindSchema = z.object({
   trainTicks: posInt,
   pop: nonNegInt.max(10),
   terraceMilli: nonNegInt.max(1000),
+  unitClass: z.enum(UNIT_CLASSES).optional(),
+  hp: posInt.max(100000),
+  attack: nonNegInt.max(10000),
+  attackTicks: posInt.max(65535),
+  rangeMilli: posInt.max(32000),
+  bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
+  age: id,
+});
+
+export const NationSchema = z.object({
+  id,
+  nameKey: translationKey,
+  batch: z.record(id, z.array(z.number().int().min(1).max(3)).length(AGES.length)),
+});
+
+export const CombatSchema = z.object({
+  ageUpgradeMilli: nonNegInt.max(1000),
+  acquireEveryTicks: posInt.max(100),
+  gridCellTiles: posInt.max(64),
+  maxWaypoints: posInt.max(8),
+  leashTiles: nonNegInt.max(32),
 });
 
 export const BuildingKindSchema = z.object({
@@ -54,6 +76,14 @@ export const BuildingKindSchema = z.object({
   passiveIncome: z.object({ resource, perMin: posInt }).optional(),
   territoryRadius: posInt.max(32).optional(),
   trains: z.array(id).optional(),
+  attack: z
+    .object({
+      damage: posInt.max(10000),
+      attackTicks: posInt.max(65535),
+      rangeTiles: posInt.max(32),
+      bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
+    })
+    .optional(),
 });
 
 export const EconomySchema = z
@@ -229,6 +259,24 @@ export function validateContent(): void {
     if (!UNIT_KINDS.some((k) => k.id === u)) throw new Error(`content: unknown starting unit "${u}"`);
   }
   validateResearch();
+  validateMilitary();
+}
+
+function validateMilitary(): void {
+  CombatSchema.parse(COMBAT);
+  z.array(NationSchema).min(1).max(255).parse(NATIONS);
+  uniqueIds(NATIONS, 'nation');
+  for (const n of NATIONS) {
+    for (const u of Object.keys(n.batch)) {
+      const k = UNIT_KINDS.find((x) => x.id === u);
+      if (!k || k.role !== 'military') throw new Error(`content: nation "${n.id}" batches non-military unit "${u}"`);
+    }
+  }
+  if (BATCH.costMilli.length !== 3 || BATCH.timeMilli.length !== 3) throw new Error('content: batch tables need sizes 1-3');
+  for (const k of UNIT_KINDS) {
+    if (!AGES.some((a) => a.id === k.age)) throw new Error(`content: unit "${k.id}" has unknown age "${k.age}"`);
+    if ((k.role === 'military') !== (k.unitClass !== undefined)) throw new Error(`content: unit "${k.id}": military units, and only they, need a class`);
+  }
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */
@@ -241,5 +289,6 @@ export function contentTranslationKeys(): string[] {
     ...AGES.map((a) => a.nameKey),
     ...TECHS.flatMap((t) => [t.nameKey, t.descKey]),
     ...RESEARCH_FIELDS.map(fieldNameKey),
+    ...NATIONS.map((n) => n.nameKey),
   ];
 }

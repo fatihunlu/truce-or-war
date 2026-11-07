@@ -61,6 +61,17 @@ export interface BuildingKind {
   readonly territoryRadius?: number;
   /** Unit ids this building can train. */
   readonly trains?: readonly string[];
+  /** Shoots at enemies in range on its own (towers, forts, city centres). */
+  readonly attack?: BuildingAttack;
+}
+
+export interface BuildingAttack {
+  readonly damage: number;
+  readonly attackTicks: number;
+  /** Reach from the footprint edge, in tiles. */
+  readonly rangeTiles: number;
+  /** Damage multiplier per target class, per mille (missing = 1000). */
+  readonly bonus: Partial<Record<'infantry' | 'ranged' | 'cavalry' | 'civilian' | 'building', number>>;
 }
 
 /** Order is the kind index used in state and snapshots. Append only. */
@@ -69,6 +80,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
     cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, sightTiles: 16, terraceMilli: 250,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 16, trains: ['citizen', 'scout'],
+    attack: { damage: 6, attackTicks: 30, rangeTiles: 6, bonus: { building: 0 } },
   },
   {
     id: 'farm', nameKey: 'building.farm.name', category: 'economy', size: 2,
@@ -99,13 +111,30 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
   },
   {
     id: 'fort', nameKey: 'building.fort.name', category: 'military', size: 3,
-    cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2000, sightTiles: 9, terraceMilli: 200,
+    cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2500, sightTiles: 10, terraceMilli: 200,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 8,
+    attack: { damage: 14, attackTicks: 30, rangeTiles: 8, bonus: { building: 0 } },
   },
   {
     id: 'library', nameKey: 'building.library.name', category: 'civic', size: 3,
     cost: { timber: 120, food: 40 }, buildTicks: 700, hp: 900, sightTiles: 5, terraceMilli: 100,
     needsEconomicRadius: true, perCity: 1,
+  },
+  {
+    id: 'barracks', nameKey: 'building.barracks.name', category: 'military', size: 3,
+    cost: { timber: 120 }, buildTicks: 700, hp: 1200, sightTiles: 6, terraceMilli: 120,
+    needsEconomicRadius: true, perCity: 0, trains: ['spearman', 'archer', 'swordsman', 'musketeer'],
+  },
+  {
+    id: 'stable', nameKey: 'building.stable.name', category: 'military', size: 3,
+    cost: { timber: 140, food: 60 }, buildTicks: 800, hp: 1200, sightTiles: 6, terraceMilli: 120,
+    needsEconomicRadius: true, perCity: 0, trains: ['light_cavalry', 'heavy_cavalry'],
+  },
+  {
+    id: 'tower', nameKey: 'building.tower.name', category: 'military', size: 2,
+    cost: { timber: 100, metal: 40 }, buildTicks: 600, hp: 1000, sightTiles: 9, terraceMilli: 150,
+    needsEconomicRadius: false, perCity: 0,
+    attack: { damage: 10, attackTicks: 30, rangeTiles: 7, bonus: { building: 0 } },
   },
 ];
 

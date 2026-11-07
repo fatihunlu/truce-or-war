@@ -9,7 +9,7 @@ describe('content validation', () => {
   });
 
   it('rejects bad unit data', () => {
-    const unit = { id: 'spearman', nameKey: 'unit.spearman.name', role: 'military', speedMilli: 1000, sightTiles: 5, cost: { food: 10 }, trainTicks: 100, pop: 1, terraceMilli: 0 };
+    const unit = { id: 'spearman', nameKey: 'unit.spearman.name', role: 'military', speedMilli: 1000, sightTiles: 5, cost: { food: 10 }, trainTicks: 100, pop: 1, terraceMilli: 0, unitClass: 'infantry', hp: 100, attack: 5, attackTicks: 20, rangeMilli: 600, bonus: { cavalry: 2000 }, age: 'ancient' };
     expect(() => UnitKindSchema.parse(unit)).not.toThrow();
     expect(() => UnitKindSchema.parse({ ...unit, id: 'Spear Man' })).toThrow();
     expect(() => UnitKindSchema.parse({ ...unit, cost: { gold: 5 } })).toThrow();

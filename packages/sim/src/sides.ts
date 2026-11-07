@@ -44,6 +44,8 @@ export const SIDE_FIELDS = {
   buildingHp: { array: Int16Array, width: 1 },
   /** City stability bonus from research (used from M4). */
   stabilityBonus: { array: Int16Array, width: 1 },
+  /** Nation index (content NATIONS). */
+  nation: { array: Uint8Array, width: 1 },
 } as const;
 
 export type SideFieldName = keyof typeof SIDE_FIELDS;

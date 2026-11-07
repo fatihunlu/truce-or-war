@@ -9,7 +9,7 @@ import { buildingPrice, buildingSlot, isBuilding, kindOf, maxHp } from './buildi
 import { citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
-import { checkTrain, popCap, popUsed, queueKinds, unitPrice } from './systems/production.js';
+import { checkTrain, frontTicks, popCap, popUsed, queueKinds, unitPrice } from './systems/production.js';
 import { assignedWorkers } from './systems/tasks.js';
 import type { World } from './world.js';
 
@@ -45,7 +45,7 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     workers: k.workers ? assignedWorkers(w, handle) : 0,
     maxWorkers: k.workers?.max ?? 0,
     queue,
-    queueMilli: front === undefined ? 0 : Math.floor((c.qProgress[b]! * 1000) / UNIT_KINDS[front]!.trainTicks),
+    queueMilli: front === undefined ? 0 : Math.floor((c.qProgress[b]! * 1000) / frontTicks(w, b)),
     trains,
     cityBuildings: [...cityBuildings.entries()].sort((a, z) => a[0] - z[0]),
   };

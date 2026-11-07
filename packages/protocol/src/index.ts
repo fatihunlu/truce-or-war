@@ -279,6 +279,8 @@ export interface MatchSetup {
   readonly seed: number;
   readonly playerCount: number;
   readonly unitsPerSide: number;
+  /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
+  readonly playerNation?: number;
 }
 
 /** A scheduled command plus the tick it was issued on. */

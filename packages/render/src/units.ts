@@ -22,6 +22,10 @@ function kindGeometries(): BufferGeometry[] {
     new OctahedronGeometry(0.42).translate(0, 0.45, 0),
     new BoxGeometry(0.5, 0.6, 1.1).translate(0, 0.3, 0),
     new IcosahedronGeometry(0.32, 0).translate(0, 0.32, 0),
+    // swordsman, heavy cavalry, musketeer
+    new ConeGeometry(0.4, 1.0, 4).translate(0, 0.5, 0),
+    new BoxGeometry(0.62, 0.8, 1.3).translate(0, 0.4, 0),
+    new CylinderGeometry(0.18, 0.3, 1.05, 5).translate(0, 0.52, 0),
   ];
 }
 

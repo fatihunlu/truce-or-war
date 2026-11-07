@@ -10,7 +10,8 @@ import { buildingKindIndex, maxHp, spawnBuilding } from '../buildings/buildings.
 import { createWorld, despawn, spawnUnit, type World } from '../world.js';
 import { fxFromInt } from '../math/fixed.js';
 import { rawRates } from './economy.js';
-import { ageOf, checkAdvance, checkResearch, hasTech, techPrice, unitStatBonus } from './research.js';
+import { ageOf, checkAdvance, checkResearch, hasTech, techPrice } from './research.js';
+import { unitStatBonus } from '../units/stats.js';
 import { recomputeTerritory } from './territory.js';
 
 const CITY = buildingKindIndex('city_center');

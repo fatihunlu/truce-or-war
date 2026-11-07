@@ -11,7 +11,7 @@ export * from './nav/index.js';
 export { fogBytes, isExplored, isVisible, recomputeFog, type FogState } from './systems/fog.js';
 export { kindSpeed, spawnStartingUnits } from './scenario.js';
 export { writeRenderSnapshot } from './view.js';
-export { createMatch, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
+export { createMatch, matchNations, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
 export { scriptedOrders } from './scripted.js';
 export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf, terracedCost, type Sides } from './sides.js';
 export { setupBases } from './scenario.js';
@@ -25,6 +25,7 @@ export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/eco
 export { checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
 export {
-  ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, startAdvance, startResearch, techPrice, techStatus, unitStatBonus,
+  ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, startAdvance, startResearch, techPrice, techStatus,
   type AdvanceCode, type ResearchCode,
 } from './systems/research.js';
+export { batchSize, batchTicks, unitAge, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';

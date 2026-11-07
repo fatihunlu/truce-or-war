@@ -14,6 +14,7 @@ import { createSides, type Sides } from './sides.js';
 import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
+import { unitMaxHp } from './units/stats.js';
 
 export const MAX_PLAYERS = 8;
 /** Territory value for unowned tiles. */
@@ -107,6 +108,7 @@ export function spawnUnit(w: World, spec: UnitSpec): Handle {
   c.posX[slot] = spec.x;
   c.posY[slot] = spec.y;
   c.speed[slot] = spec.speed;
+  c.hp[slot] = unitMaxHp(w, spec.owner, spec.kind);
   return handleOf(w.entities, slot);
 }
 

@@ -5,7 +5,7 @@
  * so the pending-command queue (which is hashed) matches the live run at
  * every checkpoint.
  */
-import { MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, COMBAT, ECONOMY, MAP_GEN, MOVEMENT, NATIONS, TECHS, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
 import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
@@ -22,14 +22,26 @@ import { createWorld, type World } from './world.js';
  */
 export function createMatch(setup: MatchSetup): { world: World; sides: number[][] } {
   const world = createWorld({ seed: setup.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: setup.playerCount, mapGen: MAP_GEN });
+  matchNations(setup).forEach((n, p) => (world.sides.nation[p] = n));
   const bases = setupBases(world);
   const extra = setup.unitsPerSide > 0 ? spawnStartingUnits(world, setup.unitsPerSide) : bases.map(() => []);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 
+/** Nation per side: side 0 as chosen, the others derived from the seed. */
+export function matchNations(setup: MatchSetup): number[] {
+  return Array.from({ length: setup.playerCount }, (_, p) => {
+    if (p === 0) return Math.min(Math.max(setup.playerNation ?? 0, 0), NATIONS.length - 1);
+    // Integer mix of seed and side (no RNG stream, so the map is unaffected).
+    let h = Math.imul((setup.seed >>> 0) ^ Math.imul(p + 1, 0x9e3779b1), 0x85ebca6b);
+    h ^= h >>> 13;
+    return (h >>> 0) % NATIONS.length;
+  });
+}
+
 /** FNV-1a fingerprint of the content tables that affect simulation. */
 export function contentFingerprint(): string {
-  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS]);
+  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
