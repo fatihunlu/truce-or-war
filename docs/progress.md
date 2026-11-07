@@ -12,7 +12,7 @@
 4. [x] `attrition-and-capture`: attrition on non-allied territory; city capture (city center at zero health plus superior strength in its radius), assimilation timer, territory transfer. (decision 0024)
 5. [x] `victory`: capital, territory and score victories, match time limit, match-end state. (decision 0025)
 6. [x] `scripted-opponents`: a fixed script in `packages/ai` (build order, research, army, attack waves, war declaration after a set time). (decision 0026)
-7. [ ] `protocol-and-render`: health bars, attack feedback, unit looks per kind and age, scout auto-explore.
+7. [x] `protocol-and-render`: health bars, attack feedback, unit looks per kind and age, scout auto-explore. (decision 0027)
 8. [ ] `war-ui`: command palette (attack-move, stop, waypoints), tech tree with age advancement, declare-war button, score view, end screen.
 9. [ ] `match-run`: headless full matches against the scripted opponents, pacing metrics, gate report.
 
@@ -22,7 +22,7 @@
 
 **Defaults I chose** (stop me if wrong): match time limit 30 minutes; territory victory at 40% of land tiles held for 2 minutes; capital victory after holding an enemy capital for 90 seconds. All are content values to tune in the match run.
 
-**Next step:** piece 7, `protocol-and-render`.
+**Next step:** piece 8, `war-ui`.
 
 ## Known issues
 

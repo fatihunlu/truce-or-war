@@ -11,7 +11,7 @@ import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
 import { FX_ONE } from './math/fixed.js';
 import { releaseNav } from './nav/orders.js';
-import { ORDER_ATTACK, clearOrders, commandAttack, commandMove } from './systems/combat.js';
+import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandMove } from './systems/combat.js';
 import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
 import { checkPlacement } from './buildings/placement.js';
 import { RELATION_WAR, pay, refund, setRelation, terracedCost } from './sides.js';
@@ -114,6 +114,12 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       removeBuilding(w, cmd.target);
       return;
     }
+    case 'explore':
+      for (const slot of ownedUnitSlots(w, player, cmd.units)) {
+        clearTask(w, slot);
+        commandExplore(w, slot);
+      }
+      return;
     case 'declareWar':
       if (Number.isInteger(cmd.target) && cmd.target >= 0 && cmd.target < w.playerCount && cmd.target !== player) setRelation(w.sides, player, cmd.target, RELATION_WAR);
       return;
@@ -168,7 +174,7 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -197,6 +203,7 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.attack) return [{ kind: 'attack', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.declareWar) return [{ kind: 'declareWar', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.demolish) return [{ kind: 'demolish', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.explore) return [{ kind: 'explore', units }, p];
   if (code === KIND_CODES.stop) return [{ kind: 'stop', units }, p];
   if (code === KIND_CODES.build) return [{ kind: 'build', units, building: data[p]!, tileX: data[p + 1]!, tileY: data[p + 2]! }, p + 3];
   if (code === KIND_CODES.work) return [{ kind: 'work', units, target: data[p]! }, p + 1];

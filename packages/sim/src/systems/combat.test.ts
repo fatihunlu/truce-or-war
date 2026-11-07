@@ -11,8 +11,8 @@ import { stepN } from '../step.js';
 import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
 import { unitSpeed } from '../units/stats.js';
-import { recomputeFog } from './fog.js';
-import { ORDER_ATTACK_MOVE, ORDER_IDLE, dealDamage } from './combat.js';
+import { isExplored, recomputeFog } from './fog.js';
+import { ORDER_ATTACK_MOVE, ORDER_EXPLORE, ORDER_IDLE, dealDamage } from './combat.js';
 
 const SPEAR = unitKindIndex('spearman');
 const ARCHER = unitKindIndex('archer');
@@ -254,5 +254,26 @@ describe('combat', () => {
       expect(back).toEqual(c);
       expect(end).toBe(buf.length);
     }
+  });
+
+  it('lets scouts explore on their own until ordered otherwise', () => {
+    const explored = (w: World): number => {
+      let n = 0;
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (isExplored(w, 0, x, y)) n++;
+      return n;
+    };
+    const w = world();
+    const scout = unit(w, unitKindIndex('scout'), 0, 5, 5);
+    submitCommand(w, 0, { kind: 'explore', units: [scout] });
+    stepN(w, 3);
+    expect(w.cols.order[slotOf(scout)]).toBe(ORDER_EXPLORE);
+    stepN(w, 1200);
+    const idle = world();
+    unit(idle, unitKindIndex('scout'), 0, 5, 5);
+    stepN(idle, 1203);
+    expect(explored(w)).toBeGreaterThan(explored(idle) * 4);
+    submitCommand(w, 0, { kind: 'move', units: [scout], x: fxFromInt(5), y: fxFromInt(5) });
+    stepN(w, 3);
+    expect(w.cols.order[slotOf(scout)]).not.toBe(ORDER_EXPLORE);
   });
 });

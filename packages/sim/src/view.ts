@@ -4,7 +4,7 @@
  * never receives information the player should not have.
  */
 import {
-  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, packExtra, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
   META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, packMeta,
 } from '@truce-or-war/protocol';
 import { buildingSlot, distanceToFootprint, isComplete, kindOf, maxHp } from './buildings/buildings.js';
@@ -12,7 +12,9 @@ import { FX_ONE } from './math/fixed.js';
 import { fxAtan2 } from './math/trig.js';
 import { TASK_NONE } from './systems/tasks.js';
 import { C_BUILDING, C_CAPITAL, C_COMPLETE, C_MOVING, C_POSITION } from './ecs/columns.js';
-import { handleOf } from './ecs/entities.js';
+import { handleOf, isAlive, slotOf } from './ecs/entities.js';
+import { unitMaxHp } from './units/stats.js';
+import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { FX_SHIFT } from './math/fixed.js';
 import { isVisible } from './systems/fog.js';
 import type { World } from './world.js';
@@ -36,6 +38,20 @@ function workFlags(w: World, s: number): number {
   return META_FLAG_WORKING | (type << META_WORK_SHIFT) | (facing << META_FACING_SHIFT);
 }
 
+/** Ticks after a hit during which a unit or building shows as striking. */
+const STRIKE_TICKS = 6;
+
+/** Facing toward the target (1/256 turns) while a hit has just landed, else -1. Cosmetic only. */
+function striking(w: World, s: number): number {
+  const c = w.cols;
+  const t = c.target[s]!;
+  if (t === 0 || !isAlive(w.entities, t)) return -1;
+  const ticks = (c.mask[s]! & C_BUILDING) !== 0 ? BUILDING_KINDS[c.kind[s]!]?.attack?.attackTicks : UNIT_KINDS[c.kind[s]!]?.attackTicks;
+  if (!ticks || c.cooldown[s]! + STRIKE_TICKS < ticks) return -1;
+  const ts = slotOf(t);
+  return (fxAtan2(c.posY[ts]! - c.posY[s]!, c.posX[ts]! - c.posX[s]!) >> 4) & 0xff;
+}
+
 /** Fills `out` (capacity * ENT_STRIDE ints) and returns the slot count written. Viewer -1 sees everything. */
 export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): number {
   const c = w.cols;
@@ -56,12 +72,16 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     out[o + ENT_X] = c.posX[s]!;
     out[o + ENT_Y] = c.posY[s]!;
     let flags = (mask & C_MOVING) !== 0 ? META_FLAG_MOVING : workFlags(w, s);
+    const strike = striking(w, s);
+    if (strike >= 0) flags = (flags & ~(0xff << META_FACING_SHIFT)) | (strike << META_FACING_SHIFT);
     if ((mask & C_BUILDING) !== 0) {
       flags |= META_FLAG_BUILDING;
       if ((mask & C_COMPLETE) === 0) flags |= META_FLAG_CONSTRUCTING;
       if ((mask & C_CAPITAL) !== 0) flags |= META_FLAG_CAPITAL;
     }
     out[o + ENT_META] = packMeta(owner, c.kind[s]!, flags);
+    const full = (mask & C_BUILDING) !== 0 ? maxHp(w, s) : unitMaxHp(w, owner, c.kind[s]!);
+    out[o + ENT_EXTRA] = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), w.sides.age[owner] ?? 0, strike >= 0);
   }
   return highWater;
 }

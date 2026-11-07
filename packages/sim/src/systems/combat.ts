@@ -17,19 +17,25 @@
 import { BUILDING_KINDS, COMBAT, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
-import { FX_ONE, floorDiv, type Fx } from '../math/fixed.js';
+import { FX_ONE, floorDiv, fxFromInt, type Fx } from '../math/fixed.js';
 import { tileOfFx } from '../nav/grid.js';
 import { NAV_DIRECT, NAV_FLOW, NAV_PATH, orderMove, releaseNav } from '../nav/orders.js';
 import { distanceToFootprint, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
 import { unitAttack } from '../units/stats.js';
 import { despawn, type World } from '../world.js';
-import { isVisible } from './fog.js';
+import { isExplored, isVisible } from './fog.js';
 
 export const ORDER_IDLE = 0;
 export const ORDER_MOVE = 1;
 export const ORDER_ATTACK = 2;
 export const ORDER_ATTACK_MOVE = 3;
+/** Scouts: walk to the nearest unexplored land, again and again. */
+export const ORDER_EXPLORE = 4;
+
+/** Explore: candidate tiles are sampled on rings this far apart (tiles). */
+const EXPLORE_STEP = 4;
+const EXPLORE_RETRY_TICKS = 20;
 
 /** Units are treated as discs of this radius for reach. */
 const UNIT_RADIUS: Fx = Math.floor((FX_ONE * 2) / 5);
@@ -144,6 +150,58 @@ export function commandMove(w: World, slots: readonly number[], x: Fx, y: Fx, at
     c.destY[s] = y;
   }
   orderMove(w, now, x, y);
+}
+
+/** Puts a unit into explore mode (scouts). */
+export function commandExplore(w: World, slot: number): void {
+  clearOrders(w, slot);
+  w.cols.order[slot] = ORDER_EXPLORE;
+}
+
+/**
+ * The nearest unexplored, passable tile for the unit's side, sampled on
+ * square rings EXPLORE_STEP apart (ties to the first in ring order), or -1.
+ */
+function nearestUnexplored(w: World, s: number): number {
+  const c = w.cols;
+  const owner = c.owner[s]!;
+  const ux = tileOfFx(c.posX[s]!);
+  const uy = tileOfFx(c.posY[s]!);
+  const maxR = Math.max(w.map.width, w.map.height);
+  for (let r = EXPLORE_STEP; r <= maxR; r += EXPLORE_STEP) {
+    let best = -1;
+    let bestD = 0;
+    for (let y = uy - r; y <= uy + r; y += EXPLORE_STEP) {
+      for (let x = ux - r; x <= ux + r; x += EXPLORE_STEP) {
+        if (Math.max(Math.abs(x - ux), Math.abs(y - uy)) !== r) continue;
+        if (x < 0 || y < 0 || x >= w.map.width || y >= w.map.height) continue;
+        if (isExplored(w, owner, x, y) || w.nav.grid.cost[y * w.map.width + x] === 0) continue;
+        const d = (x - ux) * (x - ux) + (y - uy) * (y - uy);
+        if (best < 0 || d < bestD) {
+          best = y * w.map.width + x;
+          bestD = d;
+        }
+      }
+    }
+    if (best >= 0) return best;
+  }
+  return -1;
+}
+
+function explore(w: World, s: number): void {
+  const c = w.cols;
+  if (c.repath[s]! > 0) {
+    c.repath[s] = c.repath[s]! - 1;
+    return;
+  }
+  c.repath[s] = EXPLORE_RETRY_TICKS;
+  const t = nearestUnexplored(w, s);
+  if (t < 0) {
+    c.order[s] = ORDER_IDLE;
+    return;
+  }
+  const x = t % w.map.width;
+  orderMove(w, [s], fxFromInt(x) + (FX_ONE >> 1), fxFromInt((t - x) / w.map.width) + (FX_ONE >> 1));
 }
 
 /** Orders units to attack one target. Returns false when the target is not attackable. */
@@ -392,6 +450,8 @@ function unitCombat(w: World, g: Grid, s: number): void {
   } else if (order === ORDER_ATTACK) {
     stopMoving(w, s);
     nextWaypoint(w, s);
+  } else if (order === ORDER_EXPLORE && !moving) {
+    explore(w, s);
   }
 }
 

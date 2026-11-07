@@ -5,6 +5,7 @@
  */
 import { FOG_INTERVAL_TICKS, validateContent } from '@truce-or-war/content';
 import { ENT_STRIDE, TICK_MS, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
+import { DEFAULT_SCRIPTED, ScriptedOpponent } from '@truce-or-war/ai';
 import {
   ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, step, submitCommand, writeRenderSnapshot, type World,
 } from '@truce-or-war/sim';
@@ -27,6 +28,7 @@ const DIGEST_TICKS = 5;
 const TERRITORY_TICKS = 10;
 
 let world: World | null = null;
+let opponents: ScriptedOpponent[] = [];
 let recorder: ReplayRecorder | null = null;
 let inspected = 0;
 let territorySum = -1;
@@ -86,6 +88,8 @@ function loop(): void {
   } else {
     let steps = 0;
     while (now >= nextTickAt && steps < MAX_CATCH_UP_STEPS) {
+      // Opponents issue their commands for this tick like a player would; the replay records them.
+      for (const ai of opponents) for (const cmd of ai.think(w)) recorder?.record(w.tick, submitCommand(w, ai.player, cmd));
       // Checkpoints are taken just before a step, after that tick's commands arrived.
       if (w.tick % CHECKPOINT_TICKS === 0) recorder?.checkpoint(w);
       const t0 = performance.now();
@@ -110,8 +114,10 @@ scope.onmessage = (e) => {
   switch (msg.type) {
     case 'start': {
       reveal = msg.revealMap;
-      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide };
+      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation };
       const w = createMatch(setup).world;
+      const options = msg.warMinute === undefined ? DEFAULT_SCRIPTED : { ...DEFAULT_SCRIPTED, warAtTick: msg.warMinute * 60 * 20 };
+      opponents = msg.opponents ? Array.from({ length: PLAYERS - 1 }, (_, i) => new ScriptedOpponent(i + 1, { ...options, enemies: [HUMAN] })) : [];
       recorder = new ReplayRecorder(setup);
       world = w;
       const tiles = w.terrain.tiles.slice();

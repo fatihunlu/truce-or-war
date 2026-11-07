@@ -58,6 +58,12 @@ export interface DemolishCommand {
   readonly target: number;
 }
 
+/** Scouts: explore unexplored land on their own until given another order. */
+export interface ExploreCommand {
+  readonly kind: 'explore';
+  readonly units: readonly number[];
+}
+
 /** Declares war on another side. Matches start Neutral; attacks need war. */
 export interface DeclareWarCommand {
   readonly kind: 'declareWar';
@@ -153,7 +159,8 @@ export type Command =
   | AttackMoveCommand
   | AttackCommand
   | DeclareWarCommand
-  | DemolishCommand;
+  | DemolishCommand
+  | ExploreCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -165,17 +172,40 @@ export interface ScheduledCommand {
 
 /* ---------------------------------------------------------------------------
  * Render snapshot layout: ENT_STRIDE int32 per entity slot.
- *   [handle, x, y, meta]   handle 0 = empty slot or hidden by fog
+ *   [handle, x, y, meta, extra]   handle 0 = empty slot or hidden by fog
  *   meta = owner | kind << 8 | flags << 16
+ *   extra = hit points per mille | owner's age << 10 | attacking << 13
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
 
-export const ENT_STRIDE = 4;
+export const ENT_STRIDE = 5;
 export const ENT_HANDLE = 0;
 export const ENT_X = 1;
 export const ENT_Y = 2;
 export const ENT_META = 3;
+export const ENT_EXTRA = 4;
+const EXTRA_AGE_SHIFT = 10;
+const EXTRA_ATTACK_BIT = 1 << 13;
+
+export function packExtra(hpMilli: number, age: number, attacking: boolean): number {
+  return (Math.min(1000, Math.max(0, hpMilli)) & 0x3ff) | ((age & 7) << EXTRA_AGE_SHIFT) | (attacking ? EXTRA_ATTACK_BIT : 0);
+}
+
+/** Hit points as a share of full, per mille. */
+export function extraHpMilli(extra: number): number {
+  return extra & 0x3ff;
+}
+
+/** The owner's age index (unit looks change with age). */
+export function extraAge(extra: number): number {
+  return (extra >>> EXTRA_AGE_SHIFT) & 7;
+}
+
+/** True during the moment a unit or building strikes (attack animation; facing points at the target). */
+export function extraAttacking(extra: number): boolean {
+  return (extra & EXTRA_ATTACK_BIT) !== 0;
+}
 export const META_OWNER_MASK = 0xff;
 export const META_KIND_SHIFT = 8;
 export const META_KIND_MASK = 0xff;
@@ -277,6 +307,12 @@ export interface StartMessage {
   readonly unitsPerSide: number;
   /** Debug and benchmark: show every unit and the whole map to the human side. */
   readonly revealMap: boolean;
+  /** Run the scripted opponents for the other sides. */
+  readonly opponents: boolean;
+  /** The human's nation (content NATIONS index). */
+  readonly nation: number;
+  /** Minute at which the opponents declare war (testing); omitted = their default. */
+  readonly warMinute?: number;
 }
 
 export interface CommandMessage {

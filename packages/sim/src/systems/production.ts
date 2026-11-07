@@ -16,6 +16,8 @@ import { buildingSlot, kindOf } from '../buildings/buildings.js';
 import { isAssimilating } from '../buildings/cities.js';
 import { batchCostMilli, batchSize, batchTicks, unitAge, unitSpeed } from '../units/stats.js';
 import { spawnUnit, type World } from '../world.js';
+import { slotOf } from '../ecs/entities.js';
+import { commandExplore } from './combat.js';
 
 export const QUEUE_COLUMNS = ['q0', 'q1', 'q2', 'q3', 'q4'] as const;
 if (ECONOMY.queueLength > QUEUE_COLUMNS.length) throw new Error('content: queueLength exceeds queue columns');
@@ -162,7 +164,9 @@ function release(w: World, b: number, kind: number, count: number): void {
     const t = spots[i % Math.max(1, spots.length)];
     if (t === undefined) return;
     const x = t % w.map.width;
-    spawnUnit(w, { kind, owner, x: tileCenter(x), y: tileCenter((t - x) / w.map.width), speed: unitSpeed(w, owner, kind) });
+    const h = spawnUnit(w, { kind, owner, x: tileCenter(x), y: tileCenter((t - x) / w.map.width), speed: unitSpeed(w, owner, kind) });
+    // Scouts set off exploring on their own (auto-explore).
+    if (h !== 0 && UNIT_KINDS[kind]!.role === 'scout') commandExplore(w, slotOf(h));
   }
 }
 

@@ -8,6 +8,7 @@
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
+import { NATIONS } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
 import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, type BenchResult } from '@truce-or-war/ui';
@@ -31,6 +32,10 @@ const flags = {
   unitsPerSide: Math.min(1000, Math.max(0, Number(params.get('units')) || (benchS > 0 ? 125 : 0))),
   seed: Number(params.get('seed')) || 1,
   reveal: params.has('reveal') || benchS > 0,
+  // Scripted opponents run unless benchmarking or turned off with ?noai.
+  opponents: !params.has('noai') && benchS === 0,
+  nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
+  warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
 };
 
 const STATS_INTERVAL_MS = 250;
@@ -106,7 +111,7 @@ async function start(): Promise<void> {
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal });
+  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }) });
   await ready;
 
   const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });

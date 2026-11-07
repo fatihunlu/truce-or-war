@@ -6,10 +6,11 @@
  */
 import { BUILDING_KINDS } from '@truce-or-war/content';
 import {
-  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraHpMilli, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
   metaKind, metaOwner,
 } from '@truce-or-war/protocol';
 import { BoxGeometry, Color, ConeGeometry, InstancedMesh, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Heightfield } from './terrain.js';
 
@@ -20,6 +21,9 @@ const HEIGHT: Readonly<Record<string, number>> = {
 const DEFAULT_HEIGHT = 1;
 const CONSTRUCTING_SCALE = 0.35;
 const MAX_PER_KIND = 512;
+
+/** A fallen city centre is drawn this much lower. */
+const FALLEN_SCALE = 0.45;
 
 export interface Buildings {
   /** Returns the number of buildings drawn. */
@@ -50,6 +54,8 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
 
   const colors = TEAM_COLORS.map((hex) => new Color(hex));
   const scaffold = new Color(0xc8b48a);
+  const ash = new Color(0x3a3530);
+  const bars = createHealthBars(parent, MAX_PER_KIND);
   const tmp = new Color();
   for (const m of bodies) m.setColorAt(0, colors[0]!);
   const used = new Int32Array(bodies.length);
@@ -68,6 +74,7 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
       let roofCount = 0;
       let drawn = 0;
       ring.count = 0;
+      bars.begin();
       for (let i = 0; i < count; i++) {
         const o = i * ENT_STRIDE;
         const h = cur[o + ENT_HANDLE]!;
@@ -85,11 +92,15 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
         const half = k.size / 2;
         const y = Math.min(hf.sample(x - half, z - half), hf.sample(x + half, z - half), hf.sample(x - half, z + half), hf.sample(x + half, z + half), hf.sample(x, z));
         const constructing = (flags & META_FLAG_CONSTRUCTING) !== 0;
-        const height = (HEIGHT[k.id] ?? DEFAULT_HEIGHT) * (constructing ? CONSTRUCTING_SCALE : 1);
+        const hp = extraHpMilli(cur[o + ENT_EXTRA]!);
+        // A fallen city centre (zero hit points, waiting for capture) sinks and darkens.
+        const fallen = !constructing && hp === 0;
+        const height = (HEIGHT[k.id] ?? DEFAULT_HEIGHT) * (constructing ? CONSTRUCTING_SCALE : fallen ? FALLEN_SCALE : 1);
         const slot = used[kind]!++;
         write(mesh.instanceMatrix.array as Float32Array, slot, 1, height, 1, x, y, z);
         const team = colors[metaOwner(meta) % colors.length]!;
         if (constructing) tmp.copy(team).lerp(scaffold, 0.6);
+        else if (fallen) tmp.copy(team).lerp(ash, 0.7);
         else tmp.copy(team);
         const ca = mesh.instanceColor!.array as Float32Array;
         ca[slot * 3] = tmp.r;
@@ -105,6 +116,7 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
           write(ring.instanceMatrix.array as Float32Array, 0, k.size + 0.6, 1, k.size + 0.6, x, y + 0.06, z);
           ring.count = 1;
         }
+        if (!constructing && (hp < 1000 || h === selected)) bars.add(x, y + height + (k.category === 'city' ? 1.6 : 0.5), z, Math.min(2.4, k.size * 0.8), hp);
         drawn++;
       }
       bodies.forEach((m, k) => {
@@ -115,6 +127,7 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
       roofs.count = roofCount;
       roofs.instanceMatrix.needsUpdate = true;
       ring.instanceMatrix.needsUpdate = true;
+      bars.commit();
       return drawn;
     },
   };
