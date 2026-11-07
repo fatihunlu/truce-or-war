@@ -3,6 +3,7 @@ import { UNIT_KINDS } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
+import { EconomyHud } from './EconomyHud.js';
 
 function SelectionBox() {
   const drag = useGame((s) => s.drag);
@@ -53,6 +54,7 @@ export function Hud({ minimap }: { minimap: Minimap | null }) {
       <SelectionBox />
       {minimap && <MinimapPanel minimap={minimap} />}
       <SelectionPanel />
+      <EconomyHud />
     </>
   );
 }

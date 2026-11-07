@@ -12,7 +12,9 @@ const determinism = 'determinism.spec.ts';
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 60_000,
+  // CI's software-rendered Chromium runs about 3x slower than a dev machine, and the
+  // smoke tests there sit near a minute each, so CI gets a wider margin.
+  timeout: process.env.CI ? 180_000 : 60_000,
   reporter: [['list']],
   outputDir: 'test-results',
   use: { baseURL: 'http://localhost:4173', viewport: { width: 1280, height: 720 } },

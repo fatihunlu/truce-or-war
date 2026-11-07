@@ -1,21 +1,26 @@
 # Progress
 
-**Current milestone:** M1, simulation core. Complete and waiting for the owner's gate approval (branch `m1/simulation-core`).
-**M0:** approved by the owner on 2026-11-06 (PR #1 merged into `develop`). The mid-range laptop FPS check was not run separately; the owner's runs are in `docs/bench/m0/`.
+**Current milestone:** M2, economy and cities. Complete and waiting for the owner's gate approval (branch `m2/economy-and-cities`).
+**M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
 
-## M1 plan
+## M2 plan
 
-Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for the whole milestone, with one commit per piece below.
+1. [x] `economy-content`: six resources, unit roles and costs, building table, economy settings, Zod validation, per-side state (stock, commerce limit, population cap, city limit, farms per city, smart citizens) in hash and snapshots.
+2. [x] `buildings`: building entities, footprints blocking movement with flow refresh, placement rules with codes, construction, repair, terraced cost (decision 0014).
+3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
+4. [x] `gathering-and-production`: worker buildings, market income, commerce limit with exact remainders, training queues with terraced prices and population, cancel, smart citizens (decision 0015).
+5. [x] `protocol-and-render`: territory, digest and placement messages; building rendering; real borders; building selection and work orders; home-area retune so mines, camps and a second city fit inside the borders (decision 0016).
+6. [x] `economy-ui`: resource bar with commerce-limit marker, idle-citizen button and smart-citizen toggle, build menu with prices, placement ghost with sim-checked reasons, building and city panel with training and a cancellable queue; city sight raised to 16 so the home area is visible.
+7. [x] `pacing`: `pnpm economy` scripted four-side build order with per-minute metrics; gate report (decision 0017).
+8. [x] Owner request after the gate report: workers hold their own work spot instead of drifting, and show simple procedural work animations (decision 0018).
 
-1. [x] `fixed-point-math`: Q16.16, `floorDiv`, `isqrt`, trig tables, `fxAtan2`, named RNG streams (decision 0006).
-2. [x] `ecs-core`: ECS on typed arrays, generation-checked handles, command queue (tick, player, seq) with input delay, tick loop, `hashState()`, snapshot and restore (decision 0007). Node tick with 500 units: 0.04 ms.
-3. [x] `map-generation`: seeded 256×256 tile map, 5 tile types and mine sites, four starts normalised to identical targets, validator and generated-map checks over 100 seeds (decision 0008).
-4. [x] `pathfinding`: A* (small groups), shared flow fields (6+ units), formation spots, separation, no entry into blocked tiles (decision 0009). Bench: 1.2 ms average tick, flow-field ticks up to about 17 ms.
-5. [x] `fog-and-protocol`: visible and explored fog per side (hashed), fog-filtered render snapshots, real World in the Worker, terrain, trees and fog rendered from sim tiles, M0 bench world removed (decision 0010).
-6. [x] `selection-and-camera`: click, box, Shift and double-click selection with rings, right-click move, control groups, minimap, selection panel; Zod content schemas; lint and test enforcement of i18n (decision 0011).
-7. [x] `headless-runner`: replay format in `protocol`, recorder and verifier, replay download in the game, `pnpm matches` and `pnpm replay`, cross-browser hash check against a checked-in fixture (decision 0012).
+**Owner-facing choices made for M2** (stop me if wrong):
+- Fort is in M2 for border growth only; its combat role arrives in M3.
+- New cities, like all buildings, go only on own territory.
+- Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
+- Library and research come in M3; Culture Center and Police Station in M4.
 
-**Next step:** the owner verifies the M1 gate (below) and merges the PR into `develop`. Then M2, economy and cities.
+**Next step:** the owner verifies the M2 gate (below) and merges the PR into `develop`. Then M3, ages and war.
 
 ## Known issues
 
@@ -23,9 +28,101 @@ Owner decision: one branch (`m1/simulation-core`) and one PR into `develop` for 
 - The in-browser tick time is coarse (about 0.1 ms resolution in Workers). Use `pnpm bench` for precise numbers.
 - `pnpm matches` drives matches with scripted orders until the M5 AI exists.
 - Command latency is about 150 ms: the 2-tick input delay plus one tick of interpolation. There is no instant click feedback (such as a move marker) yet.
-- Territory is still the M0 stub (discs around starts). The real territory grid arrives in M2.
+- Enemy buildings are shown only while in sight (no "last seen" memory yet).
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 17 ms (decision 0009). Average is far below budget; optimise if AI order volume grows.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
+- In M2 the economy plateaus at the starting population cap of 30, around minute 5–6. Research raises the cap in M3.
+- Repair is free and buildings take no damage yet. Damage arrives with combat in M3.
+
+## M2 gate report
+
+### 1. What was completed
+
+All seven planned pieces. Pieces 2 and 3 landed as one commit because they were intertwined. Decisions 0014–0017 record the design.
+- **Economy content:**
+  - six resources;
+  - unit roles and costs, and a building table (City Center, Farm, Woodcutter Camp, Mine, University, Market, Fort) with Zod validation;
+  - per-side state, included in the hash: stock in milli units, commerce limits, population cap, city limit, farms per city, smart-citizen flag, border bonus and exact income remainders.
+- **Buildings:**
+  - footprints block movement, with flow fields rebuilt when they change;
+  - placement rules return codes (bounds, terrain, own territory, forest nearby, mine site, economic radius, one per city, farm limit, city limit, city spacing, affordability);
+  - construction by up to 6 citizens, repair, and terraced prices.
+- **Cities and territory:**
+  - each side starts with a capital, territory, 6 citizens and a scout;
+  - a per-tile territory grid from finished cities (16 tiles) and forts (8), where a contested tile keeps its current owner while that owner still covers it.
+- **Gathering and production:**
+  - worker buildings and market income;
+  - the commerce limit on each resource rate;
+  - training queues with terraced prices, a population cap and cancel;
+  - smart citizens, with a per-side toggle.
+- **Protocol and rendering:** territory, digest and placement messages; buildings drawn per kind; the real border overlay; building selection and right-click work orders.
+- **HUD:**
+  - a resource bar with income and a commerce-limit marker;
+  - the idle-citizen button and smart-citizen toggle;
+  - a build menu with prices, and a placement ghost that shows the simulation's reason when a spot is invalid;
+  - a building and city panel with training and a queue you can cancel from.
+- **Pacing:** `pnpm economy` runs a scripted four-side build order and reports metrics every minute.
+
+### 2. Evidence (development machine, 2026-11-07)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass.
+- `pnpm test`: 202 tests in 21 files pass. `pnpm test:determinism`: 21 tests pass.
+- **Rule tests cover limits, placement and gathering:**
+  - `buildings.test.ts`, 18 tests: every placement code, construction speed and builder cap, repair, work orders, territory growth and the contested-tile rule, the standard start, and a regression test that on generated maps each side can mine its 3 home sites, place a camp and found a second city;
+  - `economy.test.ts`, 11 tests: exact per-minute gathering, worker slot caps, commerce limit, market income, builders switching to work, smart citizens and their toggle, training, queue length, population cap, trainable kinds, cancel refunds, and snapshot and restore with queues and remainders;
+  - `sides.test.ts`: stock, prices, terraced cost and hash coverage.
+- **Determinism tests still pass:**
+  - `pnpm test:determinism` passes;
+  - `pnpm test:determinism:browsers` passes 3/3: Chromium, Firefox and WebKit match Node on the re-recorded fixture;
+  - `pnpm matches` replays verify.
+- e2e: `pnpm test:e2e` passes 5/5, including "economy by hand": select idle citizens, place a farm where the Worker allows it, timber is charged, select the capital and train a citizen.
+- `pnpm bench` (500 units, heavy orders): 1.28 ms average tick, max 15.9 ms.
+- Map generation over 100 seeds: no failures; worst start-to-start ratio 1.28 for both open ground and forest.
+- `pnpm economy -- --seed 1 --minutes 12`, all four sides on the same scripted build order:
+  - by minute: population 11 → 20 → 30 at minutes 1, 3 and 5;
+  - food reaches its 400/min limit by minute 5, and timber 330/min by minute 7;
+  - Market and University placed at minutes 3.5–4.2;
+  - second city placed at minute 5.2–5.3 on every side.
+
+### 3. How to try it
+
+```
+pnpm install
+pnpm dev                     # open the printed URL
+```
+
+1. Click "6 idle citizens" with Shift to select them all, then pick Farm in the build menu (bottom right).
+2. Move the mouse: the ghost turns green where you can build, and the panel at the top explains why it can't elsewhere. Left-click to build, Shift-click to place several, right-click or Esc to cancel.
+3. Click your City Center to see its panel and train citizens. Click a queue entry to cancel it.
+4. Build a Woodcutter Camp next to forest, a Mine on a gold hill, and a Market and a University. Watch the income per minute in the resource bar; it turns yellow at a commerce limit.
+5. Untick "Smart citizens" to stop idle citizens finding work on their own.
+6. Found a second city near your border once you can afford it. The cities counter shows the limit (2).
+7. Right-click one of your buildings with citizens selected to send them to work there.
+8. Headless: `pnpm economy -- --seed 1 --minutes 12`.
+
+### 4. What the owner must verify
+
+- [ ] An economy can be built by hand.
+- [ ] The pacing feels promising. Keep in mind the population cap of 30 stops growth around minute 5–6 until research arrives in M3.
+- [ ] CI passes on the PR.
+
+### 5. Usage
+
+Usage on Pro: please add what `/usage` showed for M2 to `docs/budget.md`. Lines of code are no longer tracked (decision 0019).
+
+### 6. Deviations, risks, decisions
+
+- **Home-area retune** (decision 0016). The first values made the start unplayable: mines and forest lay outside the borders, and a second city could never fit. New values: mine sites 9–11 tiles out, city border 16 tiles, city spacing at least 12, city sight 16. A regression test now guards this.
+- **Fort is in M2 for border growth only** (built and claiming 8 tiles). Its combat role comes in M3.
+- **All buildings need own territory,** including new cities, so you expand from your border outward.
+- **Cancelling training refunds the base price,** not the terraced price, so cancelling never returns more than was paid.
+- **Enemy buildings are visible only while in sight.** "Last seen" memory can come later.
+- **Commerce limits** start at Food 400, Timber 350, Metal 250, Knowledge 200, Wealth 200 and Culture 150 per minute. Food reaches its limit quickly, which leaves room for the commerce research in M3.
+- **Smart-citizens toggle placement:** it sits on the HUD instead of a settings menu, until the settings menu arrives in M6.
+
+### 7. Proposed next step
+
+After approval, M3: ages and war. Start with the Library, tree-based research and age advancement, which also lift the population cap and commerce limits. Then military buildings, unit production by nation, combat and counters, attrition, capture, and the three victory conditions.
 
 ## M1 gate report
 

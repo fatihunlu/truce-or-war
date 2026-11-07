@@ -5,6 +5,7 @@
  * adding ages, units or nations is a data change validated here.
  */
 import { z } from 'zod';
+import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
 import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
 import { FOG_INTERVAL_TICKS, TEAM_COUNT, UNIT_KINDS } from './units.js';
 
@@ -12,13 +13,66 @@ const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
 const translationKey = z.string().regex(/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/, 'keys are dotted lowerCamel/snake segments');
 const posInt = z.number().int().positive();
 const nonNegInt = z.number().int().nonnegative();
+const resource = z.enum(RESOURCES);
+
+/** Whole-unit prices; resource stocks are kept in milli units, so keep prices modest. */
+export const CostSchema = z.partialRecord(resource, nonNegInt.max(100000));
+const perResource = z.record(resource, nonNegInt.max(1000000));
 
 export const UnitKindSchema = z.object({
   id,
   nameKey: translationKey,
+  role: z.enum(['citizen', 'scout', 'military']),
   speedMilli: posInt.max(20000),
   sightTiles: posInt.max(32),
+  cost: CostSchema,
+  trainTicks: posInt,
+  pop: nonNegInt.max(10),
+  terraceMilli: nonNegInt.max(1000),
 });
+
+export const BuildingKindSchema = z.object({
+  id,
+  nameKey: translationKey,
+  category: z.enum(['city', 'economy', 'civic', 'military']),
+  size: posInt.max(6),
+  cost: CostSchema,
+  buildTicks: posInt,
+  hp: posInt,
+  sightTiles: posInt.max(32),
+  terraceMilli: nonNegInt.max(1000),
+  needsEconomicRadius: z.boolean(),
+  perCity: nonNegInt,
+  placement: z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('forestNearby'), radius: posInt.max(10), forestTiles: posInt }),
+      z.object({ kind: z.literal('mineSite') }),
+    ])
+    .optional(),
+  workers: z.object({ max: posInt.max(20), resource, ratePerMin: posInt }).optional(),
+  passiveIncome: z.object({ resource, perMin: posInt }).optional(),
+  territoryRadius: posInt.max(32).optional(),
+  trains: z.array(id).optional(),
+});
+
+export const EconomySchema = z
+  .object({
+    startingStock: perResource,
+    commerceLimitPerMin: perResource,
+    startingPopCap: posInt,
+    maxPopCap: posInt.max(255),
+    startingCityLimit: posInt.max(32),
+    farmsPerCity: posInt.max(255),
+    minCityDistance: posInt,
+    economicRadius: posInt.max(32),
+    queueLength: posInt.max(5),
+    smartIdleTicks: posInt,
+    smartSearchTiles: posInt.max(64),
+    maxBuilders: posInt,
+    repairPerTick: posInt,
+    startingUnits: z.record(id, nonNegInt.max(50)),
+  })
+  .refine((e) => e.startingPopCap <= e.maxPopCap, 'startingPopCap above maxPopCap');
 
 export const TileTypeSchema = z.object({
   id,
@@ -89,9 +143,28 @@ export function validateContent(): void {
   if (MAP_GEN.starts < TEAM_COUNT) throw new Error('content: fewer map starts than sides');
   MovementSchema.parse(MOVEMENT);
   posInt.parse(FOG_INTERVAL_TICKS);
+
+  z.array(BuildingKindSchema).min(1).max(255).parse(BUILDING_KINDS);
+  uniqueIds(BUILDING_KINDS, 'building kind');
+  for (const b of BUILDING_KINDS) {
+    for (const u of b.trains ?? []) {
+      if (!UNIT_KINDS.some((k) => k.id === u)) throw new Error(`content: building "${b.id}" trains unknown unit "${u}"`);
+    }
+    if (b.placement?.kind === 'mineSite' && b.workers?.resource !== 'metal') throw new Error(`content: mine-site building "${b.id}" must produce metal`);
+  }
+  if (!BUILDING_KINDS.some((b) => b.category === 'city' && b.territoryRadius)) throw new Error('content: no city building with territory');
+  EconomySchema.parse(ECONOMY);
+  for (const u of Object.keys(ECONOMY.startingUnits)) {
+    if (!UNIT_KINDS.some((k) => k.id === u)) throw new Error(`content: unknown starting unit "${u}"`);
+  }
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */
 export function contentTranslationKeys(): string[] {
-  return [...UNIT_KINDS.map((k) => k.nameKey), ...TILE_TYPES.map((t) => t.nameKey)];
+  return [
+    ...UNIT_KINDS.map((k) => k.nameKey),
+    ...TILE_TYPES.map((t) => t.nameKey),
+    ...BUILDING_KINDS.map((b) => b.nameKey),
+    ...RESOURCES.map(resourceNameKey),
+  ];
 }

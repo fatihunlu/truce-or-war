@@ -31,8 +31,8 @@ async function distinctColours(page: Page): Promise<number> {
 }
 
 for (const [name, query, expected] of [
-  ['forced WebGL2', '?webgl2&reveal', 'WebGL2'],
-  ['default backend', '?reveal', null],
+  ['forced WebGL2', '?webgl2&reveal&units=125', 'WebGL2'],
+  ['default backend', '?reveal&units=125', null],
 ] as const) {
   test(`renders with ${name}`, async ({ page }, info) => {
     const errors = await collectErrors(page);
@@ -41,7 +41,8 @@ for (const [name, query, expected] of [
     await expect(backend).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
     const want = expected ?? (info.project.name === 'webgpu-chrome' ? 'WebGPU' : null);
     if (want) await expect(backend).toHaveText(want);
-    await expect(page.getByTestId('debug-entities')).toHaveText('500');
+    // 500 stress units plus each side's starting units (buildings are not counted).
+    await expect(page.getByTestId('debug-entities')).toHaveText(/^5[0-9]{2}$/);
     await expect.poll(async () => Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, '')), { timeout: 10_000 }).toBeGreaterThan(20);
     expect(await distinctColours(page)).toBeGreaterThan(20);
     info.annotations.push({ type: 'backend', description: (await backend.textContent()) ?? '' });
@@ -55,7 +56,7 @@ test('benchmark mode produces a JSON result', async ({ page }) => {
   await page.goto('/?webgl2&bench=3');
   await expect(page.getByTestId('bench-done')).toBeVisible({ timeout: 30_000 });
   const result = await page.evaluate(() => window.__towBench);
-  expect(result?.entities).toBe(500);
+  expect(result?.entities).toBeGreaterThanOrEqual(500);
   expect(result?.frames).toBeGreaterThan(0);
   expect(result?.ticks).toBeGreaterThan(30);
 });
@@ -80,4 +81,45 @@ test('box selection, move order and clearing', async ({ page }, info) => {
   await page.mouse.click(700, 420, { button: 'right' });
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('selection-count')).toHaveText('No units selected');
+});
+
+test('economy by hand: select idle citizens, place a farm, train a citizen', async ({ page }, info) => {
+  await page.goto('/');
+  await expect(page.getByTestId('resource-bar')).toBeVisible({ timeout: 20_000 });
+  const timber = async () => Number((await page.getByTestId('stock-timber').textContent())!.replace(/\D/g, ''));
+  const before = await timber();
+
+  // Shift-click the idle button selects every idle citizen; the build menu appears.
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('selection-count')).toHaveText(/^\d+ units? selected$/);
+  await page.getByTestId('build-farm').click();
+  await expect(page.getByTestId('placement-status')).toBeVisible();
+
+  // Sweep the cursor around the capital (screen centre) until the Worker says the spot is valid.
+  let placed = false;
+  outer: for (const dy of [90, -90, 140, -140]) {
+    for (const dx of [-160, 160, -240, 240, 0]) {
+      await page.mouse.move(640 + dx, 360 + dy);
+      try {
+        await expect(page.getByTestId('placement-code')).toHaveText('Can build here', { timeout: 1500 });
+      } catch {
+        continue;
+      }
+      await page.mouse.down();
+      await page.mouse.up();
+      placed = true;
+      break outer;
+    }
+  }
+  expect(placed).toBe(true);
+  await expect(page.getByTestId('placement-status')).toBeHidden();
+  await expect.poll(timber, { timeout: 15_000 }).toBeLessThan(before);
+  await page.locator('#scene').screenshot({ path: info.outputPath('farm.png') });
+
+  // Select the capital and queue a citizen.
+  await page.keyboard.press('Escape');
+  await page.mouse.click(640, 352);
+  await expect(page.getByTestId('building-panel')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('train-citizen').click();
+  await expect(page.getByTestId('queue')).toBeVisible({ timeout: 15_000 });
 });

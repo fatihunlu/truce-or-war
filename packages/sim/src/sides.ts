@@ -1,0 +1,86 @@
+/**
+ * Per-side gameplay state: resource stocks, limits and settings.
+ *
+ * Fields are declared in one table, like entity columns, so hashing and
+ * snapshots cover new fields automatically. The table order is the hash
+ * order: append only. Each field holds `width` values per side.
+ */
+import { ECONOMY, RESOURCES, RESOURCE_COUNT, type Cost } from '@truce-or-war/content';
+
+/** Resource stocks are kept in milli units so per-tick income can be fractional. */
+export const MILLI = 1000;
+
+export const SIDE_FIELDS = {
+  /** Stock per resource, milli units. */
+  stock: { array: Int32Array, width: RESOURCE_COUNT },
+  /** Commerce limit per resource, whole units per minute (research raises it). */
+  commerce: { array: Int32Array, width: RESOURCE_COUNT },
+  popCap: { array: Uint16Array, width: 1 },
+  cityLimit: { array: Uint8Array, width: 1 },
+  farmsPerCity: { array: Uint8Array, width: 1 },
+  /** Smart citizens setting: idle citizens find work on their own (1 = on). */
+  smartCitizens: { array: Uint8Array, width: 1 },
+  /** Extra territory radius in tiles for all of a side's border sources (research). */
+  borderBonus: { array: Uint8Array, width: 1 },
+  /** Income remainder per resource (milli-units x ticks-per-minute), so no fraction is lost. */
+  carry: { array: Int32Array, width: RESOURCE_COUNT },
+} as const;
+
+export type SideFieldName = keyof typeof SIDE_FIELDS;
+export type Sides = { [K in SideFieldName]: InstanceType<(typeof SIDE_FIELDS)[K]['array']> };
+export const SIDE_FIELD_NAMES = Object.keys(SIDE_FIELDS) as SideFieldName[];
+
+export function createSides(players: number): Sides {
+  const s = {} as Record<SideFieldName, Int32Array | Uint16Array | Uint8Array>;
+  for (const name of SIDE_FIELD_NAMES) s[name] = new SIDE_FIELDS[name].array(players * SIDE_FIELDS[name].width);
+  const sides = s as Sides;
+  for (let p = 0; p < players; p++) {
+    RESOURCES.forEach((r, i) => {
+      sides.stock[p * RESOURCE_COUNT + i] = ECONOMY.startingStock[r] * MILLI;
+      sides.commerce[p * RESOURCE_COUNT + i] = ECONOMY.commerceLimitPerMin[r];
+    });
+    sides.popCap[p] = ECONOMY.startingPopCap;
+    sides.cityLimit[p] = ECONOMY.startingCityLimit;
+    sides.farmsPerCity[p] = ECONOMY.farmsPerCity;
+    sides.smartCitizens[p] = 1;
+  }
+  return sides;
+}
+
+/** Whole units of a resource (floor). */
+export function stockOf(sides: Sides, player: number, resource: number): number {
+  return Math.floor(sides.stock[player * RESOURCE_COUNT + resource]! / MILLI);
+}
+
+/**
+ * Terraced price: each existing item of the same type adds `terraceMilli`
+ * per mille of the base price. Result is whole units per resource.
+ */
+export function terracedCost(base: Cost, existing: number, terraceMilli: number): number[] {
+  return RESOURCES.map((r) => {
+    const b = base[r] ?? 0;
+    return b + Math.floor((b * terraceMilli * existing) / 1000);
+  });
+}
+
+export function canAfford(sides: Sides, player: number, price: readonly number[]): boolean {
+  for (let i = 0; i < RESOURCE_COUNT; i++) if (sides.stock[player * RESOURCE_COUNT + i]! < price[i]! * MILLI) return false;
+  return true;
+}
+
+/** Deducts a price; returns false (and changes nothing) when it cannot be afforded. */
+export function pay(sides: Sides, player: number, price: readonly number[]): boolean {
+  if (!canAfford(sides, player, price)) return false;
+  for (let i = 0; i < RESOURCE_COUNT; i++) sides.stock[player * RESOURCE_COUNT + i] = sides.stock[player * RESOURCE_COUNT + i]! - price[i]! * MILLI;
+  return true;
+}
+
+export function refund(sides: Sides, player: number, price: readonly number[]): void {
+  for (let i = 0; i < RESOURCE_COUNT; i++) sides.stock[player * RESOURCE_COUNT + i] = sides.stock[player * RESOURCE_COUNT + i]! + price[i]! * MILLI;
+}
+
+/** Adds milli units of one resource, saturating at the int32 range. */
+export function addStockMilli(sides: Sides, player: number, resource: number, milli: number): void {
+  const i = player * RESOURCE_COUNT + resource;
+  sides.stock[i] = Math.min(0x7fffffff, sides.stock[i]! + milli);
+}

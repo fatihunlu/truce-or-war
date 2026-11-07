@@ -25,8 +25,8 @@ export interface FlowEntry {
   readonly id: number;
   readonly goal: number;
   refs: number;
-  /** Derived from terrain and goal; not hashed. */
-  readonly dirs: Uint8Array;
+  /** Derived from the nav grid and goal; not hashed. Rebuilt when the grid changes. */
+  dirs: Uint8Array;
 }
 
 export interface NavState {
@@ -48,6 +48,11 @@ export function createNavState(terrain: Terrain, capacity: number): NavState {
     flows: [],
     nextFlowId: 1,
   };
+}
+
+/** Rebuilds every active flow field after the nav grid changed (a building appeared or vanished). */
+export function refreshFlows(nav: NavState): void {
+  for (const f of nav.flows) f.dirs = buildFlowField(nav.grid, f.goal);
 }
 
 export function findFlow(nav: NavState, id: number): FlowEntry | undefined {

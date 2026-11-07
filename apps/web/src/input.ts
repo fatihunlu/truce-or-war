@@ -6,15 +6,20 @@
  * Controls
  *   left click / drag        select (Shift: toggle / add)
  *   double click             select all own units of that kind on screen
- *   right click              move selection
+ *   left click building      select a building (shows its panel)
+ *   right click              move selection; on an own building: citizens build, repair or work there
  *   Ctrl+0..9 or Alt+0..9    assign control group (Chrome reserves Ctrl+1..8 for tabs)
  *   0..9                     recall group; press twice quickly to centre the camera
- *   Escape                   clear selection
+ *   Escape                   clear selection (or cancel placement)
+ *   placement mode           left click builds (Shift: keep placing), right click cancels
  */
+import { BUILDING_KINDS } from '@truce-or-war/content';
 import { FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
-import { ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, prune, unitsInRect, type SnapshotView } from './selection.js';
+import {
+  ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, pickBuilding, prune, unitsInRect, type SnapshotView,
+} from './selection.js';
 
 const DRAG_THRESHOLD_PX = 5;
 const PICK_RADIUS_TILES = 0.9;
@@ -29,16 +34,29 @@ export interface InputDeps {
   /** Current render snapshot. */
   snapshot(): SnapshotView;
   send(command: Command): void;
+  /** Ask the Worker to describe a building in the digest (0 = none). */
+  inspect(handle: number): void;
+  /** Ask the Worker whether a building can be placed; answered via onPlacementResult(). */
+  queryPlacement(id: number, building: number, tileX: number, tileY: number): void;
 }
 
 export class InputController {
   selection: Set<number> = new Set();
+  /** Selected building handle (0 = none); exclusive with unit selection. */
+  selectedBuilding = 0;
   private readonly groups = new ControlGroups();
   private readonly grid: UnitGrid;
   private dragStart: { x: number; y: number } | null = null;
   private dragging = false;
   private lastTap = { group: -1, at: 0 };
   private readonly abort = new AbortController();
+  /** Placement mode: building kind being placed (-1 = off), current origin and the latest answer. */
+  private placing = -1;
+  private placeX = -1;
+  private placeY = -1;
+  private placeQuery = 0;
+  private placeCode = '';
+  private idleCursor = 0;
 
   constructor(private readonly d: InputDeps) {
     this.grid = new UnitGrid(d.map.width, d.map.height, d.capacity);
@@ -54,6 +72,55 @@ export class InputController {
 
   dispose(): void {
     this.abort.abort();
+  }
+
+  startPlacing(building: number): void {
+    this.placing = building;
+    this.placeX = -1;
+    this.placeY = -1;
+    this.placeCode = '';
+    gameStore.setState({ placing: { building, code: 'place.outOfBounds' } });
+  }
+
+  stopPlacing(): void {
+    if (this.placing < 0) return;
+    this.placing = -1;
+    this.d.view.setGhost(-1, 0, 0, false);
+    gameStore.setState({ placing: null });
+  }
+
+  /** The Worker answered a placement query; stale answers are ignored. */
+  onPlacementResult(id: number, code: string): void {
+    if (this.placing < 0 || id !== this.placeQuery) return;
+    this.placeCode = code;
+    this.d.view.setGhost(this.placing, this.placeX, this.placeY, code === 'ok');
+    gameStore.setState({ placing: { building: this.placing, code } });
+  }
+
+  private updatePlacement(clientX: number, clientY: number): void {
+    const p = this.d.view.pickGround(clientX, clientY);
+    if (!p) return;
+    const size = BUILDING_KINDS[this.placing]!.size;
+    const x = Math.floor(p.x - size / 2 + 0.5);
+    const y = Math.floor(p.z - size / 2 + 0.5);
+    if (x === this.placeX && y === this.placeY) return;
+    this.placeX = x;
+    this.placeY = y;
+    this.d.view.setGhost(this.placing, x, y, this.placeCode === 'ok');
+    this.d.queryPlacement(++this.placeQuery, this.placing, x, y);
+  }
+
+  /** Idle-citizen button: the next idle citizen (centring the camera), or all of them. */
+  selectIdle(idle: readonly number[], all: boolean): void {
+    if (idle.length === 0) return;
+    if (all) {
+      this.setSelection(new Set(idle));
+      return;
+    }
+    const h = idle[this.idleCursor++ % idle.length]!;
+    this.setSelection(new Set([h]));
+    const c = centroid(this.d.snapshot(), this.d.owner, new Set([h]));
+    if (c) this.d.view.focusOn(c.x, c.z);
   }
 
   /** Orders the selection to a ground point in tile units. */
@@ -76,20 +143,52 @@ export class InputController {
 
   private setSelection(next: Set<number>): void {
     this.selection = next;
+    if (next.size > 0) this.selectBuilding(0);
     this.refresh();
   }
 
+  private selectBuilding(handle: number): void {
+    if (this.selectedBuilding === handle) return;
+    this.selectedBuilding = handle;
+    this.d.inspect(handle);
+  }
+
   private onDown(e: MouseEvent): void {
+    if (this.placing >= 0) {
+      if (e.button === 2) {
+        this.stopPlacing();
+        return;
+      }
+      if (e.button !== 0) return;
+      this.updatePlacement(e.clientX, e.clientY);
+      if (this.placeCode === 'ok') {
+        this.d.send({ kind: 'build', building: this.placing, tileX: this.placeX, tileY: this.placeY, units: [...this.selection] });
+        if (!e.shiftKey) this.stopPlacing();
+        else {
+          // The spot is now taken; ask again so the ghost turns red.
+          this.placeCode = '';
+          this.d.queryPlacement(++this.placeQuery, this.placing, this.placeX, this.placeY);
+        }
+      }
+      return;
+    }
     if (e.button === 0) {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.dragging = false;
     } else if (e.button === 2) {
       const p = this.d.view.pickGround(e.clientX, e.clientY);
-      if (p) this.orderMove(p.x, p.z);
+      if (!p || this.selection.size === 0) return;
+      const target = pickBuilding(this.d.snapshot(), this.d.owner, p.x, p.z);
+      if (target !== 0) this.d.send({ kind: 'work', units: [...this.selection], target });
+      else this.orderMove(p.x, p.z);
     }
   }
 
   private onMove(e: MouseEvent): void {
+    if (this.placing >= 0) {
+      this.updatePlacement(e.clientX, e.clientY);
+      return;
+    }
     const s = this.dragStart;
     if (!s) return;
     if (!this.dragging && Math.hypot(e.clientX - s.x, e.clientY - s.y) >= DRAG_THRESHOLD_PX) this.dragging = true;
@@ -114,8 +213,14 @@ export class InputController {
       this.grid.build(snap, this.d.owner);
       h = this.grid.nearest(p.x, p.z, PICK_RADIUS_TILES);
     }
-    if (h !== 0) this.setSelection(applyPick(this.selection, [h], e.shiftKey));
-    else if (!e.shiftKey) this.setSelection(new Set());
+    if (h !== 0) {
+      this.setSelection(applyPick(this.selection, [h], e.shiftKey));
+      return;
+    }
+    if (e.shiftKey) return;
+    const b = p ? pickBuilding(snap, -1, p.x, p.z) : 0;
+    this.setSelection(new Set());
+    this.selectBuilding(b);
   }
 
   private onDoubleClick(e: MouseEvent): void {
@@ -136,7 +241,12 @@ export class InputController {
 
   private onKey(e: KeyboardEvent): void {
     if (e.code === 'Escape') {
+      if (this.placing >= 0) {
+        this.stopPlacing();
+        return;
+      }
       this.setSelection(new Set());
+      this.selectBuilding(0);
       return;
     }
     const m = /^Digit(\d)$/.exec(e.code);

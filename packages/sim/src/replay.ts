@@ -10,16 +10,21 @@ import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { spawnStartingUnits } from './scenario.js';
+import { setupBases, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
 
-/** Creates the standard match world: generated map plus starting units. */
+/**
+ * Creates the standard match world: generated map, a capital and starting
+ * units per side, plus `unitsPerSide` extra mixed units (stress tests; 0 in
+ * normal games). `sides` lists every starting unit per side.
+ */
 export function createMatch(setup: MatchSetup): { world: World; sides: number[][] } {
   const world = createWorld({ seed: setup.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: setup.playerCount, mapGen: MAP_GEN });
-  const sides = spawnStartingUnits(world, setup.unitsPerSide);
-  return { world, sides };
+  const bases = setupBases(world);
+  const extra = setup.unitsPerSide > 0 ? spawnStartingUnits(world, setup.unitsPerSide) : bases.map(() => []);
+  return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 
 /** FNV-1a fingerprint of the content tables that affect simulation. */

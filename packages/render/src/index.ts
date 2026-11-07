@@ -5,7 +5,9 @@ import { Color, DirectionalLight, Group, HemisphereLight, Raycaster, Scene, Vect
 import type { InitMessage } from '@truce-or-war/protocol';
 import { CameraController } from './camera.js';
 import { SKY_COLOR } from './palette.js';
-import { createTerrain, stubTerritory } from './terrain.js';
+import { createBuildings } from './buildings.js';
+import { createGhost } from './ghost.js';
+import { createTerrain } from './terrain.js';
 import { createUnits } from './units.js';
 
 export type Backend = 'webgpu' | 'webgl2';
@@ -18,7 +20,11 @@ export interface Snapshot {
 export interface GameView {
   readonly backend: Backend;
   /** Draws a frame and returns the number of units drawn. `alpha` blends prev to cur. */
-  frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number, selected: ReadonlySet<number>): number;
+  frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number, selected: ReadonlySet<number>, selectedBuilding: number): number;
+  /** Owner per tile (255 = none). */
+  setTerritory(owners: Uint8Array): void;
+  /** Placement ghost for building `kind` at a footprint origin; kind -1 hides it. */
+  setGhost(kind: number, tileX: number, tileY: number, valid: boolean): void;
   /** Ground point (tile units) under a client-space pixel, or null if the ray misses the map. */
   pickGround(clientX: number, clientY: number): { x: number; z: number } | null;
   /** Projects a ground point (tile units) to client-space pixels. */
@@ -54,17 +60,20 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   const { width, height } = init.map;
   const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed);
-  terrain.setTerritory(stubTerritory(width, height, init.starts, 30));
   scene.add(terrain.group);
 
   const unitGroup = new Group();
   scene.add(unitGroup);
   const units = createUnits(unitGroup, init.capacity, terrain.heightfield);
+  const buildings = createBuildings(unitGroup, terrain.heightfield);
+  const ghost = createGhost(unitGroup, terrain.heightfield);
 
   const cam = new CameraController(canvas, width, height, opts.overview);
   const home = init.starts[init.humanPlayer];
   if (home && !opts.overview) cam.focusOn(home.x, home.y);
 
+  /** Animation clock in seconds (cosmetic). */
+  let time = 0;
   const ray = new Raycaster();
   const ndc = new Vector2();
   const tmp = new Vector3();
@@ -79,13 +88,17 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   return {
     backend,
-    frame(dt, prev, cur, alpha, selected) {
+    frame(dt, prev, cur, alpha, selected, selectedBuilding) {
       cam.update(dt);
-      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected);
+      time += dt;
+      const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
+      buildings.update(cur.ents, cur.count, selectedBuilding);
       renderer.render(scene, cam.camera);
       return drawn;
     },
     setFog: (fog) => terrain.setFog(fog),
+    setTerritory: (owners) => terrain.setTerritory(owners),
+    setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
     pickGround(clientX, clientY) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);

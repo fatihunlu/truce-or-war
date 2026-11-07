@@ -5,7 +5,7 @@
  * processing order.
  */
 import { MOVEMENT } from '@truce-or-war/content';
-import { C_MOVER } from '../ecs/columns.js';
+import { C_MOVER, C_MOVING, type Columns } from '../ecs/columns.js';
 import { FX_ONE, FX_SHIFT, floorDiv } from '../math/fixed.js';
 import { fxLength } from '../math/isqrt.js';
 import type { World } from '../world.js';
@@ -32,6 +32,11 @@ function buffers(w: World): Buffers {
     scratch.set(w, b);
   }
   return b;
+}
+
+/** A citizen with a task that has stopped moving is at work and holds its spot. */
+function isPinned(c: Columns, s: number): boolean {
+  return c.task[s] !== 0 && (c.mask[s]! & C_MOVING) === 0;
 }
 
 export function separationSystem(w: World): void {
@@ -72,14 +77,23 @@ export function separationSystem(w: World): void {
             dy = (s + o) & 1 ? 0 : FX_ONE;
             dist = FX_ONE;
           }
-          // Each unit moves half of the resolved overlap.
-          const push = floorDiv((SEP - dist) * STRENGTH, 2000);
+          // Working citizens hold their spot: they are never pushed, and the
+          // other unit takes the whole push. Otherwise each moves half.
+          const pinS = isPinned(c, s);
+          const pinO = isPinned(c, o);
+          if (pinS && pinO) continue;
+          const share = pinS || pinO ? 1000 : 2000;
+          const push = floorDiv((SEP - dist) * STRENGTH, share);
           const px = floorDiv(dx * push, dist);
           const py = floorDiv(dy * push, dist);
-          b.pushX[s] = b.pushX[s]! - px;
-          b.pushY[s] = b.pushY[s]! - py;
-          b.pushX[o] = b.pushX[o]! + px;
-          b.pushY[o] = b.pushY[o]! + py;
+          if (!pinS) {
+            b.pushX[s] = b.pushX[s]! - px;
+            b.pushY[s] = b.pushY[s]! - py;
+          }
+          if (!pinO) {
+            b.pushX[o] = b.pushX[o]! + px;
+            b.pushY[o] = b.pushY[o]! + py;
+          }
         }
       }
     }

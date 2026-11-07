@@ -142,10 +142,14 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
     if (type === TILE.lake || type === TILE.mountain) t.tiles[i] = TILE.open;
   });
 
-  // Mine sites: exactly minesPerStart within the resource radius.
+  // Mine sites: exactly minesPerStart within the resource radius, all within
+  // mineRingMax of the start so they lie inside the economic radius.
   const mines: number[] = [];
-  forEachInRadius(t, s.x, s.y, cfg.resourceRadius, (i) => {
-    if ((t.tiles[i]! & TILE_MINE_SITE) !== 0) mines.push(i);
+  const ringMax2 = cfg.mineRingMax * cfg.mineRingMax;
+  forEachInRadius(t, s.x, s.y, cfg.resourceRadius, (i, _x, _y, d2) => {
+    if ((t.tiles[i]! & TILE_MINE_SITE) === 0) return;
+    if (d2 <= ringMax2) mines.push(i);
+    else t.tiles[i] = t.tiles[i]! & ~TILE_MINE_SITE;
   });
   while (mines.length > cfg.minesPerStart) {
     const i = mines.pop()!;
@@ -153,7 +157,9 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
   }
   for (let guard = 0; mines.length < cfg.minesPerStart && guard < 64; guard++) {
     const p = ringPoint(rng, s.x, s.y, cfg.mineRingMin, cfg.mineRingMax);
-    if (!inBounds(t, p.x, p.y) || hasMineWithin(t, p.x, p.y, 3)) continue;
+    // Flooring can push a point slightly past the ring; keep it strictly inside.
+    const pd2 = (p.x - s.x) * (p.x - s.x) + (p.y - s.y) * (p.y - s.y);
+    if (pd2 > ringMax2 || !inBounds(t, p.x, p.y) || hasMineWithin(t, p.x, p.y, 3)) continue;
     // A small hill with the site in its centre.
     forEachInRadius(t, p.x, p.y, 2, (i) => {
       if ((t.tiles[i]! & TILE_MINE_SITE) === 0) t.tiles[i] = TILE.hills;

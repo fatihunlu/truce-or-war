@@ -1,0 +1,166 @@
+/**
+ * Economy: gathering output, passive income, the commerce limit and smart
+ * citizens.
+ *
+ * Each tick, a side's raw rate per resource (whole units per minute) is the
+ * sum of its working citizens' rates plus passive income, capped at the
+ * side's commerce limit. Income is added in milli units with an exact
+ * remainder (`carry`), so per-minute rates never lose fractions.
+ */
+import { BUILDING_KINDS, ECONOMY, RESOURCES, RESOURCE_COUNT } from '@truce-or-war/content';
+import { TICK_RATE } from '@truce-or-war/protocol';
+import { C_BUILDING, C_COMPLETE, C_MOVING } from '../ecs/columns.js';
+import { handleOf } from '../ecs/entities.js';
+import { FX_ONE } from '../math/fixed.js';
+import { addStockMilli, MILLI } from '../sides.js';
+import { buildingSlot, distanceToFootprint, isBuilding, isComplete, kindOf } from '../buildings/buildings.js';
+import type { World } from '../world.js';
+import { TASK_GATHER, TASK_NONE, isCitizen, setTask, taskFor } from './tasks.js';
+
+const TICKS_PER_MIN = TICK_RATE * 60;
+const RESOURCE_INDEX = new Map<string, number>(RESOURCES.map((r, i) => [r, i]));
+/** Smart citizens look for work when idle this long, then retry at this interval. */
+const SMART_RETRY_TICKS = 40;
+
+interface Scratch {
+  rate: Int32Array;
+  working: Uint8Array;
+}
+const scratch = new WeakMap<World, Scratch>();
+
+/** Raw (uncapped) rate per side and resource this tick, whole units per minute. */
+export function rawRates(w: World): Int32Array {
+  let sc = scratch.get(w);
+  if (!sc) {
+    sc = { rate: new Int32Array(w.playerCount * RESOURCE_COUNT), working: new Uint8Array(w.entities.capacity) };
+    scratch.set(w, sc);
+  }
+  const { rate, working } = sc;
+  rate.fill(0);
+  working.fill(0);
+  const c = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (c.task[s] !== TASK_GATHER || w.entities.alive[s] !== 1) continue;
+    const b = buildingSlot(w, c.taskTarget[s]!);
+    if (b < 0 || !isComplete(w, b) || (c.mask[s]! & C_MOVING) !== 0) continue;
+    const slots = kindOf(w, b).workers;
+    if (!slots || working[b]! >= slots.max) continue;
+    if (distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) continue;
+    working[b] = working[b]! + 1;
+    const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(slots.resource)!;
+    rate[i] = rate[i]! + slots.ratePerMin;
+  }
+  const need = C_BUILDING | C_COMPLETE;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & need) !== need) continue;
+    const income = BUILDING_KINDS[c.kind[s]!]?.passiveIncome;
+    if (!income) continue;
+    const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(income.resource)!;
+    rate[i] = rate[i]! + income.perMin;
+  }
+  return rate;
+}
+
+/** Rate after the commerce limit, whole units per minute. */
+export function cappedRate(w: World, raw: Int32Array, player: number, resource: number): number {
+  const i = player * RESOURCE_COUNT + resource;
+  return Math.min(raw[i]!, w.sides.commerce[i]!);
+}
+
+function applyIncome(w: World): void {
+  const raw = rawRates(w);
+  const sides = w.sides;
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let r = 0; r < RESOURCE_COUNT; r++) {
+      const perMin = cappedRate(w, raw, p, r);
+      if (perMin === 0) continue;
+      const i = p * RESOURCE_COUNT + r;
+      // milli per tick = perMin * 1000 / 1200; keep the remainder exactly.
+      const total = sides.carry[i]! + perMin * MILLI;
+      const income = Math.floor(total / TICKS_PER_MIN);
+      sides.carry[i] = total - income * TICKS_PER_MIN;
+      addStockMilli(sides, p, r, income);
+    }
+  }
+}
+
+/**
+ * Nearest own building within reach that needs this citizen: unfinished
+ * construction first, then free work slots. Ties go to the lower slot.
+ */
+function findWork(w: World, s: number, assigned: Uint8Array): number {
+  const c = w.cols;
+  const reach = ECONOMY.smartSearchTiles * FX_ONE;
+  let best = -1;
+  let bestRank = 0;
+  let bestD = 0;
+  for (let b = 0; b < w.entities.highWater; b++) {
+    if (!isBuilding(w, b) || c.owner[b] !== c.owner[s]) continue;
+    const d = distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!);
+    if (d > reach) continue;
+    let rank: number;
+    if (!isComplete(w, b)) rank = 0;
+    else {
+      const slots = kindOf(w, b).workers;
+      if (!slots || assigned[b]! >= slots.max) continue;
+      rank = 1;
+    }
+    if (best < 0 || rank < bestRank || (rank === bestRank && d < bestD)) {
+      best = b;
+      bestRank = rank;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Gather workers assigned per building slot (walking or working). */
+function assignedCounts(w: World, out: Uint8Array): Uint8Array {
+  out.fill(0);
+  const c = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || c.task[s] !== TASK_GATHER) continue;
+    const b = buildingSlot(w, c.taskTarget[s]!);
+    if (b >= 0) out[b] = Math.min(255, out[b]! + 1);
+  }
+  return out;
+}
+
+function smartCitizens(w: World): void {
+  const c = w.cols;
+  let assigned: Uint8Array | null = null;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (!isCitizen(w, s) || c.task[s] !== TASK_NONE) continue;
+    if ((c.mask[s]! & C_MOVING) !== 0) {
+      c.idleTicks[s] = 0;
+      continue;
+    }
+    const idle = Math.min(0xffff, c.idleTicks[s]! + 1);
+    c.idleTicks[s] = idle;
+    if (w.sides.smartCitizens[c.owner[s]!] !== 1 || idle < ECONOMY.smartIdleTicks) continue;
+    if ((idle - ECONOMY.smartIdleTicks) % SMART_RETRY_TICKS !== 0) continue;
+    // Counted once per tick, and only when some citizen searches; kept current below.
+    assigned ??= assignedCounts(w, scratch.get(w)!.working);
+    const b = findWork(w, s, assigned);
+    if (b < 0) continue;
+    const h = handleOf(w.entities, b);
+    const task = taskFor(w, b, h);
+    setTask(w, s, task, h);
+    if (task === TASK_GATHER) assigned[b] = assigned[b]! + 1;
+  }
+}
+
+export function economySystem(w: World): void {
+  applyIncome(w);
+  smartCitizens(w);
+}
+
+/** A side's idle citizens: no task and not moving. */
+export function idleCitizens(w: World, player: number): number[] {
+  const c = w.cols;
+  const out: number[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (isCitizen(w, s) && c.owner[s] === player && c.task[s] === TASK_NONE && (c.mask[s]! & C_MOVING) === 0) out.push(handleOf(w.entities, s));
+  }
+  return out;
+}

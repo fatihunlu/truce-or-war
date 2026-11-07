@@ -38,7 +38,49 @@ export interface StopCommand {
   readonly units: readonly number[];
 }
 
-export type Command = MoveCommand | StopCommand;
+/** Places a building foundation (footprint origin in tiles) and sends builders. */
+export interface BuildCommand {
+  readonly kind: 'build';
+  /** Building kind index in content BUILDING_KINDS. */
+  readonly building: number;
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly units: readonly number[];
+}
+
+/** Sends citizens to a building: they construct, repair or work there as it needs. */
+export interface WorkCommand {
+  readonly kind: 'work';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+/** Queues units at a building. */
+export interface TrainCommand {
+  readonly kind: 'train';
+  readonly units: readonly number[];
+  readonly building: number;
+  /** Unit kind index in content UNIT_KINDS. */
+  readonly unit: number;
+  readonly count: number;
+}
+
+/** Removes a queue entry (0 = the one in progress) and refunds its base cost. */
+export interface CancelTrainCommand {
+  readonly kind: 'cancelTrain';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly index: number;
+}
+
+/** Turns smart citizens (idle citizens find work on their own) on or off for the issuing side. */
+export interface SetSmartCitizensCommand {
+  readonly kind: 'setSmartCitizens';
+  readonly units: readonly number[];
+  readonly enabled: boolean;
+}
+
+export type Command = MoveCommand | StopCommand | BuildCommand | WorkCommand | TrainCommand | CancelTrainCommand | SetSmartCitizensCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -66,9 +108,37 @@ export const META_KIND_SHIFT = 8;
 export const META_KIND_MASK = 0xff;
 export const META_FLAG_SHIFT = 16;
 export const META_FLAG_MOVING = 1;
+/** The entity is a building; its kind indexes BUILDING_KINDS. */
+export const META_FLAG_BUILDING = 2;
+/** A building still under construction. */
+export const META_FLAG_CONSTRUCTING = 4;
+export const META_FLAG_CAPITAL = 8;
+/** A citizen at work at its spot (cosmetic animation only). */
+export const META_FLAG_WORKING = 16;
+/** Work type in flag bits 5-7 and facing toward the work in bits 8-15 (1/256 turns, 0 = +x). */
+export const META_WORK_SHIFT = 5;
+export const META_FACING_SHIFT = 8;
+export const WORK_BUILD = 1;
+export const WORK_FARM = 2;
+export const WORK_CHOP = 3;
+export const WORK_MINE = 4;
+export const WORK_STUDY = 5;
+
+export function metaFlags(meta: number): number {
+  return meta >>> META_FLAG_SHIFT;
+}
+
+export function metaWork(meta: number): number {
+  return (metaFlags(meta) >>> META_WORK_SHIFT) & 7;
+}
+
+/** Facing toward the work, in radians (0 = +x, increasing toward +y). */
+export function metaFacing(meta: number): number {
+  return (((metaFlags(meta) >>> META_FACING_SHIFT) & 0xff) / 256) * 2 * Math.PI;
+}
 
 export function packMeta(owner: number, kind: number, flags: number): number {
-  return (owner & META_OWNER_MASK) | ((kind & META_KIND_MASK) << META_KIND_SHIFT) | (flags << META_FLAG_SHIFT);
+  return (owner & META_OWNER_MASK) | ((kind & META_KIND_MASK) << META_KIND_SHIFT) | ((flags & 0xffff) << META_FLAG_SHIFT);
 }
 
 export function metaOwner(meta: number): number {
@@ -123,7 +193,7 @@ export interface FogMessage {
   readonly fog: Uint8Array;
 }
 
-export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage;
+export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage | TerritoryMessage | DigestMessage | PlacementMessage;
 
 /* ------------------------------- main -> Worker ------------------------------ */
 
@@ -153,7 +223,14 @@ export interface PauseMessage {
   readonly paused: boolean;
 }
 
-export type MainToWorker = StartMessage | CommandMessage | ReturnBufferMessage | PauseMessage | RequestReplayMessage;
+export type MainToWorker =
+  | StartMessage
+  | CommandMessage
+  | ReturnBufferMessage
+  | PauseMessage
+  | RequestReplayMessage
+  | InspectMessage
+  | QueryPlacementMessage;
 
 /* ---------------------------------------------------------------------------
  * Replay log: everything needed to reproduce a match bit for bit.
@@ -197,4 +274,94 @@ export interface RequestReplayMessage {
 export interface ReplayMessage {
   readonly type: 'replay';
   readonly replay: Replay;
+}
+
+/* ---------------------------------------------------------------------------
+ * Economy UI: territory, digest, building inspection and placement preview.
+ * ------------------------------------------------------------------------- */
+
+/** Owner per tile (255 = none), sent when territory changes. `owners` is transferred. */
+export interface TerritoryMessage {
+  readonly type: 'territory';
+  readonly owners: Uint8Array;
+}
+
+export interface TrainOption {
+  /** Unit kind index. */
+  readonly unit: number;
+  /** Current terraced price, whole units per resource (content RESOURCES order). */
+  readonly price: readonly number[];
+  /** 'ok' or a train.* code. */
+  readonly code: string;
+}
+
+export interface BuildingInfo {
+  readonly handle: number;
+  /** Building kind index. */
+  readonly kind: number;
+  readonly owner: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly complete: boolean;
+  readonly capital: boolean;
+  /** Construction progress, 0..1000. */
+  readonly progressMilli: number;
+  readonly workers: number;
+  readonly maxWorkers: number;
+  /** Queued unit kinds; the first is in progress. */
+  readonly queue: readonly number[];
+  /** Progress of the first queue entry, 0..1000. */
+  readonly queueMilli: number;
+  readonly trains: readonly TrainOption[];
+  /** City centre only: buildings that belong to it, by building kind index. */
+  readonly cityBuildings: readonly (readonly [number, number])[];
+}
+
+export interface BuildOption {
+  readonly building: number;
+  /** Current terraced price, whole units per resource. */
+  readonly price: readonly number[];
+}
+
+/** Throttled summary of the local side's economy for the HUD. */
+export interface DigestMessage {
+  readonly type: 'digest';
+  readonly tick: number;
+  /** The side this digest describes. */
+  readonly player: number;
+  /** Whole units per resource, content RESOURCES order. */
+  readonly stock: readonly number[];
+  /** Current income per minute after the commerce limit. */
+  readonly rates: readonly number[];
+  readonly commerce: readonly number[];
+  readonly pop: number;
+  readonly popCap: number;
+  /** Idle citizen handles, ascending. */
+  readonly idle: readonly number[];
+  readonly smartCitizens: boolean;
+  readonly cities: number;
+  readonly cityLimit: number;
+  readonly build: readonly BuildOption[];
+  readonly inspected: BuildingInfo | null;
+}
+
+/** Answer to a placement query; `code` is 'ok' or a place.* code. */
+export interface PlacementMessage {
+  readonly type: 'placement';
+  readonly id: number;
+  readonly code: string;
+}
+
+export interface InspectMessage {
+  readonly type: 'inspect';
+  /** Building handle to describe in the digest, or 0 for none. */
+  readonly handle: number;
+}
+
+export interface QueryPlacementMessage {
+  readonly type: 'queryPlacement';
+  readonly id: number;
+  readonly building: number;
+  readonly tileX: number;
+  readonly tileY: number;
 }

@@ -4,13 +4,13 @@
  * URL flags:
  *   ?webgl2        force the WebGL2 backend
  *   ?bench[=60]    run a benchmark for N seconds (default 60) and produce JSON; implies ?reveal
- *   ?units=125     starting units per side (4 sides)
+ *   ?units=125     extra stress-test units per side (default 0; ?bench uses 125)
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
-import { TICK_MS, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
+import { TICK_MS, type Command, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
 import './main.css';
@@ -27,7 +27,8 @@ const benchS = params.has('bench') ? Number(params.get('bench')) || 60 : 0;
 const flags = {
   forceWebGL: params.has('webgl2'),
   benchS,
-  unitsPerSide: Math.min(1000, Math.max(1, Number(params.get('units')) || 125)),
+  // Extra mixed units per side for stress tests; normal games start with bases only.
+  unitsPerSide: Math.min(1000, Math.max(0, Number(params.get('units')) || (benchS > 0 ? 125 : 0))),
   seed: Number(params.get('seed')) || 1,
   reveal: params.has('reveal') || benchS > 0,
 };
@@ -49,7 +50,10 @@ async function start(): Promise<void> {
   let cur: Snapshot | null = null;
   let pendingFog: Uint8Array | null = null;
   let lastFog: Uint8Array | null = null;
+  let pendingTerritory: Uint8Array | null = null;
   let curAt = 0;
+  // Set by the build-placement controller; a holder object so callbacks see later assignments.
+  const placement: { listener: ((id: number, code: string) => void) | null } = { listener: null };
   let tick = 0;
   let tickMsSum = 0;
   let tickCount = 0;
@@ -71,6 +75,15 @@ async function start(): Promise<void> {
           URL.revokeObjectURL(a.href);
           return;
         }
+        case 'territory':
+          pendingTerritory = msg.owners;
+          return;
+        case 'digest':
+          gameStore.setState({ economy: msg });
+          return;
+        case 'placement':
+          placement.listener?.(msg.id, msg.code);
+          return;
         case 'fog':
           if (pendingFog) send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
           pendingFog = msg.fog;
@@ -107,7 +120,20 @@ async function start(): Promise<void> {
     capacity: init!.capacity,
     snapshot: () => cur!,
     send: (command) => send({ type: 'command', command }),
+    inspect: (handle) => send({ type: 'inspect', handle }),
+    queryPlacement: (id, building, tileX, tileY) => send({ type: 'queryPlacement', id, building, tileX, tileY }),
   });
+  placement.listener = (id, code) => input.onPlacementResult(id, code);
+  const command = (c: Command): void => send({ type: 'command', command: c });
+  hudActions.selectIdle = (all) => input.selectIdle(gameStore.getState().economy?.idle ?? [], all);
+  hudActions.startPlacing = (building) => input.startPlacing(building);
+  hudActions.train = (unit) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'train', units: [], building: input.selectedBuilding, unit, count: 1 });
+  };
+  hudActions.cancelTrain = (index) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'cancelTrain', units: [], building: input.selectedBuilding, index });
+  };
+  hudActions.setSmartCitizens = (enabled) => command({ kind: 'setSmartCitizens', units: [], enabled });
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
@@ -127,6 +153,10 @@ async function start(): Promise<void> {
   const frame = (now: number): void => {
     const dt = now - last;
     last = now;
+    if (pendingTerritory) {
+      view.setTerritory(pendingTerritory);
+      pendingTerritory = null;
+    }
     if (pendingFog) {
       view.setFog(pendingFog);
       lastFog ??= new Uint8Array(pendingFog.length);
@@ -135,7 +165,7 @@ async function start(): Promise<void> {
       pendingFog = null;
     }
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
-    drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection);
+    drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
     if (now - minimapAt >= MINIMAP_INTERVAL_MS) {
       minimapAt = now;
       minimap.draw(lastFog, cur!.ents, cur!.count, view.viewCorners());

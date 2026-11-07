@@ -9,8 +9,10 @@ import type { Terrain } from '../map/terrain.js';
 export interface NavGrid {
   readonly width: number;
   readonly height: number;
-  /** Cost of entering each tile, per mille of open ground; 0 = impassable. */
+  /** Cost of entering each tile, per mille of open ground; 0 = impassable (terrain or a building). */
   readonly cost: Uint16Array;
+  /** Terrain-only cost, restored when a building footprint is cleared. */
+  readonly base: Uint16Array;
 }
 
 /** 8 neighbour offsets: E, SE, S, SW, W, NW, N, NE. Even indices are orthogonal. */
@@ -25,7 +27,18 @@ export function buildNavGrid(t: Terrain): NavGrid {
     const tt = TILE_TYPES[t.tiles[i]! & TILE_TYPE_MASK]!;
     cost[i] = tt.passable ? tt.moveCostMilli : 0;
   }
-  return { width: t.width, height: t.height, cost };
+  return { width: t.width, height: t.height, cost, base: cost.slice() };
+}
+
+/** Marks a square footprint impassable (blocked = true) or restores its terrain cost. */
+export function setFootprint(g: NavGrid, x0: number, y0: number, size: number, blocked: boolean): void {
+  for (let y = y0; y < y0 + size; y++) {
+    for (let x = x0; x < x0 + size; x++) {
+      if (x < 0 || y < 0 || x >= g.width || y >= g.height) continue;
+      const i = y * g.width + x;
+      g.cost[i] = blocked ? 0 : g.base[i]!;
+    }
+  }
 }
 
 export function passable(g: NavGrid, x: number, y: number): boolean {
