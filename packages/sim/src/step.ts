@@ -10,9 +10,10 @@ import { taskSystem } from './systems/tasks.js';
 import { economySystem } from './systems/economy.js';
 import { productionSystem } from './systems/production.js';
 import { researchSystem } from './systems/research.js';
+import { combatSystem } from './systems/combat.js';
 import type { World } from './world.js';
 
-const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, movementSystem, separationSystem, economySystem, productionSystem, researchSystem, fogSystem];
+const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, movementSystem, separationSystem, combatSystem, economySystem, productionSystem, researchSystem, fogSystem];
 
 export function step(w: World): void {
   runDueCommands(w);

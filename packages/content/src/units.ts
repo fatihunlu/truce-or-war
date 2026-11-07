@@ -55,7 +55,7 @@ export const UNIT_KINDS: readonly EntityKind[] = [
   },
   {
     id: 'archer', nameKey: 'unit.archer.name', role: 'military', unitClass: 'ranged', speedMilli: 2000, sightTiles: 8, cost: { food: 40, timber: 40 }, trainTicks: 300, pop: 1, terraceMilli: 15,
-    hp: 80, attack: 7, attackTicks: 24, rangeMilli: 6000, bonus: { infantry: 1400, building: 300 }, age: 'ancient',
+    hp: 80, attack: 7, attackTicks: 24, rangeMilli: 6000, bonus: { infantry: 2000, building: 300 }, age: 'ancient',
   },
   {
     id: 'light_cavalry', nameKey: 'unit.light_cavalry.name', role: 'military', unitClass: 'cavalry', speedMilli: 3600, sightTiles: 9, cost: { food: 70, metal: 30 }, trainTicks: 360, pop: 1, terraceMilli: 15,

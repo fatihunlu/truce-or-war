@@ -10,13 +10,14 @@ import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type
 import { generateMap } from './map/generate.js';
 import { createNavState, releaseNav, type NavState } from './nav/orders.js';
 import { createFog, type FogState } from './systems/fog.js';
-import { createSides, type Sides } from './sides.js';
+import { RELATION_WIDTH, createSides, type Sides } from './sides.js';
 import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
 import { unitMaxHp } from './units/stats.js';
 
 export const MAX_PLAYERS = 8;
+if (MAX_PLAYERS > RELATION_WIDTH) throw new Error('relation table narrower than MAX_PLAYERS');
 /** Territory value for unowned tiles. */
 export const NO_OWNER = 255;
 

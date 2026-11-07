@@ -13,7 +13,7 @@ pnpm build                   # static build to apps/web/dist
 pnpm lint | pnpm typecheck | pnpm test | pnpm test:determinism
 pnpm test:e2e                # Playwright smoke, bundled Chromium (needs pnpm build)
 pnpm test:e2e:webgpu         # same, installed Chrome with GPU; asserts WebGPU (local only)
-pnpm bench                   # headless sim tick benchmark -> tools/out/bench-sim.json
+pnpm bench [-- --war]        # headless sim tick benchmark -> tools/out/bench-sim.json
 pnpm matches -- --n 4 --seed 1   # scripted matches; records and re-verifies replays
 pnpm replay -- <file.json>       # verify a replay (e.g. downloaded from the debug overlay)
 pnpm test:determinism:browsers   # fixture replay hashes in Chromium, Firefox, WebKit (needs pnpm build)

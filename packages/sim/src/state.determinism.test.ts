@@ -78,7 +78,7 @@ describe('hashState determinism', () => {
 
   it('matches the recorded golden hash', () => {
     // Update deliberately when the rules or state layout change.
-    expect(run(42, 600)).toMatchInlineSnapshot(`"73e1751ece9c80a3"`);
+    expect(run(42, 600)).toMatchInlineSnapshot(`"92f6cc161776487e"`);
   });
 
   it('covers every column and the command queue', () => {

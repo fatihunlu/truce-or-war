@@ -1,0 +1,422 @@
+/**
+ * Combat: unit orders (move, attack, attack-move, waypoints), target
+ * acquisition, chasing, damage with counters, and buildings that shoot.
+ *
+ * Rules:
+ * - Only sides at war fight. Matches start Neutral (decision 0020).
+ * - A plain move ignores enemies. Idle soldiers engage enemy units in sight;
+ *   attack-moving soldiers engage units and buildings in sight, then resume.
+ * - Civilians fight only when ordered to attack.
+ * - Damage = attack x the attacker's bonus against the target's class.
+ * - A City Centre at zero hit points is not destroyed: it waits to be
+ *   captured (systems/capture.ts). Other buildings are removed.
+ *
+ * All distances are integer: Q16.16 differences squared stay below 2^53 on
+ * maps up to 256 tiles.
+ */
+import { BUILDING_KINDS, COMBAT, UNIT_KINDS, type TargetClass } from '@truce-or-war/content';
+import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
+import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
+import { FX_ONE, floorDiv, type Fx } from '../math/fixed.js';
+import { tileOfFx } from '../nav/grid.js';
+import { NAV_DIRECT, NAV_FLOW, NAV_PATH, orderMove, releaseNav } from '../nav/orders.js';
+import { distanceToFootprint, removeBuilding } from '../buildings/buildings.js';
+import { atWar } from '../sides.js';
+import { unitAttack } from '../units/stats.js';
+import { despawn, type World } from '../world.js';
+import { isVisible } from './fog.js';
+
+export const ORDER_IDLE = 0;
+export const ORDER_MOVE = 1;
+export const ORDER_ATTACK = 2;
+export const ORDER_ATTACK_MOVE = 3;
+
+/** Units are treated as discs of this radius for reach. */
+const UNIT_RADIUS: Fx = Math.floor((FX_ONE * 2) / 5);
+/** Chasing closer than this steers directly; farther re-plans a path. */
+const DIRECT_CHASE: Fx = 8 * FX_ONE;
+const DIRECT_REPATH_TICKS = 4;
+const PATH_REPATH_TICKS = 20;
+const RESUME_TICKS = 40;
+const ARRIVE: Fx = FX_ONE + (FX_ONE >> 1);
+/** Buildings rank after units when choosing targets. */
+const BUILDING_PENALTY = 0x1000000000000; // 2^48, above any squared distance on the map
+
+const WP_X = ['wp0x', 'wp1x', 'wp2x', 'wp3x'] as const;
+const WP_Y = ['wp0y', 'wp1y', 'wp2y', 'wp3y'] as const;
+if (COMBAT.maxWaypoints > WP_X.length) throw new Error('content: maxWaypoints exceeds waypoint columns');
+
+const CITY = BUILDING_KINDS.findIndex((b) => b.category === 'city');
+
+/* ------------------------------------------------------------------ helpers */
+
+function isUnit(w: World, slot: number): boolean {
+  return w.entities.alive[slot] === 1 && (w.cols.mask[slot]! & C_UNIT) !== 0;
+}
+
+function isBuildingSlot(w: World, slot: number): boolean {
+  return w.entities.alive[slot] === 1 && (w.cols.mask[slot]! & C_BUILDING) !== 0;
+}
+
+export function targetClass(w: World, slot: number): TargetClass {
+  if ((w.cols.mask[slot]! & C_BUILDING) !== 0) return 'building';
+  return UNIT_KINDS[w.cols.kind[slot]!]?.unitClass ?? 'civilian';
+}
+
+/** Whether `slot` is something side `player` may fight: a unit or building of a side at war. */
+export function isHostileTo(w: World, player: number, slot: number): boolean {
+  if (w.entities.alive[slot] !== 1 || (w.cols.mask[slot]! & (C_UNIT | C_BUILDING)) === 0) return false;
+  return atWar(w.sides, player, w.cols.owner[slot]!);
+}
+
+function dist2(ax: Fx, ay: Fx, bx: Fx, by: Fx): number {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+function reachFx(milli: number): Fx {
+  return floorDiv(milli * FX_ONE, 1000);
+}
+
+/** Whether a unit at slot `s` can hit `t` from where it stands. */
+function inReach(w: World, s: number, t: number, rangeMilli: number): boolean {
+  const c = w.cols;
+  const reach = reachFx(rangeMilli);
+  if ((c.mask[t]! & C_BUILDING) !== 0) return distanceToFootprint(w, t, c.posX[s]!, c.posY[s]!) <= reach;
+  const r = reach + UNIT_RADIUS;
+  return dist2(c.posX[s]!, c.posY[s]!, c.posX[t]!, c.posY[t]!) <= r * r;
+}
+
+function stopMoving(w: World, slot: number): void {
+  const c = w.cols;
+  if ((c.mask[slot]! & C_MOVING) === 0) return;
+  releaseNav(w, slot);
+  c.mask[slot] = c.mask[slot]! & ~C_MOVING;
+  c.moveX[slot] = 0;
+  c.moveY[slot] = 0;
+}
+
+/* ----------------------------------------------------------------- commands */
+
+/** Clears orders, target and waypoints (does not touch movement). */
+export function clearOrders(w: World, slot: number): void {
+  const c = w.cols;
+  c.order[slot] = ORDER_IDLE;
+  c.target[slot] = 0;
+  c.wpCount[slot] = 0;
+  c.wpMode[slot] = 0;
+  c.repath[slot] = 0;
+}
+
+function pushWaypoint(w: World, slot: number, x: Fx, y: Fx, attackMove: boolean): void {
+  const c = w.cols;
+  const n = c.wpCount[slot]!;
+  if (n >= COMBAT.maxWaypoints) return;
+  c[WP_X[n]!][slot] = x;
+  c[WP_Y[n]!][slot] = y;
+  if (attackMove) c.wpMode[slot] = c.wpMode[slot]! | (1 << n);
+  c.wpCount[slot] = n + 1;
+}
+
+function busy(w: World, slot: number): boolean {
+  return w.cols.order[slot] !== ORDER_IDLE || w.cols.wpCount[slot]! > 0;
+}
+
+/**
+ * Move or attack-move. With `queue`, busy units append a waypoint and idle
+ * ones start now. Units starting together share one group move.
+ */
+export function commandMove(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove: boolean, queue: boolean): void {
+  const c = w.cols;
+  const now: number[] = [];
+  for (const s of slots) {
+    if (queue && busy(w, s)) {
+      pushWaypoint(w, s, x, y, attackMove);
+      continue;
+    }
+    clearOrders(w, s);
+    now.push(s);
+  }
+  for (const s of now) {
+    c.order[s] = attackMove ? ORDER_ATTACK_MOVE : ORDER_MOVE;
+    c.destX[s] = x;
+    c.destY[s] = y;
+  }
+  orderMove(w, now, x, y);
+}
+
+/** Orders units to attack one target. Returns false when the target is not attackable. */
+export function commandAttack(w: World, player: number, slots: readonly number[], target: number): boolean {
+  if (!isAlive(w.entities, target)) return false;
+  const t = slotOf(target);
+  if (!isHostileTo(w, player, t)) return false;
+  const c = w.cols;
+  if (!isVisible(w, player, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) return false;
+  for (const s of slots) {
+    if ((UNIT_KINDS[c.kind[s]!]?.attack ?? 0) === 0) continue;
+    clearOrders(w, s);
+    c.order[s] = ORDER_ATTACK;
+    c.target[s] = target;
+  }
+  return true;
+}
+
+/* ------------------------------------------------------------- spatial grid */
+
+interface Grid {
+  cellsW: number;
+  cellsH: number;
+  head: Int32Array;
+  next: Int32Array;
+}
+const grids = new WeakMap<World, Grid>();
+
+function buildGrid(w: World): Grid {
+  let g = grids.get(w);
+  const cell = COMBAT.gridCellTiles;
+  if (!g) {
+    const cellsW = Math.ceil(w.map.width / cell);
+    const cellsH = Math.ceil(w.map.height / cell);
+    g = { cellsW, cellsH, head: new Int32Array(cellsW * cellsH), next: new Int32Array(w.entities.capacity) };
+    grids.set(w, g);
+  }
+  g.head.fill(-1);
+  const c = w.cols;
+  // Insert from the highest slot down so each cell lists slots in ascending order.
+  for (let s = w.entities.highWater - 1; s >= 0; s--) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & (C_UNIT | C_BUILDING)) === 0) continue;
+    const i = Math.floor(tileOfFx(c.posY[s]!) / cell) * g.cellsW + Math.floor(tileOfFx(c.posX[s]!) / cell);
+    g.next[s] = g.head[i]!;
+    g.head[i] = s;
+  }
+  return g;
+}
+
+/**
+ * Nearest enemy of `player` within `radius` of (x, y): units first, then
+ * buildings (when allowed). Ties go to the lower slot. Returns -1 if none.
+ */
+function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: Fx, buildings: boolean): number {
+  const c = w.cols;
+  const cell = COMBAT.gridCellTiles;
+  const reachCells = Math.floor(radius / FX_ONE / cell) + 1;
+  const cx = Math.floor(tileOfFx(x) / cell);
+  const cy = Math.floor(tileOfFx(y) / cell);
+  const r2 = radius * radius;
+  let best = -1;
+  let bestScore = 0;
+  for (let gy = Math.max(0, cy - reachCells); gy <= Math.min(g.cellsH - 1, cy + reachCells); gy++) {
+    for (let gx = Math.max(0, cx - reachCells); gx <= Math.min(g.cellsW - 1, cx + reachCells); gx++) {
+      for (let s = g.head[gy * g.cellsW + gx]!; s !== -1; s = g.next[s]!) {
+        // Slots killed earlier this tick are still listed.
+        if (w.entities.alive[s] !== 1 || !atWar(w.sides, player, c.owner[s]!)) continue;
+        const building = (c.mask[s]! & C_BUILDING) !== 0;
+        if (building && (!buildings || c.hp[s]! <= 0)) continue;
+        let d: number;
+        if (building) {
+          const e = distanceToFootprint(w, s, x, y);
+          d = e * e;
+        } else d = dist2(x, y, c.posX[s]!, c.posY[s]!);
+        if (d > r2) continue;
+        const score = building ? d + BUILDING_PENALTY : d;
+        if (best < 0 || score < bestScore || (score === bestScore && s < best)) {
+          best = s;
+          bestScore = score;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/* ------------------------------------------------------------------- damage */
+
+function bonusAgainst(bonus: Partial<Record<TargetClass, number>>, cls: TargetClass): number {
+  return bonus[cls] ?? 1000;
+}
+
+/** Deals one hit. Returns true when the target died or fell. */
+export function dealDamage(w: World, attack: number, bonus: Partial<Record<TargetClass, number>>, t: number): boolean {
+  const dmg = floorDiv(attack * bonusAgainst(bonus, targetClass(w, t)), 1000);
+  if (dmg <= 0) return false;
+  const c = w.cols;
+  c.hp[t] = c.hp[t]! - dmg;
+  if (c.hp[t]! > 0) return false;
+  if ((c.mask[t]! & C_UNIT) !== 0) {
+    despawn(w, handleOf(w.entities, t));
+    return true;
+  }
+  if (c.kind[t] === CITY && (c.mask[t]! & C_COMPLETE) !== 0) {
+    // A finished city centre falls but stands, waiting for capture.
+    c.hp[t] = 0;
+    return true;
+  }
+  removeBuilding(w, handleOf(w.entities, t));
+  return true;
+}
+
+/* ------------------------------------------------------------------- system */
+
+/** Next waypoint, or idle when none is left. */
+function nextWaypoint(w: World, s: number): void {
+  const c = w.cols;
+  const n = c.wpCount[s]!;
+  if (n === 0) {
+    c.order[s] = ORDER_IDLE;
+    return;
+  }
+  const x = c.wp0x[s]!;
+  const y = c.wp0y[s]!;
+  const attackMove = (c.wpMode[s]! & 1) !== 0;
+  for (let i = 0; i < n - 1; i++) {
+    c[WP_X[i]!][s] = c[WP_X[i + 1]!][s]!;
+    c[WP_Y[i]!][s] = c[WP_Y[i + 1]!][s]!;
+  }
+  c[WP_X[n - 1]!][s] = 0;
+  c[WP_Y[n - 1]!][s] = 0;
+  c.wpMode[s] = c.wpMode[s]! >> 1;
+  c.wpCount[s] = n - 1;
+  c.order[s] = attackMove ? ORDER_ATTACK_MOVE : ORDER_MOVE;
+  c.destX[s] = x;
+  c.destY[s] = y;
+  c.target[s] = 0;
+  orderMove(w, [s], x, y);
+}
+
+function chase(w: World, s: number, t: number): void {
+  const c = w.cols;
+  if (c.repath[s]! > 0) {
+    c.repath[s] = c.repath[s]! - 1;
+    return;
+  }
+  const tx = c.posX[t]!;
+  const ty = c.posY[t]!;
+  if (dist2(c.posX[s]!, c.posY[s]!, tx, ty) <= DIRECT_CHASE * DIRECT_CHASE) {
+    if (c.navMode[s] === NAV_PATH || c.navMode[s] === NAV_FLOW) releaseNav(w, s);
+    c.navMode[s] = NAV_DIRECT;
+    c.moveX[s] = tx;
+    c.moveY[s] = ty;
+    c.mask[s] = c.mask[s]! | C_MOVING;
+    c.repath[s] = DIRECT_REPATH_TICKS;
+  } else {
+    orderMove(w, [s], tx, ty);
+    c.repath[s] = PATH_REPATH_TICKS;
+  }
+}
+
+function unitCombat(w: World, g: Grid, s: number): void {
+  const c = w.cols;
+  const k = UNIT_KINDS[c.kind[s]!]!;
+  const owner = c.owner[s]!;
+  if (c.cooldown[s]! > 0) c.cooldown[s] = c.cooldown[s]! - 1;
+  const order = c.order[s]!;
+
+  // Validate the current target.
+  let t = -1;
+  if (c.target[s] !== 0) {
+    if (isAlive(w.entities, c.target[s]!)) t = slotOf(c.target[s]!);
+    if (t >= 0 && (!isHostileTo(w, owner, t) || (isBuildingSlot(w, t) && c.hp[t]! <= 0))) t = -1;
+    if (t >= 0) {
+      if (order === ORDER_ATTACK) {
+        if (!isVisible(w, owner, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) t = -1;
+      } else {
+        const leash = (k.sightTiles + COMBAT.leashTiles) * FX_ONE;
+        if (dist2(c.posX[s]!, c.posY[s]!, c.posX[t]!, c.posY[t]!) > leash * leash) t = -1;
+      }
+    }
+    if (t < 0) {
+      c.target[s] = 0;
+      c.repath[s] = 0;
+      if (order === ORDER_ATTACK) {
+        stopMoving(w, s);
+        nextWaypoint(w, s);
+        return;
+      }
+    }
+  }
+
+  // Look for a target.
+  const canFight = k.attack > 0;
+  if (t < 0 && canFight && (w.tick + s) % COMBAT.acquireEveryTicks === 0) {
+    const auto = (order === ORDER_IDLE && k.role === 'military') || order === ORDER_ATTACK_MOVE;
+    if (auto) {
+      t = nearestEnemy(w, g, owner, c.posX[s]!, c.posY[s]!, k.sightTiles * FX_ONE, order === ORDER_ATTACK_MOVE);
+      if (t >= 0) {
+        c.target[s] = handleOf(w.entities, t);
+        c.repath[s] = 0;
+      }
+    }
+  }
+
+  if (t >= 0) {
+    if (inReach(w, s, t, k.rangeMilli)) {
+      stopMoving(w, s);
+      c.repath[s] = 0;
+      if (c.cooldown[s] === 0) {
+        c.cooldown[s] = k.attackTicks;
+        if (dealDamage(w, unitAttack(w, owner, c.kind[s]!), k.bonus, t)) c.target[s] = 0;
+      }
+    } else {
+      chase(w, s, t);
+    }
+    return;
+  }
+
+  // No target: carry on with the order.
+  const moving = (c.mask[s]! & C_MOVING) !== 0;
+  if (order === ORDER_MOVE) {
+    if (!moving) nextWaypoint(w, s);
+  } else if (order === ORDER_ATTACK_MOVE && !moving) {
+    if (dist2(c.posX[s]!, c.posY[s]!, c.destX[s]!, c.destY[s]!) <= ARRIVE * ARRIVE) nextWaypoint(w, s);
+    else if (c.repath[s]! > 0) c.repath[s] = c.repath[s]! - 1;
+    else {
+      // Resume after a fight (or retry an unreachable leg now and then).
+      orderMove(w, [s], c.destX[s]!, c.destY[s]!);
+      c.repath[s] = RESUME_TICKS;
+      if ((c.mask[s]! & C_MOVING) === 0) nextWaypoint(w, s);
+    }
+  } else if (order === ORDER_ATTACK) {
+    stopMoving(w, s);
+    nextWaypoint(w, s);
+  }
+}
+
+function buildingCombat(w: World, g: Grid, s: number): void {
+  const c = w.cols;
+  const atk = BUILDING_KINDS[c.kind[s]!]?.attack;
+  if (!atk || (c.mask[s]! & C_COMPLETE) === 0 || c.hp[s]! <= 0) return;
+  if (c.cooldown[s]! > 0) c.cooldown[s] = c.cooldown[s]! - 1;
+  const owner = c.owner[s]!;
+  const reach = atk.rangeTiles * FX_ONE;
+  let t = -1;
+  if (c.target[s] !== 0 && isAlive(w.entities, c.target[s]!)) {
+    t = slotOf(c.target[s]!);
+    if (!isUnit(w, t) || !isHostileTo(w, owner, t) || distanceToFootprint(w, s, c.posX[t]!, c.posY[t]!) > reach) t = -1;
+  }
+  if (t < 0) {
+    c.target[s] = 0;
+    if ((w.tick + s) % COMBAT.acquireEveryTicks !== 0) return;
+    const size = BUILDING_KINDS[c.kind[s]!]!.size;
+    // Search a disc that covers the reach from every footprint edge, then check exactly.
+    const radius = reach + floorDiv(size * FX_ONE * 3, 4);
+    const cand = nearestEnemy(w, g, owner, c.posX[s]!, c.posY[s]!, radius, false);
+    if (cand < 0 || distanceToFootprint(w, s, c.posX[cand]!, c.posY[cand]!) > reach) return;
+    t = cand;
+    c.target[s] = handleOf(w.entities, t);
+  }
+  if (c.cooldown[s] === 0) {
+    c.cooldown[s] = atk.attackTicks;
+    if (dealDamage(w, atk.damage, atk.bonus, t)) c.target[s] = 0;
+  }
+}
+
+export function combatSystem(w: World): void {
+  const g = buildGrid(w);
+  const c = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1) continue;
+    if ((c.mask[s]! & C_UNIT) !== 0) unitCombat(w, g, s);
+    else if ((c.mask[s]! & C_BUILDING) !== 0) buildingCombat(w, g, s);
+  }
+}

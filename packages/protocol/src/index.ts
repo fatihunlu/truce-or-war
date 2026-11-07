@@ -31,6 +31,31 @@ export interface MoveCommand {
   readonly units: readonly number[];
   readonly x: number;
   readonly y: number;
+  /** Append as a waypoint after the current orders instead of replacing them. */
+  readonly queue?: boolean;
+}
+
+/** Moves toward a point, fighting enemies met on the way. */
+export interface AttackMoveCommand {
+  readonly kind: 'attackMove';
+  readonly units: readonly number[];
+  readonly x: number;
+  readonly y: number;
+  readonly queue?: boolean;
+}
+
+/** Attacks one unit or building of a side at war with the issuer. */
+export interface AttackCommand {
+  readonly kind: 'attack';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+/** Declares war on another side. Matches start Neutral; attacks need war. */
+export interface DeclareWarCommand {
+  readonly kind: 'declareWar';
+  readonly units: readonly number[];
+  readonly target: number;
 }
 
 export interface StopCommand {
@@ -117,7 +142,10 @@ export type Command =
   | ResearchCommand
   | CancelResearchCommand
   | AdvanceAgeCommand
-  | CancelAdvanceCommand;
+  | CancelAdvanceCommand
+  | AttackMoveCommand
+  | AttackCommand
+  | DeclareWarCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {

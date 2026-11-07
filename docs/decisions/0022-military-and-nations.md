@@ -7,7 +7,7 @@ Status: accepted (M3). Values are in `packages/content/src/units.ts`, `nations.t
 | Unit | Class | Age | Trained at | Strong against |
 |---|---|---|---|---|
 | Spearman | infantry | Ancient | Barracks | cavalry (×2.2) |
-| Archer | ranged | Ancient | Barracks | infantry (×1.4) |
+| Archer | ranged | Ancient | Barracks | infantry (×2.0) |
 | Light Cavalry | cavalry | Classical | Stable | ranged (×2.0), civilians |
 | Swordsman | infantry | Classical | Barracks | infantry (×1.4), buildings (×1.6) |
 | Heavy Cavalry | cavalry | Medieval | Stable | ranged (×1.5), infantry (×1.2) |

@@ -9,6 +9,8 @@ import { ECONOMY, RESOURCES, RESOURCE_COUNT, TECHS, type Cost } from '@truce-or-
 
 /** Resource stocks are kept in milli units so per-tick income can be fractional. */
 export const MILLI = 1000;
+/** Entries per side in the relation table (the most sides a world can have). */
+export const RELATION_WIDTH = 8;
 
 export const SIDE_FIELDS = {
   /** Stock per resource, milli units. */
@@ -46,7 +48,23 @@ export const SIDE_FIELDS = {
   stabilityBonus: { array: Int16Array, width: 1 },
   /** Nation index (content NATIONS). */
   nation: { array: Uint8Array, width: 1 },
+  /** Relation to each other side (RELATION_*), symmetric. */
+  relation: { array: Uint8Array, width: RELATION_WIDTH },
 } as const;
+
+/** Relation states. Stage 1 M3 has Neutral and War; M5 adds Alliance. */
+export const RELATION_NEUTRAL = 0;
+export const RELATION_WAR = 1;
+
+/** True when sides `a` and `b` are at war (never for a side with itself). */
+export function atWar(sides: Sides, a: number, b: number): boolean {
+  return a !== b && sides.relation[a * RELATION_WIDTH + b] === RELATION_WAR;
+}
+
+export function setRelation(sides: Sides, a: number, b: number, state: number): void {
+  sides.relation[a * RELATION_WIDTH + b] = state;
+  sides.relation[b * RELATION_WIDTH + a] = state;
+}
 
 export type SideFieldName = keyof typeof SIDE_FIELDS;
 export type Sides = { [K in SideFieldName]: InstanceType<(typeof SIDE_FIELDS)[K]['array']> };
