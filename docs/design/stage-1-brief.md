@@ -20,7 +20,7 @@ You are the lead engineer of **Truce or War**, a new browser-based real-time str
 - `CLAUDE.md`: short permanent rules, commands, architecture boundaries and a pointer to this brief.
 - `docs/progress.md`: current milestone, completed work, next step, known issues.
 - `docs/decisions/`: short numbered decision records for meaningful technical or design choices.
-- `docs/budget.md`: lines of code and, where available, tokens and cost per milestone.
+- `docs/budget.md`: usage per milestone and, where available, tokens and cost.
 
 ## 2. Product summary
 
@@ -36,7 +36,7 @@ We are building an original RTS inspired by the mechanical feel of Rise of Natio
 | Mode | Single-player, 3 difficulty levels | Multiplayer later |
 | Diplomacy | War, peace, alliance, trade | Tribute, embargo, diplomatic victory |
 
-**Total estimate for Stage 1:** about 35,000 lines of code and 0.3 billion tokens. These are assumptions to be replaced by measurements in `docs/budget.md`.
+**Total estimate for Stage 1:** about 0.3 billion tokens. This is an assumption to be replaced by measurements in `docs/budget.md`.
 
 ## 3. Non-negotiable rules
 
@@ -297,11 +297,11 @@ Minimap, resource bar, idle-citizen button, control groups, drag and Shift selec
 
 ## 8. Milestones
 
-Line counts are estimates. Update `docs/budget.md` at each gate. If a milestone exceeds its estimate by more than 50%, pause and tell the owner why.
+Update `docs/budget.md` at each gate. Lines of code are not tracked (decision 0019).
 
 Every milestone ends with the gate report in section 11. **Do not start the next milestone without the owner's approval.**
 
-### M0: Foundation and performance spike (about 1,000 lines)
+### M0: Foundation and performance spike
 
 **Goal:** Prove the visual and threading direction before investing in the game.
 
@@ -316,13 +316,13 @@ Every milestone ends with the gate report in section 11. **Do not start the next
 
 **Gate:**
 
-- [ ] CI passes.
-- [ ] The scene renders on both WebGPU and forced WebGL2.
-- [ ] **Owner verifies** about 60 FPS with 500 units on a mid-range laptop.
+- [x] CI passes.
+- [x] The scene renders on both WebGPU and forced WebGL2.
+- [x] **Owner verifies** about 60 FPS with 500 units on a mid-range laptop.
 
 If this fails, stop and propose a changed visual direction before M1.
 
-### M1: Simulation core (about 7,000 lines)
+### M1: Simulation core
 
 **Goal:** A deterministic game world where units can be selected and moved.
 
@@ -340,14 +340,14 @@ If this fails, stop and propose a changed visual direction before M1.
 
 **Gate:**
 
-- [ ] Same seed and commands produce identical hashes across repeated runs in Node.
-- [ ] Hashes match in Chromium, Firefox and WebKit, in CI if needed.
-- [ ] Restoring a snapshot and continuing gives the same hash as an uninterrupted run.
-- [ ] Banned APIs fail lint inside `sim` and `ai`.
-- [ ] Average tick is within budget with 500 units.
-- [ ] **Owner verifies** that moving units feels responsive.
+- [x] Same seed and commands produce identical hashes across repeated runs in Node.
+- [x] Hashes match in Chromium, Firefox and WebKit, in CI if needed.
+- [x] Restoring a snapshot and continuing gives the same hash as an uninterrupted run.
+- [x] Banned APIs fail lint inside `sim` and `ai`.
+- [x] Average tick is within budget with 500 units.
+- [x] **Owner verifies** that moving units feels responsive.
 
-### M2: Economy and cities (about 6,000 lines)
+### M2: Economy and cities
 
 **Goal:** A player can build an economy and a second city.
 
@@ -362,11 +362,11 @@ If this fails, stop and propose a changed visual direction before M1.
 
 **Gate:**
 
-- [ ] Rule tests cover limits, placement and gathering.
-- [ ] Determinism tests still pass.
+- [x] Rule tests cover limits, placement and gathering.
+- [x] Determinism tests still pass.
 - [ ] **Owner verifies** that an economy can be built by hand and the pacing feels promising.
 
-### M3: Ages and war (about 6,000 lines)
+### M3: Ages and war
 
 **Goal:** A complete match can be played by hand against simple scripted opponents.
 
@@ -385,7 +385,7 @@ If this fails, stop and propose a changed visual direction before M1.
 - [ ] Determinism tests still pass.
 - [ ] **Owner verifies** that a hand-played match reaches an end.
 
-### M4: Culture, stability and police (about 4,000 lines)
+### M4: Culture, stability and police
 
 **Goal:** Test the first half of the game's identity.
 
@@ -406,7 +406,7 @@ If this fails, stop and propose a changed visual direction before M1.
 - [ ] Determinism tests still pass.
 - [ ] **Owner verifies** that police and army create a real strategic choice. If not, propose changes before M5.
 
-### M5: Diplomacy and AI (about 7,000 lines)
+### M5: Diplomacy and AI
 
 **Goal:** Test the second half of the game's identity with real opponents.
 
@@ -427,7 +427,7 @@ If this fails, stop and propose a changed visual direction before M1.
 - [ ] Determinism tests still pass.
 - [ ] **Owner verifies** that diplomacy decisions matter in a 4-side match.
 
-### M6: Demo and launch preparation (about 4,000 lines)
+### M6: Demo and launch preparation
 
 **Goal:** A polished public demo ready to be open-sourced by the owner.
 
@@ -489,7 +489,7 @@ At the end of every milestone, send the owner this report and keep a copy in `do
 2. Evidence: test results, benchmark numbers, hash checks.
 3. How the owner can try it: exact commands and what to look for.
 4. What the owner must verify.
-5. Lines of code against the estimate, and tokens or cost if known.
+5. Usage: tokens or cost if known.
 6. Deviations, risks and decisions needing the owner.
 7. Proposed next step.
 

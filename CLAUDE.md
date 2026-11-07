@@ -38,6 +38,7 @@ App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?
 - Keep command output short (about 30 lines); write details to files.
 - One branch and one PR into `develop` per milestone (e.g. `m1/simulation-core`), with one commit per planned piece. Never push to `main`. No parallel agents unless the owner asks.
 - Update `docs/progress.md`, `docs/budget.md` and `docs/decisions/` as you go.
+- Tick a milestone's exit criteria in the brief (section 8) once they are met; tick "Owner verifies" only after the owner approves the gate.
 
 ## Architecture
 

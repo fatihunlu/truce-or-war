@@ -106,9 +106,9 @@ pnpm dev                     # open the printed URL
 - [ ] The pacing feels promising. Keep in mind the population cap of 30 stops growth around minute 5–6 until research arrives in M3.
 - [ ] CI passes on the PR.
 
-### 5. Lines of code
+### 5. Usage
 
-M2 adds 2,783 non-blank lines (repository total 8,884), 521 of them tests, against about 6,000 estimated: 46% of the estimate. Usage on Pro: please add what `/usage` showed for M2 to `docs/budget.md`.
+Usage on Pro: please add what `/usage` showed for M2 to `docs/budget.md`. Lines of code are no longer tracked (decision 0019).
 
 ### 6. Deviations, risks, decisions
 

@@ -217,17 +217,17 @@ In the demo, units and buildings are a mix of ready-made CC0 packs and code-gene
 
 ## Roadmap and acceptance criteria
 
-The demo is estimated at about 35,000 lines, 0.3 billion tokens and $700-7,300 at Opus 5.5 API list prices. These figures are assumptions, not measurements; visual asset production and human testing are not included.
+The demo is estimated at about 0.3 billion tokens and $700-7,300 at Opus 5.5 API list prices. These figures are assumptions, not measurements; visual asset production and human testing are not included.
 
-| Milestone | Scope | Estimate | Exit condition |
-| --- | --- | --- | --- |
-| M0: Performance spike | Tick in a Worker, 500 units, 256×256 map | ~1k lines | 60 FPS on a mid-range laptop |
-| M1: Simulation core | ECS, map, selection, movement, pathfinding, determinism test | ~7k lines | The same seed produces the same digest |
-| M2: Economy and cities | Resources, citizens, cities, buildings, national borders | ~6k lines | The economy can be built by hand |
-| M3: Ages and war | 5-field tree, 4 ages, units, attrition, capture | ~6k lines | A hand-played match reaches its end |
-| **M4: Culture, stability and police** | Culture building, stability, revolt, police tiers | ~4k lines | A real choice emerges between police and army |
-| **M5: Diplomacy and AI** | 4 sides, relations, war, peace, alliance, trade, 3 difficulty levels | ~7k lines | Hard beats Normal in 70% of matches |
-| M6: Demo and launch | Save, guided first match, visual polish, AGPL release | ~4k lines | A new player finishes the first match unaided |
+| Milestone | Scope | Exit condition |
+| --- | --- | --- |
+| M0: Performance spike | Tick in a Worker, 500 units, 256×256 map | 60 FPS on a mid-range laptop |
+| M1: Simulation core | ECS, map, selection, movement, pathfinding, determinism test | The same seed produces the same digest |
+| M2: Economy and cities | Resources, citizens, cities, buildings, national borders | The economy can be built by hand |
+| M3: Ages and war | 5-field tree, 4 ages, units, attrition, capture | A hand-played match reaches its end |
+| **M4: Culture, stability and police** | Culture building, stability, revolt, police tiers | A real choice emerges between police and army |
+| **M5: Diplomacy and AI** | 4 sides, relations, war, peace, alliance, trade, 3 difficulty levels | Hard beats Normal in 70% of matches |
+| M6: Demo and launch | Save, guided first match, visual polish, AGPL release | A new player finishes the first match unaided |
 
 The demo has seven steps, each with an exit condition. The core idea is tested in M4 and M5, shown in bold.
 
