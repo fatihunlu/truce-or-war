@@ -84,7 +84,8 @@ test('box selection, move order and clearing', async ({ page }, info) => {
 });
 
 test('economy by hand: select idle citizens, place a farm, train a citizen', async ({ page }, info) => {
-  test.setTimeout(60_000);
+  // CI's software-rendered Chromium runs about 3x slower than a dev machine (24 s locally).
+  test.setTimeout(150_000);
   await page.goto('/');
   await expect(page.getByTestId('resource-bar')).toBeVisible({ timeout: 20_000 });
   const timber = async () => Number((await page.getByTestId('stock-timber').textContent())!.replace(/\D/g, ''));
@@ -114,13 +115,13 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
   }
   expect(placed).toBe(true);
   await expect(page.getByTestId('placement-status')).toBeHidden();
-  await expect.poll(timber, { timeout: 5000 }).toBeLessThan(before);
+  await expect.poll(timber, { timeout: 15_000 }).toBeLessThan(before);
   await page.locator('#scene').screenshot({ path: info.outputPath('farm.png') });
 
   // Select the capital and queue a citizen.
   await page.keyboard.press('Escape');
   await page.mouse.click(640, 352);
-  await expect(page.getByTestId('building-panel')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('building-panel')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('train-citizen').click();
-  await expect(page.getByTestId('queue')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('queue')).toBeVisible({ timeout: 15_000 });
 });
