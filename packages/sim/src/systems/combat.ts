@@ -14,7 +14,7 @@
  * All distances are integer: Q16.16 differences squared stay below 2^53 on
  * maps up to 256 tiles.
  */
-import { BUILDING_KINDS, COMBAT, UNIT_KINDS, type TargetClass } from '@truce-or-war/content';
+import { BUILDING_KINDS, COMBAT, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
 import { FX_ONE, floorDiv, type Fx } from '../math/fixed.js';
@@ -236,13 +236,26 @@ function bonusAgainst(bonus: Partial<Record<TargetClass, number>>, cls: TargetCl
   return bonus[cls] ?? 1000;
 }
 
-/** Deals one hit. Returns true when the target died or fell. */
-export function dealDamage(w: World, attack: number, bonus: Partial<Record<TargetClass, number>>, t: number): boolean {
+function priceOf(cost: Cost): number {
+  let n = 0;
+  for (const v of Object.values(cost)) n += v ?? 0;
+  return n;
+}
+
+/**
+ * Deals one hit from side `killer`. Returns true when the target died or
+ * fell; the killer is credited with its price (score).
+ */
+export function dealDamage(w: World, killer: number, attack: number, bonus: Partial<Record<TargetClass, number>>, t: number): boolean {
   const dmg = floorDiv(attack * bonusAgainst(bonus, targetClass(w, t)), 1000);
   if (dmg <= 0) return false;
   const c = w.cols;
   c.hp[t] = c.hp[t]! - dmg;
   if (c.hp[t]! > 0) return false;
+  if (killer >= 0 && killer < w.playerCount) {
+    const k = (c.mask[t]! & C_UNIT) !== 0 ? UNIT_KINDS[c.kind[t]!] : BUILDING_KINDS[c.kind[t]!];
+    w.sides.killValue[killer] = Math.min(0x7fffffff, w.sides.killValue[killer]! + priceOf(k?.cost ?? {}));
+  }
   if ((c.mask[t]! & C_UNIT) !== 0) {
     despawn(w, handleOf(w.entities, t));
     return true;
@@ -355,7 +368,7 @@ function unitCombat(w: World, g: Grid, s: number): void {
       c.repath[s] = 0;
       if (c.cooldown[s] === 0) {
         c.cooldown[s] = k.attackTicks;
-        if (dealDamage(w, unitAttack(w, owner, c.kind[s]!), k.bonus, t)) c.target[s] = 0;
+        if (dealDamage(w, owner, unitAttack(w, owner, c.kind[s]!), k.bonus, t)) c.target[s] = 0;
       }
     } else {
       chase(w, s, t);
@@ -407,7 +420,7 @@ function buildingCombat(w: World, g: Grid, s: number): void {
   }
   if (c.cooldown[s] === 0) {
     c.cooldown[s] = atk.attackTicks;
-    if (dealDamage(w, atk.damage, atk.bonus, t)) c.target[s] = 0;
+    if (dealDamage(w, owner, atk.damage, atk.bonus, t)) c.target[s] = 0;
   }
 }
 

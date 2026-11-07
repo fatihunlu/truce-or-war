@@ -9,6 +9,7 @@ import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.j
 import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { BATCH, NATIONS } from './nations.js';
+import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
@@ -267,7 +268,24 @@ export function validateContent(): void {
   validateMilitary();
 }
 
+export const VictorySchema = z
+  .object({
+    capitalHoldTicks: posInt.max(65535),
+    territoryShareMilli: posInt.max(1000),
+    territoryHoldTicks: posInt.max(65535),
+    timeLimitTicks: posInt,
+    score: z.object({
+      gatheredPerPoint: posInt,
+      culturePerPoint: posInt,
+      tilesPerPoint: posInt,
+      killValuePerPoint: posInt,
+      agePoints: nonNegInt,
+    }),
+  })
+  .refine((v) => v.capitalHoldTicks < v.timeLimitTicks && v.territoryHoldTicks < v.timeLimitTicks, 'hold timers longer than the match');
+
 function validateMilitary(): void {
+  VictorySchema.parse(VICTORY);
   CombatSchema.parse(COMBAT);
   z.array(NationSchema).min(1).max(255).parse(NATIONS);
   uniqueIds(NATIONS, 'nation');

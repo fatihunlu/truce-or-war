@@ -50,6 +50,14 @@ export const SIDE_FIELDS = {
   nation: { array: Uint8Array, width: 1 },
   /** Relation to each other side (RELATION_*), symmetric. */
   relation: { array: Uint8Array, width: RELATION_WIDTH },
+  /** Resources gathered over the match per resource, milli units (score). */
+  earned: { array: Int32Array, width: RESOURCE_COUNT },
+  /** Price of enemy units and buildings this side destroyed, whole units (score). */
+  killValue: { array: Int32Array, width: 1 },
+  /** Ticks this side has held the territory-victory share without a break. */
+  territoryHold: { array: Uint16Array, width: 1 },
+  /** Victory reason index (content VICTORY_REASONS) once this side has won; 0 before. */
+  victory: { array: Uint8Array, width: 1 },
 } as const;
 
 /** Relation states. Stage 1 M3 has Neutral and War; M5 adds Alliance. */

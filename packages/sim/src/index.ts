@@ -32,3 +32,4 @@ export { batchSize, batchTicks, unitAge, unitAttack, unitMaxHp, unitSpeed, unitS
 export { ORDER_IDLE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, isHostileTo } from './systems/combat.js';
 export { captureCity } from './systems/capture.js';
 export { RELATION_NEUTRAL, RELATION_WAR, atWar } from './sides.js';
+export { landTileCount, matchWinner, scoreOf, victoryReason, type Score } from './systems/victory.js';

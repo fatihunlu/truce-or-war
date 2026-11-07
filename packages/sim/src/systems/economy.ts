@@ -88,6 +88,7 @@ function applyIncome(w: World): void {
       const income = Math.floor(total / TICKS_PER_MIN);
       sides.carry[i] = total - income * TICKS_PER_MIN;
       addStockMilli(sides, p, r, income);
+      sides.earned[i] = Math.min(0x7fffffff, sides.earned[i]! + income);
     }
   }
 }

@@ -107,8 +107,8 @@ describe('combat', () => {
     const cav = unit(w, LIGHT, 1, 30, 30);
     const archer = unit(w, ARCHER, 1, 32, 30);
     const spear = UNIT_KINDS[SPEAR]!;
-    dealDamage(w, 10, spear.bonus, slotOf(cav));
-    dealDamage(w, 10, spear.bonus, slotOf(archer));
+    dealDamage(w, -1, 10, spear.bonus, slotOf(cav));
+    dealDamage(w, -1, 10, spear.bonus, slotOf(archer));
     expect(UNIT_KINDS[LIGHT]!.hp - hp(w, cav)).toBe(Math.floor((10 * spear.bonus.cavalry!) / 1000));
     expect(UNIT_KINDS[ARCHER]!.hp - hp(w, archer)).toBe(10);
   });
@@ -208,8 +208,8 @@ describe('combat', () => {
     const city = spawnBuilding(w, 1, CITY, 40, 40, { complete: true });
     w.cols.hp[slotOf(farm)] = 5;
     w.cols.hp[slotOf(city)] = 5;
-    dealDamage(w, 10, {}, slotOf(farm));
-    dealDamage(w, 10, {}, slotOf(city));
+    dealDamage(w, -1, 10, {}, slotOf(farm));
+    dealDamage(w, -1, 10, {}, slotOf(city));
     expect(alive(w, farm)).toBe(false);
     expect(alive(w, city)).toBe(true);
     expect(hp(w, city)).toBe(0);
@@ -218,7 +218,7 @@ describe('combat', () => {
   it('frees population when soldiers die', () => {
     const w = world();
     const a = unit(w, SPEAR, 0, 20, 30);
-    dealDamage(w, 100000, {}, slotOf(a));
+    dealDamage(w, -1, 100000, {}, slotOf(a));
     expect(alive(w, a)).toBe(false);
     let count = 0;
     for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & C_UNIT) !== 0) count++;
