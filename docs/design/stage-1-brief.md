@@ -381,8 +381,8 @@ If this fails, stop and propose a changed visual direction before M1.
 
 **Gate:**
 
-- [ ] Tests cover research prerequisites, age advancement, counters, attrition, capture and every victory path.
-- [ ] Determinism tests still pass.
+- [x] Tests cover research prerequisites, age advancement, counters, attrition, capture and every victory path.
+- [x] Determinism tests still pass.
 - [ ] **Owner verifies** that a hand-played match reaches an end.
 
 ### M4: Culture, stability and police

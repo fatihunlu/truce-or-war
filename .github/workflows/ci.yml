@@ -29,6 +29,7 @@ jobs:
       - run: pnpm build
       - run: pnpm bench
       - run: pnpm matches -- --n 2 --seed 1 --ticks 600
+      - run: pnpm match -- --seed 2
 
   # Browser tests in the official Playwright image: Chromium, Firefox, WebKit
   # and their system libraries are preinstalled, so nothing is downloaded.
