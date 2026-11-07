@@ -84,8 +84,6 @@ test('box selection, move order and clearing', async ({ page }, info) => {
 });
 
 test('economy by hand: select idle citizens, place a farm, train a citizen', async ({ page }, info) => {
-  // CI's software-rendered Chromium runs about 3x slower than a dev machine (24 s locally).
-  test.setTimeout(150_000);
   await page.goto('/');
   await expect(page.getByTestId('resource-bar')).toBeVisible({ timeout: 20_000 });
   const timber = async () => Number((await page.getByTestId('stock-timber').textContent())!.replace(/\D/g, ''));
