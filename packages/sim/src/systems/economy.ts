@@ -50,6 +50,11 @@ export function rawRates(w: World): Int32Array {
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(slots.resource)!;
     rate[i] = rate[i]! + slots.ratePerMin;
   }
+  // Research bonuses scale worker output (not passive income).
+  for (let i = 0; i < rate.length; i++) {
+    const bonus = w.sides.gatherBonus[i]!;
+    if (bonus !== 0 && rate[i]! > 0) rate[i] = rate[i]! + Math.floor((rate[i]! * bonus) / 1000);
+  }
   const need = C_BUILDING | C_COMPLETE;
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & need) !== need) continue;

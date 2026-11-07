@@ -63,6 +63,7 @@ export interface BuildingKind {
   readonly trains?: readonly string[];
 }
 
+/** Order is the kind index used in state and snapshots. Append only. */
 export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
     id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
@@ -100,6 +101,11 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'fort', nameKey: 'building.fort.name', category: 'military', size: 3,
     cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2000, sightTiles: 9, terraceMilli: 200,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 8,
+  },
+  {
+    id: 'library', nameKey: 'building.library.name', category: 'civic', size: 3,
+    cost: { timber: 120, food: 40 }, buildTicks: 700, hp: 900, sightTiles: 5, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1,
   },
 ];
 

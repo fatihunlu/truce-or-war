@@ -7,7 +7,7 @@ import {
   ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
   META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, packMeta,
 } from '@truce-or-war/protocol';
-import { buildingSlot, distanceToFootprint, isComplete, kindOf } from './buildings/buildings.js';
+import { buildingSlot, distanceToFootprint, isComplete, kindOf, maxHp } from './buildings/buildings.js';
 import { FX_ONE } from './math/fixed.js';
 import { fxAtan2 } from './math/trig.js';
 import { TASK_NONE } from './systems/tasks.js';
@@ -28,7 +28,7 @@ function workFlags(w: World, s: number): number {
   if (c.task[s] === TASK_NONE || (c.mask[s]! & C_MOVING) !== 0) return 0;
   const b = buildingSlot(w, c.taskTarget[s]!);
   if (b < 0 || distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) return 0;
-  const gather = isComplete(w, b) && c.hp[b]! >= kindOf(w, b).hp;
+  const gather = isComplete(w, b) && c.hp[b]! >= maxHp(w, b);
   const type = gather ? (WORK_BY_RESOURCE[kindOf(w, b).workers?.resource ?? ''] ?? 0) : WORK_BUILD;
   if (type === 0) return 0;
   // Angle units: 4096 per turn; 16 per facing step (256 per turn).

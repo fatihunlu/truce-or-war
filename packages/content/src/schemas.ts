@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
 import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
+import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { FOG_INTERVAL_TICKS, TEAM_COUNT, UNIT_KINDS } from './units.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
@@ -122,6 +123,76 @@ export const MovementSchema = z.object({
   flowArriveTiles: posInt,
 });
 
+const milliMod = z.number().int().min(-900).max(5000);
+
+export const TechEffectSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('popCap'), add: posInt.max(125) }),
+  z.object({ kind: z.literal('cityLimit'), add: posInt.max(8) }),
+  z.object({ kind: z.literal('borderRange'), add: posInt.max(8) }),
+  z.object({ kind: z.literal('farmsPerCity'), add: posInt.max(16) }),
+  z.object({ kind: z.literal('commerce'), resource, add: posInt.max(10000) }),
+  z.object({ kind: z.literal('commerceAll'), add: posInt.max(10000) }),
+  z.object({ kind: z.literal('gatherRate'), resource, addMilli: milliMod }),
+  z.object({ kind: z.literal('unitStat'), unitClass: z.enum([...UNIT_CLASSES, 'all']), stat: z.enum(['hp', 'attack', 'speed']), addMilli: milliMod }),
+  z.object({ kind: z.literal('buildingHp'), addMilli: milliMod }),
+  z.object({ kind: z.literal('stability'), add: z.number().int().min(-100).max(100) }),
+]);
+
+export const AgeKindSchema = z.object({
+  id,
+  nameKey: translationKey,
+  advance: z.object({
+    cost: CostSchema,
+    ticks: posInt.max(65535),
+    minTechs: nonNegInt,
+    minFields: nonNegInt.max(RESEARCH_FIELDS.length),
+    minFromPreviousAge: nonNegInt,
+  }),
+  effects: z.array(TechEffectSchema),
+});
+
+export const TechKindSchema = z.object({
+  id,
+  nameKey: translationKey,
+  descKey: translationKey,
+  field: z.enum(RESEARCH_FIELDS),
+  age: id,
+  requires: z.array(id),
+  cost: CostSchema,
+  ticks: posInt.max(65535),
+  effects: z.array(TechEffectSchema).min(1),
+});
+
+function validateResearch(): void {
+  z.array(AgeKindSchema).min(1).max(32).parse(AGES);
+  uniqueIds(AGES, 'age');
+  z.array(TechKindSchema).min(1).max(255).parse(TECHS);
+  uniqueIds(TECHS, 'tech');
+  const ageOf = new Map(AGES.map((a, i) => [a.id, i]));
+  TECHS.forEach((t, i) => {
+    const age = ageOf.get(t.age);
+    if (age === undefined) throw new Error(`content: tech "${t.id}" has unknown age "${t.age}"`);
+    for (const r of t.requires) {
+      const j = TECHS.findIndex((x) => x.id === r);
+      if (j < 0) throw new Error(`content: tech "${t.id}" requires unknown tech "${r}"`);
+      // Prerequisites come earlier, so the graph cannot have cycles.
+      if (j >= i) throw new Error(`content: tech "${t.id}" requires "${r}", which is not listed before it`);
+      if (ageOf.get(TECHS[j]!.age)! > age) throw new Error(`content: tech "${t.id}" requires a tech from a later age`);
+    }
+  });
+  AGES.forEach((a, i) => {
+    if (i === 0) return;
+    const available = TECHS.filter((t) => ageOf.get(t.age)! < i);
+    const fields = new Set(available.map((t) => t.field));
+    const previous = available.filter((t) => ageOf.get(t.age) === i - 1).length;
+    if (a.advance.minTechs > available.length || a.advance.minFields > fields.size || a.advance.minFromPreviousAge > previous) {
+      throw new Error(`content: age "${a.id}" cannot be reached with the techs of earlier ages`);
+    }
+  });
+  if (RESEARCH.parallel !== 1) throw new Error('content: Stage 1 allows one research at a time');
+  if (!BUILDING_KINDS.some((b) => b.id === RESEARCH.building)) throw new Error(`content: research building "${RESEARCH.building}" is missing`);
+}
+
 function uniqueIds(list: readonly { id: string }[], what: string): void {
   const seen = new Set<string>();
   for (const item of list) {
@@ -157,6 +228,7 @@ export function validateContent(): void {
   for (const u of Object.keys(ECONOMY.startingUnits)) {
     if (!UNIT_KINDS.some((k) => k.id === u)) throw new Error(`content: unknown starting unit "${u}"`);
   }
+  validateResearch();
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */
@@ -166,5 +238,8 @@ export function contentTranslationKeys(): string[] {
     ...TILE_TYPES.map((t) => t.nameKey),
     ...BUILDING_KINDS.map((b) => b.nameKey),
     ...RESOURCES.map(resourceNameKey),
+    ...AGES.map((a) => a.nameKey),
+    ...TECHS.flatMap((t) => [t.nameKey, t.descKey]),
+    ...RESEARCH_FIELDS.map(fieldNameKey),
   ];
 }

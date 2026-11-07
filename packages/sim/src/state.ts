@@ -16,7 +16,7 @@ import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 
 type Sink = (v: number) => void;
 
@@ -253,7 +253,7 @@ export function restoreWorld(bytes: Uint8Array): World {
 
   for (const name of SIDE_FIELD_NAMES) {
     const field = w.sides[name];
-    const signed = field instanceof Int32Array;
+    const signed = field instanceof Int32Array || field instanceof Int16Array;
     for (let k = 0; k < field.length; k++) field[k] = signed ? i32() : u32();
   }
 

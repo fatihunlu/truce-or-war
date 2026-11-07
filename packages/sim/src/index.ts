@@ -24,3 +24,7 @@ export { NO_OWNER } from './world.js';
 export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';
 export { checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
+export {
+  ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, startAdvance, startResearch, techPrice, techStatus, unitStatBonus,
+  type AdvanceCode, type ResearchCode,
+} from './systems/research.js';

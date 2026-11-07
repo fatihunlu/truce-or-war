@@ -16,6 +16,7 @@ import { checkPlacement } from './buildings/placement.js';
 import { pay } from './sides.js';
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, train } from './systems/production.js';
+import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
 import type { World } from './world.js';
 
 /** Sort key comparison: tick, then player, then seq. */
@@ -123,12 +124,24 @@ function applyCommand(w: World, player: number, cmd: Command): void {
     case 'setSmartCitizens':
       w.sides.smartCitizens[player] = cmd.enabled ? 1 : 0;
       return;
+    case 'research':
+      startResearch(w, player, cmd.building, cmd.tech);
+      return;
+    case 'cancelResearch':
+      cancelResearch(w, player);
+      return;
+    case 'advanceAge':
+      startAdvance(w, player);
+      return;
+    case 'cancelAdvance':
+      cancelAdvance(w, player);
+      return;
   }
 }
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -138,6 +151,7 @@ export function encodeCommand(cmd: Command, out: number[]): void {
   else if (cmd.kind === 'train') out.push(cmd.building, cmd.unit, cmd.count);
   else if (cmd.kind === 'cancelTrain') out.push(cmd.building, cmd.index);
   else if (cmd.kind === 'setSmartCitizens') out.push(cmd.enabled ? 1 : 0);
+  else if (cmd.kind === 'research') out.push(cmd.building, cmd.tech);
 }
 
 /** Decodes one command starting at `at`; returns it and the next offset. */
@@ -157,5 +171,9 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.train) return [{ kind: 'train', units, building: data[p]!, unit: data[p + 1]!, count: data[p + 2]! }, p + 3];
   if (code === KIND_CODES.cancelTrain) return [{ kind: 'cancelTrain', units, building: data[p]!, index: data[p + 1]! }, p + 2];
   if (code === KIND_CODES.setSmartCitizens) return [{ kind: 'setSmartCitizens', units, enabled: data[p] === 1 }, p + 1];
+  if (code === KIND_CODES.research) return [{ kind: 'research', units, building: data[p]!, tech: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units }, p];
+  if (code === KIND_CODES.advanceAge) return [{ kind: 'advanceAge', units }, p];
+  if (code === KIND_CODES.cancelAdvance) return [{ kind: 'cancelAdvance', units }, p];
   throw new RangeError(`unknown command code ${code}`);
 }

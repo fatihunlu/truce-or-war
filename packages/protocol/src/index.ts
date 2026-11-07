@@ -80,7 +80,44 @@ export interface SetSmartCitizensCommand {
   readonly enabled: boolean;
 }
 
-export type Command = MoveCommand | StopCommand | BuildCommand | WorkCommand | TrainCommand | CancelTrainCommand | SetSmartCitizensCommand;
+/** Starts researching a tech (content TECHS index) at an own Library. */
+export interface ResearchCommand {
+  readonly kind: 'research';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly tech: number;
+}
+
+/** Cancels the side's current research and refunds it. */
+export interface CancelResearchCommand {
+  readonly kind: 'cancelResearch';
+  readonly units: readonly number[];
+}
+
+/** Starts advancing the side to the next age. */
+export interface AdvanceAgeCommand {
+  readonly kind: 'advanceAge';
+  readonly units: readonly number[];
+}
+
+/** Cancels the age advance in progress and refunds it. */
+export interface CancelAdvanceCommand {
+  readonly kind: 'cancelAdvance';
+  readonly units: readonly number[];
+}
+
+export type Command =
+  | MoveCommand
+  | StopCommand
+  | BuildCommand
+  | WorkCommand
+  | TrainCommand
+  | CancelTrainCommand
+  | SetSmartCitizensCommand
+  | ResearchCommand
+  | CancelResearchCommand
+  | AdvanceAgeCommand
+  | CancelAdvanceCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {

@@ -5,7 +5,7 @@
  * snapshots cover new fields automatically. The table order is the hash
  * order: append only. Each field holds `width` values per side.
  */
-import { ECONOMY, RESOURCES, RESOURCE_COUNT, type Cost } from '@truce-or-war/content';
+import { ECONOMY, RESOURCES, RESOURCE_COUNT, TECHS, type Cost } from '@truce-or-war/content';
 
 /** Resource stocks are kept in milli units so per-tick income can be fractional. */
 export const MILLI = 1000;
@@ -24,6 +24,26 @@ export const SIDE_FIELDS = {
   borderBonus: { array: Uint8Array, width: 1 },
   /** Income remainder per resource (milli-units x ticks-per-minute), so no fraction is lost. */
   carry: { array: Int32Array, width: RESOURCE_COUNT },
+  /** Current age index. */
+  age: { array: Uint8Array, width: 1 },
+  /** 1 per completed tech, by tech index. */
+  techs: { array: Uint8Array, width: TECHS.length },
+  /** Tech in progress (tech index + 1; 0 = none). */
+  research: { array: Uint8Array, width: 1 },
+  /** Ticks of progress on the current tech. */
+  researchProgress: { array: Uint16Array, width: 1 },
+  /** Handle of the Library doing the current research. */
+  researchAt: { array: Int32Array, width: 1 },
+  /** 1 while advancing to the next age. */
+  advancing: { array: Uint8Array, width: 1 },
+  /** Ticks of progress on the age advance. */
+  ageProgress: { array: Uint16Array, width: 1 },
+  /** Gathering rate bonus per resource, per mille (research). */
+  gatherBonus: { array: Int16Array, width: RESOURCE_COUNT },
+  /** Building hit point bonus, per mille (research). */
+  buildingHp: { array: Int16Array, width: 1 },
+  /** City stability bonus from research (used from M4). */
+  stabilityBonus: { array: Int16Array, width: 1 },
 } as const;
 
 export type SideFieldName = keyof typeof SIDE_FIELDS;
@@ -31,7 +51,7 @@ export type Sides = { [K in SideFieldName]: InstanceType<(typeof SIDE_FIELDS)[K]
 export const SIDE_FIELD_NAMES = Object.keys(SIDE_FIELDS) as SideFieldName[];
 
 export function createSides(players: number): Sides {
-  const s = {} as Record<SideFieldName, Int32Array | Uint16Array | Uint8Array>;
+  const s = {} as Record<SideFieldName, Int32Array | Int16Array | Uint16Array | Uint8Array>;
   for (const name of SIDE_FIELD_NAMES) s[name] = new SIDE_FIELDS[name].array(players * SIDE_FIELDS[name].width);
   const sides = s as Sides;
   for (let p = 0; p < players; p++) {

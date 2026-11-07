@@ -1,26 +1,28 @@
 # Progress
 
-**Current milestone:** M2, economy and cities. Complete and waiting for the owner's gate approval (branch `m2/economy-and-cities`).
+**Current milestone:** M3, ages and war (branch `m3/ages-and-war`). In progress.
+**M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
 
-## M2 plan
+## M3 plan
 
-1. [x] `economy-content`: six resources, unit roles and costs, building table, economy settings, Zod validation, per-side state (stock, commerce limit, population cap, city limit, farms per city, smart citizens) in hash and snapshots.
-2. [x] `buildings`: building entities, footprints blocking movement with flow refresh, placement rules with codes, construction, repair, terraced cost (decision 0014).
-3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
-4. [x] `gathering-and-production`: worker buildings, market income, commerce limit with exact remainders, training queues with terraced prices and population, cancel, smart citizens (decision 0015).
-5. [x] `protocol-and-render`: territory, digest and placement messages; building rendering; real borders; building selection and work orders; home-area retune so mines, camps and a second city fit inside the borders (decision 0016).
-6. [x] `economy-ui`: resource bar with commerce-limit marker, idle-citizen button and smart-citizen toggle, build menu with prices, placement ghost with sim-checked reasons, building and city panel with training and a cancellable queue; city sight raised to 16 so the home area is visible.
-7. [x] `pacing`: `pnpm economy` scripted four-side build order with per-minute metrics; gate report (decision 0017).
-8. [x] Owner request after the gate report: workers hold their own work spot instead of drifting, and show simple procedural work animations (decision 0018).
+1. [x] `research-and-ages`: four ages, five fields, 20-25 techs with prerequisites and typed effects (pop cap, commerce limits, city limit, border range, stat modifiers, unlocks); Library; one research at a time per side; age advancement from techs plus resources. (decision 0021)
+2. [ ] `military-and-nations`: Spearman, Swordsman, Archer, Light Cavalry, Heavy Cavalry, Musketeer with age gating and age upgrades; Barracks, Stable, Tower; Türkiye and England data with soldiers per production (1-3) and its cost and time trade-off.
+3. [ ] `combat`: health, damage, original counter table; attack, attack-move, waypoint queue, stop; auto-targeting; towers and forts shoot; buildings take damage and citizens repair; per-pair Neutral/War state with a `declareWar` command (decision below).
+4. [ ] `attrition-and-capture`: attrition on non-allied territory; city capture (city center at zero health plus superior strength in its radius), assimilation timer, territory transfer.
+5. [ ] `victory`: capital, territory and score victories, match time limit, match-end state.
+6. [ ] `scripted-opponents`: a fixed script in `packages/ai` (build order, research, army, attack waves, war declaration after a set time).
+7. [ ] `protocol-and-render`: health bars, attack feedback, unit looks per kind and age, scout auto-explore.
+8. [ ] `war-ui`: command palette (attack-move, stop, waypoints), tech tree with age advancement, declare-war button, score view, end screen.
+9. [ ] `match-run`: headless full matches against the scripted opponents, pacing metrics, gate report.
 
-**Owner-facing choices made for M2** (stop me if wrong):
-- Fort is in M2 for border growth only; its combat role arrives in M3.
-- New cities, like all buildings, go only on own territory.
-- Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
-- Library and research come in M3; Culture Center and Police Station in M4.
+**Owner choices for M3** (2026-11-08):
+- Minimal war state now: each pair of sides is Neutral or War, matches start Neutral, `declareWar` is a command, and units auto-target only sides at war. Peace, alliance, trade, relation scores and AI reactions come in M5 on this model.
+- M3 opponents follow a fixed script: build order, research, army and attack waves at the player's nearest city.
 
-**Next step:** the owner verifies the M2 gate (below) and merges the PR into `develop`. Then M3, ages and war.
+**Defaults I chose** (stop me if wrong): match time limit 30 minutes; territory victory at 40% of land tiles held for 2 minutes; capital victory after holding an enemy capital for 90 seconds. All are content values to tune in the match run.
+
+**Next step:** piece 2, `military-and-nations`.
 
 ## Known issues
 
@@ -102,9 +104,9 @@ pnpm dev                     # open the printed URL
 
 ### 4. What the owner must verify
 
-- [ ] An economy can be built by hand.
-- [ ] The pacing feels promising. Keep in mind the population cap of 30 stops growth around minute 5–6 until research arrives in M3.
-- [ ] CI passes on the PR.
+- [x] An economy can be built by hand (owner, 2026-11-08).
+- [x] The pacing feels promising. Keep in mind the population cap of 30 stops growth around minute 5–6 until research arrives in M3.
+- [x] CI passes on the PR (PR #3 merged into `develop`).
 
 ### 5. Usage
 

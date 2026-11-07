@@ -110,6 +110,9 @@
     },
     "fort": {
       "name": "Fort"
+    },
+    "library": {
+      "name": "Library"
     }
   },
   "hud": {
@@ -161,5 +164,122 @@
     "queueFull": "Queue is full",
     "popCap": "Population limit reached",
     "cannotAfford": "Not enough resources"
+  },
+  "age": {
+    "ancient": {
+      "name": "Ancient Age"
+    },
+    "classical": {
+      "name": "Classical Age"
+    },
+    "medieval": {
+      "name": "Medieval Age"
+    },
+    "gunpowder": {
+      "name": "Gunpowder Age"
+    }
+  },
+  "research": {
+    "field": {
+      "military": "Military",
+      "civic": "Civic",
+      "commerce": "Commerce",
+      "science": "Science",
+      "culture": "Culture"
+    }
+  },
+  "tech": {
+    "drill": {
+      "name": "Drill",
+      "desc": "Soldiers who train together last longer."
+    },
+    "bowcraft": {
+      "name": "Bowcraft",
+      "desc": "Better bows and straighter arrows."
+    },
+    "census": {
+      "name": "Census",
+      "desc": "Count the people to feed more of them."
+    },
+    "land_survey": {
+      "name": "Land Survey",
+      "desc": "Mapped land is claimed land."
+    },
+    "irrigation": {
+      "name": "Irrigation",
+      "desc": "Channels bring water to the fields."
+    },
+    "lumber_trade": {
+      "name": "Lumber Trade",
+      "desc": "Timber moves faster when it is traded."
+    },
+    "writing": {
+      "name": "Writing",
+      "desc": "Knowledge outlives the people who found it."
+    },
+    "oral_tradition": {
+      "name": "Oral Tradition",
+      "desc": "Stories hold a people together."
+    },
+    "horse_breeding": {
+      "name": "Horse Breeding",
+      "desc": "Stronger, faster horses."
+    },
+    "provinces": {
+      "name": "Provinces",
+      "desc": "Govern the land in parts."
+    },
+    "coinage": {
+      "name": "Coinage",
+      "desc": "Coins make every trade easier."
+    },
+    "mathematics": {
+      "name": "Mathematics",
+      "desc": "Numbers for builders and scholars alike."
+    },
+    "festivals": {
+      "name": "Festivals",
+      "desc": "Shared joy calms the streets."
+    },
+    "tempered_steel": {
+      "name": "Tempered Steel",
+      "desc": "Harder blades, deeper cuts."
+    },
+    "charters": {
+      "name": "City Charters",
+      "desc": "Cities with rights grow outward."
+    },
+    "guilds": {
+      "name": "Guilds",
+      "desc": "Crafts organised for steady supply."
+    },
+    "engineering": {
+      "name": "Engineering",
+      "desc": "Walls that stand and mines that go deeper."
+    },
+    "theatre": {
+      "name": "Theatre",
+      "desc": "The stage gives artists a voice."
+    },
+    "powder_drill": {
+      "name": "Powder Drill",
+      "desc": "Firearms in disciplined ranks."
+    },
+    "civil_service": {
+      "name": "Civil Service",
+      "desc": "Officials who keep a large realm running."
+    },
+    "banking": {
+      "name": "Banking",
+      "desc": "Wealth that works while it waits."
+    },
+    "printing": {
+      "name": "Printing",
+      "desc": "Books for everyone who can read."
+    },
+    "humanism": {
+      "name": "Humanism",
+      "desc": "People at the centre of the realm."
+    }
   }
 }

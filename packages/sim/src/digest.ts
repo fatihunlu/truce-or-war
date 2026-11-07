@@ -5,7 +5,7 @@
 import { BUILDING_KINDS, RESOURCE_COUNT, UNIT_KINDS } from '@truce-or-war/content';
 import type { BuildingInfo, DigestMessage, TrainOption } from '@truce-or-war/protocol';
 import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
-import { buildingPrice, buildingSlot, isBuilding, kindOf } from './buildings/buildings.js';
+import { buildingPrice, buildingSlot, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
 import { citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
@@ -38,7 +38,7 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     kind: c.kind[b]!,
     owner: c.owner[b]!,
     hp: c.hp[b]!,
-    maxHp: k.hp,
+    maxHp: maxHp(w, b),
     complete: (c.mask[b]! & C_COMPLETE) !== 0,
     capital: (c.mask[b]! & C_CAPITAL) !== 0,
     progressMilli: Math.floor((c.progress[b]! * 1000) / k.buildTicks),

@@ -364,7 +364,7 @@ If this fails, stop and propose a changed visual direction before M1.
 
 - [x] Rule tests cover limits, placement and gathering.
 - [x] Determinism tests still pass.
-- [ ] **Owner verifies** that an economy can be built by hand and the pacing feels promising.
+- [x] **Owner verifies** that an economy can be built by hand and the pacing feels promising.
 
 ### M3: Ages and war
 
