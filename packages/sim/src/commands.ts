@@ -7,14 +7,14 @@
  * and neither can bypass the rules.
  */
 import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
-import { C_MOVING, C_UNIT } from './ecs/columns.js';
+import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
 import { FX_ONE } from './math/fixed.js';
 import { releaseNav } from './nav/orders.js';
 import { ORDER_ATTACK, clearOrders, commandAttack, commandMove } from './systems/combat.js';
-import { buildingPrice, buildingSlot, spawnBuilding } from './buildings/buildings.js';
+import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
 import { checkPlacement } from './buildings/placement.js';
-import { RELATION_WAR, pay, setRelation } from './sides.js';
+import { RELATION_WAR, pay, refund, setRelation, terracedCost } from './sides.js';
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
@@ -105,6 +105,15 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       if (commandAttack(w, player, slots, cmd.target)) for (const slot of slots) if (c.order[slot] === ORDER_ATTACK) clearTask(w, slot);
       return;
     }
+    case 'demolish': {
+      const b = buildingSlot(w, cmd.target);
+      if (b < 0 || c.owner[b] !== player) return;
+      // A city centre cannot be demolished (it would bypass capture and victory).
+      if (kindOf(w, b).category === 'city' && (c.mask[b]! & C_COMPLETE) !== 0) return;
+      if ((c.mask[b]! & C_COMPLETE) === 0) refund(w.sides, player, terracedCost(kindOf(w, b).cost, 0, 0));
+      removeBuilding(w, cmd.target);
+      return;
+    }
     case 'declareWar':
       if (Number.isInteger(cmd.target) && cmd.target >= 0 && cmd.target < w.playerCount && cmd.target !== player) setRelation(w.sides, player, cmd.target, RELATION_WAR);
       return;
@@ -159,12 +168,12 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
   if (cmd.kind === 'move' || cmd.kind === 'attackMove') out.push(cmd.x, cmd.y, cmd.queue ? 1 : 0);
-  else if (cmd.kind === 'attack' || cmd.kind === 'declareWar') out.push(cmd.target);
+  else if (cmd.kind === 'attack' || cmd.kind === 'declareWar' || cmd.kind === 'demolish') out.push(cmd.target);
   else if (cmd.kind === 'build') out.push(cmd.building, cmd.tileX, cmd.tileY);
   else if (cmd.kind === 'work') out.push(cmd.target);
   else if (cmd.kind === 'train') out.push(cmd.building, cmd.unit, cmd.count);
@@ -187,6 +196,7 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   }
   if (code === KIND_CODES.attack) return [{ kind: 'attack', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.declareWar) return [{ kind: 'declareWar', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.demolish) return [{ kind: 'demolish', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.stop) return [{ kind: 'stop', units }, p];
   if (code === KIND_CODES.build) return [{ kind: 'build', units, building: data[p]!, tileX: data[p + 1]!, tileY: data[p + 2]! }, p + 3];
   if (code === KIND_CODES.work) return [{ kind: 'work', units, target: data[p]! }, p + 1];

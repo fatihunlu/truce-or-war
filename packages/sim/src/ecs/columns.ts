@@ -75,6 +75,9 @@ export const COLUMN_DEFS = {
   assimilate: Uint16Array,
   /** City centre: ticks a capturer has held this capital (capital victory). */
   holdTicks: Uint16Array,
+  /** Moving unit: ticks without getting closer to its destination, and the closest distance so far (Q16.16). */
+  stuck: Uint8Array,
+  bestDist: Int32Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

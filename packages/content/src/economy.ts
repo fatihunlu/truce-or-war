@@ -107,7 +107,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
     id: 'market', nameKey: 'building.market.name', category: 'civic', size: 3,
     cost: { timber: 100, food: 50 }, buildTicks: 700, hp: 800, sightTiles: 5, terraceMilli: 100,
-    needsEconomicRadius: true, perCity: 1, passiveIncome: { resource: 'wealth', perMin: 30 },
+    needsEconomicRadius: true, perCity: 1, passiveIncome: { resource: 'wealth', perMin: 60 },
   },
   {
     id: 'fort', nameKey: 'building.fort.name', category: 'military', size: 3,

@@ -51,6 +51,13 @@ export interface AttackCommand {
   readonly target: number;
 }
 
+/** Removes an own building. An unfinished one refunds its base price; a finished one refunds nothing. */
+export interface DemolishCommand {
+  readonly kind: 'demolish';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
 /** Declares war on another side. Matches start Neutral; attacks need war. */
 export interface DeclareWarCommand {
   readonly kind: 'declareWar';
@@ -145,7 +152,8 @@ export type Command =
   | CancelAdvanceCommand
   | AttackMoveCommand
   | AttackCommand
-  | DeclareWarCommand;
+  | DeclareWarCommand
+  | DemolishCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {

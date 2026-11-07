@@ -104,6 +104,9 @@ export function clearTask(w: World, slot: number): void {
   w.cols.idleTicks[slot] = 0;
 }
 
+/** Failed walks before a citizen gives up a task it cannot reach. */
+const GIVE_UP_RETRIES = 4;
+
 /** Per-tick builder count per building slot (scratch, never hashed). */
 const builderScratch = new WeakMap<World, Uint8Array>();
 
@@ -128,8 +131,16 @@ export function taskSystem(w: World): void {
 
     if (distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > REACH) {
       // Not there yet: keep walking, re-issuing the walk if it stopped short.
-      if ((c.mask[s]! & C_MOVING) === 0 && c.idleTicks[s]! % RETRY_TICKS === 0) walkTo(w, s, b);
-      c.idleTicks[s] = (c.idleTicks[s]! + 1) & 0xffff;
+      // After several failed walks the building is unreachable from here: give up.
+      if ((c.mask[s]! & C_MOVING) === 0 && c.idleTicks[s]! >= RETRY_TICKS * GIVE_UP_RETRIES) {
+        clearTask(w, s);
+        continue;
+      }
+      if ((c.mask[s]! & C_MOVING) === 0) {
+        // Counts only ticks spent standing short of the building.
+        if (c.idleTicks[s]! % RETRY_TICKS === 0) walkTo(w, s, b);
+        c.idleTicks[s] = (c.idleTicks[s]! + 1) & 0xffff;
+      }
       continue;
     }
     // Within reach but still walking to the claimed spot: arrive first, then work.

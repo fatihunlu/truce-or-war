@@ -4,10 +4,10 @@
  * advances by its speed without entering impassable tiles.
  */
 import { C_MOVER, C_MOVING } from '../ecs/columns.js';
-import { floorDiv, type Fx } from '../math/fixed.js';
+import { FX_ONE, floorDiv, type Fx } from '../math/fixed.js';
 import { fxLength } from '../math/isqrt.js';
 import { DIR_X, DIR_Y, NO_DIR, passable, tileCenter, tileOfFx } from '../nav/grid.js';
-import { FLOW_ARRIVE_FX, NAV_FLOW, NAV_PATH, findFlow, releaseNav } from '../nav/orders.js';
+import { FLOW_ARRIVE_FX, NAV_FLOW, NAV_PATH, findFlow, orderMove, releaseNav } from '../nav/orders.js';
 import type { World } from '../world.js';
 
 const REQUIRED = C_MOVER | C_MOVING;
@@ -58,10 +58,46 @@ export function moveTo(w: World, slot: number, nx: Fx, ny: Fx): boolean {
 
 function arrive(w: World, slot: number): void {
   const c = w.cols;
+  c.stuck[slot] = 0;
+  c.bestDist[slot] = 0;
   releaseNav(w, slot);
   c.mask[slot] = c.mask[slot]! & ~C_MOVING;
   c.moveX[slot] = 0;
   c.moveY[slot] = 0;
+}
+
+/** A unit on a path that has not got closer for this long re-plans (paths ignore buildings placed later). */
+const STUCK_REPATH_TICKS = 20;
+/** ...and gives up after this long, or as soon as it is this close. */
+const STUCK_GIVE_UP_TICKS = 120;
+const STUCK_NEAR: Fx = (FX_ONE * 3) >> 2;
+
+/**
+ * Stuck detection for path and flow movement. Returns true when the unit
+ * stopped (arrived close enough, or gave up).
+ */
+function checkStuck(w: World, slot: number): boolean {
+  const c = w.cols;
+  const d = fxLength(c.moveX[slot]! - c.posX[slot]!, c.moveY[slot]! - c.posY[slot]!);
+  const best = c.bestDist[slot]!;
+  if (best === 0 || d + (c.speed[slot]! >> 2) < best) {
+    c.bestDist[slot] = d;
+    c.stuck[slot] = 0;
+    return false;
+  }
+  c.stuck[slot] = Math.min(255, c.stuck[slot]! + 1);
+  const n = c.stuck[slot]!;
+  if ((n >= STUCK_REPATH_TICKS >> 1 && d <= STUCK_NEAR) || n >= STUCK_GIVE_UP_TICKS) {
+    arrive(w, slot);
+    return true;
+  }
+  if (n === STUCK_REPATH_TICKS) {
+    // Re-plan, but keep counting so an unreachable spot still gives up.
+    orderMove(w, [slot], c.moveX[slot]!, c.moveY[slot]!);
+    c.stuck[slot] = n;
+    c.bestDist[slot] = d;
+  }
+  return false;
 }
 
 export function movementSystem(w: World): void {
@@ -70,6 +106,7 @@ export function movementSystem(w: World): void {
   const width = w.map.width;
   for (let slot = 0; slot < highWater; slot++) {
     if (alive[slot] !== 1 || (c.mask[slot]! & REQUIRED) !== REQUIRED) continue;
+    if ((c.navMode[slot] === NAV_PATH || c.navMode[slot] === NAV_FLOW) && checkStuck(w, slot)) continue;
     const destX = c.moveX[slot]!;
     const destY = c.moveY[slot]!;
     const speed = c.speed[slot]!;

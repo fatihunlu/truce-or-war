@@ -60,6 +60,9 @@ importers:
 
   packages/ai:
     dependencies:
+      '@truce-or-war/content':
+        specifier: workspace:*
+        version: link:../content
       '@truce-or-war/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -130,6 +133,9 @@ importers:
 
   tools:
     dependencies:
+      '@truce-or-war/ai':
+        specifier: workspace:*
+        version: link:../packages/ai
       '@truce-or-war/content':
         specifier: workspace:*
         version: link:../packages/content

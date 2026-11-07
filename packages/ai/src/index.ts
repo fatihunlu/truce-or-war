@@ -1,5 +1,5 @@
 /**
- * Deterministic AI systems. Empty until M5; the package exists so that the
- * architecture boundaries are enforced from M0.
+ * Deterministic AI. M3 ships a scripted opponent; the utility AI with its
+ * managers replaces it in M5.
  */
-export const AI_PACKAGE_READY = true;
+export { DEFAULT_SCRIPTED, ScriptedOpponent, type ScriptedOptions } from './scripted.js';

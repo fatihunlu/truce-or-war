@@ -21,6 +21,7 @@ pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture
 pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
 pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
 pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing metrics
+pnpm match -- --seed 1 [--side0 scripted]   # full match vs the M3 scripted opponents; replay re-verified
 ```
 
 App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog.
