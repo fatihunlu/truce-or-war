@@ -4,6 +4,7 @@ import { formatNumber, t } from './i18n/index.js';
 import { useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
 import { EconomyHud } from './EconomyHud.js';
+import { WarHud } from './WarHud.js';
 
 function SelectionBox() {
   const drag = useGame((s) => s.drag);
@@ -55,6 +56,7 @@ export function Hud({ minimap }: { minimap: Minimap | null }) {
       {minimap && <MinimapPanel minimap={minimap} />}
       <SelectionPanel />
       <EconomyHud />
+      <WarHud />
     </>
   );
 }

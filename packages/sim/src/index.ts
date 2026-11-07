@@ -22,11 +22,11 @@ export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWo
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
 export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';
-export { checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
+export { TRAIN_CODES, checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
 export {
   ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, startAdvance, startResearch, techPrice, techStatus,
-  type AdvanceCode, type ResearchCode,
+  ADVANCE_CODES, RESEARCH_CODES, type AdvanceCode, type ResearchCode,
 } from './systems/research.js';
 export { batchSize, batchTicks, unitAge, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
 export { ORDER_IDLE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_EXPLORE, isHostileTo } from './systems/combat.js';

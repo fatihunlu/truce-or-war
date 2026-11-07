@@ -159,7 +159,23 @@
     "train": "Train",
     "queue": "Queue",
     "queueHint": "Click an entry to cancel it.",
-    "enemy": "Another side"
+    "enemy": "Another side",
+    "clockValue": "{{minutes}}:{{seconds}}",
+    "timeLimit": "of {{limit}}",
+    "sideName": "Side {{side}} ({{nation}})",
+    "techTree": "Tech tree",
+    "techTreeKey": "Tech tree (T)",
+    "score": "Score",
+    "scoreKey": "Score (P)",
+    "close": "Close",
+    "cancel": "Cancel",
+    "batch": "×{{count}}",
+    "assimilating": "Assimilating: {{seconds}} s left, produces nothing",
+    "fallen": "Fallen: repair it or bring soldiers, or it will be captured",
+    "demolish": "Demolish",
+    "demolishHint": "Remove this building (no refund)",
+    "cancelBuild": "Cancel building",
+    "cancelBuildHint": "Remove the foundation and get its price back"
   },
   "place": {
     "ok": "Can build here",
@@ -203,7 +219,13 @@
     "needTechs": "Needs more research",
     "needFields": "Needs research in more fields",
     "needPrevious": "Needs more research from this age",
-    "cannotAfford": "Not enough resources"
+    "cannotAfford": "Not enough resources",
+    "advancing": "Advancing {{percent}}",
+    "next": "Next: {{name}}",
+    "needTechsValue": "Research: {{have}} of {{need}} techs",
+    "needFieldsValue": "Fields: {{have}} of {{need}}",
+    "needPreviousValue": "From the {{age}}: {{have}} of {{need}}",
+    "advance": "Advance"
   },
   "research": {
     "field": {
@@ -219,7 +241,9 @@
     "done": "Researched",
     "age": "Needs a later age",
     "requires": "Needs earlier research",
-    "cannotAfford": "Not enough resources"
+    "cannotAfford": "Not enough resources",
+    "inProgress": "Researching {{name}}: {{percent}}",
+    "requiresList": "Needs {{list}}"
   },
   "tech": {
     "drill": {
@@ -322,5 +346,82 @@
     "england": {
       "name": "England"
     }
+  },
+  "effect": {
+    "popCap": "Population cap +{{value}}",
+    "cityLimit": "City limit +{{value}}",
+    "borderRange": "Borders +{{value}} tiles",
+    "farmsPerCity": "Farms per city +{{value}}",
+    "commerceAll": "All commerce limits +{{value}}/min",
+    "stability": "City stability +{{value}}",
+    "commerce": "{{resource}} limit +{{value}}/min",
+    "gatherRate": "{{resource}} gathering +{{percent}}",
+    "unitStat": "{{units}} {{stat}} +{{percent}}",
+    "buildingHp": "Building hit points +{{percent}}"
+  },
+  "unitClass": {
+    "infantry": "Infantry",
+    "ranged": "Ranged units",
+    "cavalry": "Cavalry",
+    "all": "All soldiers"
+  },
+  "stat": {
+    "hp": "hit points",
+    "attack": "attack",
+    "speed": "speed"
+  },
+  "diplomacy": {
+    "title": "Relations",
+    "war": "At war",
+    "declareWar": "Declare war",
+    "confirm": "Confirm war",
+    "neutralHint": "Neutral: neither side can attack the other until war is declared"
+  },
+  "victory": {
+    "territoryShare": "Territory",
+    "shareValue": "{{have}} (win at {{need}})",
+    "territoryHolding": "Holding the territory share: {{have}} of {{need}} s",
+    "capitalHolding": "Holding an enemy capital: {{have}} of {{need}} s",
+    "capitalLost": "Your capital is held by an enemy: {{have}} of {{need}} s"
+  },
+  "cmd": {
+    "attackMove": "Attack-move",
+    "attackMoveHint": "Then click the ground: move there, fighting enemies on the way (or Ctrl + right click)",
+    "stop": "Stop",
+    "stopHint": "Stop all orders (H)",
+    "explore": "Explore",
+    "exploreHint": "Scouts explore unexplored land on their own (X)",
+    "queueHint": "Shift + right click: add a waypoint"
+  },
+  "score": {
+    "side": "Side",
+    "economy": "Economy",
+    "culture": "Culture",
+    "territory": "Territory",
+    "military": "Military",
+    "age": "Age",
+    "total": "Total",
+    "limitHint": "At {{limit}} the highest score wins."
+  },
+  "end": {
+    "victory": "Victory",
+    "defeat": "Defeat",
+    "reason": {
+      "capital": "{{side}} held an enemy capital.",
+      "territory": "{{side}} held the territory share.",
+      "score": "{{side}} had the highest score at the time limit.",
+      "none": ""
+    },
+    "time": "Match time {{time}}",
+    "playAgain": "Play again"
+  },
+  "event": {
+    "war": "{{side}} is now at war with you.",
+    "ageSelf": "You entered the {{age}}.",
+    "ageOther": "{{side}} entered the {{age}}.",
+    "researched": "Research complete: {{name}}.",
+    "cityLost": "You lost a city.",
+    "cityGained": "You gained a city.",
+    "capitalLost": "Your capital has fallen to an enemy."
   }
 }

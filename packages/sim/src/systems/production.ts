@@ -114,7 +114,8 @@ function basePrice(kind: number, batch: number): number[] {
   return terracedCost(UNIT_KINDS[kind]!.cost, 0, 0).map((v) => Math.floor((v * milli) / 1000));
 }
 
-export type TrainCode = 'ok' | 'train.notTrainable' | 'train.age' | 'train.queueFull' | 'train.popCap' | 'train.cannotAfford';
+export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford'] as const;
+export type TrainCode = (typeof TRAIN_CODES)[number];
 
 /** Why one more unit of `kind` cannot be queued at a building, or 'ok'. */
 export function checkTrain(w: World, player: number, building: number, kind: number): TrainCode {

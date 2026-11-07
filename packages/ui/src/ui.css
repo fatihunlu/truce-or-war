@@ -270,3 +270,211 @@
   font-size: 11px;
   opacity: 0.7;
 }
+
+/* ---------------------------------------------------------------- M3: war */
+
+.tow-match {
+  top: 8px;
+  left: 8px;
+  width: 250px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tow-clock {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tow-buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.tow-side {
+  align-items: center;
+  font-size: 12px;
+}
+
+.tow-war {
+  background: rgb(216 70 59 / 55%);
+}
+
+.tow-panel button.tow-danger,
+.tow-modal button.tow-danger {
+  border-color: rgb(216 70 59 / 70%);
+}
+
+.tow-victory {
+  margin-top: 4px;
+}
+
+.tow-commands {
+  left: 230px;
+  bottom: 120px;
+  padding: 6px 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 420px;
+  flex-wrap: wrap;
+}
+
+.tow-panel button.tow-active {
+  background: rgb(232 197 71 / 35%);
+}
+
+.tow-feed {
+  top: 8px;
+  left: 270px;
+  max-width: 340px;
+  padding: 6px 10px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.tow-modal {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1100px, 94vw);
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+  padding: 10px 14px;
+  background: rgb(16 20 26 / 94%);
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 8px;
+  color: #e8edf2;
+  font: 13px/1.45 system-ui, 'Segoe UI', sans-serif;
+  pointer-events: auto;
+  z-index: 5;
+}
+
+.tow-modal-small {
+  width: min(640px, 94vw);
+}
+
+.tow-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.tow-modal button {
+  font: inherit;
+  color: inherit;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tow-modal button:disabled {
+  cursor: default;
+}
+
+.tow-tree {
+  display: grid;
+  gap: 6px;
+  align-items: start;
+  margin: 8px 0;
+}
+
+.tow-tree-field {
+  font-weight: 600;
+  text-align: center;
+}
+
+.tow-tree-age {
+  font-weight: 600;
+  font-size: 12px;
+  padding-top: 6px;
+}
+
+.tow-locked {
+  opacity: 0.5;
+}
+
+.tow-tree-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tow-modal button.tow-tech {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  opacity: 0.6;
+}
+
+.tow-modal button.tow-available {
+  opacity: 1;
+  border-color: rgb(142 229 154 / 60%);
+}
+
+.tow-modal button.tow-current {
+  opacity: 1;
+  border-color: rgb(232 197 71 / 80%);
+}
+
+.tow-modal button.tow-done {
+  opacity: 0.9;
+  background: rgb(142 229 154 / 16%);
+}
+
+.tow-effects {
+  font-size: 11px;
+  color: #cfe3ff;
+}
+
+.tow-advance {
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tow-score {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0;
+}
+
+.tow-score th,
+.tow-score td {
+  text-align: right;
+  padding: 2px 6px;
+}
+
+.tow-score th:first-child,
+.tow-score td:first-child {
+  text-align: left;
+}
+
+.tow-score tr.tow-self {
+  background: rgb(255 255 255 / 8%);
+}
+
+.tow-end {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 45%);
+  pointer-events: auto;
+  z-index: 10;
+}
+
+.tow-end-title {
+  font-size: 28px;
+  font-weight: 700;
+}

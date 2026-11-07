@@ -191,3 +191,48 @@ export function pickBuilding(snap: SnapshotView, owner: number, x: number, z: nu
   }
   return 0;
 }
+
+/**
+ * The entity of another side under a ground point: the nearest unit within
+ * `radius` tiles, else a building whose footprint covers the point. 0 if none.
+ */
+export function pickOther(snap: SnapshotView, owner: number, x: number, z: number, radius: number): number {
+  let best = 0;
+  let bestD = radius * radius;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    if (h === 0) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue;
+    const dx = snap.ents[o + ENT_X]! / FX_ONE - x;
+    const dz = snap.ents[o + ENT_Y]! / FX_ONE - z;
+    const d = dx * dx + dz * dz;
+    if (d <= bestD) {
+      best = h;
+      bestD = d;
+    }
+  }
+  if (best !== 0) return best;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    if (h === 0) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) === 0) continue;
+    const k = BUILDING_KINDS[metaKind(meta)];
+    if (!k) continue;
+    const half = k.size / 2;
+    if (Math.abs(x - snap.ents[o + ENT_X]! / FX_ONE) <= half && Math.abs(z - snap.ents[o + ENT_Y]! / FX_ONE) <= half) return h;
+  }
+  return 0;
+}
+
+/** Owner of a handle in the snapshot, or -1. */
+export function ownerOf(snap: SnapshotView, handle: number): number {
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    if (snap.ents[o + ENT_HANDLE] === handle) return metaOwner(snap.ents[o + ENT_META]!);
+  }
+  return -1;
+}

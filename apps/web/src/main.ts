@@ -139,7 +139,21 @@ async function start(): Promise<void> {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelTrain', units: [], building: input.selectedBuilding, index });
   };
   hudActions.setSmartCitizens = (enabled) => command({ kind: 'setSmartCitizens', units: [], enabled });
+  hudActions.research = (tech) => {
+    const library = gameStore.getState().economy?.research.library ?? 0;
+    if (library !== 0) command({ kind: 'research', units: [], building: library, tech });
+  };
+  hudActions.cancelResearch = () => command({ kind: 'cancelResearch', units: [] });
+  hudActions.advanceAge = () => command({ kind: 'advanceAge', units: [] });
+  hudActions.cancelAdvance = () => command({ kind: 'cancelAdvance', units: [] });
+  hudActions.declareWar = (side) => command({ kind: 'declareWar', units: [], target: side });
+  hudActions.attackMoveMode = () => input.toggleAttackMove();
+  hudActions.stop = () => input.stop();
+  hudActions.explore = () => input.explore();
+  hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
+  hudActions.downloadReplay = () => send({ type: 'requestReplay' });
+  hudActions.playAgain = () => location.reload();
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);

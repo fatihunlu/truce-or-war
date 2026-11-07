@@ -1,7 +1,7 @@
 import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
 import type { BuildingInfo, DigestMessage } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
-import { hudActions, useGame } from './game-store.js';
+import { gameStore, hudActions, useGame } from './game-store.js';
 
 const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
 
@@ -112,6 +112,8 @@ function BuildingPanel({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
         <span>{t('hud.hp')}</span>
         <span>{t('hud.hpValue', { hp: formatNumber(b.hp), max: formatNumber(b.maxHp) })}</span>
       </div>
+      {b.assimilateSeconds > 0 && <div className="tow-row tow-short">{t('hud.assimilating', { seconds: formatNumber(b.assimilateSeconds) })}</div>}
+      {b.complete && b.hp === 0 && <div className="tow-row tow-short">{t('hud.fallen')}</div>}
       {!b.complete && (
         <div className="tow-row" data-testid="construction">
           {t('hud.construction', { percent: new Intl.NumberFormat(undefined, { style: 'percent' }).format(b.progressMilli / 1000) })}
@@ -147,11 +149,24 @@ function BuildingPanel({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
               title={t(codeKey(o.code))}
               onClick={() => hudActions.train?.(o.unit)}
             >
-              <span className="tow-build-name">{t(UNIT_KINDS[o.unit]!.nameKey)}</span>
+              <span className="tow-build-name">
+                {t(UNIT_KINDS[o.unit]!.nameKey)}
+                {o.batch > 1 && <span className="tow-tag">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
+              </span>
               <Price price={o.price} stock={e.stock} />
             </button>
           ))}
         </>
+      )}
+      {own && k.id === 'library' && b.complete && (
+        <button type="button" onClick={() => gameStore.setState({ modal: 'tech' })}>
+          {t('hud.techTree')}
+        </button>
+      )}
+      {own && !(k.category === 'city' && b.complete) && (
+        <button type="button" className="tow-danger" data-testid="demolish" title={b.complete ? t('hud.demolishHint') : t('hud.cancelBuildHint')} onClick={() => hudActions.demolish?.(b.handle)}>
+          {b.complete ? t('hud.demolish') : t('hud.cancelBuild')}
+        </button>
       )}
       {b.queue.length > 0 && (
         <>

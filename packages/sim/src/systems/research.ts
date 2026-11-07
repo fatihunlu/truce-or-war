@@ -39,14 +39,10 @@ export function ageOf(w: World, player: number): number {
   return w.sides.age[player]!;
 }
 
-export type ResearchCode =
-  | 'ok'
-  | 'research.notLibrary'
-  | 'research.busy'
-  | 'research.done'
-  | 'research.age'
-  | 'research.requires'
-  | 'research.cannotAfford';
+export const RESEARCH_CODES = [
+  'ok', 'research.notLibrary', 'research.busy', 'research.done', 'research.age', 'research.requires', 'research.cannotAfford',
+] as const;
+export type ResearchCode = (typeof RESEARCH_CODES)[number];
 
 /** Whether a tech is available to the side, ignoring the Library, the slot and price. */
 function techCode(w: World, player: number, tech: number): ResearchCode {
@@ -99,17 +95,11 @@ function clearResearch(w: World, player: number): void {
   w.sides.researchAt[player] = 0;
 }
 
-export type AdvanceCode =
-  | 'ok'
-  | 'age.final'
-  | 'age.busy'
-  | 'age.needTechs'
-  | 'age.needFields'
-  | 'age.needPrevious'
-  | 'age.cannotAfford';
+export const ADVANCE_CODES = ['ok', 'age.final', 'age.busy', 'age.needTechs', 'age.needFields', 'age.needPrevious', 'age.cannotAfford'] as const;
+export type AdvanceCode = (typeof ADVANCE_CODES)[number];
 
 /** Completed techs: total, distinct fields, and how many come from `age`. */
-function techTally(w: World, player: number, age: number): { total: number; fields: number; fromAge: number } {
+export function techTally(w: World, player: number, age: number): { total: number; fields: number; fromAge: number } {
   let total = 0;
   let fromAge = 0;
   const fields = new Set<string>();

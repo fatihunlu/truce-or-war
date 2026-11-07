@@ -404,6 +404,8 @@ export interface TrainOption {
   readonly price: readonly number[];
   /** 'ok' or a train.* code. */
   readonly code: string;
+  /** Soldiers this production yields (nation and age). */
+  readonly batch: number;
 }
 
 export interface BuildingInfo {
@@ -426,6 +428,75 @@ export interface BuildingInfo {
   readonly trains: readonly TrainOption[];
   /** City centre only: buildings that belong to it, by building kind index. */
   readonly cityBuildings: readonly (readonly [number, number])[];
+  /** Seconds of assimilation left after a capture (0 = none). */
+  readonly assimilateSeconds: number;
+}
+
+/** Research and age status for the tech tree. */
+export interface ResearchInfo {
+  /** Tech in progress (content TECHS index) or -1. */
+  readonly current: number;
+  readonly progressMilli: number;
+  /** A finished own Library to research at (0 = none). */
+  readonly library: number;
+  /** Per tech: 'ok' or a research.* code. */
+  readonly status: readonly string[];
+}
+
+export interface AgeInfo {
+  /** Current age index (content AGES). */
+  readonly age: number;
+  /** 'ok' or an age.* code for advancing to the next age. */
+  readonly code: string;
+  /** Progress of the advance in progress, 0..1000 (0 when not advancing). */
+  readonly progressMilli: number;
+  readonly advancing: boolean;
+  /** Requirements of the next age and what the side has (all 0 at the final age). */
+  readonly needTechs: number;
+  readonly haveTechs: number;
+  readonly needFields: number;
+  readonly haveFields: number;
+  readonly needPrevious: number;
+  readonly havePrevious: number;
+}
+
+export interface ScoreInfo {
+  readonly economy: number;
+  readonly culture: number;
+  readonly territory: number;
+  readonly military: number;
+  readonly age: number;
+  readonly total: number;
+}
+
+/** Public facts about a side, for diplomacy and the score view. */
+export interface SideInfo {
+  readonly player: number;
+  /** Nation index (content NATIONS). */
+  readonly nation: number;
+  /** Relation to the digest's side. */
+  readonly relation: 'self' | 'neutral' | 'war';
+  readonly age: number;
+  readonly tiles: number;
+  readonly score: ScoreInfo;
+}
+
+export interface MatchInfo {
+  readonly timeLimitTicks: number;
+  /** Winning side or -1. */
+  readonly winner: number;
+  /** Victory reason id (content VICTORY_REASONS), 'none' while playing. */
+  readonly reason: string;
+  /** Land tiles (territory victory) and the share needed, per mille. */
+  readonly landTiles: number;
+  readonly territoryShareMilli: number;
+  /** Seconds the digest's side has held the territory share, and needs. */
+  readonly territoryHeldSeconds: number;
+  readonly territoryNeedSeconds: number;
+  /** Longest hold of an enemy-founded capital by the digest's side, and by anyone against it, in seconds. */
+  readonly capitalHeldSeconds: number;
+  readonly capitalLostSeconds: number;
+  readonly capitalNeedSeconds: number;
 }
 
 export interface BuildOption {
@@ -454,6 +525,10 @@ export interface DigestMessage {
   readonly cityLimit: number;
   readonly build: readonly BuildOption[];
   readonly inspected: BuildingInfo | null;
+  readonly ageInfo: AgeInfo;
+  readonly research: ResearchInfo;
+  readonly sides: readonly SideInfo[];
+  readonly match: MatchInfo;
 }
 
 /** Answer to a placement query; `code` is 'ok' or a place.* code. */
