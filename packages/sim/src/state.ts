@@ -16,7 +16,7 @@ import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 4;
 
 type Sink = (v: number) => void;
 

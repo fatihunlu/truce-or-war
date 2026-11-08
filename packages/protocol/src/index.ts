@@ -157,6 +157,35 @@ export interface GrantResourcesCommand {
   readonly units: readonly number[];
 }
 
+/** Offers peace, an alliance or a trade pact to another side. */
+export interface ProposeCommand {
+  readonly kind: 'propose';
+  readonly units: readonly number[];
+  readonly target: number;
+  readonly proposal: 'peace' | 'alliance' | 'trade';
+}
+
+/** Answers the offer `target` made to the issuer. */
+export interface RespondProposalCommand {
+  readonly kind: 'respondProposal';
+  readonly units: readonly number[];
+  readonly target: number;
+  readonly accept: boolean;
+}
+
+/** Ends an alliance. Costs trust with every side. */
+export interface BreakAllianceCommand {
+  readonly kind: 'breakAlliance';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+export interface CancelTradeCommand {
+  readonly kind: 'cancelTrade';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
 export type Command =
   | MoveCommand
   | StopCommand
@@ -175,7 +204,11 @@ export type Command =
   | DemolishCommand
   | ExploreCommand
   | UpgradePoliceCommand
-  | GrantResourcesCommand;
+  | GrantResourcesCommand
+  | ProposeCommand
+  | RespondProposalCommand
+  | BreakAllianceCommand
+  | CancelTradeCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {

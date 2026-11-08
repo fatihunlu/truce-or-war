@@ -50,6 +50,17 @@ export const SIDE_FIELDS = {
   nation: { array: Uint8Array, width: 1 },
   /** Relation to each other side (RELATION_*), symmetric. */
   relation: { array: Uint8Array, width: RELATION_WIDTH },
+  /** Relation score toward each other side, -100..100, symmetric. */
+  relationScore: { array: Int16Array, width: RELATION_WIDTH },
+  /** 1 while a trade pact holds with that side, symmetric. */
+  tradePact: { array: Uint8Array, width: RELATION_WIDTH },
+  /** Ticks before this side may make that side another offer. */
+  dipCooldown: { array: Uint16Array, width: RELATION_WIDTH },
+  /** Ticks before the pair may change state again (war, peace, alliance), symmetric. */
+  stateCooldown: { array: Uint16Array, width: RELATION_WIDTH },
+  /** Offer this side has waiting for that side (content PROPOSALS index + 1; 0 = none) and ticks until it lapses. */
+  proposal: { array: Uint8Array, width: RELATION_WIDTH },
+  proposalTimer: { array: Uint16Array, width: RELATION_WIDTH },
   /** Resources gathered over the match per resource, milli units (score). */
   earned: { array: Int32Array, width: RESOURCE_COUNT },
   /** Price of enemy units and buildings this side destroyed, whole units (score). */
@@ -60,9 +71,10 @@ export const SIDE_FIELDS = {
   victory: { array: Uint8Array, width: 1 },
 } as const;
 
-/** Relation states. Stage 1 M3 has Neutral and War; M5 adds Alliance. */
+/** Relation states. */
 export const RELATION_NEUTRAL = 0;
 export const RELATION_WAR = 1;
+export const RELATION_ALLIANCE = 2;
 
 /** True when sides `a` and `b` are at war (never for a side with itself). */
 export function atWar(sides: Sides, a: number, b: number): boolean {
