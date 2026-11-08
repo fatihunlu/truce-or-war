@@ -3,9 +3,9 @@
  * decides when to go to war. It judges others by balance of power (the score
  * every side can see) and past behaviour (the relation score).
  */
-import type { AnswerReason, ProposalKind } from '@truce-or-war/content';
+import { PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
 import {
-  allied, atWar, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, pendingProposal, relationScore, scoreOf, territoryCounts, trading, type World,
+  allied, atWar, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, scoreOf, territoryCounts, trading, type World,
 } from '@truce-or-war/sim';
 import type { Ctx } from './context.js';
 import { ownSoldiers } from './military.js';
@@ -22,6 +22,12 @@ const MAX_TRADES = 3;
 const WAR_CHECK_TICKS = 600;
 /** A war candidate needs at least this score (see `warScore`). */
 const WAR_SCORE_MIN = 80;
+
+/** After a refusal it waits this long, doubling with each refusal in a row, up to the cap. */
+const OFFER_HOLD_TICKS = 3 * MIN;
+const OFFER_HOLD_MAX_TICKS = 12 * MIN;
+/** Up to this much is added, differently per side and refusal, so the timing is not mechanical. */
+const OFFER_HOLD_VARY_TICKS = 90 * 20;
 
 interface View {
   readonly c: Ctx;
@@ -65,6 +71,29 @@ function verdict(v: View, q: number, kind: ProposalKind): AnswerReason | null {
   return v.trades >= MAX_TRADES ? 'noBenefit' : null;
 }
 
+const offerKey = (q: number, kind: ProposalKind): number => q * PROPOSALS.length + PROPOSALS.indexOf(kind);
+
+/** Learns how its offers ended: a refusal, or silence, makes it hold back; acceptance clears the slate. */
+function noteAnswers(v: View): void {
+  const { w, p, memory } = v.c;
+  for (const q of v.others) {
+    const answer = lastAnswer(w.sides, p, q);
+    if (!answer || memory.answerSeen.get(q) === answer.seq) continue;
+    memory.answerSeen.set(q, answer.seq);
+    const key = offerKey(q, answer.proposal);
+    if (answer.reason === 'accepted') {
+      memory.offerRefusals.delete(key);
+      memory.offerHold.delete(key);
+      continue;
+    }
+    const n = (memory.offerRefusals.get(key) ?? 0) + 1;
+    memory.offerRefusals.set(key, n);
+    const hold = Math.min(OFFER_HOLD_MAX_TICKS, OFFER_HOLD_TICKS << Math.min(n - 1, 4));
+    const vary = ((w.seed >>> 0) % 1009 + p * 211 + q * 97 + n * 373) * 20 % OFFER_HOLD_VARY_TICKS;
+    memory.offerHold.set(key, w.tick + hold + vary);
+  }
+}
+
 function answerOffers(v: View): void {
   const { w, p, out } = v.c;
   for (const q of v.others) {
@@ -77,9 +106,9 @@ function answerOffers(v: View): void {
 
 /** Makes at most one offer: peace when losing, then an alliance, then trade. */
 function makeOffer(v: View): void {
-  const { w, p, out } = v.c;
+  const { w, p, out, memory } = v.c;
   const offer = (target: number, proposal: ProposalKind): boolean => {
-    if (checkProposal(w, p, target, proposal) !== 'ok') return false;
+    if (w.tick < (memory.offerHold.get(offerKey(target, proposal)) ?? 0) || checkProposal(w, p, target, proposal) !== 'ok') return false;
     out.push({ kind: 'propose', units: [], target, proposal });
     return true;
   };
@@ -142,6 +171,7 @@ function considerWar(v: View): void {
 
 export function diplomacyManager(c: Ctx): void {
   const v = view(c);
+  noteAnswers(v);
   answerOffers(v);
   makeOffer(v);
   reviewPacts(v);

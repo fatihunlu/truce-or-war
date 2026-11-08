@@ -66,7 +66,7 @@
 - The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
 - Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
-- Most AI matches run to the 30-minute limit and end by score (85 of 100). See the M5 gate report.
+- Most AI matches run to the 30-minute limit and end by score (84 of 100). See the M5 gate report.
 - During M5 piece 3, a few test runs failed in long-running tests and then passed on repeat with no code change; the cause was not captured. If it returns, record the error message.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
 
@@ -94,7 +94,7 @@ All seven planned pieces, one commit each, on `m5/diplomacy-and-ai`. Decisions 0
   - culture: 6.1 Culture Centers and 2,523 Culture gathered;
   - police: 4.8 stations and 0.5 upgrades;
   - diplomacy: 6.8 trade pacts, 3.0 alliances, 1.7 peaces, 2.7 war declarations, and refusals with reasons.
-- **Length:** 29.6 minutes on average, shortest 22.5, longest 30.0. 85 matches ended by score and 15 by capital.
+- **Length:** 29.6 minutes on average, shortest 22.5, longest 30.0. 84 matches ended by score and 16 by capital.
 - **Ages:** Classical at minute 6.4 by 100% of sides, Medieval at 13.3 by 95%, Gunpowder at 23.6 by 70%. The targets are 5, 12 and 20.
 - **Speed:** 0.69 ms average per tick, simulation and AI together, with 21 matches running at once.
 
@@ -122,7 +122,7 @@ Usage on Pro: please add what `/usage` showed for M5 to `docs/budget.md`.
 
 ### 6. Deviations, risks, decisions
 
-- **Most matches end by score at the time limit** (85 of 100). The average length meets the gate only because the limit stops the match; sides rarely finish each other off. Limiting each AI to one ally raised wars from 1.9 to 2.7 per match but did not change this. Mirrored 1v1 games all end by score, so Hard's 83% mostly reflects its economy. This is the main balance question for your playtest.
+- **Most matches end by score at the time limit** (84 of 100). The average length meets the gate only because the limit stops the match; sides rarely finish each other off. Limiting each AI to one ally raised wars from 1.9 to 2.7 per match but did not change this. Mirrored 1v1 games all end by score, so Hard's 83% mostly reflects its economy. This is the main balance question for your playtest.
 - **Revolts are rare in AI matches:** 4 of 100 matches had one, and no city went independent, because the AI seldom holds conquered cities under pressure.
 - **Ages are about 1-3 minutes behind their targets.**
 - **Balance of power uses the public score,** so the AI obeys fog.

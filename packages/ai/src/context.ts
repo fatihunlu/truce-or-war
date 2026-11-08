@@ -30,6 +30,11 @@ export interface Memory {
   lastWave: number;
   /** Tick each zero-progress construction site was first seen, by site handle. */
   readonly siteSeen: Map<number, number>;
+  /** Last answer counter seen from each side (see `lastAnswer`). */
+  readonly answerSeen: Map<number, number>;
+  /** By side and offer kind: offers turned down in a row, and the tick before which it will not ask again. */
+  readonly offerRefusals: Map<number, number>;
+  readonly offerHold: Map<number, number>;
 }
 
 export interface Ctx {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTIES, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
+import { DIFFICULTIES, DIPLOMACY, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
 import { C_UNIT, ReplayRecorder, allied, atWar, buildingKindIndex, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
 import { lastAnswer, pendingProposal, trading } from '@truce-or-war/sim';
 import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
@@ -209,6 +209,53 @@ describe('AI diplomacy', () => {
     const s = setup(2 * MIN);
     s.play(25);
     expect(pendingProposal(s.w.sides, 1, 0)).toBe('trade');
+  });
+
+  describe('after a refused offer', () => {
+    const pendingIn = (s: ReturnType<typeof setup>, ticks: number): boolean => {
+      for (let i = 0; i < ticks; i += 20) {
+        s.play(20);
+        if (pendingProposal(s.w.sides, 1, 0) === 'trade') return true;
+      }
+      return false;
+    };
+    const decline = (s: ReturnType<typeof setup>): void => {
+      submitCommand(s.w, 0, { kind: 'respondProposal', units: [], target: 1, accept: false });
+      s.play(25);
+    };
+
+    it('does not ask again when the cooldown ends, only after a longer wait', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      decline(s);
+      expect(pendingIn(s, 2 * MIN)).toBe(false); // well past the 60 s cooldown
+      expect(pendingIn(s, 3 * MIN)).toBe(true);
+    }, 60_000);
+
+    it('waits longer after each refusal in a row', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      decline(s);
+      expect(pendingIn(s, 5 * MIN)).toBe(true);
+      decline(s);
+      expect(pendingIn(s, 5 * MIN)).toBe(false); // the second wait is at least 6 minutes
+    }, 60_000);
+
+    it('takes silence as a refusal', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      s.play(DIPLOMACY.proposalTicks + 40);
+      expect(pendingIn(s, 2 * MIN)).toBe(false);
+    }, 60_000);
+
+    it('carries what it learned through a saved game', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      decline(s);
+      const copy = new AiPlayer(1, s.ai.options);
+      copy.loadMemory(s.ai.saveMemory());
+      expect(copy.saveMemory()).toEqual(s.ai.saveMemory());
+    }, 60_000);
   });
 
   it('does not declare war on an ally', () => {

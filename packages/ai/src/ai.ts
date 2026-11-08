@@ -45,7 +45,7 @@ function policeManager(c: Ctx): void {
 }
 
 export class AiPlayer {
-  private readonly memory: Memory = { lastWave: -1, siteSeen: new Map() };
+  private readonly memory: Memory = { lastWave: -1, siteSeen: new Map(), answerSeen: new Map(), offerRefusals: new Map(), offerHold: new Map() };
 
   constructor(
     readonly player: number,
@@ -96,15 +96,19 @@ export class AiPlayer {
   /** The AI's memory as integers, for a saved game. */
   saveMemory(): number[] {
     const { memory } = this;
-    return [memory.lastWave, memory.siteSeen.size, ...[...memory.siteSeen].sort((a, b) => a[0] - b[0]).flat()];
+    const maps = [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold];
+    return [memory.lastWave, ...maps.flatMap((m) => [m.size, ...[...m].sort((a, b) => a[0] - b[0]).flat()])];
   }
 
   loadMemory(data: readonly number[]): void {
     const { memory } = this;
     memory.lastWave = data[0] ?? -1;
-    memory.siteSeen.clear();
-    const n = data[1] ?? 0;
-    for (let i = 0; i < n; i++) memory.siteSeen.set(data[2 + 2 * i]!, data[3 + 2 * i]!);
+    let at = 1;
+    for (const m of [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold]) {
+      m.clear();
+      const n = data[at++] ?? 0;
+      for (let i = 0; i < n; i++, at += 2) m.set(data[at]!, data[at + 1]!);
+    }
   }
 }
 

@@ -16,6 +16,7 @@ Status: accepted (M5). Code is in `packages/ai/src`. Replaces the M3 script of d
 **Diplomacy.** The AI judges by balance of power (the public score) and past behaviour (the relation score).
 - Offers: peace when clearly losing, an alliance with a trusted side after minute 7, trade from minute 2.
 - Answers: alliance needs trust or a common enemy and a partner not far weaker; peace is refused while clearly winning; each refusal states its reason.
+- After a refusal or no answer, the AI waits 3 minutes before making that offer to that side again, doubling with each refusal in a row (up to 12), plus up to 90 s that varies by side. An accepted offer clears this. The fixed 60 s cooldown alone made it repeat itself like a machine (owner feedback).
 - War: from its war time, one war of its own choosing at a time, against a side it is not much weaker than. Trust and trade lower the score, grudges and an ally's war raise it, and distance lowers it.
 
 **Difficulty** uses the same code on every level. Easy, Normal and Hard differ only by decision frequency (every 2.5 s, 1 s, 0.5 s), scouts kept in the field (1, 1, 3) and income (80%, 100%, 125%, applied after the commerce limit). Hard's better scouting is simply more scouts: it still obeys fog. Income is part of the match setup, so replays reproduce it. The level is chosen with `?difficulty=` until the main menu arrives in M6.
