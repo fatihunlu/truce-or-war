@@ -9,8 +9,9 @@
  * Script: citizens and a build order, research in a fixed preference order,
  * age up when allowed, then soldiers. After `warAtTick` it declares war on
  * its enemies and sends attack waves at the nearest known enemy city
- * (falling back to the enemy's start position). Idle soldiers defend own
- * cities against visible intruders.
+ * (falling back to the nearest enemy start position). Idle soldiers defend
+ * own cities against visible intruders. `createOpponents` sets up a match:
+ * every opponent against every other side, with staggered declarations.
  */
 import { AGES, BUILDING_KINDS, RESOURCES, TECHS, UNIT_KINDS } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
@@ -35,11 +36,30 @@ export interface ScriptedOptions {
 
 export const DEFAULT_SCRIPTED: ScriptedOptions = {
   enemies: [0],
-  warAtTick: 20 * 60 * 9,
-  waveEveryTicks: 20 * 60 * 2,
+  warAtTick: 20 * 60 * 10,
+  waveEveryTicks: 20 * 60 * 3,
   waveMin: 10,
   thinkEveryTicks: 20,
 };
+
+/** Delay between one opponent's war declaration and the next one's. */
+export const WAR_STAGGER_TICKS = 20 * 60 * 4;
+
+/**
+ * The match's opponents: each one is at odds with every other side (not
+ * three against the player), and they go to war one after another, in the
+ * given order, `WAR_STAGGER_TICKS` apart from `options.warAtTick`.
+ */
+export function createOpponents(sides: readonly number[], playerCount: number, options: ScriptedOptions = DEFAULT_SCRIPTED): ScriptedOpponent[] {
+  return sides.map(
+    (p, k) =>
+      new ScriptedOpponent(p, {
+        ...options,
+        warAtTick: options.warAtTick + k * WAR_STAGGER_TICKS,
+        enemies: Array.from({ length: playerCount }, (_, q) => q).filter((q) => q !== p),
+      }),
+  );
+}
 
 const B = (id: string): number => buildingKindIndex(id);
 const U = (id: string): number => UNIT_KINDS.findIndex((k) => k.id === id);
@@ -462,13 +482,21 @@ export class ScriptedOpponent {
       }
     }
     if (best) return best;
+    // Else the nearest enemy start (from the own start) not already held.
+    const own = w.terrain.starts[this.player];
+    let goal: [number, number] | null = null;
+    let goalD = 0;
     for (const e of this.options.enemies) {
       const start = w.terrain.starts[e];
-      if (!start) continue;
+      if (!start || e >= w.playerCount) continue;
       const land = w.territory[start.y * w.map.width + start.x];
       if (land === this.player) continue;
-      return [start.x * FX_ONE + FX_ONE / 2, (start.y + 2) * FX_ONE + FX_ONE / 2];
+      const d = own ? (start.x - own.x) * (start.x - own.x) + (start.y - own.y) * (start.y - own.y) : 0;
+      if (!goal || d < goalD) {
+        goal = [start.x * FX_ONE + FX_ONE / 2, (start.y + 2) * FX_ONE + FX_ONE / 2];
+        goalD = d;
+      }
     }
-    return null;
+    return goal;
   }
 }

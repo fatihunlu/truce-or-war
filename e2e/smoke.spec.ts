@@ -128,6 +128,9 @@ test('ages and war HUD: tech tree, declaring war, score view, command palette', 
   await page.goto('/?noai');
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('age')).toHaveText('Ancient Age');
+  // Age advancement is one click from the main screen, disabled until the requirements are met.
+  await expect(page.getByTestId('quick-advance-age')).toContainText('Classical');
+  await expect(page.getByTestId('quick-advance-age')).toBeDisabled();
 
   // The tech tree lists every field and shows effects from content data.
   await page.keyboard.press('KeyT');

@@ -14,7 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { AGES, TECHS, UNIT_KINDS, VICTORY } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
-import { DEFAULT_SCRIPTED, ScriptedOpponent } from '@truce-or-war/ai';
+import { DEFAULT_SCRIPTED, createOpponents } from '@truce-or-war/ai';
 import {
   C_UNIT, ReplayRecorder, atWar, citySlots, createMatch, matchWinner, popUsed, scoreOf, step, submitCommand, territoryCounts, verifyReplay,
   victoryReason, type World,
@@ -32,8 +32,8 @@ const setup = { seed, playerCount: PLAYERS, unitsPerSide: 0 };
 const { world } = createMatch(setup);
 const recorder = new ReplayRecorder(setup);
 const options = { ...DEFAULT_SCRIPTED, warAtTick: warMinute * TICKS_PER_MIN };
-const ais = [1, 2, 3].map((p) => new ScriptedOpponent(p, { ...options, enemies: [0] }));
-if (side0 === 'scripted') ais.push(new ScriptedOpponent(0, { ...options, enemies: [1, 2, 3] }));
+// Same opponents as in the browser; a scripted side 0 declares war last.
+const ais = createOpponents(side0 === 'scripted' ? [1, 2, 3, 0] : [1, 2, 3], PLAYERS, options);
 
 function military(w: World, p: number): number {
   let n = 0;

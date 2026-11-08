@@ -24,7 +24,7 @@ pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing
 pnpm match -- --seed 1 [--side0 scripted]   # full match vs the M3 scripted opponents; replay re-verified
 ```
 
-App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` opponents declare war at minute 3.
+App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it).
 
 ## Permanent rules
 

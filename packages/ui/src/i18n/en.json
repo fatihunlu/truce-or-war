@@ -225,7 +225,9 @@
     "needTechsValue": "Research: {{have}} of {{need}} techs",
     "needFieldsValue": "Fields: {{have}} of {{need}}",
     "needPreviousValue": "From the {{age}}: {{have}} of {{need}}",
-    "advance": "Advance"
+    "advance": "Advance",
+    "advanceTo": "Advance to the {{name}}",
+    "advancingTo": "Advancing to the {{name}}"
   },
   "research": {
     "field": {

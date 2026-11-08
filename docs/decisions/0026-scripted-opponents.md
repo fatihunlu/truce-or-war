@@ -18,7 +18,8 @@ Status: accepted (M3). Code is in `packages/ai/src/scripted.ts`; the headless ru
 - **Research:** the first affordable tech in its preference order, current-age techs first.
 - **Ages:** advances as soon as allowed. Once the techs are met it saves for the age price: no buildings or research, and soldiers only if the age price stays covered.
 - **Army:** trains the best available soldier at each Barracks and Stable.
-- **War:** declares war on its enemies (side 0 by default) at minute 9. Every 2 minutes, it sends idle soldiers (at least 10) to attack-move to the nearest visible enemy city, or else the enemy's start. Idle soldiers attack-move to visible intruders on its territory.
+- **War:** declares war on its enemies at its war time. Every 3 minutes, it sends idle soldiers (at least 10) to attack-move to the nearest visible enemy city, or else the nearest enemy start. Idle soldiers attack-move to visible intruders on its territory.
+- **Match setup** (`createOpponents`, used by the Worker and `pnpm match`; owner feedback at the M3 gate, 2026-11-08): each opponent is an enemy of every other side, not only of the player, and they declare war one after another at minutes 10, 14 and 18. Before this, all three targeted the player at minute 9, and a player could not train an army in time.
 
 **Results** (`pnpm match`, seeds 1–4):
 
@@ -27,6 +28,7 @@ Status: accepted (M3). Code is in `packages/ai/src/scripted.ts`; the headless ru
 | passive | an opponent takes its capital and wins by capital at minutes 13.5–17.3 |
 | scripted | matches end by capital (minutes 23.8–29.4) or by score at 30:00 |
 
+- After the match setup change (seeds 1–3): a passive side 0 still falls at minutes 13.9–17.4 to the first opponent at war, since it never trains a soldier. With side 0 scripted, all three matches go to 30:00 and end by score, and the opponents also capture each other's cities.
 - With seed 1 and every side scripted: Classical at minutes 5.8–6.8, Medieval at 12.4–14.7, and Gunpowder by about minute 26 when a side survives that long.
 - Every replay re-verifies.
 

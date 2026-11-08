@@ -22,6 +22,10 @@
 
 **Defaults I chose** (stop me if wrong): match time limit 30 minutes; territory victory at 40% of land tiles held for 2 minutes; capital victory after holding an enemy capital for 90 seconds. All are content values to tune in the match run.
 
+**Gate feedback from the owner** (2026-11-08):
+- An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
+- The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
+
 **Next step:** the owner verifies the M3 gate (below) and merges the PR into `develop`. Then M4, culture, stability and police.
 
 ## Known issues
@@ -116,7 +120,7 @@ pnpm dev                     # open the printed URL
 
 1. Build your economy as in M2, then a Library. Press **T** for the tech tree; click a green tech to research it. After two techs in two fields, advance to the Classical age at the bottom of the tree.
 2. Build a Barracks (and a Stable from the Classical age). A tag such as ×2 means one production yields two soldiers for your nation in this age.
-3. The three opponents declare war on you at minute 9 and attack every couple of minutes. Health bars appear on damaged units, and the event feed tells you about wars and ages.
+3. The opponents declare war one after another, at minutes 10, 14 and 18, on every other side. Each one attacks its nearest enemy every 3 minutes. Health bars appear on damaged units, and the event feed tells you about wars and ages.
 4. Fighting:
    - right-click an enemy to attack it;
    - Ctrl + right click (or the Attack-move button, then a left click) to attack-move;
@@ -125,7 +129,7 @@ pnpm dev                     # open the printed URL
 5. Declare war yourself in the Relations list (top left; it needs a second click to confirm). Take an enemy capital: bring its City Centre to zero (it sinks and darkens), keep more soldiers near it than the defender, then hold it for 90 s.
 6. Press **P** for the score. The match ends by capital, by territory, or at 30:00 by score. The end screen offers the replay download and Play again.
 7. Useful flags:
-   - `?war=3`: opponents declare war at minute 3;
+   - `?war=3`: the first opponent declares war at minute 3 (the others 4 and 8 minutes later);
    - `?noai`: no opponents;
    - `?nation=england`: play England;
    - `?reveal`: no fog.
@@ -143,7 +147,7 @@ Usage on Pro: please add what `/usage` showed for M3 to `docs/budget.md`.
 ### 6. Deviations, risks, decisions
 
 - **War state ahead of diplomacy** (your choice, decision 0020): Neutral and War now; alliance, peace and trade come in M5 on the same model.
-- **Opponents are a fixed script** (your choice, decision 0026). They are weaker than a good player and only target side 0. A passive player loses around minute 14–17. If that feels too early or too late, `warAtTick` and the wave settings are easy to tune.
+- **Opponents are a fixed script** (your choice, decision 0026). They are weaker than a good player. After your feedback they fight every side and declare war at minutes 10, 14 and 18. A player who never trains soldiers still loses around minute 14–17. `warAtTick`, `WAR_STAGGER_TICKS` and the wave settings are easy to tune.
 - **Pacing changes:**
   - Market income doubled to 60 Wealth per minute, because Wealth was too scarce for Classical techs and the Medieval price;
   - Fort hit points rose to 2,500, and the archer's bonus against infantry to ×2.0, so the counter cycle holds in duels.

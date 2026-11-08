@@ -117,6 +117,7 @@ function MatchPanel({ e }: { e: DigestMessage }) {
         <span data-testid="age">{t(AGES[a.age]!.nameKey)}</span>
         {a.advancing && <span className="tow-hint">{t('age.advancing', { percent: percent(a.progressMilli) })}</span>}
       </div>
+      <QuickAdvance e={e} />
       {r.current >= 0 && (
         <div className="tow-row" data-testid="researching">
           <span>{t(TECHS[r.current]!.nameKey)}</span>
@@ -135,6 +136,36 @@ function MatchPanel({ e }: { e: DigestMessage }) {
       <Diplomacy e={e} />
       <VictoryProgress e={e} />
     </div>
+  );
+}
+
+/** One-click age advancement on the main screen; the tooltip lists what is still missing. */
+function QuickAdvance({ e }: { e: DigestMessage }) {
+  const a = e.ageInfo;
+  const next = AGES[a.age + 1];
+  if (!next) return null;
+  if (a.advancing) {
+    return (
+      <div className="tow-row">
+        <span className="tow-hint">{t('age.advancingTo', { name: t(next.nameKey) })}</span>
+        <button type="button" data-testid="quick-cancel-advance" onClick={() => hudActions.cancelAdvance?.()}>
+          {t('hud.cancel')}
+        </button>
+      </div>
+    );
+  }
+  const missing = [
+    a.haveTechs < a.needTechs && t('age.needTechsValue', { have: formatNumber(a.haveTechs), need: formatNumber(a.needTechs) }),
+    a.haveFields < a.needFields && t('age.needFieldsValue', { have: formatNumber(a.haveFields), need: formatNumber(a.needFields) }),
+    a.havePrevious < a.needPrevious && t('age.needPreviousValue', { have: formatNumber(a.havePrevious), need: formatNumber(a.needPrevious), age: t(AGES[a.age]!.nameKey) }),
+  ].filter((x): x is string => typeof x === 'string');
+  const ready = a.code === 'ok';
+  const title = ready ? next.effects.map(effectText).join(' · ') : [codeText(a.code), ...missing].join('\n');
+  return (
+    <button type="button" className={ready ? 'tow-advance-quick tow-available' : 'tow-advance-quick'} data-testid="quick-advance-age" disabled={!ready} title={title} onClick={() => hudActions.advanceAge?.()}>
+      <span>{t('age.advanceTo', { name: t(next.nameKey) })}</span>
+      <Price price={costOf(next.advance.cost)} stock={e.stock} />
+    </button>
   );
 }
 

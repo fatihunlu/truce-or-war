@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TECHS } from '@truce-or-war/content';
 import { atWar, buildingKindIndex, countBuildings, createMatch, hashState, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
-import { DEFAULT_SCRIPTED, ScriptedOpponent, type ScriptedOptions } from './scripted.js';
+import { DEFAULT_SCRIPTED, ScriptedOpponent, WAR_STAGGER_TICKS, createOpponents, type ScriptedOptions } from './scripted.js';
 
 const MIN = 20 * 60;
 
@@ -44,6 +44,27 @@ describe('scripted opponent', () => {
     const early = run(1, 1, { warAtTick: 2 * MIN });
     expect(early.log.some((l) => l.endsWith('declareWar'))).toBe(false);
   });
+
+  it('sets up match opponents against every other side, declaring war one after another', () => {
+    const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+    const ais = createOpponents([1, 2, 3], 4, { ...DEFAULT_SCRIPTED, warAtTick: MIN });
+    expect(ais.map((a) => a.options.warAtTick)).toEqual([MIN, MIN + WAR_STAGGER_TICKS, MIN + 2 * WAR_STAGGER_TICKS]);
+    expect(ais.map((a) => a.options.enemies)).toEqual([[0, 2, 3], [0, 1, 3], [0, 1, 2]]);
+    const declared = (until: number): void => {
+      while (w.tick < until) {
+        for (const ai of ais) for (const cmd of ai.think(w)) submitCommand(w, ai.player, cmd);
+        step(w);
+      }
+    };
+    declared(MIN + 60);
+    // Only side 1 has declared so far: it is at war with everyone, the others only with it.
+    for (const q of [0, 2, 3]) expect(atWar(w.sides, 1, q)).toBe(true);
+    expect(atWar(w.sides, 2, 0)).toBe(false);
+    expect(atWar(w.sides, 3, 0)).toBe(false);
+    declared(MIN + WAR_STAGGER_TICKS + 60);
+    expect(atWar(w.sides, 2, 0)).toBe(true);
+    expect(atWar(w.sides, 3, 0)).toBe(false);
+  }, 60_000);
 
   it('is deterministic: the same match gives the same commands and hash', () => {
     const a = run(3, 4);

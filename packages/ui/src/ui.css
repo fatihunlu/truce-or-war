@@ -283,6 +283,18 @@
   gap: 3px;
 }
 
+.tow-advance-quick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.tow-advance-quick.tow-available {
+  border-color: rgb(142 229 154 / 60%);
+}
+
 .tow-clock {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
