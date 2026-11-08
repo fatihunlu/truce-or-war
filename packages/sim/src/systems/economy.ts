@@ -15,7 +15,7 @@ import { FX_ONE } from '../math/fixed.js';
 import { addStockMilli, MILLI } from '../sides.js';
 import { buildingSlot, distanceToFootprint, isBuilding, isComplete, kindOf } from '../buildings/buildings.js';
 import type { World } from '../world.js';
-import { isAssimilating } from '../buildings/cities.js';
+import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
 import { TASK_GATHER, TASK_NONE, isCitizen, setTask, taskFor } from './tasks.js';
 
 const TICKS_PER_MIN = TICK_RATE * 60;
@@ -51,7 +51,7 @@ export function rawRates(w: World): Int32Array {
     if (distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) continue;
     working[b] = working[b]! + 1;
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(slots.resource)!;
-    rate[i] = rate[i]! + slots.ratePerMin;
+    rate[i] = rate[i]! + Math.floor((slots.ratePerMin * cityOutputMilli(w, b)) / 1000);
   }
   // Research bonuses scale worker output (not passive income).
   for (let i = 0; i < rate.length; i++) {
@@ -64,7 +64,7 @@ export function rawRates(w: World): Int32Array {
     const income = BUILDING_KINDS[c.kind[s]!]?.passiveIncome;
     if (!income || isAssimilating(w, s)) continue;
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(income.resource)!;
-    rate[i] = rate[i]! + income.perMin;
+    rate[i] = rate[i]! + Math.floor((income.perMin * cityOutputMilli(w, s)) / 1000);
   }
   return rate;
 }

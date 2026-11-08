@@ -3,7 +3,7 @@
  * tiles citizens walk to. Buildings share entity slots with units; the
  * C_BUILDING bit says `kind` indexes BUILDING_KINDS.
  */
-import { BUILDING_KINDS, type BuildingKind } from '@truce-or-war/content';
+import { BUILDING_KINDS, STABILITY, type BuildingKind } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_OWNED, C_POSITION, clearSlot } from '../ecs/columns.js';
 import { allocSlot, freeSlot, handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, FX_SHIFT, floorDiv, type Fx } from '../math/fixed.js';
@@ -66,6 +66,7 @@ export function spawnBuilding(w: World, player: number, kind: number, tx: number
   c.hp[slot] = opts.complete ? maxHp(w, slot) : 1;
   const h = handleOf(w.entities, slot);
   c.city[slot] = k.category === 'city' ? h : (opts.city ?? 0);
+  if (k.category === 'city') c.stability[slot] = STABILITY.start;
   setFootprint(w.nav.grid, tx, ty, k.size, true);
   refreshFlows(w.nav);
   return h;

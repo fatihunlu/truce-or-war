@@ -3,7 +3,7 @@
  * rules for placement: city limit and spacing for new cities; economic
  * radius, one-per-city buildings and the farm limit for civil buildings.
  */
-import { BUILDING_KINDS, ECONOMY } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, STABILITY, stabilityState } from '@truce-or-war/content';
 import { C_CAPITAL, C_COMPLETE } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, type Fx } from '../math/fixed.js';
@@ -34,6 +34,15 @@ export function isAssimilating(w: World, slot: number): boolean {
   const city = w.cols.city[slot]!;
   if (city === 0 || !isAlive(w.entities, city)) return false;
   return w.cols.assimilate[slotOf(city)]! > 0;
+}
+
+/** Output of the building's city, per mille: full when Calm or outside any city. */
+export function cityOutputMilli(w: World, slot: number): number {
+  const city = w.cols.city[slot]!;
+  if (city === 0 || !isAlive(w.entities, city)) return 1000;
+  const state = stabilityState(w.cols.stability[slotOf(city)]!);
+  if (state === 'calm') return 1000;
+  return state === 'unrest' ? STABILITY.unrestOutputMilli : STABILITY.revoltOutputMilli;
 }
 
 function distSq(ax: Fx, ay: Fx, bx: Fx, by: Fx): number {

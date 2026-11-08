@@ -10,9 +10,9 @@
  *   owner's there. The city centre and every building of that city change
  *   hands; queues are cleared and the city assimilates.
  * - Assimilation: for a while a captured city's buildings produce nothing.
- *   It also starts with low stability (M4).
+ *   It also restarts with low stability, under conquest pressure.
  */
-import { COMBAT, UNIT_KINDS } from '@truce-or-war/content';
+import { COMBAT, STABILITY, UNIT_KINDS } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { C_BUILDING, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
@@ -83,6 +83,8 @@ export function captureCity(w: World, city: number, to: number): void {
   }
   c.hp[city] = Math.max(1, floorDiv(maxHp(w, city) * COMBAT.capturedHpMilli, 1000));
   c.assimilate[city] = COMBAT.assimilateTicks;
+  c.stability[city] = STABILITY.capturedStart;
+  c.conquest[city] = STABILITY.conquestTicks;
   c.holdTicks[city] = 0;
   recomputeTerritory(w);
 }

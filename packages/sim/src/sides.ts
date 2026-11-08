@@ -44,7 +44,7 @@ export const SIDE_FIELDS = {
   gatherBonus: { array: Int16Array, width: RESOURCE_COUNT },
   /** Building hit point bonus, per mille (research). */
   buildingHp: { array: Int16Array, width: 1 },
-  /** City stability bonus from research (used from M4). */
+  /** City stability bonus from research. */
   stabilityBonus: { array: Int16Array, width: 1 },
   /** Nation index (content NATIONS). */
   nation: { array: Uint8Array, width: 1 },
