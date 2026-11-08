@@ -420,11 +420,11 @@ If this fails, stop and propose a changed visual direction before M1.
 
 **Gate:**
 
-- [ ] 100 AI versus AI matches finish without a crash or lockup.
-- [ ] In mirrored 1v1 seeds, Hard beats Normal in at least 70% of matches.
-- [ ] Metrics show AI using culture, police and diplomacy.
-- [ ] Average match length is on track for 20-30 minutes.
-- [ ] Determinism tests still pass.
+- [x] 100 AI versus AI matches finish without a crash or lockup.
+- [x] In mirrored 1v1 seeds, Hard beats Normal in at least 70% of matches.
+- [x] Metrics show AI using culture, police and diplomacy.
+- [x] Average match length is on track for 20-30 minutes.
+- [x] Determinism tests still pass.
 - [ ] **Owner verifies** that diplomacy decisions matter in a 4-side match.
 
 ### M6: Demo and launch preparation

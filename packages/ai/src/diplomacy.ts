@@ -17,7 +17,7 @@ const TRADE_FROM = 2 * MIN;
 const ALLIANCE_FROM = 5 * MIN;
 const ALLIANCE_OFFER_FROM = 7 * MIN;
 const BETRAY_FROM = 15 * MIN;
-const MAX_ALLIES = 2;
+const MAX_ALLIES = 1;
 const MAX_TRADES = 3;
 const WAR_CHECK_TICKS = 600;
 /** A war candidate needs at least this score (see `warScore`). */

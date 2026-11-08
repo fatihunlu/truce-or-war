@@ -21,7 +21,8 @@ pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture
 pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
 pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
 pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing metrics
-pnpm match -- --seed 1 [--side0 scripted]   # full match vs the M3 scripted opponents; replay re-verified
+pnpm match -- --seed 1 [--side0 scripted] [easy|normal|hard]   # full match vs the AI; replay re-verified
+pnpm ai-matches -- --n 100 --seed 1 [--mirror]   # parallel AI matches and metrics; --mirror plays Hard vs Normal 1v1
 ```
 
 App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?difficulty=easy|normal|hard` the opponents' level.

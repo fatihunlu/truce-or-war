@@ -1,0 +1,289 @@
+/**
+ * Headless AI against AI matches, in parallel, with a metrics report.
+ *
+ * Usage:
+ *   pnpm ai-matches -- --n 100 --seed 1 [--jobs 8]      four-side matches, all Normal
+ *   pnpm ai-matches -- --n 50 --seed 1 --mirror         mirrored 1v1: Hard and Normal swap sides on each map
+ *
+ * A crash or a match that runs past its time limit counts as a failure and
+ * sets the exit code. Every tenth match is also recorded and re-verified.
+ * Details go to tools/out/ai-matches.json.
+ */
+import { fork } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { AiPlayer, DEFAULT_AI, WAR_STAGGER_TICKS, withDifficulty } from '@truce-or-war/ai';
+import { RESOURCES, RESOURCE_COUNT, VICTORY, type DifficultyId } from '@truce-or-war/content';
+import { TICK_RATE, type Command, type MatchSetup } from '@truce-or-war/protocol';
+import {
+  MILLI, ReplayRecorder, buildingKindIndex, citySlots, countBuildings, createMatch, matchWinner, pendingProposal, step, submitCommand, verifyReplay, victoryReason,
+} from '@truce-or-war/sim';
+import { intArg } from './args.js';
+
+const TICKS_PER_MIN = TICK_RATE * 60;
+/** A match with no result this long after its limit is a lockup. */
+const JOB_TIMEOUT_MS = 10 * 60 * 1000;
+
+interface Job {
+  readonly id: number;
+  readonly seed: number;
+  readonly difficulties: readonly DifficultyId[];
+  readonly verify: boolean;
+}
+
+interface MatchResult {
+  readonly id: number;
+  readonly seed: number;
+  readonly difficulties: readonly DifficultyId[];
+  readonly minutes: number;
+  readonly winner: number;
+  readonly reason: string;
+  /** Minute each side entered each age after the first. */
+  readonly ageAt: readonly (readonly number[])[];
+  readonly revoltCitySeconds: number;
+  readonly independentCities: number;
+  readonly commands: Readonly<Record<string, number>>;
+  readonly cultureCenters: number;
+  readonly policeStations: number;
+  readonly cultureEarned: number;
+  readonly citiesAtEnd: readonly number[];
+  /** Average resources gathered per side by minute 5, 10, ..., per resource. */
+  readonly earnedCurve: readonly (readonly number[])[];
+  readonly msPerTick: number;
+  readonly replayOk: boolean | null;
+  readonly error?: string;
+}
+
+function commandLabel(world: ReturnType<typeof createMatch>['world'], player: number, cmd: Command): string | null {
+  switch (cmd.kind) {
+    case 'propose':
+      return `offer:${cmd.proposal}`;
+    case 'respondProposal': {
+      const kind = pendingProposal(world.sides, cmd.target, player);
+      return kind ? `${cmd.accept ? 'accepted' : `refused(${cmd.reason ?? 'refused'})`}:${kind}` : null;
+    }
+    case 'declareWar':
+    case 'breakAlliance':
+    case 'cancelTrade':
+    case 'upgradePolice':
+      return cmd.kind;
+    default:
+      return null;
+  }
+}
+
+function playMatch(job: Job): MatchResult {
+  const started = process.hrtime.bigint();
+  const players = job.difficulties.length;
+  const setup: MatchSetup = { seed: job.seed, playerCount: players, unitsPerSide: 0, difficulties: job.difficulties };
+  const { world } = createMatch(setup);
+  // War times are staggered in an order that rotates with the seed, so no side always goes first.
+  const order = Array.from({ length: players }, (_, k) => (k + job.seed) % players);
+  const ais = order.map(
+    (p, k) =>
+      new AiPlayer(p, {
+        ...withDifficulty(DEFAULT_AI, job.difficulties[p]!),
+        warAtTick: DEFAULT_AI.warAtTick + k * WAR_STAGGER_TICKS,
+        enemies: Array.from({ length: players }, (_, q) => q).filter((q) => q !== p),
+      }),
+  );
+  const recorder = job.verify ? new ReplayRecorder(setup) : null;
+  const ageAt: number[][] = Array.from({ length: players }, () => []);
+  const commands: Record<string, number> = {};
+  const owners = new Map<number, number>();
+  const earnedCurve: number[][] = [];
+  let revoltCitySeconds = 0;
+  let independentCities = 0;
+  const limit = VICTORY.timeLimitTicks + TICKS_PER_MIN;
+  while (world.tick < limit && matchWinner(world) < 0) {
+    for (const ai of ais) {
+      for (const cmd of ai.think(world)) {
+        const label = commandLabel(world, ai.player, cmd);
+        if (label) commands[label] = (commands[label] ?? 0) + 1;
+        const sc = submitCommand(world, ai.player, cmd);
+        recorder?.record(world.tick, sc);
+      }
+    }
+    if (recorder && world.tick % 100 === 0) recorder.checkpoint(world);
+    step(world);
+    if (world.tick % TICK_RATE === 0) {
+      for (let p = 0; p < players; p++) {
+        if (ageAt[p]!.length < world.sides.age[p]!) ageAt[p]!.push(world.tick / TICKS_PER_MIN);
+        for (const s of citySlots(world, p)) {
+          if (world.cols.revolt[s]! > 0) revoltCitySeconds++;
+          owners.set(s, p);
+        }
+      }
+      for (const [s, before] of owners) {
+        if (world.cols.owner[s]! >= players && before < players) {
+          independentCities++;
+          owners.delete(s);
+        }
+      }
+    }
+    if (world.tick % (5 * TICKS_PER_MIN) === 0) {
+      earnedCurve.push(RESOURCES.map((_, r) => {
+        let sum = 0;
+        for (let p = 0; p < players; p++) sum += Math.floor(world.sides.earned[p * RESOURCE_COUNT + r]! / MILLI);
+        return Math.floor(sum / players);
+      }));
+    }
+  }
+  const winner = matchWinner(world);
+  const culture = RESOURCES.indexOf('culture');
+  let cultureEarned = 0;
+  let cultureCenters = 0;
+  let policeStations = 0;
+  for (let p = 0; p < players; p++) {
+    cultureEarned += Math.floor(world.sides.earned[p * RESOURCE_COUNT + culture]! / MILLI);
+    cultureCenters += countBuildings(world, p, buildingKindIndex('culture_center'));
+    policeStations += countBuildings(world, p, buildingKindIndex('police_station'));
+  }
+  const replayOk = recorder ? verifyReplay(recorder.finish(world)).ok : null;
+  const ms = Number(process.hrtime.bigint() - started) / 1e6;
+  return {
+    id: job.id, seed: job.seed, difficulties: job.difficulties, minutes: world.tick / TICKS_PER_MIN, winner, reason: winner >= 0 ? victoryReason(world, winner) : 'none',
+    ageAt, revoltCitySeconds, independentCities, commands, cultureCenters, policeStations, cultureEarned,
+    citiesAtEnd: Array.from({ length: players }, (_, p) => citySlots(world, p).length), earnedCurve, msPerTick: ms / world.tick, replayOk,
+  };
+}
+
+/* ------------------------------ child process ----------------------------- */
+
+if (process.argv.includes('--child')) {
+  process.on('message', (job: Job) => {
+    let result: MatchResult;
+    try {
+      result = playMatch(job);
+    } catch (e) {
+      result = failure(job, e instanceof Error ? (e.stack ?? e.message) : String(e));
+    }
+    process.send!(result);
+  });
+} else {
+  void main();
+}
+
+function failure(job: Job, error: string): MatchResult {
+  return {
+    id: job.id, seed: job.seed, difficulties: job.difficulties, minutes: 0, winner: -1, reason: 'none', ageAt: [], revoltCitySeconds: 0, independentCities: 0, commands: {},
+    cultureCenters: 0, policeStations: 0, cultureEarned: 0, citiesAtEnd: [], earnedCurve: [], msPerTick: 0, replayOk: null, error,
+  };
+}
+
+/* ------------------------------ parent process ---------------------------- */
+
+function runAll(jobs: readonly Job[], parallel: number): Promise<MatchResult[]> {
+  const results: MatchResult[] = [];
+  let next = 0;
+  return new Promise((resolve) => {
+    let running = 0;
+    const startWorker = (): void => {
+      const child = fork(fileURLToPath(import.meta.url), ['--child'], { execArgv: process.execArgv });
+      let current: Job | null = null;
+      let timer: NodeJS.Timeout | null = null;
+      const finish = (r: MatchResult): void => {
+        if (timer) clearTimeout(timer);
+        results.push(r);
+        current = null;
+        dispatch();
+      };
+      const dispatch = (): void => {
+        const job = jobs[next];
+        if (!job) {
+          child.kill();
+          return;
+        }
+        next++;
+        current = job;
+        timer = setTimeout(() => child.kill(), JOB_TIMEOUT_MS);
+        child.send(job);
+      };
+      child.on('message', (r: MatchResult) => finish(r));
+      child.on('exit', () => {
+        if (timer) clearTimeout(timer);
+        if (current) {
+          results.push(failure(current, 'the match process died or timed out'));
+          current = null;
+          if (next < jobs.length) {
+            running++;
+            startWorker();
+          }
+        }
+        running--;
+        if (running === 0) resolve(results.sort((a, b) => a.id - b.id));
+      });
+      dispatch();
+    };
+    const n = Math.min(parallel, jobs.length);
+    running = n;
+    for (let i = 0; i < n; i++) startWorker();
+  });
+}
+
+const avg = (v: readonly number[]): number => (v.length === 0 ? 0 : v.reduce((a, b) => a + b, 0) / v.length);
+const fixed = (v: number, d = 1): string => v.toFixed(d);
+
+function tally(list: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const s of list) counts.set(s, (counts.get(s) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`).join(', ');
+}
+
+function report(results: readonly MatchResult[], mirror: boolean): boolean {
+  const failed = results.filter((r) => r.error || r.winner < 0);
+  const ok = results.filter((r) => !r.error && r.winner >= 0);
+  const replays = results.filter((r) => r.replayOk !== null);
+  const badReplays = replays.filter((r) => r.replayOk === false);
+  console.log(`matches: ${results.length}  finished: ${ok.length}  crashed or unfinished: ${failed.length}`);
+  console.log(`replays re-verified: ${replays.length}, mismatches: ${badReplays.length}`);
+  console.log(`length: average ${fixed(avg(ok.map((r) => r.minutes)))} min, shortest ${fixed(Math.min(...ok.map((r) => r.minutes)))}, longest ${fixed(Math.max(...ok.map((r) => r.minutes)))}`);
+  console.log(`wins by: ${tally(ok.map((r) => r.reason))}`);
+  for (let a = 0; a < 3; a++) {
+    const at = ok.flatMap((r) => r.ageAt.flatMap((x) => (x[a] === undefined ? [] : [x[a]!])));
+    const sides = ok.flatMap((r) => r.ageAt).length;
+    console.log(`  age ${a + 1}: entered at minute ${fixed(avg(at))} on average, by ${fixed((at.length * 100) / Math.max(1, sides), 0)}% of sides`);
+  }
+  console.log(`revolt: ${fixed(avg(ok.map((r) => r.revoltCitySeconds)) / 60)} city-minutes per match; matches with a revolt ${ok.filter((r) => r.revoltCitySeconds > 0).length}; cities gone independent ${ok.reduce((s, r) => s + r.independentCities, 0)}`);
+  console.log(`culture: ${fixed(avg(ok.map((r) => r.cultureCenters)))} centers and ${fixed(avg(ok.map((r) => r.cultureEarned)), 0)} Culture per match`);
+  console.log(`police: ${fixed(avg(ok.map((r) => r.policeStations)))} stations and ${fixed(avg(ok.map((r) => r.commands['upgradePolice'] ?? 0)))} upgrades per match`);
+  const keys = [...new Set(ok.flatMap((r) => Object.keys(r.commands)))].filter((k) => k !== 'upgradePolice').sort();
+  console.log(`diplomacy per match: ${keys.map((k) => `${k} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
+  console.log(`average ms per tick: ${fixed(avg(ok.map((r) => r.msPerTick)), 3)}`);
+  const maxCurve = Math.max(0, ...ok.map((r) => r.earnedCurve.length));
+  for (let i = 0; i < maxCurve; i++) {
+    const row = RESOURCES.map((res, x) => `${res} ${fixed(avg(ok.flatMap((r) => (r.earnedCurve[i] ? [r.earnedCurve[i]![x]!] : []))), 0)}`).join(', ');
+    console.log(`  gathered per side by minute ${(i + 1) * 5}: ${row}`);
+  }
+  if (mirror) {
+    const hardWins = ok.filter((r) => r.difficulties[r.winner] === 'hard').length;
+    console.log(`Hard vs Normal, mirrored: Hard won ${hardWins} of ${ok.length} (${fixed((hardWins * 100) / Math.max(1, ok.length), 0)}%)`);
+  }
+  for (const f of failed.slice(0, 3)) console.log(`  failure, seed ${f.seed}: ${(f.error ?? 'no winner').split('\n')[0]}`);
+  return failed.length === 0 && badReplays.length === 0;
+}
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const n = intArg(argv, 'n', 8);
+  const seed = intArg(argv, 'seed', 1);
+  const parallel = intArg(argv, 'jobs', Math.max(1, availableParallelism() - 1));
+  const mirror = argv.includes('--mirror');
+  const jobs: Job[] = [];
+  for (let i = 0; i < n; i++) {
+    const verify = i % 10 === 0;
+    if (mirror) {
+      jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['hard', 'normal'], verify });
+      jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['normal', 'hard'], verify: false });
+    } else jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['normal', 'normal', 'normal', 'normal'], verify });
+  }
+  const started = Date.now();
+  const results = await runAll(jobs, parallel);
+  const out = new URL('../out/', import.meta.url);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(new URL(mirror ? 'ai-matches-mirror.json' : 'ai-matches.json', out), `${JSON.stringify(results, null, 1)}\n`);
+  const allGood = report(results, mirror);
+  console.log(`done in ${fixed((Date.now() - started) / 60000)} min on ${parallel} processes; details in tools/out/`);
+  if (!allGood) process.exitCode = 1;
+}

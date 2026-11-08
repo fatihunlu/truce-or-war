@@ -21,7 +21,8 @@
     "replay": "pnpm --filter @truce-or-war/tools replay",
     "test:determinism:browsers": "playwright test --project chromium-determinism --project firefox-determinism --project webkit-determinism",
     "economy": "pnpm --filter @truce-or-war/tools economy",
-    "match": "pnpm --filter @truce-or-war/tools match"
+    "match": "pnpm --filter @truce-or-war/tools match",
+    "ai-matches": "pnpm --filter @truce-or-war/tools ai-matches"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
