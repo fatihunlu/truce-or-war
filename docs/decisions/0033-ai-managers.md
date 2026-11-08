@@ -18,6 +18,8 @@ Status: accepted (M5). Code is in `packages/ai/src`. Replaces the M3 script of d
 - Answers: alliance needs trust or a common enemy and a partner not far weaker; peace is refused while clearly winning; each refusal states its reason.
 - War: from its war time, one war of its own choosing at a time, against a side it is not much weaker than. Trust and trade lower the score, grudges and an ally's war raise it, and distance lowers it.
 
+**Difficulty** uses the same code on every level. Easy, Normal and Hard differ only by decision frequency (every 2.5 s, 1 s, 0.5 s), scouts kept in the field (1, 1, 3) and income (80%, 100%, 125%, applied after the commerce limit). Hard's better scouting is simply more scouts: it still obeys fog. Income is part of the match setup, so replays reproduce it. The level is chosen with `?difficulty=` until the main menu arrives in M6.
+
 **Scores are integers** and ties break on the lower index, so decisions are deterministic.
 
 **The AI obeys fog** and acts only through player commands.

@@ -21,6 +21,8 @@ export interface AiOptions {
   readonly waveMin: number;
   /** Ticks between thinks. */
   readonly thinkEveryTicks: number;
+  /** Scouts to keep alive. */
+  readonly scouts: number;
 }
 
 /** What an AI remembers between thinks. Saved with `AiPlayer.saveMemory`. */

@@ -1,9 +1,10 @@
 /** Economy manager: how many citizens to train and where they work. */
 import { BUILDING_KINDS, RESOURCES } from '@truce-or-war/content';
-import { agePrice, checkTrain, handleOf, idleCitizens, isCitizen, popCap, queueLength, stockOf } from '@truce-or-war/sim';
+import { C_UNIT, agePrice, checkTrain, handleOf, idleCitizens, isCitizen, popCap, queueKinds, queueLength, stockOf } from '@truce-or-war/sim';
 import { CULTURE, U, freeSlots, gatherers, type Ctx } from './context.js';
 
 const CITIZEN = U('citizen');
+const SCOUT = U('scout');
 /** Citizens wanted: a share of the population cap (per mille), at least a floor, at most a ceiling. */
 const CITIZEN_SHARE_MILLI = 700;
 const MIN_CITIZENS = 24;
@@ -31,6 +32,19 @@ export function citizensManager(c: Ctx): void {
   if (citizens < want && queueLength(w, home) < 2 && checkTrain(w, p, homeHandle, CITIZEN) === 'ok') {
     out.push({ kind: 'train', units: [], building: homeHandle, unit: CITIZEN, count: 1 });
   }
+}
+
+/** Keeps the difficulty's number of scouts in the field; new scouts explore on their own. */
+export function scoutManager(c: Ctx): void {
+  const { w, p, out, home, options } = c;
+  let scouts = 0;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & C_UNIT) !== 0 && w.cols.owner[s] === p && w.cols.kind[s] === SCOUT) scouts++;
+  }
+  // Queued scouts count too, so one think does not queue several.
+  scouts += queueKinds(w, home).filter((k) => k === SCOUT).length;
+  const handle = handleOf(w.entities, home);
+  if (scouts < options.scouts && checkTrain(w, p, handle, SCOUT) === 'ok') out.push({ kind: 'train', units: [], building: handle, unit: SCOUT, count: 1 });
 }
 
 /**

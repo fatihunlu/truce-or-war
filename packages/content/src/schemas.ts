@@ -12,7 +12,7 @@ import { BATCH, NATIONS } from './nations.js';
 import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 import { POLICE, STABILITY } from './stability.js';
-import { DIPLOMACY } from './diplomacy.js';
+import { DIFFICULTIES, DIPLOMACY } from './diplomacy.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
 const translationKey = z.string().regex(/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/, 'keys are dotted lowerCamel/snake segments');
@@ -307,6 +307,7 @@ function validateMilitary(): void {
   }
   if (STABILITY.revoltBelow >= STABILITY.calmAt) throw new Error('content: stability thresholds out of order');
   if (DIPLOMACY.proposalTicks <= 0 || DIPLOMACY.proposalCooldownTicks < DIPLOMACY.proposalTicks) throw new Error('content: a proposal must lapse before its cooldown ends');
+  for (const d of Object.values(DIFFICULTIES)) if (d.thinkEveryTicks <= 0 || d.incomeMilli <= 0 || d.scouts < 0) throw new Error('content: bad difficulty');
   if (POLICE.tiers.length !== 3) throw new Error('content: police need three tiers');
   POLICE.tiers.forEach((tier, i) => {
     const prev = POLICE.tiers[i - 1];
@@ -325,5 +326,6 @@ export function contentTranslationKeys(): string[] {
     ...TECHS.flatMap((t) => [t.nameKey, t.descKey]),
     ...RESEARCH_FIELDS.map(fieldNameKey),
     ...NATIONS.map((n) => n.nameKey),
+    ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
   ];
 }

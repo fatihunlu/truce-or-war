@@ -65,6 +65,8 @@ export const SIDE_FIELDS = {
   answerReason: { array: Uint8Array, width: RELATION_WIDTH },
   answerKind: { array: Uint8Array, width: RELATION_WIDTH },
   answerSeq: { array: Uint16Array, width: RELATION_WIDTH },
+  /** Income per mille: the side's difficulty advantage (1000 = none). */
+  incomeMilli: { array: Uint16Array, width: 1 },
   /** Resources gathered over the match per resource, milli units (score). */
   earned: { array: Int32Array, width: RESOURCE_COUNT },
   /** Price of enemy units and buildings this side destroyed, whole units (score). */
@@ -107,6 +109,7 @@ export function createSides(players: number): Sides {
     sides.cityLimit[p] = ECONOMY.startingCityLimit;
     sides.farmsPerCity[p] = ECONOMY.farmsPerCity;
     sides.smartCitizens[p] = 1;
+    sides.incomeMilli[p] = 1000;
   }
   return sides;
 }

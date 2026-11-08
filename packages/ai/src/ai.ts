@@ -6,13 +6,13 @@
  * side may know. Its small memory is not simulation state (replays do not run
  * the AI), so `saveMemory` and `loadMemory` carry it through a saved game.
  */
-import { STABILITY } from '@truce-or-war/content';
+import { DIFFICULTIES, STABILITY, type DifficultyId } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
 import { C_COMPLETE, agePrice, atWar, capitalSlot, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, stationOf, type World } from '@truce-or-war/sim';
 import { buildManager } from './build.js';
 import { diplomacyManager } from './diplomacy.js';
 import type { AiOptions, Ctx, Memory } from './context.js';
-import { citizensManager, laborManager } from './economy.js';
+import { citizensManager, laborManager, scoutManager } from './economy.js';
 import { armyManager, intruder, trainManager } from './military.js';
 import { researchManager } from './research.js';
 
@@ -22,6 +22,7 @@ export const DEFAULT_AI: AiOptions = {
   waveEveryTicks: 20 * 60 * 3,
   waveMin: 10,
   thinkEveryTicks: 20,
+  scouts: 1,
 };
 
 /** Delay between one opponent's war declaration and the next one's. */
@@ -81,6 +82,7 @@ export class AiPlayer {
     const saving = advance === 'age.cannotAfford' && unsettled.length === 0 && intruder({ ...ctxBase, saving: false }) === null;
     const c: Ctx = { ...ctxBase, saving };
     citizensManager(c);
+    scoutManager(c);
     buildManager(c);
     laborManager(c);
     policeManager(c);
@@ -106,16 +108,22 @@ export class AiPlayer {
   }
 }
 
+/** The same AI at a difficulty: only decision frequency and scouting change here (income is set in the match setup). */
+export function withDifficulty(options: AiOptions, difficulty: DifficultyId): AiOptions {
+  const d = DIFFICULTIES[difficulty];
+  return { ...options, thinkEveryTicks: d.thinkEveryTicks, scouts: d.scouts };
+}
+
 /**
  * The match's opponents: each one is at odds with every other side (not
  * three against the player), and they go to war one after another, in the
  * given order, `WAR_STAGGER_TICKS` apart from `options.warAtTick`.
  */
-export function createOpponents(sides: readonly number[], playerCount: number, options: AiOptions = DEFAULT_AI): AiPlayer[] {
+export function createOpponents(sides: readonly number[], playerCount: number, options: AiOptions = DEFAULT_AI, difficulty: DifficultyId = 'normal'): AiPlayer[] {
   return sides.map(
     (p, k) =>
       new AiPlayer(p, {
-        ...options,
+        ...withDifficulty(options, difficulty),
         warAtTick: options.warAtTick + k * WAR_STAGGER_TICKS,
         enemies: Array.from({ length: playerCount }, (_, q) => q).filter((q) => q !== p),
       }),

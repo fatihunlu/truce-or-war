@@ -114,10 +114,10 @@ scope.onmessage = (e) => {
   switch (msg.type) {
     case 'start': {
       reveal = msg.revealMap;
-      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation, ...(msg.scenario ? { scenario: msg.scenario } : {}) };
+      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation, ...(msg.scenario ? { scenario: msg.scenario } : {}), ...(msg.difficulty ? { difficulties: Array.from({ length: PLAYERS }, (_, p) => (p === HUMAN ? 'normal' as const : msg.difficulty!)) } : {}) };
       const w = createMatch(setup).world;
       const options = msg.warMinute === undefined ? DEFAULT_AI : { ...DEFAULT_AI, warAtTick: msg.warMinute * 60 * 20 };
-      opponents = msg.opponents ? createOpponents(Array.from({ length: PLAYERS - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), PLAYERS, options) : [];
+      opponents = msg.opponents ? createOpponents(Array.from({ length: PLAYERS - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), PLAYERS, options, msg.difficulty ?? 'normal') : [];
       recorder = new ReplayRecorder(setup);
       world = w;
       const tiles = w.terrain.tiles.slice();

@@ -37,6 +37,7 @@ const flags = {
   nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
   warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
   scenario: params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
+  difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
 };
 
 const STATS_INTERVAL_MS = 250;
@@ -112,7 +113,7 @@ async function start(): Promise<void> {
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}) });
+  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
   const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });

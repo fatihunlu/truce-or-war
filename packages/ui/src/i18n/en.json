@@ -388,6 +388,17 @@
     "attack": "attack",
     "speed": "speed"
   },
+  "difficulty": {
+    "easy": {
+      "name": "Easy"
+    },
+    "normal": {
+      "name": "Normal"
+    },
+    "hard": {
+      "name": "Hard"
+    }
+  },
   "diplomacy": {
     "title": "Relations",
     "war": "At war",

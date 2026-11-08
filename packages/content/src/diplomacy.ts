@@ -3,6 +3,25 @@
  * testing. Relation scores run from -100 to +100.
  */
 
+/** Difficulty. The same AI code on every level: only these numbers differ. */
+export type DifficultyId = 'easy' | 'normal' | 'hard';
+
+export interface DifficultyConfig {
+  readonly nameKey: string;
+  /** Ticks between AI decisions. */
+  readonly thinkEveryTicks: number;
+  /** The side's income, per mille (applied after the commerce limit). */
+  readonly incomeMilli: number;
+  /** Scouts the AI keeps exploring. It still sees only what its units see. */
+  readonly scouts: number;
+}
+
+export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyConfig>> = {
+  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1 },
+  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1 },
+  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3 },
+};
+
 /** What one side can offer another. Order is the stored index. Append only. */
 export const PROPOSALS = ['peace', 'alliance', 'trade'] as const;
 export type ProposalKind = (typeof PROPOSALS)[number];

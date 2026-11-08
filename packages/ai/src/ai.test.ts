@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { TECHS } from '@truce-or-war/content';
-import { allied, atWar, buildingKindIndex, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
+import { DIFFICULTIES, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
+import { C_UNIT, ReplayRecorder, allied, atWar, buildingKindIndex, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
 import { lastAnswer, pendingProposal, trading } from '@truce-or-war/sim';
-import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents } from './ai.js';
+import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
 import type { AiOptions } from './context.js';
 
 const MIN = 20 * 60;
@@ -237,5 +237,79 @@ describe('AI diplomacy', () => {
     };
     expect(declares(0)).toBe(true);
     expect(declares(60)).toBe(false);
+  }, 60_000);
+});
+
+describe('difficulty', () => {
+  it('uses one AI, differing only in decision frequency, scouts and income', () => {
+    const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => withDifficulty(DEFAULT_AI, d));
+    expect(easy!.thinkEveryTicks).toBeGreaterThan(normal!.thinkEveryTicks);
+    expect(hard!.thinkEveryTicks).toBeLessThan(normal!.thinkEveryTicks);
+    expect(hard!.scouts).toBeGreaterThan(normal!.scouts);
+    expect({ ...hard!, thinkEveryTicks: 0, scouts: 0 }).toEqual({ ...easy!, thinkEveryTicks: 0, scouts: 0 });
+    expect(DIFFICULTIES.easy.incomeMilli).toBeLessThan(DIFFICULTIES.normal.incomeMilli);
+    expect(DIFFICULTIES.hard.incomeMilli).toBeGreaterThan(DIFFICULTIES.normal.incomeMilli);
+  });
+
+  it('thinks only on its own schedule', () => {
+    const count = (d: 'easy' | 'hard'): number => {
+      const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+      const ai = new AiPlayer(1, withDifficulty(DEFAULT_AI, d));
+      let n = 0;
+      for (let i = 0; i < 400; i++) {
+        if (ai.think(w).length > 0) n++;
+        w.tick++;
+      }
+      return n;
+    };
+    expect(count('hard')).toBeGreaterThan(count('easy'));
+  });
+
+  it('gives Hard more scouts, which still only see what they see', () => {
+    const scouts = (d: 'normal' | 'hard'): number => {
+      const { world: w } = createMatch({ seed: 2, playerCount: 4, unitsPerSide: 0 });
+      const ai = new AiPlayer(1, { ...withDifficulty(DEFAULT_AI, d), warAtTick: 200 * MIN });
+      for (let i = 0; i < 6 * MIN; i++) {
+        for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+        step(w);
+      }
+      let n = 0;
+      const kind = UNIT_KINDS.findIndex((k) => k.id === 'scout');
+      for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && w.cols.owner[s] === 1 && w.cols.kind[s] === kind && (w.cols.mask[s]! & C_UNIT) !== 0) n++;
+      return n;
+    };
+    expect(scouts('normal')).toBe(1);
+    expect(scouts('hard')).toBe(3);
+  }, 60_000);
+
+  it('scales income from the match setup, and replays it exactly', () => {
+    const income = (d: 'easy' | 'normal' | 'hard'): number => {
+      const setup = { seed: 3, playerCount: 2, unitsPerSide: 0, difficulties: [d, 'normal'] as const };
+      const { world: w } = createMatch(setup);
+      w.sides.smartCitizens[0] = 0;
+      w.sides.smartCitizens[1] = 0;
+      const city = capitalSlot(w, 0);
+      const market = spawnBuilding(w, 0, buildingKindIndex('market'), w.cols.tileX[city]! + 6, w.cols.tileY[city]!, { complete: true, city: w.cols.city[city]! });
+      expect(market).toBeGreaterThan(0);
+      const before = w.sides.stock[resourceIndex('wealth')]!;
+      for (let i = 0; i < MIN; i++) step(w);
+      return Math.round((w.sides.stock[resourceIndex('wealth')]! - before) / 1000);
+    };
+    expect(income('normal')).toBe(60);
+    expect(income('easy')).toBe(Math.floor((60 * DIFFICULTIES.easy.incomeMilli) / 1000));
+    expect(income('hard')).toBe(Math.floor((60 * DIFFICULTIES.hard.incomeMilli) / 1000));
+  });
+
+  it('verifies a recorded match played at a difficulty', () => {
+    const setup = { seed: 5, playerCount: 4, unitsPerSide: 0, difficulties: ['normal', 'hard', 'hard', 'hard'] as const };
+    const { world: w } = createMatch(setup);
+    const rec = new ReplayRecorder(setup);
+    const ais = createOpponents([1, 2, 3], 4, DEFAULT_AI, 'hard');
+    for (let i = 0; i < 600; i++) {
+      for (const ai of ais) for (const cmd of ai.think(w)) rec.record(w.tick, submitCommand(w, ai.player, cmd));
+      if (w.tick % 100 === 0) rec.checkpoint(w);
+      step(w);
+    }
+    expect(verifyReplay(rec.finish(w)).ok).toBe(true);
   }, 60_000);
 });

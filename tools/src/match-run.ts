@@ -6,7 +6,7 @@
  * stops at the first victory or at the time limit plus a minute. The replay
  * is recorded and re-verified from scratch.
  *
- * Usage: pnpm match -- [--seed 1] [--side0 passive|scripted] [--war 9]
+ * Usage: pnpm match -- [--seed 1] [--side0 passive|scripted] [--war 9] [easy|normal|hard]
  *   --war: minute at which the opponents declare war (default from the script)
  * Writes details to tools/out/match-run.json and the replay to tools/out/replays/.
  */
@@ -28,12 +28,13 @@ const warMinute = intArg(argv, 'war', Math.floor(DEFAULT_AI.warAtTick / (TICK_RA
 const TICKS_PER_MIN = TICK_RATE * 60;
 const PLAYERS = 4;
 
-const setup = { seed, playerCount: PLAYERS, unitsPerSide: 0 };
+const difficulty = (['easy', 'normal', 'hard'] as const).find((d) => argv.includes(d)) ?? 'normal';
+const setup = { seed, playerCount: PLAYERS, unitsPerSide: 0, difficulties: Array.from({ length: PLAYERS }, (_, p) => (p === 0 ? ('normal' as const) : difficulty)) };
 const { world } = createMatch(setup);
 const recorder = new ReplayRecorder(setup);
 const options = { ...DEFAULT_AI, warAtTick: warMinute * TICKS_PER_MIN };
 // Same opponents as in the browser; a scripted side 0 declares war last.
-const ais = createOpponents(side0 === 'scripted' ? [1, 2, 3, 0] : [1, 2, 3], PLAYERS, options);
+const ais = createOpponents(side0 === 'scripted' ? [1, 2, 3, 0] : [1, 2, 3], PLAYERS, options, difficulty);
 
 function military(w: World, p: number): number {
   let n = 0;

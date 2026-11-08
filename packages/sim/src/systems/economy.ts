@@ -88,7 +88,7 @@ function applyIncome(w: World): void {
   const sides = w.sides;
   for (let p = 0; p < w.playerCount; p++) {
     for (let r = 0; r < RESOURCE_COUNT; r++) {
-      const perMin = cappedRate(w, raw, p, r);
+      const perMin = Math.floor((cappedRate(w, raw, p, r) * sides.incomeMilli[p]!) / 1000);
       if (perMin === 0) continue;
       const i = p * RESOURCE_COUNT + r;
       // milli per tick = perMin * 1000 / 1200; keep the remainder exactly.

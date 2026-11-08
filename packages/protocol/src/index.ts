@@ -384,6 +384,8 @@ export interface StartMessage {
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
   readonly scenario?: 'unrest';
+  /** The opponents' difficulty; omitted = Normal. */
+  readonly difficulty?: 'easy' | 'normal' | 'hard';
 }
 
 export interface CommandMessage {
@@ -426,6 +428,8 @@ export interface MatchSetup {
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
   readonly scenario?: 'unrest';
+  /** Difficulty per side, by side index; missing sides are Normal. */
+  readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
 }
 
 /** A scheduled command plus the tick it was issued on. */
