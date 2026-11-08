@@ -13,7 +13,8 @@
     "replay": "tsx src/replay.ts",
     "determinism:fixture": "tsx src/determinism-fixture.ts",
     "economy": "tsx src/economy-run.ts",
-    "match": "tsx src/match-run.ts"
+    "match": "tsx src/match-run.ts",
+    "ai-matches": "tsx src/ai-matches.ts"
   },
   "dependencies": {
     "@truce-or-war/ai": "workspace:*",

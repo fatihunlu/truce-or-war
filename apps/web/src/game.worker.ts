@@ -5,7 +5,7 @@
  */
 import { FOG_INTERVAL_TICKS, validateContent } from '@truce-or-war/content';
 import { ENT_STRIDE, TICK_MS, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
-import { DEFAULT_SCRIPTED, createOpponents, type ScriptedOpponent } from '@truce-or-war/ai';
+import { DEFAULT_AI, createOpponents, type AiPlayer } from '@truce-or-war/ai';
 import {
   ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, step, submitCommand, writeRenderSnapshot, type World,
 } from '@truce-or-war/sim';
@@ -28,7 +28,7 @@ const DIGEST_TICKS = 5;
 const TERRITORY_TICKS = 10;
 
 let world: World | null = null;
-let opponents: ScriptedOpponent[] = [];
+let opponents: AiPlayer[] = [];
 let recorder: ReplayRecorder | null = null;
 let inspected = 0;
 let territorySum = -1;
@@ -114,10 +114,10 @@ scope.onmessage = (e) => {
   switch (msg.type) {
     case 'start': {
       reveal = msg.revealMap;
-      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation, ...(msg.scenario ? { scenario: msg.scenario } : {}) };
+      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation, ...(msg.scenario ? { scenario: msg.scenario } : {}), ...(msg.difficulty ? { difficulties: Array.from({ length: PLAYERS }, (_, p) => (p === HUMAN ? 'normal' as const : msg.difficulty!)) } : {}) };
       const w = createMatch(setup).world;
-      const options = msg.warMinute === undefined ? DEFAULT_SCRIPTED : { ...DEFAULT_SCRIPTED, warAtTick: msg.warMinute * 60 * 20 };
-      opponents = msg.opponents ? createOpponents(Array.from({ length: PLAYERS - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), PLAYERS, options) : [];
+      const options = msg.warMinute === undefined ? DEFAULT_AI : { ...DEFAULT_AI, warAtTick: msg.warMinute * 60 * 20 };
+      opponents = msg.opponents ? createOpponents(Array.from({ length: PLAYERS - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), PLAYERS, options, msg.difficulty ?? 'normal') : [];
       recorder = new ReplayRecorder(setup);
       world = w;
       const tiles = w.terrain.tiles.slice();

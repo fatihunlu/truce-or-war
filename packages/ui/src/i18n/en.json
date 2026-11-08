@@ -388,12 +388,78 @@
     "attack": "attack",
     "speed": "speed"
   },
+  "difficulty": {
+    "easy": {
+      "name": "Easy"
+    },
+    "normal": {
+      "name": "Normal"
+    },
+    "hard": {
+      "name": "Hard"
+    }
+  },
   "diplomacy": {
     "title": "Relations",
     "war": "At war",
     "declareWar": "Declare war",
     "confirm": "Confirm war",
-    "neutralHint": "Neutral: neither side can attack the other until war is declared"
+    "neutralHint": "Neutral: neither side can attack the other until war is declared",
+    "neutral": "Neutral",
+    "alliance": "Allied",
+    "trading": "Trade",
+    "panelTitle": "Diplomacy",
+    "key": "Open diplomacy (O)",
+    "score": "Relation",
+    "accept": "Accept",
+    "decline": "Decline",
+    "proposePeace": "Propose peace",
+    "proposeAlliance": "Propose alliance",
+    "proposeTrade": "Propose trade",
+    "cancelTrade": "Cancel trade",
+    "breakAlliance": "Break alliance",
+    "confirmBreak": "Confirm betrayal",
+    "peaceHint": "Offer to end the war",
+    "allianceHint": "Allies share vision, suffer no attrition on each other's land and can build there",
+    "tradeHint": "A trade pact pays both sides Wealth until war starts",
+    "cancelTradeHint": "Ends the Wealth from this pact and costs a little goodwill",
+    "breakHint": "Costs trust with this side and with every other side",
+    "lastAnswer": "Your {{offer}} offer: {{reason}}",
+    "offer": {
+      "peace": "{{side}} offers peace.",
+      "alliance": "{{side}} offers an alliance.",
+      "trade": "{{side}} offers a trade pact."
+    },
+    "waiting": {
+      "peace": "Peace offered, waiting for an answer.",
+      "alliance": "Alliance offered, waiting for an answer.",
+      "trade": "Trade offered, waiting for an answer."
+    },
+    "kind": {
+      "peace": "peace",
+      "alliance": "alliance",
+      "trade": "trade"
+    },
+    "reason": {
+      "accepted": "accepted",
+      "refused": "refused",
+      "noAnswer": "no answer",
+      "lowTrust": "refused, they do not trust you",
+      "tooStrong": "refused, they feel strong enough to go on",
+      "tooWeak": "refused, you are too weak to be worth it",
+      "noBenefit": "refused, they see nothing to gain"
+    },
+    "invalid": "Not possible",
+    "cooldown": "Too soon: wait a moment",
+    "pending": "An offer is already waiting",
+    "notAtWar": "You are not at war",
+    "atWar": "Not while at war",
+    "alreadyAllied": "Already allied",
+    "alreadyTrading": "Already trading",
+    "allied": "Break the alliance first",
+    "alreadyAtWar": "Already at war",
+    "notAllied": "Not allied",
+    "notTrading": "No trade pact"
   },
   "victory": {
     "territoryShare": "Territory",
@@ -484,6 +550,12 @@
       "unrest": "A city is in unrest.",
       "revolt": "A city is in revolt!"
     },
+    "peace": "Peace with {{side}}.",
+    "alliance": "You are now allied with {{side}}.",
+    "allianceEnded": "The alliance with {{side}} has ended.",
+    "trade": "Trade pact with {{side}}.",
+    "tradeEnded": "The trade pact with {{side}} has ended.",
+    "answer": "{{side}} on your {{offer}} offer: {{reason}}.",
     "cityIndependent": "A city broke away after an unresolved revolt.",
     "policeOnDuty": "Police officers are on duty in a city.",
     "war": "{{side}} is now at war with you.",

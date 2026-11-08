@@ -8,6 +8,7 @@ import { BUILDING_KINDS, FOG_INTERVAL_TICKS, UNIT_KINDS } from '@truce-or-war/co
 import { C_BUILDING, C_OWNED, C_POSITION } from '../ecs/columns.js';
 import { FX_SHIFT } from '../math/fixed.js';
 import type { World } from '../world.js';
+import { allied } from './diplomacy.js';
 
 export interface FogState {
   readonly words: number;
@@ -48,6 +49,21 @@ function setBits(bits: Uint32Array, width: number, y: number, x0: number, x1: nu
   }
 }
 
+/** Allies see what each other's own units and buildings see (not what their other allies see). */
+function shareAlliedVision(w: World): void {
+  const fog = w.fog;
+  let own: Uint32Array[] | null = null;
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let q = 0; q < w.playerCount; q++) {
+      if (!allied(w.sides, p, q)) continue;
+      own ??= fog.visible.map((v) => v.slice());
+      const from = own[q]!;
+      const to = fog.visible[p]!;
+      for (let i = 0; i < fog.words; i++) to[i] = to[i]! | from[i]!;
+    }
+  }
+}
+
 /** Recomputes every side's visibility now. */
 export function recomputeFog(w: World): void {
   const fog = w.fog;
@@ -74,6 +90,7 @@ export function recomputeFog(w: World): void {
       setBits(bits, width, y, Math.max(0, cx - hw), Math.min(width - 1, cx + hw));
     }
   }
+  shareAlliedVision(w);
   for (let p = 0; p < w.playerCount; p++) {
     const v = fog.visible[p]!;
     const e = fog.explored[p]!;

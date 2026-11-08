@@ -6,6 +6,7 @@ import { AGES, BUILDING_KINDS, POLICE, RESEARCH, RESOURCE_COUNT, REVOLT, TECHS, 
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { atWar } from './sides.js';
+import { allied, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, trading } from './systems/diplomacy.js';
 import { batchSize } from './units/stats.js';
 import { checkAdvance, techStatus, techTally } from './systems/research.js';
 import { territoryCounts } from './systems/territory.js';
@@ -169,7 +170,20 @@ function sideInfos(w: World, player: number): SideInfo[] {
   return Array.from({ length: w.playerCount }, (_, p) => ({
     player: p,
     nation: w.sides.nation[p]!,
-    relation: p === player ? ('self' as const) : atWar(w.sides, player, p) ? ('war' as const) : ('neutral' as const),
+    relation: p === player ? ('self' as const) : atWar(w.sides, player, p) ? ('war' as const) : allied(w.sides, player, p) ? ('alliance' as const) : ('neutral' as const),
+    relationScore: p === player ? 0 : relationScore(w.sides, player, p),
+    trading: trading(w.sides, player, p),
+    incoming: pendingProposal(w.sides, p, player),
+    outgoing: pendingProposal(w.sides, player, p),
+    answer: lastAnswer(w.sides, player, p),
+    actions: {
+      declareWar: checkDeclareWar(w, player, p),
+      peace: checkProposal(w, player, p, 'peace'),
+      alliance: checkProposal(w, player, p, 'alliance'),
+      trade: checkProposal(w, player, p, 'trade'),
+      breakAlliance: checkBreakAlliance(w, player, p),
+      cancelTrade: checkCancelTrade(w, player, p),
+    },
     age: w.sides.age[p]!,
     tiles: tiles[p] ?? 0,
     score: scoreOf(w, p, tiles[p]),

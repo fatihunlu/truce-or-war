@@ -1,5 +1,5 @@
 /**
- * Deterministic AI. M3 ships a scripted opponent; the utility AI with its
- * managers replaces it in M5.
+ * Deterministic AI: one player built from managers that score their options.
  */
-export { DEFAULT_SCRIPTED, ScriptedOpponent, WAR_STAGGER_TICKS, createOpponents, type ScriptedOptions } from './scripted.js';
+export { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
+export type { AiOptions } from './context.js';

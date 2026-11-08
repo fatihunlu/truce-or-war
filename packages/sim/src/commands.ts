@@ -6,7 +6,7 @@
  * (dead or foreign units) are ignored, so humans and the AI share one path
  * and neither can bypass the rules.
  */
-import { RESOURCE_COUNT, UNIT_KINDS } from '@truce-or-war/content';
+import { ANSWER_REASONS, PROPOSALS, RESOURCE_COUNT, UNIT_KINDS } from '@truce-or-war/content';
 import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
 import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
@@ -15,7 +15,8 @@ import { releaseNav } from './nav/orders.js';
 import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandMove } from './systems/combat.js';
 import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
 import { checkPlacement } from './buildings/placement.js';
-import { MILLI, RELATION_WAR, addStockMilli, pay, refund, setRelation, terracedCost } from './sides.js';
+import { MILLI, addStockMilli, pay, refund, terracedCost } from './sides.js';
+import { breakAlliance, cancelTrade, declareWar, propose, respondProposal } from './systems/diplomacy.js';
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
@@ -128,7 +129,19 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       }
       return;
     case 'declareWar':
-      if (Number.isInteger(cmd.target) && cmd.target >= 0 && cmd.target < w.playerCount && cmd.target !== player) setRelation(w.sides, player, cmd.target, RELATION_WAR);
+      declareWar(w, player, cmd.target);
+      return;
+    case 'propose':
+      propose(w, player, cmd.target, cmd.proposal);
+      return;
+    case 'respondProposal':
+      respondProposal(w, player, cmd.target, cmd.accept, cmd.reason);
+      return;
+    case 'breakAlliance':
+      breakAlliance(w, player, cmd.target);
+      return;
+    case 'cancelTrade':
+      cancelTrade(w, player, cmd.target);
       return;
     case 'stop':
       for (const slot of ownedUnitSlots(w, player, cmd.units)) {
@@ -187,7 +200,7 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, grantResources: 18 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, grantResources: 18, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -200,6 +213,9 @@ export function encodeCommand(cmd: Command, out: number[]): void {
   else if (cmd.kind === 'setSmartCitizens') out.push(cmd.enabled ? 1 : 0);
   else if (cmd.kind === 'research') out.push(cmd.building, cmd.tech);
   else if (cmd.kind === 'upgradePolice') out.push(cmd.building);
+  else if (cmd.kind === 'propose') out.push(cmd.target, PROPOSALS.indexOf(cmd.proposal));
+  else if (cmd.kind === 'respondProposal') out.push(cmd.target, cmd.accept ? 1 : 0, cmd.reason ? ANSWER_REASONS.indexOf(cmd.reason) + 1 : 0);
+  else if (cmd.kind === 'breakAlliance' || cmd.kind === 'cancelTrade') out.push(cmd.target);
 }
 
 /** Decodes one command starting at `at`; returns it and the next offset. */
@@ -225,6 +241,13 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.cancelTrain) return [{ kind: 'cancelTrain', units, building: data[p]!, index: data[p + 1]! }, p + 2];
   if (code === KIND_CODES.setSmartCitizens) return [{ kind: 'setSmartCitizens', units, enabled: data[p] === 1 }, p + 1];
   if (code === KIND_CODES.research) return [{ kind: 'research', units, building: data[p]!, tech: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.propose) return [{ kind: 'propose', units, target: data[p]!, proposal: PROPOSALS[data[p + 1]!]! }, p + 2];
+  if (code === KIND_CODES.respondProposal) {
+    const reason = ANSWER_REASONS[data[p + 2]! - 1];
+    return [{ kind: 'respondProposal', units, target: data[p]!, accept: data[p + 1] === 1, ...(reason ? { reason } : {}) }, p + 3];
+  }
+  if (code === KIND_CODES.breakAlliance) return [{ kind: 'breakAlliance', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.cancelTrade) return [{ kind: 'cancelTrade', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.grantResources) return [{ kind: 'grantResources', units }, p];
   if (code === KIND_CODES.upgradePolice) return [{ kind: 'upgradePolice', units, building: data[p]! }, p + 1];
   if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units }, p];

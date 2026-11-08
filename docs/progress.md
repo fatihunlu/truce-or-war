@@ -1,9 +1,20 @@
 # Progress
 
-**Current milestone:** M4, culture, stability and police. Complete and waiting for the owner's gate approval (branch `m4/culture-stability-police`).
+**Current milestone:** M5, diplomacy and AI. Complete and waiting for the owner's gate approval (branch `m5/diplomacy-and-ai`).
+**M4:** approved by the owner on 2026-11-08 (PR #5 merged into `develop`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
 **M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
+
+## M5 plan
+
+1. [x] `relations`: relation scores (-100 to +100), Alliance state, trade flag, cooldowns, and commands for peace, alliance and trade.
+2. [x] `alliance-and-trade`: shared vision, no attrition between allies, building on allied land, trade Wealth, trade ending at war.
+3. [x] `diplomacy-ui`: diplomacy panel, proposals, responses with reasons, event feed.
+4. [x] `ai-managers`: utility AI with economy, expansion, research, military, stability and police managers; replaces the M3 script; state kept in snapshots.
+5. [x] `ai-diplomacy`: the AI proposes and answers, by balance of power and past behaviour, with reason codes.
+6. [x] `difficulty`: Easy, Normal, Hard on the same code (decision frequency, scouting, resource advantage).
+7. [x] `match-runner`: parallel headless matches, metrics report, 100 matches, Hard vs Normal, tuning, gate report.
 
 ## M4 plan
 
@@ -37,7 +48,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** the owner verifies the M4 gate (below) and merges the PR into `develop`. Then M5, diplomacy and AI.
+**Next step:** the owner verifies the M5 gate (below) and merges the PR into `develop`. Then M6, demo and launch preparation.
 
 ## Known issues
 
@@ -48,14 +59,79 @@
 - Enemy buildings are shown only while in sight (no "last seen" memory yet).
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 18 ms (decision 0009). Average is far below budget.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
-- The scripted opponents keep a little memory outside the sim state (decision 0026). Save and load (M6) will need the M5 AI to keep its state in snapshots.
+- The AI keeps a little memory outside the sim state, on purpose: replays do not run the AI. `AiPlayer.saveMemory` and `loadMemory` exist for save and load in M6.
 - Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
 - New unit kinds use placeholder shapes until the M6 assets.
-- The scripted opponents sometimes demolish a stalled construction site and place it again, which can hold up the rest of their build order (seen on seed 1). The M5 AI replaces this script.
+- The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
 - Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
+- Most AI matches run to the 30-minute limit and end by score (84 of 100). See the M5 gate report.
+- Long tests hit the 5 s default timeout on CI and on a machine under load (seen in M5). The limit is now 60 s in `vitest.config.ts`.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
+
+## M5 gate report
+
+### 1. What was completed
+
+All seven planned pieces, one commit each, on `m5/diplomacy-and-ai`. Decisions 0032 and 0033 record the design.
+- **Relations:** scores from -100 to +100, Neutral, War and Alliance, trade pacts, offers that lapse, and cooldowns against spam.
+- **Alliance and trade:** shared vision, no attrition between allies, building on allied land, Wealth from trade, trade ending at war.
+- **Diplomacy UI:** a panel on **O**, offers with Accept and Decline in the match panel, answers with reasons, event messages.
+- **AI managers:** economy, building and expansion, research, military, police and diplomacy, scoring their options. The M3 script is gone.
+- **AI diplomacy:** answers by balance of power and past behaviour, with a stated reason; makes offers; chooses its own wars. Minutes 10, 14 and 18 are now the earliest it may choose war.
+- **Difficulty:** Easy, Normal and Hard on the same code, by decision frequency, scouts and income. `?difficulty=` until the M6 menu.
+- **Match runner:** `pnpm ai-matches`, parallel, with a metrics report.
+
+### 2. Evidence (development machine, 2026-11-08)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass.
+- `pnpm test`: 379 tests in 32 files pass. `pnpm test:determinism`: 21 tests pass. `pnpm test:e2e`: 7/7. `pnpm test:determinism:browsers`: 3/3 (Chromium, Firefox, WebKit).
+- `pnpm bench` (500 units): 1.34 ms average tick, max 13.2 ms.
+- **100 AI versus AI matches** (`pnpm ai-matches -- --n 100 --seed 1`): 100 finished, 0 crashes or lockups; 10 replays re-verified with no mismatch.
+- **Hard versus Normal, mirrored 1v1** (`--n 50 --seed 1000 --mirror`, 100 games, sides swapped on each map): Hard won 83 (83%).
+- **The AI plays every system**, per four-side match on average:
+  - culture: 6.1 Culture Centers and 2,523 Culture gathered;
+  - police: 4.8 stations and 0.5 upgrades;
+  - diplomacy: 6.8 trade pacts, 3.0 alliances, 1.7 peaces, 2.7 war declarations, and refusals with reasons.
+- **Length:** 29.6 minutes on average, shortest 22.5, longest 30.0. 84 matches ended by score and 16 by capital.
+- **Ages:** Classical at minute 6.4 by 100% of sides, Medieval at 13.3 by 95%, Gunpowder at 23.6 by 70%. The targets are 5, 12 and 20.
+- **Speed:** 0.69 ms average per tick, simulation and AI together, with 21 matches running at once.
+
+### 3. How to try it
+
+```
+pnpm dev                     # open the printed URL
+```
+
+1. Play a normal match. From minute 2, offers arrive in the top-left list. Press **O** for the diplomacy panel.
+2. Accept a trade, then offer an alliance a while later. Trade raises trust, and trust opens the alliance.
+3. Offer an alliance too early, or after declaring war, and read the reason you get back.
+4. Break an alliance and watch the other sides' relation scores drop.
+5. Compare levels: `?difficulty=easy` and `?difficulty=hard`.
+6. Headless: `pnpm ai-matches -- --n 20 --seed 1`, and `--mirror` for Hard versus Normal.
+
+### 4. What the owner must verify
+
+- [ ] Diplomacy decisions matter in a 4-side match.
+- [ ] CI passes on the PR.
+
+### 5. Usage
+
+Usage on Pro: please add what `/usage` showed for M5 to `docs/budget.md`.
+
+### 6. Deviations, risks, decisions
+
+- **Most matches end by score at the time limit** (84 of 100). The average length meets the gate only because the limit stops the match; sides rarely finish each other off. Limiting each AI to one ally raised wars from 1.9 to 2.7 per match but did not change this. Mirrored 1v1 games all end by score, so Hard's 83% mostly reflects its economy. This is the main balance question for your playtest.
+- **Revolts are rare in AI matches:** 4 of 100 matches had one, and no city went independent, because the AI seldom holds conquered cities under pressure.
+- **Ages are about 1-3 minutes behind their targets.**
+- **Balance of power uses the public score,** so the AI obeys fog.
+- **Hard's better scouting is more scouts,** and it still obeys fog.
+- **All numbers** are first guesses to tune with your playtest.
+
+### 7. Proposed next step
+
+After approval: M6, demo and launch preparation, starting with save and load and the main menu. If matches feel too passive, tune AI aggression first.
 
 ## M4 gate report
 
@@ -116,8 +192,8 @@ pnpm dev                     # open the printed URL, then add ?scenario=unrest&n
 
 ### 4. What the owner must verify
 
-- [ ] Police and army create a real strategic choice. If not, I propose changes before M5.
-- [ ] CI passes on the PR.
+- [x] Police and army create a real strategic choice (owner approved and merged PR #5, 2026-11-08).
+- [x] CI passes on the PR.
 
 ### 5. Usage
 

@@ -37,6 +37,7 @@ const flags = {
   nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
   warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
   scenario: params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
+  difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
 };
 
 const STATS_INTERVAL_MS = 250;
@@ -112,7 +113,7 @@ async function start(): Promise<void> {
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}) });
+  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
   const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
@@ -148,6 +149,10 @@ async function start(): Promise<void> {
   hudActions.advanceAge = () => command({ kind: 'advanceAge', units: [] });
   hudActions.cancelAdvance = () => command({ kind: 'cancelAdvance', units: [] });
   hudActions.declareWar = (side) => command({ kind: 'declareWar', units: [], target: side });
+  hudActions.propose = (side, proposal) => command({ kind: 'propose', units: [], target: side, proposal });
+  hudActions.respond = (side, accept) => command({ kind: 'respondProposal', units: [], target: side, accept });
+  hudActions.breakAlliance = (side) => command({ kind: 'breakAlliance', units: [], target: side });
+  hudActions.cancelTrade = (side) => command({ kind: 'cancelTrade', units: [], target: side });
   hudActions.attackMoveMode = () => input.toggleAttackMove();
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();

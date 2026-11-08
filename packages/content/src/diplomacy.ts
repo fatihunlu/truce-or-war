@@ -1,0 +1,70 @@
+/**
+ * Diplomacy settings. All numbers are our own initial values, tuned through
+ * testing. Relation scores run from -100 to +100.
+ */
+
+/** Difficulty. The same AI code on every level: only these numbers differ. */
+export type DifficultyId = 'easy' | 'normal' | 'hard';
+
+export interface DifficultyConfig {
+  readonly nameKey: string;
+  /** Ticks between AI decisions. */
+  readonly thinkEveryTicks: number;
+  /** The side's income, per mille (applied after the commerce limit). */
+  readonly incomeMilli: number;
+  /** Scouts the AI keeps exploring. It still sees only what its units see. */
+  readonly scouts: number;
+}
+
+export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyConfig>> = {
+  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1 },
+  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1 },
+  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3 },
+};
+
+/** What one side can offer another. Order is the stored index. Append only. */
+export const PROPOSALS = ['peace', 'alliance', 'trade'] as const;
+export type ProposalKind = (typeof PROPOSALS)[number];
+
+/** Why an offer ended as it did. Order is the stored index. Append only. */
+export const ANSWER_REASONS = ['accepted', 'refused', 'noAnswer', 'lowTrust', 'tooStrong', 'tooWeak', 'noBenefit'] as const;
+export type AnswerReason = (typeof ANSWER_REASONS)[number];
+
+export interface DiplomacyConfig {
+  /** A proposal nobody answers lapses after this long. */
+  readonly proposalTicks: number;
+  /** After proposing, the same side waits this long before proposing to that side again. */
+  readonly proposalCooldownTicks: number;
+  /** After war, peace, an alliance or a broken alliance, the pair waits this long before the next such step. */
+  readonly stateCooldownTicks: number;
+  /** Wealth per minute each side gets from each trade pact (within its commerce limit). */
+  readonly tradeWealthPerMin: number;
+  /** Score change between the two sides. */
+  readonly warScore: number;
+  readonly peaceScore: number;
+  readonly allianceScore: number;
+  readonly tradeScore: number;
+  readonly cancelTradeScore: number;
+  readonly breakAllianceScore: number;
+  /** Score change between the side acting and every other side. */
+  readonly warOthersScore: number;
+  /** ...instead of `warOthersScore`, for sides allied with the victim. */
+  readonly warAllyOfTargetScore: number;
+  readonly breakAllianceOthersScore: number;
+}
+
+export const DIPLOMACY: DiplomacyConfig = {
+  proposalTicks: 600,
+  proposalCooldownTicks: 1200,
+  stateCooldownTicks: 1200,
+  tradeWealthPerMin: 40,
+  warScore: -30,
+  peaceScore: 10,
+  allianceScore: 20,
+  tradeScore: 10,
+  cancelTradeScore: -5,
+  breakAllianceScore: -40,
+  warOthersScore: -5,
+  warAllyOfTargetScore: -15,
+  breakAllianceOthersScore: -15,
+};

@@ -6,6 +6,7 @@
 import { BUILDING_KINDS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
 import { forEachInRadius } from '../map/terrain.js';
 import { canAfford } from '../sides.js';
+import { allied } from '../systems/diplomacy.js';
 import type { World } from '../world.js';
 import { buildingPrice } from './buildings.js';
 import { cityRulesFor } from './cities.js';
@@ -49,7 +50,7 @@ export function checkPlacement(w: World, player: number, kind: number, tx: numbe
       const i = y * width + x;
       // Grid cost 0 = impassable terrain or another building.
       if (w.nav.grid.cost[i] === 0) return fail('place.blocked');
-      if (w.territory[i] !== player) return fail('place.notOwnTerritory');
+      if (w.territory[i] !== player && !allied(w.sides, player, w.territory[i]!)) return fail('place.notOwnTerritory');
       if ((w.terrain.tiles[i]! & TILE_MINE_SITE) !== 0) mineSite = true;
     }
   }

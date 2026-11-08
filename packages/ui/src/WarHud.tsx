@@ -70,35 +70,131 @@ function costOf(cost: Partial<Record<string, number>>): number[] {
 
 /* --------------------------------------------------------------- panels */
 
-function Diplomacy({ e }: { e: DigestMessage }) {
-  const [confirm, setConfirm] = useState(-1);
+function RelationTag({ s }: { s: SideInfo }) {
+  if (s.relation === 'war') return <span className="tow-tag tow-war">{t('diplomacy.war')}</span>;
+  if (s.relation === 'alliance') return <span className="tow-tag tow-ally">{t('diplomacy.alliance')}</span>;
+  return <span className="tow-tag">{t('diplomacy.neutral')}</span>;
+}
+
+/** An offer waiting for the player's answer. */
+function IncomingOffer({ s }: { s: SideInfo }) {
+  if (!s.incoming) return null;
   return (
-    <div className="tow-diplomacy" data-testid="diplomacy">
+    <div className="tow-offer" data-testid={`offer-${s.player}`}>
+      <div>{t(`diplomacy.offer.${s.incoming}`, { side: sideName(s) })}</div>
+      <div className="tow-buttons">
+        <button type="button" data-testid={`accept-${s.player}`} onClick={() => hudActions.respond?.(s.player, true)}>
+          {t('diplomacy.accept')}
+        </button>
+        <button type="button" data-testid={`decline-${s.player}`} onClick={() => hudActions.respond?.(s.player, false)}>
+          {t('diplomacy.decline')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The compact list in the match panel: who stands where, and offers to answer. */
+function Relations({ e }: { e: DigestMessage }) {
+  return (
+    <div className="tow-diplomacy" data-testid="relations">
       {e.sides
         .filter((s) => s.relation !== 'self')
         .map((s) => (
-          <div key={s.player} className="tow-row tow-side">
-            <span>{sideName(s)}</span>
-            {s.relation === 'war' ? (
-              <span className="tow-tag tow-war">{t('diplomacy.war')}</span>
-            ) : confirm === s.player ? (
-              <button
-                type="button"
-                className="tow-danger"
-                data-testid={`confirm-war-${s.player}`}
-                onClick={() => {
-                  hudActions.declareWar?.(s.player);
-                  setConfirm(-1);
-                }}
-              >
-                {t('diplomacy.confirm')}
-              </button>
-            ) : (
-              <button type="button" data-testid={`declare-war-${s.player}`} title={t('diplomacy.neutralHint')} onClick={() => setConfirm(s.player)}>
-                {t('diplomacy.declareWar')}
-              </button>
-            )}
+          <div key={s.player}>
+            <div className="tow-row tow-side">
+              <span>{sideName(s)}</span>
+              <span>
+                {s.trading && <span className="tow-tag">{t('diplomacy.trading')}</span>}
+                <RelationTag s={s} />
+              </span>
+            </div>
+            <IncomingOffer s={s} />
           </div>
+        ))}
+    </div>
+  );
+}
+
+function Action({ id, code, label, hint, onClick, danger }: { id: string; code: string; label: string; hint: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button type="button" className={danger ? 'tow-danger' : ''} data-testid={id} disabled={code !== 'ok'} title={code === 'ok' ? hint : t(code)} onClick={onClick}>
+      {label}
+    </button>
+  );
+}
+
+function SideDiplomacy({ s }: { s: SideInfo }) {
+  // War and betrayal take a second click.
+  const [confirm, setConfirm] = useState<'war' | 'break' | null>(null);
+  const a = s.actions;
+  const p = s.player;
+  return (
+    <div className="tow-dip-side" data-testid={`side-${p}`}>
+      <div className="tow-row">
+        <span className="tow-panel-title">{sideName(s)}</span>
+        <span>
+          {s.trading && <span className="tow-tag">{t('diplomacy.trading')}</span>}
+          <RelationTag s={s} />
+        </span>
+      </div>
+      <div className="tow-row tow-hint">
+        <span>{t('diplomacy.score')}</span>
+        <span data-testid={`score-${p}`}>{formatNumber(s.relationScore)}</span>
+      </div>
+      <div className="tow-meter tow-meter-center">
+        <span className="tow-meter-fill" style={{ left: `${Math.min(50, 50 + s.relationScore / 2)}%`, width: `${Math.abs(s.relationScore) / 2}%`, background: s.relationScore >= 0 ? '#8ee59a' : '#e8675e' }} />
+      </div>
+      {s.outgoing && <div className="tow-hint">{t(`diplomacy.waiting.${s.outgoing}`)}</div>}
+      {s.answer && (
+        <div className="tow-hint" data-testid={`answer-${p}`}>
+          {t('diplomacy.lastAnswer', { offer: t(`diplomacy.kind.${s.answer.proposal}`), reason: t(`diplomacy.reason.${s.answer.reason}`) })}
+        </div>
+      )}
+      <IncomingOffer s={s} />
+      <div className="tow-buttons">
+        {s.relation === 'war' && <Action id={`propose-peace-${p}`} code={a.peace} label={t('diplomacy.proposePeace')} hint={t('diplomacy.peaceHint')} onClick={() => hudActions.propose?.(p, 'peace')} />}
+        {s.relation === 'neutral' &&
+          (confirm === 'war' ? (
+            <button type="button" className="tow-danger" data-testid={`confirm-war-${p}`} onClick={() => { hudActions.declareWar?.(p); setConfirm(null); }}>
+              {t('diplomacy.confirm')}
+            </button>
+          ) : (
+            <Action id={`declare-war-${p}`} code={a.declareWar} label={t('diplomacy.declareWar')} hint={t('diplomacy.neutralHint')} onClick={() => setConfirm('war')} />
+          ))}
+        {s.relation === 'neutral' && <Action id={`propose-alliance-${p}`} code={a.alliance} label={t('diplomacy.proposeAlliance')} hint={t('diplomacy.allianceHint')} onClick={() => hudActions.propose?.(p, 'alliance')} />}
+        {s.relation === 'alliance' &&
+          (confirm === 'break' ? (
+            <button type="button" className="tow-danger" data-testid={`confirm-break-${p}`} onClick={() => { hudActions.breakAlliance?.(p); setConfirm(null); }}>
+              {t('diplomacy.confirmBreak')}
+            </button>
+          ) : (
+            <Action id={`break-alliance-${p}`} code={a.breakAlliance} label={t('diplomacy.breakAlliance')} hint={t('diplomacy.breakHint')} onClick={() => setConfirm('break')} />
+          ))}
+        {s.relation !== 'war' &&
+          (s.trading ? (
+            <Action id={`cancel-trade-${p}`} code={a.cancelTrade} label={t('diplomacy.cancelTrade')} hint={t('diplomacy.cancelTradeHint')} onClick={() => hudActions.cancelTrade?.(p)} />
+          ) : (
+            <Action id={`propose-trade-${p}`} code={a.trade} label={t('diplomacy.proposeTrade')} hint={t('diplomacy.tradeHint')} onClick={() => hudActions.propose?.(p, 'trade')} />
+          ))}
+      </div>
+    </div>
+  );
+}
+
+function DiplomacyPanel({ e }: { e: DigestMessage }) {
+  return (
+    <div className="tow-modal tow-modal-small" data-testid="diplomacy">
+      <div className="tow-modal-head">
+        <span className="tow-panel-title">{t('diplomacy.panelTitle')}</span>
+        <button type="button" data-testid="close-diplomacy" onClick={() => gameStore.setState({ modal: null })}>
+          {t('hud.close')}
+        </button>
+      </div>
+      {e.sides
+        .filter((s) => s.relation !== 'self')
+        .map((s) => (
+          <SideDiplomacy key={s.player} s={s} />
         ))}
     </div>
   );
@@ -141,7 +237,10 @@ function MatchPanel({ e }: { e: DigestMessage }) {
         </div>
       )}
       <div className="tow-subtitle">{t('diplomacy.title')}</div>
-      <Diplomacy e={e} />
+      <Relations e={e} />
+      <button type="button" data-testid="open-diplomacy" title={t('diplomacy.key')} onClick={() => gameStore.setState({ modal: 'diplomacy' })}>
+        {t('diplomacy.panelTitle')}
+      </button>
       <VictoryProgress e={e} />
     </div>
   );
@@ -429,7 +528,16 @@ function EventFeed({ e }: { e: DigestMessage }) {
     for (const s of e.sides) {
       const before = p.sides.find((x) => x.player === s.player);
       if (!before) continue;
-      if (before.relation === 'neutral' && s.relation === 'war') add.push(t('event.war', { side: sideName(s) }));
+      if (before.relation !== 'war' && s.relation === 'war') add.push(t('event.war', { side: sideName(s) }));
+      if (before.relation === 'war' && s.relation === 'neutral') add.push(t('event.peace', { side: sideName(s) }));
+      if (before.relation !== 'alliance' && s.relation === 'alliance') add.push(t('event.alliance', { side: sideName(s) }));
+      if (before.relation === 'alliance' && s.relation !== 'alliance') add.push(t('event.allianceEnded', { side: sideName(s) }));
+      if (!before.trading && s.trading) add.push(t('event.trade', { side: sideName(s) }));
+      if (before.trading && !s.trading) add.push(t('event.tradeEnded', { side: sideName(s) }));
+      if (!before.incoming && s.incoming) add.push(t(`diplomacy.offer.${s.incoming}`, { side: sideName(s) }));
+      if (s.answer && s.answer.seq !== before.answer?.seq && s.answer.reason !== 'accepted') {
+        add.push(t('event.answer', { side: sideName(s), offer: t(`diplomacy.kind.${s.answer.proposal}`), reason: t(`diplomacy.reason.${s.answer.reason}`) }));
+      }
       if (s.age > before.age) add.push(s.relation === 'self' ? t('event.ageSelf', { age: t(AGES[s.age]!.nameKey) }) : t('event.ageOther', { side: sideName(s), age: t(AGES[s.age]!.nameKey) }));
     }
     if (p.research.current >= 0 && e.research.current !== p.research.current && e.research.status[p.research.current] === 'research.done') {
@@ -480,6 +588,7 @@ export function WarHud() {
       const current = gameStore.getState().modal;
       if (ev.code === 'KeyT') gameStore.setState({ modal: current === 'tech' ? null : 'tech' });
       else if (ev.code === 'KeyP') gameStore.setState({ modal: current === 'score' ? null : 'score' });
+      else if (ev.code === 'KeyO') gameStore.setState({ modal: current === 'diplomacy' ? null : 'diplomacy' });
       else if (ev.code === 'Escape' && current) gameStore.setState({ modal: null });
     };
     window.addEventListener('keydown', onKey);
@@ -493,6 +602,7 @@ export function WarHud() {
       <EventFeed e={e} />
       {modal === 'tech' && <TechTree e={e} />}
       {modal === 'score' && <ScoreView e={e} />}
+      {modal === 'diplomacy' && <DiplomacyPanel e={e} />}
       {e.match.winner >= 0 && <EndScreen e={e} />}
     </>
   );

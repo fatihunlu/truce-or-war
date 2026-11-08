@@ -20,7 +20,7 @@ export interface GameUiState {
   /** Building placement mode: kind being placed and the latest placement code. */
   readonly placing: { readonly building: number; readonly code: string } | null;
   /** Open modal panel, if any. */
-  readonly modal: 'tech' | 'score' | null;
+  readonly modal: 'tech' | 'score' | 'diplomacy' | null;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
 }
@@ -50,6 +50,10 @@ export interface HudActions {
   advanceAge?: () => void;
   cancelAdvance?: () => void;
   declareWar?: (side: number) => void;
+  propose?: (side: number, proposal: 'peace' | 'alliance' | 'trade') => void;
+  respond?: (side: number, accept: boolean) => void;
+  breakAlliance?: (side: number) => void;
+  cancelTrade?: (side: number) => void;
   attackMoveMode?: () => void;
   stop?: () => void;
   explore?: () => void;

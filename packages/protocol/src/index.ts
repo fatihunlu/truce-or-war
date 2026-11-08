@@ -157,6 +157,37 @@ export interface GrantResourcesCommand {
   readonly units: readonly number[];
 }
 
+/** Offers peace, an alliance or a trade pact to another side. */
+export interface ProposeCommand {
+  readonly kind: 'propose';
+  readonly units: readonly number[];
+  readonly target: number;
+  readonly proposal: 'peace' | 'alliance' | 'trade';
+}
+
+/** Answers the offer `target` made to the issuer. */
+export interface RespondProposalCommand {
+  readonly kind: 'respondProposal';
+  readonly units: readonly number[];
+  readonly target: number;
+  readonly accept: boolean;
+  /** Why (content ANSWER_REASONS); the AI uses this to explain itself. */
+  readonly reason?: 'accepted' | 'refused' | 'noAnswer' | 'lowTrust' | 'tooStrong' | 'tooWeak' | 'noBenefit';
+}
+
+/** Ends an alliance. Costs trust with every side. */
+export interface BreakAllianceCommand {
+  readonly kind: 'breakAlliance';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+export interface CancelTradeCommand {
+  readonly kind: 'cancelTrade';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
 export type Command =
   | MoveCommand
   | StopCommand
@@ -175,7 +206,11 @@ export type Command =
   | DemolishCommand
   | ExploreCommand
   | UpgradePoliceCommand
-  | GrantResourcesCommand;
+  | GrantResourcesCommand
+  | ProposeCommand
+  | RespondProposalCommand
+  | BreakAllianceCommand
+  | CancelTradeCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -349,6 +384,8 @@ export interface StartMessage {
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
   readonly scenario?: 'unrest';
+  /** The opponents' difficulty; omitted = Normal. */
+  readonly difficulty?: 'easy' | 'normal' | 'hard';
 }
 
 export interface CommandMessage {
@@ -391,6 +428,8 @@ export interface MatchSetup {
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
   readonly scenario?: 'unrest';
+  /** Difficulty per side, by side index; missing sides are Normal. */
+  readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
 }
 
 /** A scheduled command plus the tick it was issued on. */
@@ -563,7 +602,24 @@ export interface SideInfo {
   /** Nation index (content NATIONS). */
   readonly nation: number;
   /** Relation to the digest's side. */
-  readonly relation: 'self' | 'neutral' | 'war';
+  readonly relation: 'self' | 'neutral' | 'war' | 'alliance';
+  /** Relation score toward the digest's side, -100..100 (0 for itself). */
+  readonly relationScore: number;
+  readonly trading: boolean;
+  /** Offer this side has waiting for the digest's side, and the reverse. */
+  readonly incoming: 'peace' | 'alliance' | 'trade' | null;
+  readonly outgoing: 'peace' | 'alliance' | 'trade' | null;
+  /** The last answer to the digest's side's offer; `seq` changes with each answer. */
+  readonly answer: { readonly seq: number; readonly reason: string; readonly proposal: string } | null;
+  /** 'ok' or a diplomacy.* code per action toward this side. */
+  readonly actions: {
+    readonly declareWar: string;
+    readonly peace: string;
+    readonly alliance: string;
+    readonly trade: string;
+    readonly breakAlliance: string;
+    readonly cancelTrade: string;
+  };
   readonly age: number;
   readonly tiles: number;
   readonly score: ScoreInfo;

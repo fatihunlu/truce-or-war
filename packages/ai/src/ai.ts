@@ -1,0 +1,135 @@
+/**
+ * The AI player: one code path, built from managers (economy, building and
+ * expansion, research, military, stability and police, diplomacy).
+ *
+ * It plays only through the same commands as a human and reads only what its
+ * side may know. Its small memory is not simulation state (replays do not run
+ * the AI), so `saveMemory` and `loadMemory` carry it through a saved game.
+ */
+import { DIFFICULTIES, STABILITY, type DifficultyId } from '@truce-or-war/content';
+import type { Command } from '@truce-or-war/protocol';
+import { C_COMPLETE, agePrice, atWar, capitalSlot, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, stationOf, type World } from '@truce-or-war/sim';
+import { buildManager } from './build.js';
+import { diplomacyManager } from './diplomacy.js';
+import type { AiOptions, Ctx, Memory } from './context.js';
+import { citizensManager, laborManager, scoutManager } from './economy.js';
+import { armyManager, intruder, trainManager } from './military.js';
+import { researchManager } from './research.js';
+
+export const DEFAULT_AI: AiOptions = {
+  enemies: [0],
+  warAtTick: 20 * 60 * 10,
+  waveEveryTicks: 20 * 60 * 3,
+  waveMin: 10,
+  thinkEveryTicks: 20,
+  scouts: 1,
+};
+
+/** Delay between one opponent's war declaration and the next one's. */
+export const WAR_STAGGER_TICKS = 20 * 60 * 4;
+/** The side prepares for war this long before its war time. */
+const WAR_NOTICE_TICKS = 20 * 60 * 3;
+
+/** Stability and police manager: a tier up for a city that is not Calm. */
+function policeManager(c: Ctx): void {
+  const { w, p, out } = c;
+  for (const city of c.unsettled) {
+    const station = stationOf(w, w.cols.city[city]!);
+    if (station < 0) continue;
+    const handle = handleOf(w.entities, station);
+    if (checkPoliceUpgrade(w, p, handle) === 'ok') {
+      out.push({ kind: 'upgradePolice', units: [], building: handle });
+      return;
+    }
+  }
+}
+
+export class AiPlayer {
+  private readonly memory: Memory = { lastWave: -1, siteSeen: new Map(), answerSeen: new Map(), offerRefusals: new Map(), offerHold: new Map() };
+
+  constructor(
+    readonly player: number,
+    readonly options: AiOptions = DEFAULT_AI,
+  ) {}
+
+  /** Commands for this tick (empty on most ticks). The caller submits them. */
+  think(w: World): Command[] {
+    const p = this.player;
+    const { options, memory } = this;
+    if ((w.tick + p * 5) % options.thinkEveryTicks !== 0) return [];
+    const out: Command[] = [];
+    // The AI assigns its own citizens.
+    if (w.sides.smartCitizens[p] === 1) out.push({ kind: 'setSmartCitizens', units: [], enabled: false });
+    const cities = citySlots(w, p);
+    let warNow = false;
+    for (let e = 0; e < w.playerCount; e++) warNow ||= atWar(w.sides, p, e);
+    const base = { w, p, options, memory, out, used: new Set<number>() };
+    if (cities.length === 0) {
+      const lost: Ctx = { ...base, home: -1, cities, unsettled: [], warFooting: true, saving: false };
+      diplomacyManager(lost);
+      armyManager(lost);
+      return out;
+    }
+    const capital = capitalSlot(w, p);
+    const finished = cities.filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0);
+    const unsettled = finished.filter((s) => w.cols.stability[s]! < STABILITY.calmAt);
+    const warFooting = warNow || w.tick >= options.warAtTick - WAR_NOTICE_TICKS;
+    const home = capital >= 0 ? capital : cities[0]!;
+    // Entering the next age comes first; a city in trouble or an invasion outranks saving for it.
+    const ctxBase = { ...base, home, cities: finished, unsettled, warFooting };
+    const advance = checkAdvance(w, p);
+    if (advance === 'ok') out.push({ kind: 'advanceAge', units: [] });
+    const saving = advance === 'age.cannotAfford' && unsettled.length === 0 && intruder({ ...ctxBase, saving: false }) === null;
+    const c: Ctx = { ...ctxBase, saving };
+    citizensManager(c);
+    scoutManager(c);
+    buildManager(c);
+    laborManager(c);
+    policeManager(c);
+    researchManager(c);
+    trainManager(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
+    diplomacyManager(c);
+    armyManager(c);
+    return out;
+  }
+
+  /** The AI's memory as integers, for a saved game. */
+  saveMemory(): number[] {
+    const { memory } = this;
+    const maps = [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold];
+    return [memory.lastWave, ...maps.flatMap((m) => [m.size, ...[...m].sort((a, b) => a[0] - b[0]).flat()])];
+  }
+
+  loadMemory(data: readonly number[]): void {
+    const { memory } = this;
+    memory.lastWave = data[0] ?? -1;
+    let at = 1;
+    for (const m of [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold]) {
+      m.clear();
+      const n = data[at++] ?? 0;
+      for (let i = 0; i < n; i++, at += 2) m.set(data[at]!, data[at + 1]!);
+    }
+  }
+}
+
+/** The same AI at a difficulty: only decision frequency and scouting change here (income is set in the match setup). */
+export function withDifficulty(options: AiOptions, difficulty: DifficultyId): AiOptions {
+  const d = DIFFICULTIES[difficulty];
+  return { ...options, thinkEveryTicks: d.thinkEveryTicks, scouts: d.scouts };
+}
+
+/**
+ * The match's opponents: each one is at odds with every other side (not
+ * three against the player), and they go to war one after another, in the
+ * given order, `WAR_STAGGER_TICKS` apart from `options.warAtTick`.
+ */
+export function createOpponents(sides: readonly number[], playerCount: number, options: AiOptions = DEFAULT_AI, difficulty: DifficultyId = 'normal'): AiPlayer[] {
+  return sides.map(
+    (p, k) =>
+      new AiPlayer(p, {
+        ...withDifficulty(options, difficulty),
+        warAtTick: options.warAtTick + k * WAR_STAGGER_TICKS,
+        enemies: Array.from({ length: playerCount }, (_, q) => q).filter((q) => q !== p),
+      }),
+  );
+}

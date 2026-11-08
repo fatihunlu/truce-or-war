@@ -7,7 +7,7 @@
  * side's commerce limit. Income is added in milli units with an exact
  * remainder (`carry`), so per-minute rates never lose fractions.
  */
-import { BUILDING_KINDS, ECONOMY, RESOURCES, RESOURCE_COUNT } from '@truce-or-war/content';
+import { BUILDING_KINDS, DIPLOMACY, ECONOMY, RESOURCES, RESOURCE_COUNT } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { C_BUILDING, C_COMPLETE, C_MOVING } from '../ecs/columns.js';
 import { handleOf } from '../ecs/entities.js';
@@ -16,6 +16,7 @@ import { addStockMilli, MILLI } from '../sides.js';
 import { buildingSlot, distanceToFootprint, isBuilding, isComplete, kindOf } from '../buildings/buildings.js';
 import type { World } from '../world.js';
 import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
+import { trading } from './diplomacy.js';
 import { TASK_GATHER, TASK_NONE, isCitizen, setTask, taskFor } from './tasks.js';
 
 const TICKS_PER_MIN = TICK_RATE * 60;
@@ -66,6 +67,13 @@ export function rawRates(w: World): Int32Array {
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(income.resource)!;
     rate[i] = rate[i]! + Math.floor((income.perMin * cityOutputMilli(w, s)) / 1000);
   }
+  // Each trade pact pays both sides.
+  const wealth = RESOURCE_INDEX.get('wealth')!;
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let q = 0; q < w.playerCount; q++) {
+      if (trading(w.sides, p, q)) rate[p * RESOURCE_COUNT + wealth] = rate[p * RESOURCE_COUNT + wealth]! + DIPLOMACY.tradeWealthPerMin;
+    }
+  }
   return rate;
 }
 
@@ -80,7 +88,7 @@ function applyIncome(w: World): void {
   const sides = w.sides;
   for (let p = 0; p < w.playerCount; p++) {
     for (let r = 0; r < RESOURCE_COUNT; r++) {
-      const perMin = cappedRate(w, raw, p, r);
+      const perMin = Math.floor((cappedRate(w, raw, p, r) * sides.incomeMilli[p]!) / 1000);
       if (perMin === 0) continue;
       const i = p * RESOURCE_COUNT + r;
       // milli per tick = perMin * 1000 / 1200; keep the remainder exactly.

@@ -1,0 +1,362 @@
+import { describe, expect, it } from 'vitest';
+import { DIFFICULTIES, DIPLOMACY, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
+import { C_UNIT, ReplayRecorder, allied, atWar, buildingKindIndex, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
+import { lastAnswer, pendingProposal, trading } from '@truce-or-war/sim';
+import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
+import type { AiOptions } from './context.js';
+
+const MIN = 20 * 60;
+
+function run(seed: number, minutes: number, options: Partial<AiOptions> = {}): { w: World; log: string[] } {
+  const { world: w } = createMatch({ seed, playerCount: 4, unitsPerSide: 0 });
+  const ais = [1, 2, 3].map((p) => new AiPlayer(p, { ...DEFAULT_AI, ...options }));
+  const log: string[] = [];
+  while (w.tick < minutes * MIN && matchWinner(w) < 0) {
+    for (const ai of ais) {
+      for (const cmd of ai.think(w)) {
+        submitCommand(w, ai.player, cmd);
+        log.push(`${w.tick}:${ai.player}:${cmd.kind}`);
+      }
+    }
+    step(w);
+  }
+  return { w, log };
+}
+
+describe('scripted opponent', () => {
+  it('builds an economy, researches and reaches the Classical age within 8 minutes', () => {
+    const { w } = run(1, 8);
+    for (const p of [1, 2, 3]) {
+      expect(w.sides.age[p], `side ${p}`).toBeGreaterThanOrEqual(1);
+      expect(countBuildings(w, p, buildingKindIndex('library')), `side ${p}`).toBeGreaterThanOrEqual(1);
+      let techs = 0;
+      for (let t = 0; t < TECHS.length; t++) techs += w.sides.techs[p * TECHS.length + t]!;
+      expect(techs, `side ${p}`).toBeGreaterThanOrEqual(2);
+      expect(w.sides.smartCitizens[p]).toBe(0); // it assigns its own citizens
+    }
+  });
+
+  it('declares no war before its war time, and chooses one when strong enough', () => {
+    const early = run(1, 3, { warAtTick: 4 * MIN });
+    expect(early.log.some((l) => l.endsWith('declareWar'))).toBe(false);
+    const { w, log } = run(1, 12, { warAtTick: 4 * MIN });
+    expect(log.some((l) => l.endsWith('declareWar'))).toBe(true);
+    for (const p of [1, 2, 3]) for (const q of [1, 2, 3]) if (q !== p) expect(atWar(w.sides, p, q)).toBe(false);
+  }, 60_000);
+
+  it('sets up match opponents who may fight every other side, one war time after another', () => {
+    const ais = createOpponents([1, 2, 3], 4, { ...DEFAULT_AI, warAtTick: MIN });
+    expect(ais.map((a) => a.options.warAtTick)).toEqual([MIN, MIN + WAR_STAGGER_TICKS, MIN + 2 * WAR_STAGGER_TICKS]);
+    expect(ais.map((a) => a.options.enemies)).toEqual([[0, 2, 3], [0, 1, 3], [0, 1, 2]]);
+  });
+
+  it('builds a Culture Center with artists and a Police Station', () => {
+    const { w } = run(1, 16, { warAtTick: 40 * MIN });
+    for (const p of [1, 2, 3]) {
+      expect(countBuildings(w, p, buildingKindIndex('culture_center')), `side ${p}`).toBeGreaterThanOrEqual(1);
+      expect(countBuildings(w, p, buildingKindIndex('police_station')), `side ${p}`).toBeGreaterThanOrEqual(1);
+    }
+  }, 60_000);
+
+  it('expands to a second city when it can', () => {
+    const { w } = run(1, 20, { warAtTick: 40 * MIN });
+    expect(Math.max(...[1, 2, 3].map((p) => citySlots(w, p).length))).toBeGreaterThanOrEqual(2);
+  }, 60_000);
+
+  it('answers an unsettled city with police upgrades or artists', () => {
+    const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+    const ai = new AiPlayer(1, { ...DEFAULT_AI, warAtTick: 40 * MIN });
+    const play = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) {
+        for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+        step(w);
+      }
+    };
+    play(16 * MIN);
+    const city = capitalSlot(w, 1);
+    const station = stationOf(w, w.cols.city[city]!);
+    expect(station).toBeGreaterThanOrEqual(0);
+    expect(w.cols.policeLevel[station]).toBe(0);
+    w.sides.stock.fill(3000 * 1000, 6, 12);
+    w.cols.stability[city] = 40;
+    w.cols.conquest[city] = 3000;
+    play(MIN);
+    expect(w.cols.policeLevel[station]! + w.cols.policeTimer[station]!).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('continues identically after its memory and the world are saved and restored', () => {
+    const { world: w } = createMatch({ seed: 4, playerCount: 4, unitsPerSide: 0 });
+    const make = (): AiPlayer[] => [1, 2, 3].map((p) => new AiPlayer(p, { ...DEFAULT_AI, warAtTick: MIN }));
+    const a = make();
+    const play = (world: typeof w, ais: AiPlayer[], ticks: number): string[] => {
+      const log: string[] = [];
+      for (let i = 0; i < ticks; i++) {
+        for (const ai of ais) {
+          for (const cmd of ai.think(world)) {
+            submitCommand(world, ai.player, cmd);
+            log.push(`${world.tick}:${ai.player}:${cmd.kind}`);
+          }
+        }
+        step(world);
+      }
+      return log;
+    };
+    play(w, a, 3 * MIN);
+    const r = restoreWorld(snapshotWorld(w));
+    const b = make();
+    b.forEach((ai, i) => ai.loadMemory(a[i]!.saveMemory()));
+    expect(b.map((ai) => ai.saveMemory())).toEqual(a.map((ai) => ai.saveMemory()));
+    expect(play(r, b, 2 * MIN)).toEqual(play(w, a, 2 * MIN));
+    expect(hashState(r)).toBe(hashState(w));
+  }, 60_000);
+
+  it('is deterministic: the same match gives the same commands and hash', () => {
+    const a = run(3, 4);
+    const b = run(3, 4);
+    expect(b.log).toEqual(a.log);
+    expect(hashState(b.w)).toBe(hashState(a.w));
+  });
+
+  it('ends a match against a passive side by taking its capital', () => {
+    const { w } = run(2, 30);
+    const winner = matchWinner(w);
+    expect(winner).toBeGreaterThan(0);
+    expect(victoryReason(w, winner)).toBe('capital');
+  }, 60_000);
+});
+
+describe('AI diplomacy', () => {
+  const W = 9;
+  function setup(tick = 0): { w: World; ai: AiPlayer; play: (ticks: number) => void; offer: (proposal: 'peace' | 'alliance' | 'trade') => void; trust: (v: number) => void } {
+    const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+    w.tick = tick;
+    const ai = new AiPlayer(1, { ...DEFAULT_AI, warAtTick: 200 * MIN });
+    const play = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) {
+        for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+        step(w);
+      }
+    };
+    return {
+      w, ai, play,
+      offer: (proposal) => { submitCommand(w, 0, { kind: 'propose', units: [], target: 1, proposal }); play(25); },
+      trust: (v) => { w.sides.relationScore[0 * W + 1] = v; w.sides.relationScore[1 * W + 0] = v; },
+    };
+  }
+
+  it('accepts trade, and refuses it from a side it does not trust, saying why', () => {
+    const a = setup();
+    a.offer('trade');
+    expect(trading(a.w.sides, 0, 1)).toBe(true);
+    const b = setup();
+    b.trust(-50);
+    b.offer('trade');
+    expect(trading(b.w.sides, 0, 1)).toBe(false);
+    expect(lastAnswer(b.w.sides, 0, 1)?.reason).toBe('lowTrust');
+  });
+
+  it('allies only with a side it has reason to trust, and not too early', () => {
+    const early = setup();
+    early.trust(30);
+    early.offer('alliance');
+    expect(lastAnswer(early.w.sides, 0, 1)?.reason).toBe('noBenefit');
+    const a = setup(6 * MIN);
+    a.trust(30);
+    a.offer('alliance');
+    expect(allied(a.w.sides, 0, 1)).toBe(true);
+    const b = setup(6 * MIN);
+    b.trust(-20);
+    b.offer('alliance');
+    expect(lastAnswer(b.w.sides, 0, 1)?.reason).toBe('lowTrust');
+    const c = setup(6 * MIN);
+    c.trust(30);
+    c.w.sides.killValue[1] = 50000;
+    c.offer('alliance');
+    expect(lastAnswer(c.w.sides, 0, 1)?.reason).toBe('tooWeak');
+  });
+
+  it('makes peace by balance of power and past behaviour', () => {
+    const atWarNow = (): ReturnType<typeof setup> => {
+      const s = setup();
+      s.w.sides.relation[0 * W + 1] = 1;
+      s.w.sides.relation[1 * W + 0] = 1;
+      return s;
+    };
+    const even = atWarNow();
+    even.offer('peace');
+    expect(atWar(even.w.sides, 0, 1)).toBe(false);
+    const winning = atWarNow();
+    winning.w.sides.killValue[1] = 50000;
+    winning.offer('peace');
+    expect(atWar(winning.w.sides, 0, 1)).toBe(true);
+    expect(lastAnswer(winning.w.sides, 0, 1)?.reason).toBe('tooStrong');
+    const betrayed = atWarNow();
+    betrayed.trust(-90);
+    betrayed.offer('peace');
+    expect(lastAnswer(betrayed.w.sides, 0, 1)?.reason).toBe('lowTrust');
+  });
+
+  it('asks for peace when it is losing', () => {
+    const s = setup();
+    s.w.sides.relation[0 * W + 1] = 1;
+    s.w.sides.relation[1 * W + 0] = 1;
+    s.w.sides.killValue[0] = 50000;
+    s.play(25);
+    expect(pendingProposal(s.w.sides, 1, 0)).toBe('peace');
+  });
+
+  it('offers trade once the match is under way', () => {
+    const s = setup(2 * MIN);
+    s.play(25);
+    expect(pendingProposal(s.w.sides, 1, 0)).toBe('trade');
+  });
+
+  describe('after a refused offer', () => {
+    const pendingIn = (s: ReturnType<typeof setup>, ticks: number): boolean => {
+      for (let i = 0; i < ticks; i += 20) {
+        s.play(20);
+        if (pendingProposal(s.w.sides, 1, 0) === 'trade') return true;
+      }
+      return false;
+    };
+    const decline = (s: ReturnType<typeof setup>): void => {
+      submitCommand(s.w, 0, { kind: 'respondProposal', units: [], target: 1, accept: false });
+      s.play(25);
+    };
+
+    it('does not ask again when the cooldown ends, only after a longer wait', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      decline(s);
+      expect(pendingIn(s, 2 * MIN)).toBe(false); // well past the 60 s cooldown
+      expect(pendingIn(s, 3 * MIN)).toBe(true);
+    }, 60_000);
+
+    it('waits longer after each refusal in a row', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      decline(s);
+      expect(pendingIn(s, 5 * MIN)).toBe(true);
+      decline(s);
+      expect(pendingIn(s, 5 * MIN)).toBe(false); // the second wait is at least 6 minutes
+    }, 60_000);
+
+    it('takes silence as a refusal', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      s.play(DIPLOMACY.proposalTicks + 40);
+      expect(pendingIn(s, 2 * MIN)).toBe(false);
+    }, 60_000);
+
+    it('carries what it learned through a saved game', () => {
+      const s = setup(2 * MIN);
+      expect(pendingIn(s, 40)).toBe(true);
+      decline(s);
+      const copy = new AiPlayer(1, s.ai.options);
+      copy.loadMemory(s.ai.saveMemory());
+      expect(copy.saveMemory()).toEqual(s.ai.saveMemory());
+    }, 60_000);
+  });
+
+  it('does not declare war on an ally', () => {
+    const s = setup(6 * MIN);
+    s.trust(30);
+    s.offer('alliance');
+    const ai = new AiPlayer(1, { ...DEFAULT_AI, enemies: [0], warAtTick: 0, waveMin: 0 });
+    for (let i = 0; i < 1300; i++) {
+      for (const cmd of ai.think(s.w)) submitCommand(s.w, 1, cmd);
+      step(s.w);
+    }
+    expect(atWar(s.w.sides, 0, 1)).toBe(false);
+  }, 60_000);
+
+  it('prefers not to attack a trade partner it trusts', () => {
+    const declares = (trust: number): boolean => {
+      const { world: w } = createMatch({ seed: 2, playerCount: 2, unitsPerSide: 0 });
+      const ai = new AiPlayer(1, { ...DEFAULT_AI, enemies: [0], warAtTick: 0, waveMin: 0 });
+      w.sides.relationScore[0 * W + 1] = trust;
+      w.sides.relationScore[1 * W + 0] = trust;
+      for (let i = 0; i < 700; i++) {
+        for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+        step(w);
+      }
+      return atWar(w.sides, 0, 1);
+    };
+    expect(declares(0)).toBe(true);
+    expect(declares(60)).toBe(false);
+  }, 60_000);
+});
+
+describe('difficulty', () => {
+  it('uses one AI, differing only in decision frequency, scouts and income', () => {
+    const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => withDifficulty(DEFAULT_AI, d));
+    expect(easy!.thinkEveryTicks).toBeGreaterThan(normal!.thinkEveryTicks);
+    expect(hard!.thinkEveryTicks).toBeLessThan(normal!.thinkEveryTicks);
+    expect(hard!.scouts).toBeGreaterThan(normal!.scouts);
+    expect({ ...hard!, thinkEveryTicks: 0, scouts: 0 }).toEqual({ ...easy!, thinkEveryTicks: 0, scouts: 0 });
+    expect(DIFFICULTIES.easy.incomeMilli).toBeLessThan(DIFFICULTIES.normal.incomeMilli);
+    expect(DIFFICULTIES.hard.incomeMilli).toBeGreaterThan(DIFFICULTIES.normal.incomeMilli);
+  });
+
+  it('thinks only on its own schedule', () => {
+    const count = (d: 'easy' | 'hard'): number => {
+      const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+      const ai = new AiPlayer(1, withDifficulty(DEFAULT_AI, d));
+      let n = 0;
+      for (let i = 0; i < 400; i++) {
+        if (ai.think(w).length > 0) n++;
+        w.tick++;
+      }
+      return n;
+    };
+    expect(count('hard')).toBeGreaterThan(count('easy'));
+  });
+
+  it('gives Hard more scouts, which still only see what they see', () => {
+    const scouts = (d: 'normal' | 'hard'): number => {
+      const { world: w } = createMatch({ seed: 2, playerCount: 4, unitsPerSide: 0 });
+      const ai = new AiPlayer(1, { ...withDifficulty(DEFAULT_AI, d), warAtTick: 200 * MIN });
+      for (let i = 0; i < 6 * MIN; i++) {
+        for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+        step(w);
+      }
+      let n = 0;
+      const kind = UNIT_KINDS.findIndex((k) => k.id === 'scout');
+      for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && w.cols.owner[s] === 1 && w.cols.kind[s] === kind && (w.cols.mask[s]! & C_UNIT) !== 0) n++;
+      return n;
+    };
+    expect(scouts('normal')).toBe(1);
+    expect(scouts('hard')).toBe(3);
+  }, 60_000);
+
+  it('scales income from the match setup, and replays it exactly', () => {
+    const income = (d: 'easy' | 'normal' | 'hard'): number => {
+      const setup = { seed: 3, playerCount: 2, unitsPerSide: 0, difficulties: [d, 'normal'] as const };
+      const { world: w } = createMatch(setup);
+      w.sides.smartCitizens[0] = 0;
+      w.sides.smartCitizens[1] = 0;
+      const city = capitalSlot(w, 0);
+      const market = spawnBuilding(w, 0, buildingKindIndex('market'), w.cols.tileX[city]! + 6, w.cols.tileY[city]!, { complete: true, city: w.cols.city[city]! });
+      expect(market).toBeGreaterThan(0);
+      const before = w.sides.stock[resourceIndex('wealth')]!;
+      for (let i = 0; i < MIN; i++) step(w);
+      return Math.round((w.sides.stock[resourceIndex('wealth')]! - before) / 1000);
+    };
+    expect(income('normal')).toBe(60);
+    expect(income('easy')).toBe(Math.floor((60 * DIFFICULTIES.easy.incomeMilli) / 1000));
+    expect(income('hard')).toBe(Math.floor((60 * DIFFICULTIES.hard.incomeMilli) / 1000));
+  });
+
+  it('verifies a recorded match played at a difficulty', () => {
+    const setup = { seed: 5, playerCount: 4, unitsPerSide: 0, difficulties: ['normal', 'hard', 'hard', 'hard'] as const };
+    const { world: w } = createMatch(setup);
+    const rec = new ReplayRecorder(setup);
+    const ais = createOpponents([1, 2, 3], 4, DEFAULT_AI, 'hard');
+    for (let i = 0; i < 600; i++) {
+      for (const ai of ais) for (const cmd of ai.think(w)) rec.record(w.tick, submitCommand(w, ai.player, cmd));
+      if (w.tick % 100 === 0) rec.checkpoint(w);
+      step(w);
+    }
+    expect(verifyReplay(rec.finish(w)).ok).toBe(true);
+  }, 60_000);
+});
