@@ -6,6 +6,7 @@
  * (dead or foreign units) are ignored, so humans and the AI share one path
  * and neither can bypass the rules.
  */
+import { UNIT_KINDS } from '@truce-or-war/content';
 import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
 import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
@@ -18,6 +19,7 @@ import { RELATION_WAR, pay, refund, setRelation, terracedCost } from './sides.js
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
+import { upgradePolice } from './systems/police.js';
 import type { World } from './world.js';
 
 /** Sort key comparison: tick, then player, then seq. */
@@ -74,6 +76,8 @@ function ownedUnitSlots(w: World, player: number, units: readonly number[]): num
     if (!isAlive(w.entities, h)) continue;
     const slot = slotOf(h);
     if ((w.cols.mask[slot]! & C_UNIT) === 0 || w.cols.owner[slot] !== player) continue;
+    // Police officers act on their own: no player can command them.
+    if (UNIT_KINDS[w.cols.kind[slot]!]?.role === 'police') continue;
     if (!slots.includes(slot)) slots.push(slot);
   }
   return slots;
@@ -169,12 +173,15 @@ function applyCommand(w: World, player: number, cmd: Command): void {
     case 'cancelAdvance':
       cancelAdvance(w, player);
       return;
+    case 'upgradePolice':
+      upgradePolice(w, player, cmd.building);
+      return;
   }
 }
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -186,6 +193,7 @@ export function encodeCommand(cmd: Command, out: number[]): void {
   else if (cmd.kind === 'cancelTrain') out.push(cmd.building, cmd.index);
   else if (cmd.kind === 'setSmartCitizens') out.push(cmd.enabled ? 1 : 0);
   else if (cmd.kind === 'research') out.push(cmd.building, cmd.tech);
+  else if (cmd.kind === 'upgradePolice') out.push(cmd.building);
 }
 
 /** Decodes one command starting at `at`; returns it and the next offset. */
@@ -211,6 +219,7 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.cancelTrain) return [{ kind: 'cancelTrain', units, building: data[p]!, index: data[p + 1]! }, p + 2];
   if (code === KIND_CODES.setSmartCitizens) return [{ kind: 'setSmartCitizens', units, enabled: data[p] === 1 }, p + 1];
   if (code === KIND_CODES.research) return [{ kind: 'research', units, building: data[p]!, tech: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.upgradePolice) return [{ kind: 'upgradePolice', units, building: data[p]! }, p + 1];
   if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units }, p];
   if (code === KIND_CODES.advanceAge) return [{ kind: 'advanceAge', units }, p];
   if (code === KIND_CODES.cancelAdvance) return [{ kind: 'cancelAdvance', units }, p];

@@ -3,7 +3,7 @@
  * completed research. Derived on use from hashed side state, so no extra
  * per-unit state is needed (current hit points are stored in `hp`).
  */
-import { AGES, BATCH, COMBAT, NATIONS, TECHS, UNIT_KINDS, type UnitClass, type UnitStat } from '@truce-or-war/content';
+import { AGES, BATCH, BUILDING_KINDS, COMBAT, NATIONS, TECHS, UNIT_KINDS, type UnitClass, type UnitStat } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { floorDiv, fxFromRatio, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
@@ -39,12 +39,28 @@ function scaled(base: number, milli: number): number {
   return base + floorDiv(base * milli, 1000);
 }
 
+/** Trainable infantry, oldest first (officers measure themselves against these). */
+const INFANTRY = UNIT_KINDS.map((k, i) => ({ k, age: UNIT_AGE[i]! }))
+  .filter(({ k }) => k.role === 'military' && k.unitClass === 'infantry' && BUILDING_KINDS.some((b) => b.trains?.includes(k.id)))
+  .sort((a, b) => a.age - b.age);
+
+/** A kind's base hit points or attack; officers derive theirs from the best infantry of the owner's age. */
+function baseStat(w: World, player: number, kind: number, stat: 'hp' | 'attack'): number {
+  const k = UNIT_KINDS[kind];
+  if (!k) return stat === 'hp' ? 1 : 0;
+  if (k.matchInfantryMilli === undefined) return k[stat];
+  const age = w.sides.age[player]!;
+  let best = k[stat];
+  for (const inf of INFANTRY) if (inf.age <= age) best = floorDiv(inf.k[stat] * k.matchInfantryMilli, 1000);
+  return best;
+}
+
 export function unitMaxHp(w: World, player: number, kind: number): number {
-  return Math.max(1, scaled(UNIT_KINDS[kind]?.hp ?? 1, bonusMilli(w, player, kind, 'hp')));
+  return Math.max(1, scaled(baseStat(w, player, kind, 'hp'), bonusMilli(w, player, kind, 'hp')));
 }
 
 export function unitAttack(w: World, player: number, kind: number): number {
-  return scaled(UNIT_KINDS[kind]?.attack ?? 0, bonusMilli(w, player, kind, 'attack'));
+  return scaled(baseStat(w, player, kind, 'attack'), bonusMilli(w, player, kind, 'attack'));
 }
 
 /** Movement speed in Q16.16 tiles per tick. */

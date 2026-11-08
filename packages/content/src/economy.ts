@@ -141,6 +141,11 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     cost: { timber: 100, wealth: 40 }, buildTicks: 700, hp: 800, sightTiles: 5, terraceMilli: 100,
     needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'culture', ratePerMin: 18 },
   },
+  {
+    id: 'police_station', nameKey: 'building.police_station.name', category: 'civic', size: 2,
+    cost: { timber: 90, wealth: 30 }, buildTicks: 500, hp: 900, sightTiles: 6, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1,
+  },
 ];
 
 export interface EconomyConfig {

@@ -15,6 +15,7 @@ import { cityOutputMilli, isCityCentre } from '../buildings/cities.js';
 import { atWar, stockOf } from '../sides.js';
 import type { World } from '../world.js';
 import { cappedRate, rawRates } from './economy.js';
+import { policeBonus } from './police.js';
 import { assignedWorkers } from './tasks.js';
 
 const CULTURE_CENTER = BUILDING_KINDS.findIndex((b) => b.id === 'culture_center');
@@ -68,7 +69,7 @@ export function stabilityParts(w: World, city: number, raw: Int32Array = rawRate
   const owner = c.owner[city]!;
   const culture = floorDiv(artists(w, city) * STABILITY.perArtist * cityOutputMilli(w, city), 1000);
   const research = w.sides.stabilityBonus[owner]!;
-  const police = 0;
+  const police = policeBonus(w, c.city[city]!);
   const conquest = Math.ceil((STABILITY.conquestPenalty * c.conquest[city]!) / STABILITY.conquestTicks);
   const starving = stockOf(w.sides, owner, FOOD) < STABILITY.starvationFoodBelow && cappedRate(w, raw, owner, FOOD) < STABILITY.starvationIncomeBelow;
   const starvation = starving ? STABILITY.starvationPenalty : 0;

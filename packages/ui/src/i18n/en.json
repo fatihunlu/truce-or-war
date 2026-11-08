@@ -25,6 +25,9 @@
     "download": "Download JSON"
   },
   "unit": {
+    "officer": {
+      "name": "Police Officer"
+    },
     "rebel": {
       "name": "Rebel"
     },
@@ -128,6 +131,9 @@
     },
     "culture_center": {
       "name": "Culture Center"
+    },
+    "police_station": {
+      "name": "Police Station"
     },
     "barracks": {
       "name": "Barracks"

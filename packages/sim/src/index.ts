@@ -33,5 +33,6 @@ export { ORDER_IDLE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_EXPLORE,
 export { captureCity } from './systems/capture.js';
 export { stabilityParts, type StabilityParts } from './systems/stability.js';
 export { rebelsOf } from './systems/revolt.js';
+export { OFFICER, POLICE_CODES, POLICE_STATION, checkPoliceUpgrade, policeActive, policeBonus, policeLevel, stationOf, upgradePrice, type PoliceCode } from './systems/police.js';
 export { RELATION_NEUTRAL, RELATION_WAR, atWar } from './sides.js';
 export { landTileCount, matchWinner, scoreOf, victoryReason, type Score } from './systems/victory.js';

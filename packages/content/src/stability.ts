@@ -85,6 +85,37 @@ export const REVOLT: RevoltConfig = {
   loseAfterTicks: 3600,
 };
 
+export interface PoliceTier {
+  /** Officers on duty during an event. */
+  readonly officers: number;
+  /** Stability bonus for the city. */
+  readonly stability: number;
+  /** Price and time of the upgrade into this tier (tier 1 comes with the building). */
+  readonly upgradeCost: Readonly<Partial<Record<'food' | 'timber' | 'metal' | 'knowledge' | 'wealth' | 'culture', number>>>;
+  readonly upgradeTicks: number;
+}
+
+export interface PoliceConfig {
+  readonly tiers: readonly PoliceTier[];
+  /** Officers fight, and events are noticed, within this radius of the city centre. */
+  readonly radiusTiles: number;
+  /** An event stays active this long after the last threat. */
+  readonly eventGraceTicks: number;
+  /** A dead officer returns after this long, one at a time. */
+  readonly officerReturnTicks: number;
+}
+
+export const POLICE: PoliceConfig = {
+  tiers: [
+    { officers: 2, stability: 5, upgradeCost: {}, upgradeTicks: 0 },
+    { officers: 4, stability: 10, upgradeCost: { timber: 120, wealth: 80 }, upgradeTicks: 600 },
+    { officers: 6, stability: 15, upgradeCost: { metal: 120, wealth: 140 }, upgradeTicks: 900 },
+  ],
+  radiusTiles: 14,
+  eventGraceTicks: 200,
+  officerReturnTicks: 600,
+};
+
 export type StabilityState = 'calm' | 'unrest' | 'revolt';
 
 export function stabilityState(value: number): StabilityState {

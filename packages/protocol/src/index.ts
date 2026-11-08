@@ -144,6 +144,13 @@ export interface CancelAdvanceCommand {
   readonly units: readonly number[];
 }
 
+/** Starts upgrading an own Police Station to its next tier. */
+export interface UpgradePoliceCommand {
+  readonly kind: 'upgradePolice';
+  readonly units: readonly number[];
+  readonly building: number;
+}
+
 export type Command =
   | MoveCommand
   | StopCommand
@@ -160,7 +167,8 @@ export type Command =
   | AttackCommand
   | DeclareWarCommand
   | DemolishCommand
-  | ExploreCommand;
+  | ExploreCommand
+  | UpgradePoliceCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {

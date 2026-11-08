@@ -16,7 +16,7 @@ import type { Heightfield } from './terrain.js';
 
 /** Body height in tiles per building kind id; everything else uses DEFAULT_HEIGHT. */
 const HEIGHT: Readonly<Record<string, number>> = {
-  city_center: 1.6, farm: 0.25, woodcutter_camp: 0.9, mine: 0.8, university: 1.8, market: 1.2, fort: 2.0, culture_center: 1.5,
+  city_center: 1.6, farm: 0.25, woodcutter_camp: 0.9, mine: 0.8, university: 1.8, market: 1.2, fort: 2.0, culture_center: 1.5, police_station: 1.1,
 };
 const DEFAULT_HEIGHT = 1;
 const CONSTRUCTING_SCALE = 0.35;
