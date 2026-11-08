@@ -1,0 +1,153 @@
+/**
+ * Building and expansion manager: a fixed opening, then the highest-scoring
+ * building for what the side lacks right now. Each think places at most one
+ * building. Ties go to the lower building index, so choices are deterministic.
+ */
+import { BUILDING_KINDS, RESOURCES, type ResourceId } from '@truce-or-war/content';
+import {
+  C_BUILDING, C_COMPLETE, buildingPrice, canAfford, cappedRate, citySlots, countBuildings, handleOf, idleCitizens, isCitizen, popCap, rawRates, stockOf,
+} from '@truce-or-war/sim';
+import { B, findSpot, takeBuilders, type Ctx } from './context.js';
+import { wantsSlots } from './economy.js';
+
+/** A construction site with no progress for this long is demolished (ticks). */
+const SITE_TIMEOUT = 20 * 60;
+const MAX_OPEN_SITES = 2;
+/** Builders sent per building (default 2). */
+const BUILDERS: Readonly<Record<string, number>> = { city_center: 4 };
+
+/** Opening: [building id, how many in total]. Earlier entries come first. */
+const OPENING: readonly (readonly [string, number])[] = [
+  ['farm', 2], ['woodcutter_camp', 1], ['farm', 3], ['woodcutter_camp', 2], ['farm', 4], ['farm', 5], ['farm', 6],
+  ['library', 1], ['market', 1], ['mine', 1], ['woodcutter_camp', 3], ['university', 1],
+];
+
+interface Choice {
+  readonly kind: number;
+  /** The city to build around. */
+  readonly city: number;
+  readonly score: number;
+}
+
+/** Buildings of a kind in one city, finished or not. */
+function inCity(c: Ctx, city: number, kind: number): number {
+  const { w } = c;
+  let n = 0;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & C_BUILDING) !== 0 && w.cols.kind[s] === kind && w.cols.city[s] === w.cols.city[city]) n++;
+  }
+  return n;
+}
+
+/** Sends builders back to an abandoned site, and gives up on one that makes no progress. True when it acted. */
+function tendSites(c: Ctx): boolean {
+  const { w, p, out, memory } = c;
+  const cols = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) !== C_BUILDING || cols.owner[s] !== p) continue;
+    const h = handleOf(w.entities, s);
+    if (cols.progress[s]! > 0) memory.siteSeen.delete(h);
+    else {
+      const seen = memory.siteSeen.get(h) ?? w.tick;
+      memory.siteSeen.set(h, seen);
+      if (w.tick - seen >= SITE_TIMEOUT) {
+        out.push({ kind: 'demolish', units: [], target: h });
+        memory.siteSeen.delete(h);
+        return true;
+      }
+    }
+    let builders = 0;
+    for (let u = 0; u < w.entities.highWater; u++) if (isCitizen(w, u) && cols.taskTarget[u] === h) builders++;
+    if (builders > 0) continue;
+    const crew = takeBuilders(c, 2);
+    if (crew.length === 0) return false;
+    out.push({ kind: 'work', units: crew, target: h });
+    return true;
+  }
+  return false;
+}
+
+function openSites(c: Ctx): number {
+  const { w, p } = c;
+  let n = 0;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & (C_BUILDING | C_COMPLETE)) === C_BUILDING && w.cols.owner[s] === p) n++;
+  }
+  return n;
+}
+
+function place(c: Ctx, kind: number, city: number): 'placed' | 'noSpot' | 'noBuilders' {
+  const id = BUILDING_KINDS[kind]!.id;
+  const spot = findSpot(c, city, kind);
+  if (!spot) return 'noSpot';
+  const units = takeBuilders(c, BUILDERS[id] ?? 2);
+  if (units.length === 0) return 'noBuilders';
+  c.out.push({ kind: 'build', building: kind, tileX: spot[0], tileY: spot[1], units });
+  return 'placed';
+}
+
+/** The next opening step, or null when the opening is done. */
+function openingStep(c: Ctx): number | null {
+  for (const [id, n] of OPENING) if (countBuildings(c.w, c.p, B(id)) < n) return B(id);
+  return null;
+}
+
+const WORK_PLACES: readonly (readonly [string, ResourceId])[] = [['farm', 'food'], ['woodcutter_camp', 'timber'], ['mine', 'metal']];
+
+function choices(c: Ctx): Choice[] {
+  const { w, p, cities, warFooting, unsettled, home } = c;
+  const out: Choice[] = [];
+  const count = (id: string): number => countBuildings(w, p, B(id));
+  const age = w.sides.age[p]!;
+  const hasSpareHands = idleCitizens(w, p).length > 0 || count('farm') * 2 < popCap(w, p);
+
+  for (const [id, resource] of WORK_PLACES) {
+    if (!hasSpareHands || !wantsSlots(c, resource)) continue;
+    const short = stockOf(w.sides, p, RESOURCES.indexOf(resource)) < 300;
+    for (const city of cities) {
+      if (id === 'farm' && inCity(c, city, B('farm')) >= w.sides.farmsPerCity[p]!) continue;
+      out.push({ kind: B(id), city, score: 50 + (short ? 20 : 0) });
+    }
+  }
+
+  for (const city of cities) {
+    const calm = !unsettled.includes(city);
+    if (inCity(c, city, B('culture_center')) === 0) out.push({ kind: B('culture_center'), city, score: calm ? (count('culture_center') === 0 ? 62 : 35) : 85 });
+    if (inCity(c, city, B('police_station')) === 0) out.push({ kind: B('police_station'), city, score: calm ? (count('police_station') === 0 ? 61 : 30) : 90 });
+    if (inCity(c, city, B('market')) === 0) out.push({ kind: B('market'), city, score: 40 });
+    if (inCity(c, city, B('university')) === 0) out.push({ kind: B('university'), city, score: 32 });
+  }
+
+  if (count('barracks') === 0) out.push({ kind: B('barracks'), city: home, score: warFooting ? 95 : 60 });
+  else if (age >= 1 && count('barracks') < 2) out.push({ kind: B('barracks'), city: home, score: warFooting ? 45 : 28 });
+  if (age >= 1 && count('stable') === 0) out.push({ kind: B('stable'), city: home, score: warFooting ? 70 : 45 });
+  else if (age >= 2 && count('stable') < 2) out.push({ kind: B('stable'), city: home, score: 26 });
+  if (warFooting && count('tower') < cities.length) out.push({ kind: B('tower'), city: cities[count('tower') % cities.length]!, score: 38 });
+
+  // Expansion: a new city whenever the limit allows, once the home economy stands.
+  if (age >= 1 && citySlots(w, p).length < w.sides.cityLimit[p]!) out.push({ kind: B('city_center'), city: home, score: 58 });
+
+  return out.sort((a, b) => b.score - a.score || a.kind - b.kind || a.city - b.city);
+}
+
+export function buildManager(c: Ctx): void {
+  const { w, p } = c;
+  if (tendSites(c) || c.saving || openSites(c) >= MAX_OPEN_SITES) return;
+  const step = openingStep(c);
+  if (step !== null) {
+    if (canAfford(w.sides, p, buildingPrice(w, p, step))) place(c, step, c.home);
+    return;
+  }
+  const raw = rawRates(w);
+  for (const choice of choices(c)) {
+    const price = buildingPrice(w, p, choice.kind);
+    if (!canAfford(w.sides, p, price)) {
+      // Save for it, unless nothing is coming in of what is missing.
+      const hopeless = RESOURCES.some((_, r) => stockOf(w.sides, p, r) < price[r]! && cappedRate(w, raw, p, r) === 0);
+      if (hopeless) continue;
+      return;
+    }
+    const result = place(c, choice.kind, choice.city);
+    if (result === 'placed' || result === 'noBuilders') return;
+  }
+}

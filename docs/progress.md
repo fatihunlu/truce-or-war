@@ -11,7 +11,7 @@
 1. [x] `relations`: relation scores (-100 to +100), Alliance state, trade flag, cooldowns, and commands for peace, alliance and trade.
 2. [x] `alliance-and-trade`: shared vision, no attrition between allies, building on allied land, trade Wealth, trade ending at war.
 3. [x] `diplomacy-ui`: diplomacy panel, proposals, responses with reasons, event feed.
-4. [ ] `ai-managers`: utility AI with economy, expansion, research, military, stability and police managers; replaces the M3 script; state kept in snapshots.
+4. [x] `ai-managers`: utility AI with economy, expansion, research, military, stability and police managers; replaces the M3 script; state kept in snapshots.
 5. [ ] `ai-diplomacy`: the AI proposes and answers, by balance of power and past behaviour, with reason codes.
 6. [ ] `difficulty`: Easy, Normal, Hard on the same code (decision frequency, scouting, resource advantage).
 7. [ ] `match-runner`: parallel headless matches, metrics report, 100 matches, Hard vs Normal, tuning, gate report.
@@ -48,7 +48,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** M5 piece 4, `ai-managers`.
+**Next step:** M5 piece 5, `ai-diplomacy`.
 
 ## Known issues
 
@@ -59,11 +59,11 @@
 - Enemy buildings are shown only while in sight (no "last seen" memory yet).
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 18 ms (decision 0009). Average is far below budget.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
-- The scripted opponents keep a little memory outside the sim state (decision 0026). Save and load (M6) will need the M5 AI to keep its state in snapshots.
+- The AI keeps a little memory outside the sim state, on purpose: replays do not run the AI. `AiPlayer.saveMemory` and `loadMemory` exist for save and load in M6.
 - Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
 - New unit kinds use placeholder shapes until the M6 assets.
-- The scripted opponents sometimes demolish a stalled construction site and place it again, which can hold up the rest of their build order (seen on seed 1). The M5 AI replaces this script.
+- The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
 - Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.

@@ -14,7 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { AGES, TECHS, UNIT_KINDS, VICTORY } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
-import { DEFAULT_SCRIPTED, createOpponents } from '@truce-or-war/ai';
+import { DEFAULT_AI, createOpponents } from '@truce-or-war/ai';
 import {
   C_UNIT, ReplayRecorder, atWar, citySlots, createMatch, matchWinner, popUsed, scoreOf, step, submitCommand, territoryCounts, verifyReplay,
   victoryReason, type World,
@@ -24,14 +24,14 @@ import { intArg } from './args.js';
 const argv = process.argv.slice(2);
 const seed = intArg(argv, 'seed', 1);
 const side0 = argv.includes('scripted') ? 'scripted' : 'passive';
-const warMinute = intArg(argv, 'war', Math.floor(DEFAULT_SCRIPTED.warAtTick / (TICK_RATE * 60)));
+const warMinute = intArg(argv, 'war', Math.floor(DEFAULT_AI.warAtTick / (TICK_RATE * 60)));
 const TICKS_PER_MIN = TICK_RATE * 60;
 const PLAYERS = 4;
 
 const setup = { seed, playerCount: PLAYERS, unitsPerSide: 0 };
 const { world } = createMatch(setup);
 const recorder = new ReplayRecorder(setup);
-const options = { ...DEFAULT_SCRIPTED, warAtTick: warMinute * TICKS_PER_MIN };
+const options = { ...DEFAULT_AI, warAtTick: warMinute * TICKS_PER_MIN };
 // Same opponents as in the browser; a scripted side 0 declares war last.
 const ais = createOpponents(side0 === 'scripted' ? [1, 2, 3, 0] : [1, 2, 3], PLAYERS, options);
 
