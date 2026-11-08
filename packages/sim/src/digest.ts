@@ -2,7 +2,7 @@
  * UI digest: a read-only summary of one side's economy and an inspected
  * building, built in the Worker for the HUD. Never mutates the world.
  */
-import { AGES, BUILDING_KINDS, RESEARCH, RESOURCE_COUNT, TECHS, UNIT_KINDS, VICTORY } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, POLICE, RESEARCH, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { atWar } from './sides.js';
@@ -10,17 +10,66 @@ import { batchSize } from './units/stats.js';
 import { checkAdvance, techStatus, techTally } from './systems/research.js';
 import { territoryCounts } from './systems/territory.js';
 import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
-import type { AgeInfo, BuildingInfo, DigestMessage, MatchInfo, ResearchInfo, SideInfo, TrainOption } from '@truce-or-war/protocol';
+import type { AgeInfo, BuildingInfo, CityStatus, DigestMessage, MatchInfo, PoliceInfo, ResearchInfo, SideInfo, TrainOption } from '@truce-or-war/protocol';
 import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
 import { buildingPrice, buildingSlot, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
 import { citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
 import { checkTrain, frontTicks, popCap, popUsed, queueKinds, unitPrice } from './systems/production.js';
+import { POLICE_STATION, checkPoliceUpgrade, policeActive, stationOf, upgradePrice } from './systems/police.js';
+import { rebelsOf } from './systems/revolt.js';
+import { stabilityParts } from './systems/stability.js';
 import { assignedWorkers } from './systems/tasks.js';
 import type { World } from './world.js';
 
-function inspect(w: World, player: number, handle: number): BuildingInfo | null {
+function cityStatus(w: World, city: number, raw: Int32Array): CityStatus {
+  const c = w.cols;
+  const handle = c.city[city]!;
+  const { target, ...parts } = stabilityParts(w, city, raw);
+  const station = stationOf(w, handle);
+  return {
+    handle,
+    capital: (c.mask[city]! & C_CAPITAL) !== 0,
+    stability: c.stability[city]!,
+    target,
+    state: stabilityState(c.stability[city]!),
+    loseSeconds: c.revolt[city]! > 0 ? Math.ceil(Math.max(0, REVOLT.loseAfterTicks - c.revolt[city]!) / TICK_RATE) : 0,
+    rebels: rebelsOf(w, handle),
+    policeTier: station >= 0 ? c.policeLevel[station]! + 1 : 0,
+    policeOnDuty: station >= 0 && policeActive(w, station),
+    parts,
+  };
+}
+
+function policeInfo(w: World, player: number, handle: number, b: number): PoliceInfo {
+  const c = w.cols;
+  const level = c.policeLevel[b]!;
+  const next = POLICE.tiers[level + 1];
+  const timer = c.policeTimer[b]!;
+  return {
+    tier: level + 1,
+    maxTier: POLICE.tiers.length,
+    officers: POLICE.tiers[level]!.officers,
+    lost: c.policeLost[b]!,
+    onDuty: policeActive(w, b),
+    upgradeCode: checkPoliceUpgrade(w, player, handle),
+    upgradePrice: upgradePrice(level),
+    upgradeMilli: next && timer > 0 ? Math.floor(((next.upgradeTicks - timer) * 1000) / next.upgradeTicks) : 0,
+  };
+}
+
+/** The finished own city of a building, as a status, or null. */
+function ownCityStatus(w: World, player: number, b: number, raw: Int32Array): CityStatus | null {
+  const c = w.cols;
+  const city = c.city[b]!;
+  if (city === 0 || !isAlive(w.entities, city)) return null;
+  const s = slotOf(city);
+  if (c.owner[s] !== player || (c.mask[s]! & C_COMPLETE) === 0) return null;
+  return cityStatus(w, s, raw);
+}
+
+function inspect(w: World, player: number, handle: number, raw: Int32Array): BuildingInfo | null {
   const b = buildingSlot(w, handle);
   if (b < 0) return null;
   const c = w.cols;
@@ -56,6 +105,8 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     trains,
     cityBuildings: [...cityBuildings.entries()].sort((a, z) => a[0] - z[0]),
     assimilateSeconds: assimilateSeconds(w, b),
+    city: ownCityStatus(w, player, b, raw),
+    police: own && c.kind[b] === POLICE_STATION && (c.mask[b]! & C_COMPLETE) !== 0 ? policeInfo(w, player, handle, b) : null,
   };
 }
 
@@ -155,8 +206,9 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     smartCitizens: w.sides.smartCitizens[player] === 1,
     cities: citySlots(w, player).length,
     cityLimit: w.sides.cityLimit[player]!,
+    cityStatus: citySlots(w, player).filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0).map((s) => cityStatus(w, s, raw)),
     build: BUILDING_KINDS.map((_, building) => ({ building, price: buildingPrice(w, player, building) })),
-    inspected: inspected === 0 ? null : inspect(w, player, inspected),
+    inspected: inspected === 0 ? null : inspect(w, player, inspected, raw),
     ageInfo: ageInfo(w, player),
     research: researchInfo(w, player),
     sides: sideInfos(w, player),

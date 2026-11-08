@@ -429,6 +429,50 @@ export interface TrainOption {
   readonly batch: number;
 }
 
+/** What moves a city's stability, whole points. Positive terms raise it, negative terms lower it. */
+export interface StabilityBreakdown {
+  readonly base: number;
+  readonly culture: number;
+  readonly research: number;
+  readonly police: number;
+  readonly conquest: number;
+  readonly starvation: number;
+  readonly enemies: number;
+  readonly war: number;
+  readonly revolt: number;
+}
+
+export interface CityStatus {
+  readonly handle: number;
+  readonly capital: boolean;
+  /** Stability, 0-100, and where it is heading. */
+  readonly stability: number;
+  readonly target: number;
+  readonly state: 'calm' | 'unrest' | 'revolt';
+  /** Seconds until an unresolved revolt costs the city (0 = not in revolt). */
+  readonly loseSeconds: number;
+  readonly rebels: number;
+  /** Police Station tier, 1-3 (0 = none), and whether officers are on duty. */
+  readonly policeTier: number;
+  readonly policeOnDuty: boolean;
+  readonly parts: StabilityBreakdown;
+}
+
+export interface PoliceInfo {
+  readonly tier: number;
+  readonly maxTier: number;
+  readonly officers: number;
+  /** Officers dead and not yet back. */
+  readonly lost: number;
+  readonly onDuty: boolean;
+  /** 'ok' or a police.* code for the next upgrade. */
+  readonly upgradeCode: string;
+  /** Price of the next tier, or null at the top tier. */
+  readonly upgradePrice: readonly number[] | null;
+  /** Progress of the upgrade in progress, 0..1000 (0 when none). */
+  readonly upgradeMilli: number;
+}
+
 export interface BuildingInfo {
   readonly handle: number;
   /** Building kind index. */
@@ -451,6 +495,10 @@ export interface BuildingInfo {
   readonly cityBuildings: readonly (readonly [number, number])[];
   /** Seconds of assimilation left after a capture (0 = none). */
   readonly assimilateSeconds: number;
+  /** The building's own city, when it belongs to the digest's side. */
+  readonly city: CityStatus | null;
+  /** Police Station only. */
+  readonly police: PoliceInfo | null;
 }
 
 /** Research and age status for the tech tree. */
@@ -544,6 +592,8 @@ export interface DigestMessage {
   readonly smartCitizens: boolean;
   readonly cities: number;
   readonly cityLimit: number;
+  /** The side's finished cities, ascending by slot. */
+  readonly cityStatus: readonly CityStatus[];
   readonly build: readonly BuildOption[];
   readonly inspected: BuildingInfo | null;
   readonly ageInfo: AgeInfo;

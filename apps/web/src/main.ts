@@ -151,6 +151,9 @@ async function start(): Promise<void> {
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
   hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
+  hudActions.upgradePolice = () => {
+    if (input.selectedBuilding !== 0) command({ kind: 'upgradePolice', units: [], building: input.selectedBuilding });
+  };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.playAgain = () => location.reload();

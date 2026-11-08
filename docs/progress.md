@@ -12,7 +12,7 @@
 3. [x] `revolt`: revolts, the rebel faction, independent cities.
 4. [x] `police`: Police Station, 3 tiers, autonomous officers.
 5. [x] `render`: modular police props and cosmetic patrols.
-6. [ ] `hud`: stability display, police panel, warnings and events.
+6. [x] `hud`: stability display, police panel, warnings and events.
 7. [ ] `scenario-and-opponents`: the owner's scenario, scripted opponents using the new systems, gate report.
 
 ## M3 plan

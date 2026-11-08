@@ -429,7 +429,59 @@
     "time": "Match time {{time}}",
     "playAgain": "Play again"
   },
+  "city": {
+    "title": "Cities",
+    "number": "City {{number}}",
+    "stability": "Stability",
+    "stabilityValue": "{{value}} (heading to {{target}})",
+    "plus": "+{{value}}",
+    "minus": "-{{value}}",
+    "revoltTimer": "Lost to rebels in {{seconds}} s unless calmed",
+    "state": {
+      "calm": "Calm",
+      "unrest": "Unrest",
+      "revolt": "Revolt"
+    },
+    "effect": {
+      "calm": "Normal production",
+      "unrest": "Unrest: production is reduced",
+      "revolt": "Revolt: production falls sharply and rebels appear"
+    },
+    "part": {
+      "base": "Base",
+      "culture": "Artists",
+      "research": "Research",
+      "police": "Police",
+      "conquest": "Recent conquest",
+      "starvation": "Starvation",
+      "enemies": "Enemy soldiers nearby",
+      "war": "War nearby",
+      "revolt": "Revolt"
+    }
+  },
+  "police": {
+    "title": "Police",
+    "tier": "Tier",
+    "tierValue": "{{tier}} of {{max}}",
+    "officers": "Officers",
+    "officersLost": "{{count}} ({{lost}} returning)",
+    "onDuty": "Officers are on duty. They act on their own.",
+    "patrolling": "Officers patrol the city. They respond to revolts and attacks on their own.",
+    "upgrade": "Upgrade to tier {{tier}}",
+    "upgrading": "Upgrading: {{percent}}",
+    "notStation": "Not a Police Station",
+    "maxTier": "Top tier reached",
+    "busy": "Already upgrading",
+    "cannotAfford": "Not enough resources"
+  },
   "event": {
+    "city": {
+      "calm": "A city has calmed down.",
+      "unrest": "A city is in unrest.",
+      "revolt": "A city is in revolt!"
+    },
+    "cityIndependent": "A city broke away after an unresolved revolt.",
+    "policeOnDuty": "Police officers are on duty in a city.",
     "war": "{{side}} is now at war with you.",
     "ageSelf": "You entered the {{age}}.",
     "ageOther": "{{side}} entered the {{age}}.",

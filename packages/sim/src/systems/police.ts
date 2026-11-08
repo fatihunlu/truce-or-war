@@ -10,7 +10,7 @@
 import { BUILDING_KINDS, POLICE, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
 import { C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
-import { FX_ONE, FX_SHIFT } from '../math/fixed.js';
+import { FX_ONE } from '../math/fixed.js';
 import { spiralPassable, tileCenter } from '../nav/grid.js';
 import { orderMove } from '../nav/orders.js';
 import { buildingSlot, isBuilding, kindOf } from '../buildings/buildings.js';
