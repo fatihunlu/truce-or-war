@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone:** M4, culture, stability and police (branch `m4/culture-stability-police`). In progress.
+**Current milestone:** M4, culture, stability and police. Complete and waiting for the owner's gate approval (branch `m4/culture-stability-police`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
 **M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
@@ -37,7 +37,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** the owner verifies the M3 gate (below) and merges the PR into `develop`. Then M4, culture, stability and police.
+**Next step:** the owner verifies the M4 gate (below) and merges the PR into `develop`. Then M5, diplomacy and AI.
 
 ## Known issues
 
@@ -52,6 +52,88 @@
 - Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
 - New unit kinds use placeholder shapes until the M6 assets.
+- The scripted opponents sometimes demolish a stalled construction site and place it again, which can hold up the rest of their build order (seen on seed 1). The M5 AI replaces this script.
+- City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
+
+## M4 gate report
+
+### 1. What was completed
+
+All seven planned pieces, one commit each, on `m4/culture-stability-police`. Decisions 0029-0031 record the design.
+- **Culture Center:** one per city, up to 5 artists, and Culture only comes from artists.
+- **Stability** (0029):
+  - each city moves one point per second toward a target;
+  - artists, research and police raise it; recent conquest, starvation, enemy soldiers, nearby war and an ongoing revolt lower it;
+  - Calm 60+, Unrest 30-59 (75% output and training), Revolt below 30 (40%).
+- **Revolts** (0030):
+  - rebels arrive in waves and march on the city centre; they are hostile to every side;
+  - a revolt unresolved for 3 minutes makes the city independent, and it can be retaken like an enemy city;
+  - a capital that breaks away does not end the match.
+- **Police** (0031):
+  - one station per city, three tiers: 2 / 4 / 6 officers and +5 / +10 / +15 stability;
+  - officers exist only during a revolt or attack, fight on their own within the city, cannot be selected or ordered, are about half as strong as same-age infantry, and return 30 s after dying.
+- **Looks:** the city centre and the station gain barricades, then walls, then watch posts with each tier. Officers walk cosmetic patrols in normal times.
+- **HUD:** a city list with stability bars, a stability breakdown in the building panel, a police panel with the upgrade button, and event messages.
+- **Scenario and opponents:** `?scenario=unrest`; the scripted opponents now build a Culture Center and a Police Station, assign artists, and upgrade police in unsettled cities.
+
+### 2. Evidence (development machine, 2026-11-08)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass.
+- `pnpm test`: 322 tests in 31 files pass. `pnpm test:determinism`: 21 tests pass.
+- **Tests cover all stability thresholds, officer activation, despawn, non-selectability and revolt paths:**
+  - `stability.test.ts` (13): exact threshold boundaries, output and training effects, every term that raises or lowers stability, the scenario;
+  - `revolt.test.ts` (11): waves, cap, recovery, independence, capitals, retaking, determinism;
+  - `police.test.ts` (18): tiers, upgrades, activation on revolt and attack, despawn, staying in the city, no commands, 40-50% strength in every age, return after death, losing the station;
+  - `selection.test.ts`: officers cannot be clicked or box-selected.
+- **Cosmetic patrols have no gameplay state:** they exist only in `render`, no officer entity exists in peace (tested), and reading the render snapshot and digest leaves the hash unchanged (tested).
+- **Determinism still passes:** `pnpm test:determinism:browsers` 3/3 on the re-recorded fixture (Chromium, Firefox, WebKit), restore tests mid-revolt and with officers out, and every `pnpm match` replay verifies.
+- e2e: `pnpm test:e2e` 7/7. The new test opens the scenario and checks the unsettled city and the new buildings. A browser screenshot showed tier-3 props and patrols drawn correctly (WebGL2).
+- **Performance** (`pnpm bench`, 500 units): moving 1.37 ms average, max 12.9 ms; at war 0.63 ms average, max 13.5 ms.
+- **Full matches** (`pnpm match`, seeds 1-4):
+
+  | Side 0 | Result |
+  |---|---|
+  | passive | an opponent wins by capital at minutes 15.4-17.3 |
+  | scripted | score wins at 30:00 |
+
+  Revolts are rare in these matches: only one city-minute of revolt in eight matches, and the lowest stability was 15. The script rarely conquers and holds cities, so the scenario is the better test of this system for now.
+
+### 3. How to try it
+
+```
+pnpm install
+pnpm dev                     # open the printed URL, then add ?scenario=unrest&noai
+```
+
+1. **The scenario** (`http://localhost:5173/?scenario=unrest&noai`): you have just conquered a city (City 2 in the top-left list). It starts at 35 and is sliding toward Revolt, and ten enemy spearmen are marching on it. Your army is at the capital. You have resources for one or two choices.
+2. Select the citizens in City 2 and build a **Police Station** (one per city), then a **Culture Center**, and send citizens to work in it as artists. Or march your army over instead. Try each and compare.
+3. Click a city centre to see **why** its stability moves. Click a Police Station to upgrade it and watch barricades, then walls, then watch posts appear around the city.
+4. Do nothing in City 2 and watch it fall into Revolt: rebels appear, officers come out on their own, and after 3 minutes the city breaks away.
+5. Try to click an officer: you can't. In peace they walk around the station as a patrol.
+6. A normal match still works: `http://localhost:5173/`.
+
+### 4. What the owner must verify
+
+- [ ] Police and army create a real strategic choice. If not, I propose changes before M5.
+- [ ] CI passes on the PR.
+
+### 5. Usage
+
+Usage on Pro: please add what `/usage` showed for M4 to `docs/budget.md`.
+
+### 6. Deviations, risks, decisions
+
+- **The rebel side is an extra row in the side tables** (0030). It keeps combat free of special cases.
+- **Rebels have flat stats**; later ages send more of them instead of stronger ones.
+- **Officers are 50% of infantry before bonuses,** the top of the brief's 40-50% range, because rounding pulls low attack values down.
+- **Starvation needs both low stock and low income** (0029), since the game has no food upkeep.
+- **Upgrade times and all values** are first guesses to tune with your playtest.
+- **Opponent build order:** the Culture Center and Police Station now come before the Barracks. This delays their first soldiers a little.
+- **Opponent workers:** while saving for an age, the script now moves workers only to what the price still lacks. Without this, the Culture Center drew workers away and metal income stopped.
+
+### 7. Proposed next step
+
+After approval: M5, diplomacy and AI. Start with relations, trade pacts and alliances on the existing war model, then the AI managers and the headless match runner.
 
 ## M3 gate report
 
