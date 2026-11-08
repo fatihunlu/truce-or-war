@@ -343,6 +343,8 @@ export interface InitMessage {
   readonly playerCount: number;
   /** The side the local human controls. */
   readonly humanPlayer: number;
+  /** The match seed (cosmetic terrain detail follows it, also for a loaded save). */
+  readonly seed: number;
   /** Entity slot capacity; snapshot buffers hold capacity * ENT_STRIDE ints. */
   readonly capacity: number;
 }
@@ -365,7 +367,20 @@ export interface FogMessage {
   readonly fog: Uint8Array;
 }
 
-export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage | TerritoryMessage | DigestMessage | PlacementMessage;
+/** A finished save, for the main thread to store. `save.snapshot` is transferred. */
+export interface SaveDataMessage {
+  readonly type: 'saveData';
+  readonly auto: boolean;
+  readonly save: SaveGame;
+}
+
+/** A save could not be loaded; `code` is a save.* code. */
+export interface LoadFailedMessage {
+  readonly type: 'loadFailed';
+  readonly code: string;
+}
+
+export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage | TerritoryMessage | DigestMessage | PlacementMessage | SaveDataMessage | LoadFailedMessage;
 
 /* ------------------------------- main -> Worker ------------------------------ */
 
@@ -386,6 +401,8 @@ export interface StartMessage {
   readonly scenario?: 'unrest';
   /** The opponents' difficulty; omitted = Normal. */
   readonly difficulty?: 'easy' | 'normal' | 'hard';
+  /** Save automatically every two minutes (off while benchmarking). */
+  readonly autosave: boolean;
 }
 
 export interface CommandMessage {
@@ -405,8 +422,21 @@ export interface PauseMessage {
   readonly paused: boolean;
 }
 
+/** Continues a saved match instead of starting a new one. */
+export interface LoadMessage {
+  readonly type: 'load';
+  readonly save: SaveGame;
+  readonly revealMap: boolean;
+}
+
+export interface RequestSaveMessage {
+  readonly type: 'requestSave';
+}
+
 export type MainToWorker =
   | StartMessage
+  | LoadMessage
+  | RequestSaveMessage
   | CommandMessage
   | ReturnBufferMessage
   | PauseMessage
@@ -453,6 +483,39 @@ export interface Replay {
   /** State hash after the given tick count, ascending. */
   readonly checkpoints: readonly ReplayCheckpoint[];
   readonly finalHash: string;
+}
+
+/* ---------------------------------------------------------------------------
+ * Saved games. Bump SAVE_VERSION when this layout changes.
+ * ------------------------------------------------------------------------- */
+
+export const SAVE_VERSION = 1;
+
+/** One AI side's settings and memory, which are not simulation state. */
+export interface AiSave {
+  readonly player: number;
+  readonly options: {
+    readonly enemies: readonly number[];
+    readonly warAtTick: number;
+    readonly waveEveryTicks: number;
+    readonly waveMin: number;
+    readonly thinkEveryTicks: number;
+    readonly scouts: number;
+  };
+  readonly memory: readonly number[];
+}
+
+export interface SaveGame {
+  readonly version: number;
+  /** Fingerprint of the content data the match ran with. */
+  readonly content: string;
+  readonly setup: MatchSetup;
+  readonly tick: number;
+  /** Binary world snapshot. */
+  readonly snapshot: Uint8Array;
+  readonly ai: readonly AiSave[];
+  /** The replay log so far. */
+  readonly replay: { readonly commands: readonly ReplayCommand[]; readonly checkpoints: readonly ReplayCheckpoint[] };
 }
 
 export interface RequestReplayMessage {

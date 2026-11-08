@@ -312,6 +312,12 @@
   background: #8ee59a;
 }
 
+.tow-save {
+  align-items: center;
+  padding: 4px 0;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
 .tow-city {
   margin-bottom: 3px;
 }

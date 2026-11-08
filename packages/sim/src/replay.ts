@@ -53,7 +53,21 @@ export class ReplayRecorder {
   private readonly commands: ReplayCommand[] = [];
   private readonly checkpoints: ReplayCheckpoint[] = [];
 
-  constructor(private readonly setup: MatchSetup) {}
+  /** `earlier` continues the log of a saved match. */
+  constructor(
+    private readonly setup: MatchSetup,
+    earlier?: { readonly commands: readonly ReplayCommand[]; readonly checkpoints: readonly ReplayCheckpoint[] },
+  ) {
+    if (earlier) {
+      this.commands.push(...earlier.commands);
+      this.checkpoints.push(...earlier.checkpoints);
+    }
+  }
+
+  /** The log so far, for a saved game. */
+  log(): { commands: ReplayCommand[]; checkpoints: ReplayCheckpoint[] } {
+    return { commands: [...this.commands], checkpoints: [...this.checkpoints] };
+  }
 
   /** Records a command returned by submitCommand(), issued on tick `issued`. */
   record(issued: number, sc: ScheduledCommand): void {

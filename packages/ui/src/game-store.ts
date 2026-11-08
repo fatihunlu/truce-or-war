@@ -9,6 +9,15 @@ export interface DragRect {
   readonly y1: number;
 }
 
+export interface SaveSummary {
+  readonly id: string;
+  readonly auto: boolean;
+  /** When it was saved, in milliseconds since the epoch. */
+  readonly savedAt: number;
+  /** Game time of the save, in ticks. */
+  readonly tick: number;
+}
+
 /** Throttled UI digest written by the app; React reads it. */
 export interface GameUiState {
   /** Selected unit count and per-kind counts as [kindIndex, count]. */
@@ -20,7 +29,11 @@ export interface GameUiState {
   /** Building placement mode: kind being placed and the latest placement code. */
   readonly placing: { readonly building: number; readonly code: string } | null;
   /** Open modal panel, if any. */
-  readonly modal: 'tech' | 'score' | 'diplomacy' | null;
+  readonly modal: 'tech' | 'score' | 'diplomacy' | 'saves' | null;
+  /** Saved games, newest first. */
+  readonly saves: readonly SaveSummary[];
+  /** Result of the last save action: a save.* code. */
+  readonly saveNotice: string | null;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
 }
@@ -31,6 +44,8 @@ export const gameStore = createStore<GameUiState>(() => ({
   economy: null,
   placing: null,
   modal: null,
+  saves: [],
+  saveNotice: null,
   attackMove: false,
 }));
 
@@ -59,6 +74,10 @@ export interface HudActions {
   explore?: () => void;
   demolish?: (handle: number) => void;
   upgradePolice?: () => void;
+  saveGame?: () => void;
+  loadGame?: (id: string) => void;
+  deleteSave?: (id: string) => void;
+  refreshSaves?: () => void;
   selectUnits?: (handles: readonly number[]) => void;
   downloadReplay?: () => void;
   playAgain?: () => void;

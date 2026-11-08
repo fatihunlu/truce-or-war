@@ -9,6 +9,7 @@ import { AGES, NATIONS, RESEARCH_FIELDS, RESOURCES, TECHS, UNIT_KINDS, fieldName
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
+import { SavesPanel } from './SavesPanel.js';
 
 const TICKS_PER_SECOND = 20;
 const SCOUT = UNIT_KINDS.findIndex((k) => k.role === 'scout');
@@ -226,6 +227,9 @@ function MatchPanel({ e }: { e: DigestMessage }) {
         </button>
         <button type="button" data-testid="open-score" title={t('hud.scoreKey')} onClick={() => gameStore.setState({ modal: 'score' })}>
           {t('hud.score')}
+        </button>
+        <button type="button" data-testid="open-saves" onClick={() => gameStore.setState({ modal: 'saves', saveNotice: null })}>
+          {t('save.open')}
         </button>
       </div>
       {e.cityStatus.length > 0 && (
@@ -603,6 +607,7 @@ export function WarHud() {
       {modal === 'tech' && <TechTree e={e} />}
       {modal === 'score' && <ScoreView e={e} />}
       {modal === 'diplomacy' && <DiplomacyPanel e={e} />}
+      {modal === 'saves' && <SavesPanel />}
       {e.match.winner >= 0 && <EndScreen e={e} />}
     </>
   );

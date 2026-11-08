@@ -4,8 +4,8 @@
  * Wall-clock timing lives here, never in sim.
  */
 import { FOG_INTERVAL_TICKS, validateContent } from '@truce-or-war/content';
-import { ENT_STRIDE, TICK_MS, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
-import { DEFAULT_AI, createOpponents, type AiPlayer } from '@truce-or-war/ai';
+import { ENT_STRIDE, TICK_MS, type MainToWorker, type MatchSetup, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
+import { DEFAULT_AI, createOpponents, createSave, loadSave, type AiPlayer } from '@truce-or-war/ai';
 import {
   ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, step, submitCommand, writeRenderSnapshot, type World,
 } from '@truce-or-war/sim';
@@ -26,10 +26,14 @@ const CHECKPOINT_TICKS = 100;
 /** HUD digest every 5 ticks (4 Hz); territory change check every 10 ticks. */
 const DIGEST_TICKS = 5;
 const TERRITORY_TICKS = 10;
+/** An autosave every two minutes of game time. */
+const AUTOSAVE_TICKS = 2400;
 
 let world: World | null = null;
 let opponents: AiPlayer[] = [];
 let recorder: ReplayRecorder | null = null;
+let matchSetup: MatchSetup | null = null;
+let autosave = true;
 let inspected = 0;
 let territorySum = -1;
 let reveal = false;
@@ -79,6 +83,44 @@ function postTerritory(w: World): void {
   scope.postMessage({ type: 'territory', owners }, [owners.buffer]);
 }
 
+function postSave(auto: boolean): void {
+  if (!world || !recorder || !matchSetup) return;
+  const save = createSave(world, opponents, recorder, matchSetup);
+  scope.postMessage({ type: 'saveData', auto, save }, [save.snapshot.buffer as ArrayBuffer]);
+}
+
+function postInit(w: World, setup: MatchSetup): void {
+  const tiles = w.terrain.tiles.slice();
+  scope.postMessage(
+    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: PLAYERS, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity },
+    [tiles.buffer],
+  );
+}
+
+function postAll(w: World): void {
+  postSnapshot(w, 0);
+  postFog(w);
+  postTerritory(w);
+  scope.postMessage(buildDigest(w, HUMAN, inspected));
+  nextTickAt = performance.now() + TICK_MS;
+  loop();
+}
+
+function resumeSave(save: SaveGame, revealMap: boolean): void {
+  const r = loadSave(save);
+  if (!r.ok) {
+    scope.postMessage({ type: 'loadFailed', code: r.code });
+    return;
+  }
+  reveal = revealMap;
+  world = r.world;
+  opponents = r.ais;
+  recorder = r.recorder;
+  matchSetup = r.setup;
+  postInit(r.world, r.setup);
+  postAll(r.world);
+}
+
 function loop(): void {
   const w = world;
   if (!w) return;
@@ -100,6 +142,7 @@ function loop(): void {
       if ((w.tick - 1) % FOG_INTERVAL_TICKS === 0) postFog(w);
       if (w.tick % DIGEST_TICKS === 0) scope.postMessage(buildDigest(w, HUMAN, inspected));
       if (w.tick % TERRITORY_TICKS === 0) postTerritory(w);
+      if (autosave && w.tick % AUTOSAVE_TICKS === 0) postSave(true);
       nextTickAt += TICK_MS;
       steps++;
     }
@@ -119,23 +162,22 @@ scope.onmessage = (e) => {
       const options = msg.warMinute === undefined ? DEFAULT_AI : { ...DEFAULT_AI, warAtTick: msg.warMinute * 60 * 20 };
       opponents = msg.opponents ? createOpponents(Array.from({ length: PLAYERS - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), PLAYERS, options, msg.difficulty ?? 'normal') : [];
       recorder = new ReplayRecorder(setup);
+      matchSetup = setup;
+      autosave = msg.autosave;
       world = w;
-      const tiles = w.terrain.tiles.slice();
-      scope.postMessage(
-        { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: PLAYERS, humanPlayer: HUMAN, capacity: w.entities.capacity },
-        [tiles.buffer],
-      );
+      postInit(w, setup);
       // First tick computes fog, so the opening snapshot already respects it.
       recorder.checkpoint(w);
       step(w);
-      postSnapshot(w, 0);
-      postFog(w);
-      postTerritory(w);
-      scope.postMessage(buildDigest(w, HUMAN, inspected));
-      nextTickAt = performance.now() + TICK_MS;
-      loop();
+      postAll(w);
       break;
     }
+    case 'load':
+      resumeSave(msg.save, msg.revealMap);
+      break;
+    case 'requestSave':
+      postSave(false);
+      break;
     case 'command':
       if (world) recorder?.record(world.tick, submitCommand(world, HUMAN, msg.command));
       break;

@@ -168,3 +168,23 @@ test('stability and police: the conquered-city scenario shows a city under press
   await expect(page.getByTestId('build-police_station')).toBeVisible();
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
 });
+
+test('save and load: a saved match continues from where it was', async ({ page }) => {
+  await page.goto('/?noai&seed=4');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('clock')).not.toHaveText('0:00', { timeout: 20_000 });
+  await page.waitForTimeout(3000);
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('save-game').click();
+  await expect(page.getByTestId('save-notice')).toContainText('Game saved', { timeout: 10_000 });
+  const row = page.locator('[data-testid^="save-manual-"]');
+  await expect(row).toHaveCount(1);
+  const load = page.locator('[data-testid^="load-manual-"]');
+  await load.click();
+  await page.waitForURL(/load=/);
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  const [minutes, seconds] = (await page.getByTestId('clock').textContent())!.split(':').map(Number);
+  expect(minutes! * 60 + seconds!).toBeGreaterThanOrEqual(2);
+  await expect(page.getByTestId('population')).toBeVisible();
+});

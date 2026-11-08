@@ -9,9 +9,10 @@
  *   ?reveal        debug: no fog, show every unit
  */
 import { NATIONS } from '@truce-or-war/content';
-import { TICK_MS, type Command, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
+import { TICK_MS, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
 import './main.css';
@@ -53,6 +54,7 @@ async function start(): Promise<void> {
   const send = (msg: MainToWorker, transfer: Transferable[] = []): void => worker.postMessage(msg, transfer);
 
   let init: InitMessage | null = null;
+  let storeSave: ((auto: boolean, save: SaveGame) => void) | null = null;
   let prev: Snapshot | null = null;
   let cur: Snapshot | null = null;
   let pendingFog: Uint8Array | null = null;
@@ -72,6 +74,12 @@ async function start(): Promise<void> {
       switch (msg.type) {
         case 'init':
           init = msg;
+          return;
+        case 'saveData':
+          storeSave?.(msg.auto, msg.save);
+          return;
+        case 'loadFailed':
+          debugStore.setState({ error: t(msg.code) });
           return;
         case 'replay': {
           const blob = new Blob([JSON.stringify(msg.replay)], { type: 'application/json' });
@@ -113,10 +121,15 @@ async function start(): Promise<void> {
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
+  const loadId = params.get('load');
+  if (loadId) {
+    const save = await readSave(loadId);
+    if (!save) throw new Error(t('save.missing'));
+    send({ type: 'load', save, revealMap: flags.reveal });
+  } else send({ type: 'start', autosave: flags.benchS === 0, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
-  const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
+  const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: init!.seed, overview: flags.benchS > 0 });
   debugStore.setState({ backend: view.backend });
 
   const input = new InputController({
@@ -165,7 +178,23 @@ async function start(): Promise<void> {
   // Temporary testing aid: only under the dev server, never in a build.
   if (import.meta.env.DEV) debugActions.grantResources = () => command({ kind: 'grantResources', units: [] });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
-  hudActions.playAgain = () => location.reload();
+  hudActions.playAgain = () => location.assign(location.pathname);
+  const refreshSaves = (): void => {
+    listSaves().then((saves) => gameStore.setState({ saves }), () => gameStore.setState({ saveNotice: 'save.failed' }));
+  };
+  storeSave = (auto, save) => {
+    writeSave(auto ? AUTOSAVE_ID : `manual-${Date.now()}`, auto, save).then(
+      () => {
+        if (!auto) gameStore.setState({ saveNotice: 'save.saved' });
+        refreshSaves();
+      },
+      () => gameStore.setState({ saveNotice: 'save.failed' }),
+    );
+  };
+  hudActions.refreshSaves = refreshSaves;
+  hudActions.saveGame = () => send({ type: 'requestSave' });
+  hudActions.loadGame = (id) => location.assign(`${location.pathname}?load=${encodeURIComponent(id)}`);
+  hudActions.deleteSave = (id) => void deleteSave(id).then(refreshSaves);
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);

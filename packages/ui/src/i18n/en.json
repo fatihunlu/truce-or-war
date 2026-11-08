@@ -388,6 +388,23 @@
     "attack": "attack",
     "speed": "speed"
   },
+  "save": {
+    "open": "Saves",
+    "title": "Saved games",
+    "saveNow": "Save game",
+    "load": "Load",
+    "delete": "Delete",
+    "manual": "Saved game",
+    "autosave": "Autosave",
+    "detail": "at {{time}}, {{date}}",
+    "none": "No saved games yet.",
+    "saved": "Game saved.",
+    "failed": "The game could not be saved. The browser may be blocking storage or out of space.",
+    "version": "This save is from another version of the game and cannot be loaded.",
+    "content": "The game's rules have changed since this save was made, so it cannot be loaded.",
+    "corrupt": "This save is damaged and cannot be loaded.",
+    "missing": "This save no longer exists."
+  },
   "difficulty": {
     "easy": {
       "name": "Easy"
