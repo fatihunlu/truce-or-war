@@ -9,7 +9,7 @@ import {
 } from 'three/webgpu';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
-  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaKind, metaOwner, metaWork,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
 import { UNIT_KINDS } from '@truce-or-war/content';
 import { createHealthBars } from './healthbars.js';
@@ -28,6 +28,9 @@ function kindGeometries(): BufferGeometry[] {
     new ConeGeometry(0.4, 1.0, 4).translate(0, 0.5, 0),
     new BoxGeometry(0.62, 0.8, 1.3).translate(0, 0.4, 0),
     new CylinderGeometry(0.18, 0.3, 1.05, 5).translate(0, 0.52, 0),
+    // rebel, police officer
+    new IcosahedronGeometry(0.36, 0).translate(0, 0.36, 0),
+    new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0),
   ];
 }
 
@@ -140,7 +143,7 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         const h = cur[o + ENT_HANDLE]!;
         if (h === 0) continue;
         const meta = cur[o + ENT_META]!;
-        if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue; // drawn by buildings.ts
+        if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue; // buildings.ts draws buildings; workers inside are hidden
         const k = metaKind(meta);
         const mesh = meshes[k];
         if (!mesh) continue;

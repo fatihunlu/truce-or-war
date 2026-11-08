@@ -5,12 +5,12 @@
  * so the pending-command queue (which is hashed) matches the live run at
  * every checkpoint.
  */
-import { AGES, BUILDING_KINDS, COMBAT, ECONOMY, MAP_GEN, MOVEMENT, NATIONS, TECHS, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, COMBAT, ECONOMY, MAP_GEN, MOVEMENT, NATIONS, POLICE, REVOLT, STABILITY, TECHS, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
 import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { setupBases, spawnStartingUnits } from './scenario.js';
+import { setupBases, setupUnrestScenario, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
@@ -25,6 +25,7 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   matchNations(setup).forEach((n, p) => (world.sides.nation[p] = n));
   const bases = setupBases(world);
   const extra = setup.unitsPerSide > 0 ? spawnStartingUnits(world, setup.unitsPerSide) : bases.map(() => []);
+  if (setup.scenario === 'unrest') setupUnrestScenario(world);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 
@@ -41,7 +42,7 @@ export function matchNations(setup: MatchSetup): number[] {
 
 /** FNV-1a fingerprint of the content tables that affect simulation. */
 export function contentFingerprint(): string {
-  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT]);
+  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');

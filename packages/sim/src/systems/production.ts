@@ -13,7 +13,7 @@ import { C_BUILDING, C_COMPLETE, C_UNIT, type Columns } from '../ecs/columns.js'
 import { tileCenter, spiralPassable } from '../nav/grid.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
 import { buildingSlot, kindOf } from '../buildings/buildings.js';
-import { isAssimilating } from '../buildings/cities.js';
+import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
 import { batchCostMilli, batchSize, batchTicks, unitAge, unitSpeed } from '../units/stats.js';
 import { spawnUnit, type World } from '../world.js';
 import { slotOf } from '../ecs/entities.js';
@@ -177,6 +177,9 @@ export function productionSystem(w: World): void {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & (C_BUILDING | C_COMPLETE)) !== (C_BUILDING | C_COMPLETE)) continue;
     const front = c.q0[s]!;
     if (front === 0 || !BUILDING_KINDS[c.kind[s]!]?.trains || isAssimilating(w, s)) continue;
+    // An unsettled city trains slower: progress on that share of ticks.
+    const output = cityOutputMilli(w, s);
+    if (output < 1000 && Math.floor(((w.tick + 1) * output) / 1000) === Math.floor((w.tick * output) / 1000)) continue;
     const kind = entryKind(front);
     const batch = entryBatch(front);
     c.qProgress[s] = c.qProgress[s]! + 1;

@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { AGES, NATIONS, RESEARCH_FIELDS, RESOURCES, TECHS, UNIT_KINDS, fieldNameKey, resourceNameKey, type TechEffect } from '@truce-or-war/content';
-import type { DigestMessage, SideInfo } from '@truce-or-war/protocol';
+import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 
@@ -132,6 +132,14 @@ function MatchPanel({ e }: { e: DigestMessage }) {
           {t('hud.score')}
         </button>
       </div>
+      {e.cityStatus.length > 0 && (
+        <div data-testid="city-list">
+          <div className="tow-subtitle">{t('city.title')}</div>
+          {e.cityStatus.map((c, i) => (
+            <CityRow key={c.handle} city={c} index={i} />
+          ))}
+        </div>
+      )}
       <div className="tow-subtitle">{t('diplomacy.title')}</div>
       <Diplomacy e={e} />
       <VictoryProgress e={e} />
@@ -166,6 +174,21 @@ function QuickAdvance({ e }: { e: DigestMessage }) {
       <span>{t('age.advanceTo', { name: t(next.nameKey) })}</span>
       <Price price={costOf(next.advance.cost)} stock={e.stock} />
     </button>
+  );
+}
+
+function CityRow({ city, index }: { city: CityStatus; index: number }) {
+  return (
+    <div className="tow-city" data-testid={`city-${index}`} title={t(`city.effect.${city.state}`)}>
+      <div className="tow-row">
+        <span>{city.capital ? t('hud.capital') : t('city.number', { number: formatNumber(index + 1) })}</span>
+        <span className={city.state === 'calm' ? 'tow-ok' : 'tow-short'}>{t(`city.state.${city.state}`)}</span>
+      </div>
+      <div className="tow-meter">
+        <span className={`tow-meter-fill tow-${city.state}`} style={{ width: `${city.stability}%` }} />
+      </div>
+      {city.loseSeconds > 0 && <div className="tow-short">{t('city.revoltTimer', { seconds: formatNumber(city.loseSeconds) })}</div>}
+    </div>
   );
 }
 
@@ -412,7 +435,18 @@ function EventFeed({ e }: { e: DigestMessage }) {
     if (p.research.current >= 0 && e.research.current !== p.research.current && e.research.status[p.research.current] === 'research.done') {
       add.push(t('event.researched', { name: t(TECHS[p.research.current]!.nameKey) }));
     }
-    if (e.cities < p.cities) add.push(t('event.cityLost'));
+    for (const city of e.cityStatus) {
+      const before = p.cityStatus.find((x) => x.handle === city.handle);
+      if (!before || before.state === city.state) {
+        if (before && !before.policeOnDuty && city.policeOnDuty) add.push(t('event.policeOnDuty'));
+        continue;
+      }
+      add.push(t(`event.city.${city.state}`));
+    }
+    // A city gone while its revolt was about to end the count was lost to rebels, not to an enemy.
+    const independent = p.cityStatus.some((x) => x.state === 'revolt' && x.loseSeconds <= 2 && !e.cityStatus.some((y) => y.handle === x.handle));
+    if (independent) add.push(t('event.cityIndependent'));
+    else if (e.cities < p.cities) add.push(t('event.cityLost'));
     if (e.cities > p.cities) add.push(t('event.cityGained'));
     if (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0) add.push(t('event.capitalLost'));
     if (add.length === 0) return;

@@ -4,7 +4,7 @@
  * reported in tile coordinates through callbacks the app provides.
  */
 import { MINE_SITE_COLOR, TEAM_COLORS, TILE_COLORS, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
-import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FOG_EXPLORED, FOG_VISIBLE, FX_SHIFT, metaOwner } from '@truce-or-war/protocol';
+import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FOG_EXPLORED, FOG_VISIBLE, FX_SHIFT, metaInside, metaOwner } from '@truce-or-war/protocol';
 
 export interface MinimapHandlers {
   /** Primary button pressed or dragged: move the camera there. */
@@ -70,7 +70,7 @@ export class Minimap {
     }
     for (let s = 0; s < count; s++) {
       const o = s * ENT_STRIDE;
-      if (ents[o + ENT_HANDLE] === 0) continue;
+      if (ents[o + ENT_HANDLE] === 0 || metaInside(ents[o + ENT_META]!)) continue;
       const x = ents[o + ENT_X]! >> FX_SHIFT;
       const z = ents[o + ENT_Y]! >> FX_SHIFT;
       const [r, g, b] = rgb(TEAM_COLORS[metaOwner(ents[o + ENT_META]!) % TEAM_COLORS.length]!);

@@ -9,8 +9,8 @@ import { ECONOMY, RESOURCES, RESOURCE_COUNT, TECHS, type Cost } from '@truce-or-
 
 /** Resource stocks are kept in milli units so per-tick income can be fractional. */
 export const MILLI = 1000;
-/** Entries per side in the relation table (the most sides a world can have). */
-export const RELATION_WIDTH = 8;
+/** Entries per side in the relation table (the most sides a world can have, plus the rebels). */
+export const RELATION_WIDTH = 9;
 
 export const SIDE_FIELDS = {
   /** Stock per resource, milli units. */
@@ -44,7 +44,7 @@ export const SIDE_FIELDS = {
   gatherBonus: { array: Int16Array, width: RESOURCE_COUNT },
   /** Building hit point bonus, per mille (research). */
   buildingHp: { array: Int16Array, width: 1 },
-  /** City stability bonus from research (used from M4). */
+  /** City stability bonus from research. */
   stabilityBonus: { array: Int16Array, width: 1 },
   /** Nation index (content NATIONS). */
   nation: { array: Uint8Array, width: 1 },

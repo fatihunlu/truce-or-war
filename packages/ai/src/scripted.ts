@@ -13,10 +13,10 @@
  * own cities against visible intruders. `createOpponents` sets up a match:
  * every opponent against every other side, with staggered declarations.
  */
-import { AGES, BUILDING_KINDS, RESOURCES, TECHS, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, RESOURCES, STABILITY, TECHS, UNIT_KINDS } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
 import {
-  C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, ORDER_IDLE, atWar, buildingKindIndex, buildingPrice, canAfford, capitalSlot, checkAdvance, checkPlacement, checkTrain,
+  C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, ORDER_IDLE, atWar, checkPoliceUpgrade, stationOf, buildingKindIndex, buildingPrice, canAfford, capitalSlot, checkAdvance, checkPlacement, checkTrain,
   citySlots, countBuildings, handleOf, idleCitizens, isCitizen, isCityCentre, isVisible, agePrice, passable, popCap, popUsed, queueLength, techStatus, unitPrice, TASK_GATHER, assignedWorkers, isAlive, slotOf, stockOf,
   type World,
 } from '@truce-or-war/sim';
@@ -64,18 +64,19 @@ export function createOpponents(sides: readonly number[], playerCount: number, o
 const B = (id: string): number => buildingKindIndex(id);
 const U = (id: string): number => UNIT_KINDS.findIndex((k) => k.id === id);
 const CITIZEN = U('citizen');
+const CULTURE = RESOURCES.indexOf('culture');
 
 /** Build order: [building id, how many in total]. Earlier entries come first. */
 const BUILD_ORDER: readonly (readonly [string, number])[] = [
   ['farm', 2], ['woodcutter_camp', 1], ['farm', 3], ['woodcutter_camp', 2], ['farm', 4], ['farm', 5], ['farm', 6],
-  ['library', 1], ['market', 1], ['mine', 1], ['woodcutter_camp', 3], ['university', 1], ['barracks', 1], ['city_center', 2],
+  ['library', 1], ['market', 1], ['mine', 1], ['woodcutter_camp', 3], ['university', 1], ['culture_center', 1], ['police_station', 1], ['barracks', 1], ['city_center', 2],
   ['mine', 2], ['stable', 1], ['mine', 3], ['tower', 1], ['barracks', 2], ['stable', 2],
 ];
 
-/** Target share of gathering citizens per resource index (food, timber, metal, knowledge), per mille: Ancient, then later ages. */
+/** Target share of gathering citizens per resource index (food, timber, metal, knowledge, wealth, culture), per mille: Ancient, then later ages. */
 const LABOR_SHARE_MILLI: readonly (readonly number[])[] = [
-  [450, 350, 100, 100],
-  [380, 270, 150, 200],
+  [450, 350, 100, 100, 0, 0],
+  [340, 240, 140, 180, 0, 100],
 ];
 /** A stock below this, with another above REBALANCE_HIGH, moves one worker across. */
 const REBALANCE_LOW = 100;
@@ -137,7 +138,8 @@ export class ScriptedOpponent {
     if (advance === 'ok') out.push({ kind: 'advanceAge', units: [] });
     const saving = advance === 'age.cannotAfford';
     this.economy(w, capital >= 0 ? capital : cities[0]!, out, saving);
-    this.labor(w, out, this.used);
+    this.labor(w, out, this.used, saving);
+    this.police(w, out);
     if (!saving) this.research(w, out);
     // While saving, soldiers only if the age price stays covered.
     this.military(w, out, saving ? agePrice(w.sides.age[this.player]! + 1) : null);
@@ -211,7 +213,7 @@ export class ScriptedOpponent {
    * Sends idle citizens to the resource furthest below its target share
    * of workers. When one stock is far above another, moves one worker.
    */
-  private labor(w: World, out: Command[], used: Set<number>): void {
+  private labor(w: World, out: Command[], used: Set<number>, saving: boolean): void {
     const p = this.player;
     const free = this.freeSlots(w);
     const gath = this.gatherers(w);
@@ -238,9 +240,15 @@ export class ScriptedOpponent {
       used.add(h);
     }
     // Extreme imbalance: one worker from the richest stock to the poorest one with room.
+    // While saving for an age, only what its price still lacks counts as poor. Culture is
+    // not spent on prices, so it never pulls workers away on its own.
+    const price = saving ? agePrice(w.sides.age[p]! + 1) : null;
     let low = -1;
-    for (const [r, list] of free) if (list.length > 0 && (low < 0 || stockOf(w.sides, p, r) < stockOf(w.sides, p, low))) low = r;
-    if (low < 0 || stockOf(w.sides, p, low) > REBALANCE_LOW) return;
+    for (const [r, list] of free) {
+      if (list.length === 0 || r === CULTURE || (price && stockOf(w.sides, p, r) >= price[r]!)) continue;
+      if (low < 0 || stockOf(w.sides, p, r) < stockOf(w.sides, p, low)) low = r;
+    }
+    if (low < 0 || (!price && stockOf(w.sides, p, low) > REBALANCE_LOW)) return;
     for (const [r, list] of gath) {
       if (r === low || list.length < 3 || stockOf(w.sides, p, r) < REBALANCE_HIGH) continue;
       const h = list.find((x) => !used.has(x));
@@ -368,6 +376,21 @@ export class ScriptedOpponent {
       }
     }
     return null;
+  }
+
+  /** Raises a Police Station a tier when its city is not Calm. */
+  private police(w: World, out: Command[]): void {
+    const p = this.player;
+    for (const city of citySlots(w, p)) {
+      if (w.cols.stability[city]! >= STABILITY.calmAt) continue;
+      const station = stationOf(w, w.cols.city[city]!);
+      if (station < 0) continue;
+      const handle = handleOf(w.entities, station);
+      if (checkPoliceUpgrade(w, p, handle) === 'ok') {
+        out.push({ kind: 'upgradePolice', units: [], building: handle });
+        return;
+      }
+    }
   }
 
   private research(w: World, out: Command[]): void {

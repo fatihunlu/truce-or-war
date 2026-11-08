@@ -11,6 +11,7 @@ import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } fr
 import { BATCH, NATIONS } from './nations.js';
 import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
+import { POLICE, STABILITY } from './stability.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
 const translationKey = z.string().regex(/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/, 'keys are dotted lowerCamel/snake segments');
@@ -25,7 +26,7 @@ const perResource = z.record(resource, nonNegInt.max(1000000));
 export const UnitKindSchema = z.object({
   id,
   nameKey: translationKey,
-  role: z.enum(['citizen', 'scout', 'military']),
+  role: z.enum(['citizen', 'scout', 'military', 'police']),
   speedMilli: posInt.max(20000),
   sightTiles: posInt.max(32),
   cost: CostSchema,
@@ -39,6 +40,7 @@ export const UnitKindSchema = z.object({
   rangeMilli: posInt.max(32000),
   bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
   age: id,
+  matchInfantryMilli: posInt.max(1000).optional(),
 });
 
 export const NationSchema = z.object({
@@ -79,6 +81,7 @@ export const BuildingKindSchema = z.object({
     ])
     .optional(),
   workers: z.object({ max: posInt.max(20), resource, ratePerMin: posInt }).optional(),
+  workersInside: z.boolean().optional(),
   passiveIncome: z.object({ resource, perMin: posInt }).optional(),
   territoryRadius: posInt.max(32).optional(),
   trains: z.array(id).optional(),
@@ -298,8 +301,15 @@ function validateMilitary(): void {
   if (BATCH.costMilli.length !== 3 || BATCH.timeMilli.length !== 3) throw new Error('content: batch tables need sizes 1-3');
   for (const k of UNIT_KINDS) {
     if (!AGES.some((a) => a.id === k.age)) throw new Error(`content: unit "${k.id}" has unknown age "${k.age}"`);
-    if ((k.role === 'military') !== (k.unitClass !== undefined)) throw new Error(`content: unit "${k.id}": military units, and only they, need a class`);
+    const fights = k.role === 'military' || k.role === 'police';
+    if (fights !== (k.unitClass !== undefined)) throw new Error(`content: unit "${k.id}": soldiers and officers, and only they, need a class`);
   }
+  if (STABILITY.revoltBelow >= STABILITY.calmAt) throw new Error('content: stability thresholds out of order');
+  if (POLICE.tiers.length !== 3) throw new Error('content: police need three tiers');
+  POLICE.tiers.forEach((tier, i) => {
+    const prev = POLICE.tiers[i - 1];
+    if (prev && (tier.officers <= prev.officers || tier.stability <= prev.stability)) throw new Error(`content: police tier ${i} does not improve on the last`);
+  });
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */

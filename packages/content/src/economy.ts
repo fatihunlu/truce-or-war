@@ -56,6 +56,8 @@ export interface BuildingKind {
   readonly perCity: number;
   readonly placement?: PlacementRule;
   readonly workers?: WorkerSlots;
+  /** Workers go inside: hidden and out of harm's way while they work here. */
+  readonly workersInside?: boolean;
   readonly passiveIncome?: { readonly resource: ResourceId; readonly perMin: number };
   /** Tiles of territory this building claims around itself. */
   readonly territoryRadius?: number;
@@ -102,7 +104,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
     id: 'university', nameKey: 'building.university.name', category: 'civic', size: 3,
     cost: { timber: 120, wealth: 60 }, buildTicks: 800, hp: 900, sightTiles: 5, terraceMilli: 100,
-    needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'knowledge', ratePerMin: 18 },
+    needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'knowledge', ratePerMin: 18 }, workersInside: true,
   },
   {
     id: 'market', nameKey: 'building.market.name', category: 'civic', size: 3,
@@ -135,6 +137,16 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     cost: { timber: 100, metal: 40 }, buildTicks: 600, hp: 1000, sightTiles: 9, terraceMilli: 150,
     needsEconomicRadius: false, perCity: 0,
     attack: { damage: 10, attackTicks: 30, rangeTiles: 7, bonus: { building: 0 } },
+  },
+  {
+    id: 'culture_center', nameKey: 'building.culture_center.name', category: 'civic', size: 3,
+    cost: { timber: 100, wealth: 40 }, buildTicks: 700, hp: 800, sightTiles: 5, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'culture', ratePerMin: 18 }, workersInside: true,
+  },
+  {
+    id: 'police_station', nameKey: 'building.police_station.name', category: 'civic', size: 2,
+    cost: { timber: 90, wealth: 30 }, buildTicks: 500, hp: 900, sightTiles: 6, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1,
   },
 ];
 

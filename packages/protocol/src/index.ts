@@ -144,6 +144,19 @@ export interface CancelAdvanceCommand {
   readonly units: readonly number[];
 }
 
+/** Starts upgrading an own Police Station to its next tier. */
+export interface UpgradePoliceCommand {
+  readonly kind: 'upgradePolice';
+  readonly units: readonly number[];
+  readonly building: number;
+}
+
+/** Temporary testing aid: gives the issuing side a large amount of every resource. Remove before M6. */
+export interface GrantResourcesCommand {
+  readonly kind: 'grantResources';
+  readonly units: readonly number[];
+}
+
 export type Command =
   | MoveCommand
   | StopCommand
@@ -160,7 +173,9 @@ export type Command =
   | AttackCommand
   | DeclareWarCommand
   | DemolishCommand
-  | ExploreCommand;
+  | ExploreCommand
+  | UpgradePoliceCommand
+  | GrantResourcesCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -174,7 +189,7 @@ export interface ScheduledCommand {
  * Render snapshot layout: ENT_STRIDE int32 per entity slot.
  *   [handle, x, y, meta, extra]   handle 0 = empty slot or hidden by fog
  *   meta = owner | kind << 8 | flags << 16
- *   extra = hit points per mille | owner's age << 10 | attacking << 13
+ *   extra = hit points per mille | owner's age << 10 | attacking << 13 | police tier << 14 | police on duty << 16
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
@@ -188,8 +203,21 @@ export const ENT_EXTRA = 4;
 const EXTRA_AGE_SHIFT = 10;
 const EXTRA_ATTACK_BIT = 1 << 13;
 
-export function packExtra(hpMilli: number, age: number, attacking: boolean): number {
-  return (Math.min(1000, Math.max(0, hpMilli)) & 0x3ff) | ((age & 7) << EXTRA_AGE_SHIFT) | (attacking ? EXTRA_ATTACK_BIT : 0);
+const EXTRA_POLICE_SHIFT = 14;
+const EXTRA_POLICE_ACTIVE_BIT = 1 << 16;
+
+export function packExtra(hpMilli: number, age: number, attacking: boolean, policeTier = 0, policeActive = false): number {
+  return (Math.min(1000, Math.max(0, hpMilli)) & 0x3ff) | ((age & 7) << EXTRA_AGE_SHIFT) | (attacking ? EXTRA_ATTACK_BIT : 0) | ((policeTier & 3) << EXTRA_POLICE_SHIFT) | (policeActive ? EXTRA_POLICE_ACTIVE_BIT : 0);
+}
+
+/** Police Station or city centre: the station's tier, 1-3 (0 = no station). */
+export function extraPoliceTier(extra: number): number {
+  return (extra >>> EXTRA_POLICE_SHIFT) & 3;
+}
+
+/** Police Station: officers are on duty as real units, so no cosmetic patrol is drawn. */
+export function extraPoliceActive(extra: number): boolean {
+  return (extra & EXTRA_POLICE_ACTIVE_BIT) !== 0;
 }
 
 /** Hit points as a share of full, per mille. */
@@ -226,6 +254,8 @@ export const WORK_FARM = 2;
 export const WORK_CHOP = 3;
 export const WORK_MINE = 4;
 export const WORK_STUDY = 5;
+/** Working inside a building: the unit is not drawn and cannot be clicked. */
+export const WORK_INSIDE = 6;
 
 export function metaFlags(meta: number): number {
   return meta >>> META_FLAG_SHIFT;
@@ -238,6 +268,10 @@ export function metaWork(meta: number): number {
 /** Facing toward the work, in radians (0 = +x, increasing toward +y). */
 export function metaFacing(meta: number): number {
   return (((metaFlags(meta) >>> META_FACING_SHIFT) & 0xff) / 256) * 2 * Math.PI;
+}
+
+export function metaInside(meta: number): boolean {
+  return (metaFlags(meta) & META_FLAG_WORKING) !== 0 && metaWork(meta) === WORK_INSIDE;
 }
 
 export function packMeta(owner: number, kind: number, flags: number): number {
@@ -313,6 +347,8 @@ export interface StartMessage {
   readonly nation: number;
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
+  /** A prepared situation to try (see MatchSetup). */
+  readonly scenario?: 'unrest';
 }
 
 export interface CommandMessage {
@@ -353,6 +389,8 @@ export interface MatchSetup {
   readonly unitsPerSide: number;
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
+  /** A prepared situation to try, applied after the standard start. */
+  readonly scenario?: 'unrest';
 }
 
 /** A scheduled command plus the tick it was issued on. */
@@ -408,6 +446,50 @@ export interface TrainOption {
   readonly batch: number;
 }
 
+/** What moves a city's stability, whole points. Positive terms raise it, negative terms lower it. */
+export interface StabilityBreakdown {
+  readonly base: number;
+  readonly culture: number;
+  readonly research: number;
+  readonly police: number;
+  readonly conquest: number;
+  readonly starvation: number;
+  readonly enemies: number;
+  readonly war: number;
+  readonly revolt: number;
+}
+
+export interface CityStatus {
+  readonly handle: number;
+  readonly capital: boolean;
+  /** Stability, 0-100, and where it is heading. */
+  readonly stability: number;
+  readonly target: number;
+  readonly state: 'calm' | 'unrest' | 'revolt';
+  /** Seconds until an unresolved revolt costs the city (0 = not in revolt). */
+  readonly loseSeconds: number;
+  readonly rebels: number;
+  /** Police Station tier, 1-3 (0 = none), and whether officers are on duty. */
+  readonly policeTier: number;
+  readonly policeOnDuty: boolean;
+  readonly parts: StabilityBreakdown;
+}
+
+export interface PoliceInfo {
+  readonly tier: number;
+  readonly maxTier: number;
+  readonly officers: number;
+  /** Officers dead and not yet back. */
+  readonly lost: number;
+  readonly onDuty: boolean;
+  /** 'ok' or a police.* code for the next upgrade. */
+  readonly upgradeCode: string;
+  /** Price of the next tier, or null at the top tier. */
+  readonly upgradePrice: readonly number[] | null;
+  /** Progress of the upgrade in progress, 0..1000 (0 when none). */
+  readonly upgradeMilli: number;
+}
+
 export interface BuildingInfo {
   readonly handle: number;
   /** Building kind index. */
@@ -421,6 +503,8 @@ export interface BuildingInfo {
   readonly progressMilli: number;
   readonly workers: number;
   readonly maxWorkers: number;
+  /** Handles of the citizens assigned here (own buildings only), ascending by slot. */
+  readonly workerHandles: readonly number[];
   /** Queued unit kinds; the first is in progress. */
   readonly queue: readonly number[];
   /** Progress of the first queue entry, 0..1000. */
@@ -430,6 +514,10 @@ export interface BuildingInfo {
   readonly cityBuildings: readonly (readonly [number, number])[];
   /** Seconds of assimilation left after a capture (0 = none). */
   readonly assimilateSeconds: number;
+  /** The building's own city, when it belongs to the digest's side. */
+  readonly city: CityStatus | null;
+  /** Police Station only. */
+  readonly police: PoliceInfo | null;
 }
 
 /** Research and age status for the tech tree. */
@@ -523,6 +611,8 @@ export interface DigestMessage {
   readonly smartCitizens: boolean;
   readonly cities: number;
   readonly cityLimit: number;
+  /** The side's finished cities, ascending by slot. */
+  readonly cityStatus: readonly CityStatus[];
   readonly build: readonly BuildOption[];
   readonly inspected: BuildingInfo | null;
   readonly ageInfo: AgeInfo;

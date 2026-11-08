@@ -4,30 +4,38 @@
  * squat scaffold look while under construction. Rebuilt every frame from
  * the render snapshot.
  */
-import { BUILDING_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, POLICE } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraHpMilli, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraHpMilli, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
   metaKind, metaOwner,
 } from '@truce-or-war/protocol';
-import { BoxGeometry, Color, ConeGeometry, InstancedMesh, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Heightfield } from './terrain.js';
 
 /** Body height in tiles per building kind id; everything else uses DEFAULT_HEIGHT. */
 const HEIGHT: Readonly<Record<string, number>> = {
-  city_center: 1.6, farm: 0.25, woodcutter_camp: 0.9, mine: 0.8, university: 1.8, market: 1.2, fort: 2.0,
+  city_center: 1.6, farm: 0.25, woodcutter_camp: 0.9, mine: 0.8, university: 1.8, market: 1.2, fort: 2.0, culture_center: 1.5, police_station: 1.1,
 };
 const DEFAULT_HEIGHT = 1;
 const CONSTRUCTING_SCALE = 0.35;
 const MAX_PER_KIND = 512;
+const MAX_PROPS = 2048;
+const MAX_PATROLS = 1024;
+const TAU = Math.PI * 2;
+/** Patrol beats: rings this far from the city centre (tiles), and walking pace (tiles per second). */
+const PATROL_MIN = 5;
+const PATROL_STEP = 2.5;
+const PATROL_SPEED = 1.1;
+const MAX_LISTED = 1024;
 
 /** A fallen city centre is drawn this much lower. */
 const FALLEN_SCALE = 0.45;
 
 export interface Buildings {
   /** Returns the number of buildings drawn. */
-  update(cur: Int32Array, count: number, selected: number): number;
+  update(cur: Int32Array, count: number, selected: number, time: number): number;
 }
 
 export function createBuildings(parent: Group, hf: Heightfield): Buildings {
@@ -52,7 +60,26 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
   ring.frustumCulled = false;
   parent.add(ring);
 
+  // Modular police props: tier 1 barricades, tier 2 adds walls, tier 3 adds watch posts.
+  const propMat = new MeshLambertNodeMaterial({ color: 0x9a9488, flatShading: true });
+  const makeProps = (geo: BoxGeometry | CylinderGeometry): InstancedMesh => {
+    const m = new InstancedMesh(geo, propMat, MAX_PROPS);
+    m.count = 0;
+    m.frustumCulled = false;
+    parent.add(m);
+    return m;
+  };
+  const barricades = makeProps(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
+  const walls = makeProps(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
+  const posts = makeProps(new CylinderGeometry(0.2, 0.26, 1.7, 6).translate(0, 0.85, 0));
+  // Cosmetic patrols: no gameplay state; they walk around the station on the frame clock.
+  const patrols = new InstancedMesh(new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0), material, MAX_PATROLS);
+  patrols.count = 0;
+  patrols.frustumCulled = false;
+  parent.add(patrols);
+
   const colors = TEAM_COLORS.map((hex) => new Color(hex));
+  patrols.setColorAt(0, colors[0]!);
   const scaffold = new Color(0xc8b48a);
   const ash = new Color(0x3a3530);
   const bars = createHealthBars(parent, MAX_PER_KIND);
@@ -68,9 +95,86 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
     arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
   };
 
+  let barricadeCount = 0;
+  let wallCount = 0;
+  let postCount = 0;
+  let patrolCount = 0;
+  const patrolPos = { x: 0, z: 0 };
+  // Rebuilt every frame: building footprints (x, z, half-edge), city centres and stations seen this frame.
+  const footprints = new Float32Array(MAX_LISTED * 3);
+  let footprintCount = 0;
+  const cities: { x: number; z: number; owner: number }[] = [];
+  const stations: { x: number; z: number; owner: number; tier: number; handle: number }[] = [];
+
+  /** The visible upgrades around a footprint of half-edge `half`, by police tier. */
+  const addProps = (x: number, y: number, z: number, half: number, tier: number): void => {
+    const r = half + 0.55;
+    const ba = barricades.instanceMatrix.array as Float32Array;
+    const wa = walls.instanceMatrix.array as Float32Array;
+    const pa = posts.instanceMatrix.array as Float32Array;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const alongX = dz !== 0;
+      if (barricadeCount < MAX_PROPS) write(ba, barricadeCount++, alongX ? 1.0 : 0.3, 0.4, alongX ? 0.3 : 1.0, x + dx * r, y, z + dz * r);
+      if (tier < 2) continue;
+      for (const side of [-1, 1]) {
+        if (wallCount >= MAX_PROPS) break;
+        const off = side * (half * 0.75);
+        write(wa, wallCount++, alongX ? half * 0.7 : 0.26, 0.75, alongX ? 0.26 : half * 0.7, x + dx * r + (alongX ? off : 0), y, z + dz * r + (alongX ? 0 : off));
+      }
+    }
+    if (tier < 3) return;
+    for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      if (postCount < MAX_PROPS) write(pa, postCount++, 1, 1, 1, x + dx * r, y, z + dz * r);
+    }
+  };
+
+  /** Moves a point out of any building footprint it stands on. */
+  const clearOfBuildings = (p: { x: number; z: number }): void => {
+    for (let b = 0; b < footprintCount; b++) {
+      const fx = footprints[b * 3]!;
+      const fz = footprints[b * 3 + 1]!;
+      const r = footprints[b * 3 + 2]! + 0.35;
+      const dx = p.x - fx;
+      const dz = p.z - fz;
+      if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;
+      if (Math.abs(dx) > Math.abs(dz)) p.x = fx + Math.sign(dx || 1) * r;
+      else p.z = fz + Math.sign(dz || 1) * r;
+    }
+  };
+
+  /** Each officer walks its own winding beat through the city, at walking pace. */
+  const addPatrol = (cx: number, cz: number, tier: number, handle: number, team: Color, time: number): void => {
+    const n = POLICE.tiers[tier - 1]?.officers ?? 0;
+    const ma = patrols.instanceMatrix.array as Float32Array;
+    const ca = patrols.instanceColor!.array as Float32Array;
+    for (let i = 0; i < n && patrolCount < MAX_PATROLS; i++) {
+      const beat = PATROL_MIN + (i % 3) * PATROL_STEP;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const a = (dir * time * PATROL_SPEED) / beat + (i / n) * TAU + (handle % 17);
+      const r = beat + 1.6 * Math.sin(a * 3 + i * 1.7);
+      patrolPos.x = cx + Math.cos(a) * r;
+      patrolPos.z = cz + Math.sin(a) * r;
+      clearOfBuildings(patrolPos);
+      const px = patrolPos.x;
+      const pz = patrolPos.z;
+      write(ma, patrolCount, 1, 1, 1, px, hf.sample(px, pz) + 0.04 * Math.abs(Math.sin(time * 6 + i)), pz);
+      ca[patrolCount * 3] = team.r;
+      ca[patrolCount * 3 + 1] = team.g;
+      ca[patrolCount * 3 + 2] = team.b;
+      patrolCount++;
+    }
+  };
+
   return {
-    update(cur, count, selected) {
+    update(cur, count, selected, time) {
       used.fill(0);
+      barricadeCount = 0;
+      wallCount = 0;
+      postCount = 0;
+      patrolCount = 0;
+      footprintCount = 0;
+      cities.length = 0;
+      stations.length = 0;
       let roofCount = 0;
       let drawn = 0;
       ring.count = 0;
@@ -112,12 +216,40 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
           const capital = (flags & META_FLAG_CAPITAL) !== 0 ? 1.35 : 1;
           write(roofs.instanceMatrix.array as Float32Array, roofCount++, s, capital, s, x, y + height, z);
         }
+        const extra = cur[o + ENT_EXTRA]!;
+        const tier = extraPoliceTier(extra);
+        if (tier > 0 && !constructing) {
+          addProps(x, y, z, half, tier);
+          if (k.id === 'police_station' && !extraPoliceActive(extra)) stations.push({ x, z, owner: metaOwner(meta), tier, handle: h });
+        }
+        if (footprintCount < MAX_LISTED) {
+          footprints[footprintCount * 3] = x;
+          footprints[footprintCount * 3 + 1] = z;
+          footprints[footprintCount * 3 + 2] = half;
+          footprintCount++;
+        }
+        if (k.category === 'city' && !constructing) cities.push({ x, z, owner: metaOwner(meta) });
         if (h === selected) {
           write(ring.instanceMatrix.array as Float32Array, 0, k.size + 0.6, 1, k.size + 0.6, x, y + 0.06, z);
           ring.count = 1;
         }
         if (!constructing && (hp < 1000 || h === selected)) bars.add(x, y + height + (k.category === 'city' ? 1.6 : 0.5), z, Math.min(2.4, k.size * 0.8), hp);
         drawn++;
+      }
+      // Patrols centre on the station's city: the nearest own city centre.
+      for (const st of stations) {
+        let cx = st.x;
+        let cz = st.z;
+        let best = Infinity;
+        for (const c of cities) {
+          const d = (c.x - st.x) ** 2 + (c.z - st.z) ** 2;
+          if (c.owner === st.owner && d < best) {
+            best = d;
+            cx = c.x;
+            cz = c.z;
+          }
+        }
+        addPatrol(cx, cz, st.tier, st.handle, colors[st.owner % colors.length]!, time);
       }
       bodies.forEach((m, k) => {
         m.count = used[k]!;
@@ -126,6 +258,15 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
       });
       roofs.count = roofCount;
       roofs.instanceMatrix.needsUpdate = true;
+      barricades.count = barricadeCount;
+      barricades.instanceMatrix.needsUpdate = true;
+      walls.count = wallCount;
+      walls.instanceMatrix.needsUpdate = true;
+      posts.count = postCount;
+      posts.instanceMatrix.needsUpdate = true;
+      patrols.count = patrolCount;
+      patrols.instanceMatrix.needsUpdate = true;
+      patrols.instanceColor!.needsUpdate = true;
       ring.instanceMatrix.needsUpdate = true;
       bars.commit();
       return drawn;

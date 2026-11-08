@@ -5,21 +5,22 @@
  */
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, packExtra, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, packMeta,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta,
 } from '@truce-or-war/protocol';
 import { buildingSlot, distanceToFootprint, isComplete, kindOf, maxHp } from './buildings/buildings.js';
 import { FX_ONE } from './math/fixed.js';
 import { fxAtan2 } from './math/trig.js';
-import { TASK_NONE } from './systems/tasks.js';
+import { TASK_NONE, isSheltered } from './systems/tasks.js';
 import { C_BUILDING, C_CAPITAL, C_COMPLETE, C_MOVING, C_POSITION } from './ecs/columns.js';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { unitMaxHp } from './units/stats.js';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { FX_SHIFT } from './math/fixed.js';
 import { isVisible } from './systems/fog.js';
+import { POLICE_STATION, policeActive, stationOf } from './systems/police.js';
 import type { World } from './world.js';
 
-const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY };
+const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY, culture: WORK_STUDY };
 
 /**
  * Cosmetic work flags for a citizen standing at its task building: the work
@@ -28,6 +29,7 @@ const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, ti
 function workFlags(w: World, s: number): number {
   const c = w.cols;
   if (c.task[s] === TASK_NONE || (c.mask[s]! & C_MOVING) !== 0) return 0;
+  if (isSheltered(w, s)) return META_FLAG_WORKING | (WORK_INSIDE << META_WORK_SHIFT);
   const b = buildingSlot(w, c.taskTarget[s]!);
   if (b < 0 || distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) return 0;
   const gather = isComplete(w, b) && c.hp[b]! >= maxHp(w, b);
@@ -81,7 +83,18 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     }
     out[o + ENT_META] = packMeta(owner, c.kind[s]!, flags);
     const full = (mask & C_BUILDING) !== 0 ? maxHp(w, s) : unitMaxHp(w, owner, c.kind[s]!);
-    out[o + ENT_EXTRA] = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), w.sides.age[owner] ?? 0, strike >= 0);
+    let tier = 0;
+    let onDuty = false;
+    if ((mask & (C_BUILDING | C_COMPLETE)) === (C_BUILDING | C_COMPLETE)) {
+      if (c.kind[s] === POLICE_STATION) {
+        tier = c.policeLevel[s]! + 1;
+        onDuty = policeActive(w, s);
+      } else if (BUILDING_KINDS[c.kind[s]!]?.category === 'city') {
+        const station = stationOf(w, c.city[s]!);
+        if (station >= 0) tier = c.policeLevel[station]! + 1;
+      }
+    }
+    out[o + ENT_EXTRA] = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), w.sides.age[owner] ?? 0, strike >= 0, tier, onDuty);
   }
   return highWater;
 }

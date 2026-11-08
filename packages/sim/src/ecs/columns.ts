@@ -78,6 +78,21 @@ export const COLUMN_DEFS = {
   /** Moving unit: ticks without getting closer to its destination, and the closest distance so far (Q16.16). */
   stuck: Uint8Array,
   bestDist: Int32Array,
+  /** City centre: stability, 0-100. */
+  stability: Uint8Array,
+  /** City centre: ticks of conquest pressure left after a capture. */
+  conquest: Uint16Array,
+  /** City centre: ticks this revolt has lasted (0 = not in revolt). */
+  revolt: Uint16Array,
+  /** City centre: ticks its current event (revolt or attack) stays active. */
+  cityEvent: Uint16Array,
+  /** Police Station: upgrades finished (0-2), ticks left on the one in progress. */
+  policeLevel: Uint8Array,
+  policeTimer: Uint16Array,
+  /** Police Station: officers on duty at the last check, officers dead and not yet back, and ticks until the next returns. */
+  policeOut: Uint8Array,
+  policeLost: Uint8Array,
+  policeReturn: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

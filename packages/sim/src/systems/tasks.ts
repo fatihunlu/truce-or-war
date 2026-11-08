@@ -27,6 +27,14 @@ export function isCitizen(w: World, slot: number): boolean {
   return w.entities.alive[slot] === 1 && (w.cols.mask[slot]! & C_UNIT) !== 0 && UNIT_KINDS[w.cols.kind[slot]!]?.role === 'citizen';
 }
 
+/** True while a citizen has gone inside a building that shelters its workers. */
+export function isSheltered(w: World, slot: number): boolean {
+  const c = w.cols;
+  if (c.task[slot] !== TASK_GATHER || (c.mask[slot]! & C_MOVING) !== 0) return false;
+  const b = buildingSlot(w, c.taskTarget[slot]!);
+  return b >= 0 && isComplete(w, b) && kindOf(w, b).workersInside === true && c.owner[b] === c.owner[slot] && distanceToFootprint(w, b, c.posX[slot]!, c.posY[slot]!) <= REACH;
+}
+
 /** Workers currently assigned to a building (walking or working). */
 export function assignedWorkers(w: World, target: Handle): number {
   const c = w.cols;

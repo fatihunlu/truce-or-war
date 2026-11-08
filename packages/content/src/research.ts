@@ -71,7 +71,7 @@ export type TechEffect =
   | { readonly kind: 'gatherRate'; readonly resource: ResourceId; readonly addMilli: number }
   | { readonly kind: 'unitStat'; readonly unitClass: UnitClass | 'all'; readonly stat: UnitStat; readonly addMilli: number }
   | { readonly kind: 'buildingHp'; readonly addMilli: number }
-  /** City stability bonus; used from M4. */
+  /** City stability bonus. */
   | { readonly kind: 'stability'; readonly add: number };
 
 export interface TechKind {

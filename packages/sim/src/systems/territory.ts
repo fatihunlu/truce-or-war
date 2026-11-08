@@ -12,7 +12,7 @@ import { FX_HALF, FX_ONE, FX_SHIFT } from '../math/fixed.js';
 import { NO_OWNER, type World } from '../world.js';
 
 interface Scratch {
-  covered: Uint8Array;
+  covered: Uint16Array;
   bestOwner: Uint8Array;
   bestDist: Float64Array;
 }
@@ -23,7 +23,7 @@ export function recomputeTerritory(w: World): void {
   const n = width * height;
   let sc = scratch.get(w);
   if (!sc) {
-    sc = { covered: new Uint8Array(n), bestOwner: new Uint8Array(n), bestDist: new Float64Array(n) };
+    sc = { covered: new Uint16Array(n), bestOwner: new Uint8Array(n), bestDist: new Float64Array(n) };
     scratch.set(w, sc);
   }
   sc.covered.fill(0);

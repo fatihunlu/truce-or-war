@@ -1,5 +1,5 @@
 import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
-import type { BuildingInfo, DigestMessage } from '@truce-or-war/protocol';
+import type { BuildingInfo, CityStatus, DigestMessage, PoliceInfo, StabilityBreakdown } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 
@@ -98,6 +98,55 @@ function BuildMenu({ e }: { e: DigestMessage }) {
   );
 }
 
+/** Stability terms that are currently doing something, largest effect first within raises and pressures. */
+const PART_SIGN: readonly (readonly [keyof StabilityBreakdown, 1 | -1])[] = [
+  ['base', 1], ['culture', 1], ['research', 1], ['police', 1], ['conquest', -1], ['starvation', -1], ['enemies', -1], ['war', -1], ['revolt', -1],
+];
+
+function StabilitySection({ city }: { city: CityStatus }) {
+  return (
+    <div data-testid="city-stability">
+      <div className="tow-subtitle">{t('city.stability')}</div>
+      <div className="tow-row">
+        <span className={city.state === 'calm' ? 'tow-ok' : 'tow-short'}>{t(`city.state.${city.state}`)}</span>
+        <span>{t('city.stabilityValue', { value: formatNumber(city.stability), target: formatNumber(city.target) })}</span>
+      </div>
+      {city.state !== 'calm' && <div className="tow-hint">{t(`city.effect.${city.state}`)}</div>}
+      {PART_SIGN.filter(([part]) => city.parts[part] !== 0).map(([part, sign]) => (
+        <div key={part} className="tow-row tow-hint">
+          <span>{t(`city.part.${part}`)}</span>
+          <span className={sign > 0 ? 'tow-ok' : 'tow-short'}>{t(sign > 0 ? 'city.plus' : 'city.minus', { value: formatNumber(city.parts[part]) })}</span>
+        </div>
+      ))}
+      {city.loseSeconds > 0 && <div className="tow-row tow-short">{t('city.revoltTimer', { seconds: formatNumber(city.loseSeconds) })}</div>}
+    </div>
+  );
+}
+
+function PoliceSection({ p, e }: { p: PoliceInfo; e: DigestMessage }) {
+  return (
+    <div data-testid="police-panel">
+      <div className="tow-subtitle">{t('police.title')}</div>
+      <div className="tow-row">
+        <span>{t('police.tier')}</span>
+        <span data-testid="police-tier">{t('police.tierValue', { tier: formatNumber(p.tier), max: formatNumber(p.maxTier) })}</span>
+      </div>
+      <div className="tow-row">
+        <span>{t('police.officers')}</span>
+        <span>{p.lost > 0 ? t('police.officersLost', { count: formatNumber(p.officers), lost: formatNumber(p.lost) }) : formatNumber(p.officers)}</span>
+      </div>
+      <div className="tow-hint">{t(p.onDuty ? 'police.onDuty' : 'police.patrolling')}</div>
+      {p.upgradeMilli > 0 && <div className="tow-row">{t('police.upgrading', { percent: new Intl.NumberFormat(undefined, { style: 'percent' }).format(p.upgradeMilli / 1000) })}</div>}
+      {p.upgradePrice && p.upgradeMilli === 0 && (
+        <button type="button" className="tow-build-option" data-testid="upgrade-police" disabled={p.upgradeCode !== 'ok'} title={t(codeKey(p.upgradeCode))} onClick={() => hudActions.upgradePolice?.()}>
+          <span className="tow-build-name">{t('police.upgrade', { tier: formatNumber(p.tier + 1) })}</span>
+          <Price price={p.upgradePrice} stock={e.stock} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function BuildingPanel({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
   const k = BUILDING_KINDS[b.kind]!;
   const own = b.owner === e.player;
@@ -114,6 +163,8 @@ function BuildingPanel({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       </div>
       {b.assimilateSeconds > 0 && <div className="tow-row tow-short">{t('hud.assimilating', { seconds: formatNumber(b.assimilateSeconds) })}</div>}
       {b.complete && b.hp === 0 && <div className="tow-row tow-short">{t('hud.fallen')}</div>}
+      {b.city && <StabilitySection city={b.city} />}
+      {b.police && <PoliceSection p={b.police} e={e} />}
       {!b.complete && (
         <div className="tow-row" data-testid="construction">
           {t('hud.construction', { percent: new Intl.NumberFormat(undefined, { style: 'percent' }).format(b.progressMilli / 1000) })}
@@ -124,6 +175,18 @@ function BuildingPanel({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           <span>{t('hud.workers')}</span>
           <span data-testid="workers">{t('hud.workersValue', { count: formatNumber(b.workers), max: formatNumber(b.maxWorkers) })}</span>
         </div>
+      )}
+      {own && b.complete && k.workersInside && (
+        <>
+          <div className="tow-slots" data-testid="worker-slots" title={t('hud.workersInsideHint')}>
+            {Array.from({ length: b.maxWorkers }, (_, i) => (
+              <span key={i} className={i < b.workers ? 'tow-slot tow-slot-full' : 'tow-slot'} />
+            ))}
+          </div>
+          <button type="button" data-testid="select-workers" disabled={b.workerHandles.length === 0} title={t('hud.selectWorkersHint')} onClick={() => hudActions.selectUnits?.(b.workerHandles)}>
+            {t('hud.selectWorkers')}
+          </button>
+        </>
       )}
       {b.cityBuildings.length > 0 && (
         <>

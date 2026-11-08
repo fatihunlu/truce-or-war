@@ -36,6 +36,7 @@ const flags = {
   opponents: !params.has('noai') && benchS === 0,
   nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
   warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
+  scenario: params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
 };
 
 const STATS_INTERVAL_MS = 250;
@@ -111,7 +112,7 @@ async function start(): Promise<void> {
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }) });
+  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}) });
   await ready;
 
   const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
@@ -151,7 +152,13 @@ async function start(): Promise<void> {
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
   hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
+  hudActions.selectUnits = (handles) => input.selectIdle(handles, true);
+  hudActions.upgradePolice = () => {
+    if (input.selectedBuilding !== 0) command({ kind: 'upgradePolice', units: [], building: input.selectedBuilding });
+  };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
+  // Temporary testing aid: only under the dev server, never in a build.
+  if (import.meta.env.DEV) debugActions.grantResources = () => command({ kind: 'grantResources', units: [] });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.playAgain = () => location.reload();
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);

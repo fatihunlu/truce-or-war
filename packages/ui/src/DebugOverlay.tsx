@@ -53,6 +53,11 @@ export function DebugOverlay() {
           {t('debug.downloadReplay')}
         </button>
       )}
+      {debugActions.grantResources && (
+        <button type="button" className="tow-debug-action" data-testid="grant-resources" onClick={() => debugActions.grantResources?.()}>
+          {t('debug.grantResources')}
+        </button>
+      )}
       {s.error && <div className="tow-debug-error">{t('app.error', { message: s.error })}</div>}
     </div>
   );

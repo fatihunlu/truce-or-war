@@ -383,7 +383,7 @@ If this fails, stop and propose a changed visual direction before M1.
 
 - [x] Tests cover research prerequisites, age advancement, counters, attrition, capture and every victory path.
 - [x] Determinism tests still pass.
-- [ ] **Owner verifies** that a hand-played match reaches an end.
+- [x] **Owner verifies** that a hand-played match reaches an end.
 
 ### M4: Culture, stability and police
 
@@ -401,9 +401,9 @@ If this fails, stop and propose a changed visual direction before M1.
 
 **Gate:**
 
-- [ ] Tests cover all stability thresholds, officer activation, despawn, non-selectability and revolt paths.
-- [ ] Cosmetic patrols have no gameplay state and do not change the state hash.
-- [ ] Determinism tests still pass.
+- [x] Tests cover all stability thresholds, officer activation, despawn, non-selectability and revolt paths.
+- [x] Cosmetic patrols have no gameplay state and do not change the state hash.
+- [x] Determinism tests still pass.
 - [ ] **Owner verifies** that police and army create a real strategic choice. If not, propose changes before M5.
 
 ### M5: Diplomacy and AI

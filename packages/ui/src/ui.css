@@ -295,6 +295,51 @@
   border-color: rgb(142 229 154 / 60%);
 }
 
+.tow-slots {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0 4px;
+}
+
+.tow-slot {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 2px;
+}
+
+.tow-slot-full {
+  background: #8ee59a;
+}
+
+.tow-city {
+  margin-bottom: 3px;
+}
+
+.tow-meter {
+  height: 4px;
+  background: rgb(255 255 255 / 15%);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.tow-meter-fill {
+  display: block;
+  height: 100%;
+}
+
+.tow-meter-fill.tow-calm {
+  background: #8ee59a;
+}
+
+.tow-meter-fill.tow-unrest {
+  background: #f0c24a;
+}
+
+.tow-meter-fill.tow-revolt {
+  background: #e8675e;
+}
+
 .tow-clock {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
