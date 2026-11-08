@@ -2,7 +2,7 @@
  * Attrition, city capture and assimilation. Runs once per second.
  *
  * - Attrition: a unit standing on territory owned by another side loses a
- *   share of its full hit points (allies are exempt from M5 on). Unowned
+ *   share of its full hit points (allies are exempt). Unowned
  *   land is safe.
  * - Capture: a city centre at zero hit points falls to the side at war with
  *   its owner that has the most military strength (sum of soldiers' hit
@@ -25,6 +25,7 @@ import { unitMaxHp } from '../units/stats.js';
 import { NO_OWNER, despawn, type World } from '../world.js';
 import { QUEUE_COLUMNS } from './production.js';
 import { clearOrders } from './combat.js';
+import { allied } from './diplomacy.js';
 import { recomputeTerritory } from './territory.js';
 
 function attrition(w: World): void {
@@ -35,7 +36,7 @@ function attrition(w: World): void {
     const land = w.territory[tileOfFx(c.posY[s]!) * width + tileOfFx(c.posX[s]!)]!;
     const owner = c.owner[s]!;
     // Rebels live off the land.
-    if (land === NO_OWNER || land === owner || owner >= w.playerCount) continue;
+    if (land === NO_OWNER || land === owner || owner >= w.playerCount || allied(w.sides, owner, land)) continue;
     const loss = Math.max(1, floorDiv(unitMaxHp(w, owner, c.kind[s]!) * COMBAT.attritionPerSecMilli, 1000));
     c.hp[s] = c.hp[s]! - loss;
     if (c.hp[s]! <= 0) despawn(w, handleOf(w.entities, s));

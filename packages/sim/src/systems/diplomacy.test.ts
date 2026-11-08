@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DIPLOMACY, unitKindIndex } from '@truce-or-war/content';
+import { DIPLOMACY, RESOURCE_COUNT, resourceIndex, unitKindIndex } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
 import { decodeCommand, encodeCommand, submitCommand } from '../commands.js';
 import { FX_ONE, fxFromInt } from '../math/fixed.js';
-import { RELATION_WAR, atWar, setRelation } from '../sides.js';
+import { MILLI, RELATION_WAR, atWar, setRelation } from '../sides.js';
+import { slotOf } from '../ecs/entities.js';
+import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
+import { checkPlacement } from '../buildings/placement.js';
+import { unitMaxHp } from '../units/stats.js';
+import { rawRates } from './economy.js';
+import { isVisible, recomputeFog } from './fog.js';
+import { recomputeTerritory } from './territory.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { stepN } from '../step.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
@@ -270,5 +277,108 @@ describe('determinism and encoding', () => {
     stepN(w, 800);
     stepN(r, 800);
     expect(hashState(r)).toBe(hashState(w));
+  });
+});
+
+describe('alliance effects', () => {
+  /** Side 1 has a city at (40, 40). */
+  function withCity(): World {
+    const w = world();
+    spawnBuilding(w, 1, buildingKindIndex('city_center'), 39, 39, { complete: true });
+    recomputeTerritory(w);
+    return w;
+  }
+
+  it('shares vision while allied, and only then', () => {
+    const w = withCity();
+    spawnUnit(w, { kind: unitKindIndex('scout'), owner: 0, x: fxFromInt(5), y: fxFromInt(5), speed: 0 });
+    recomputeFog(w);
+    expect(isVisible(w, 0, 40, 40)).toBe(false);
+    ally(w, 0, 1);
+    recomputeFog(w);
+    expect(isVisible(w, 0, 40, 40)).toBe(true);
+    expect(isVisible(w, 1, 5, 5)).toBe(true);
+    send(w, 0, { kind: 'breakAlliance', units: [], target: 1 });
+    recomputeFog(w);
+    expect(isVisible(w, 0, 40, 40)).toBe(false);
+  });
+
+  it('does not pass vision on through a chain of allies', () => {
+    const w = withCity();
+    spawnUnit(w, { kind: unitKindIndex('scout'), owner: 2, x: fxFromInt(5), y: fxFromInt(5), speed: 0 });
+    ally(w, 0, 1);
+    ally(w, 1, 2);
+    recomputeFog(w);
+    expect(isVisible(w, 1, 5, 5)).toBe(true);
+    expect(isVisible(w, 0, 5, 5)).toBe(false);
+  });
+
+  it('spares allies from attrition on the land of each other', () => {
+    const hpAfter = (allies: boolean): { hp: number; full: number } => {
+      const w = withCity();
+      if (allies) ally(w, 0, 1);
+      const kind = unitKindIndex('spearman');
+      const u = spawnUnit(w, { kind, owner: 0, x: fxFromInt(50), y: fxFromInt(41), speed: 0 });
+      stepN(w, 60);
+      return { hp: w.cols.hp[slotOf(u)]!, full: unitMaxHp(w, 0, kind) };
+    };
+    const friend = hpAfter(true);
+    expect(friend.hp).toBe(friend.full);
+    const stranger = hpAfter(false);
+    expect(stranger.hp).toBeLessThan(stranger.full);
+  });
+
+  it('allows building on allied land, not on the land of a Neutral side', () => {
+    const w = withCity();
+    const tower = buildingKindIndex('tower');
+    w.sides.stock[resourceIndex('timber')] = 500 * MILLI;
+    w.sides.stock[resourceIndex('metal')] = 500 * MILLI;
+    expect(checkPlacement(w, 0, tower, 48, 40).code).toBe('place.notOwnTerritory');
+    ally(w, 0, 1);
+    expect(checkPlacement(w, 0, tower, 48, 40).code).toBe('ok');
+  });
+
+  it('still needs an own city for civil buildings on allied land', () => {
+    const w = withCity();
+    w.sides.stock[resourceIndex('timber')] = 500 * MILLI;
+    ally(w, 0, 1);
+    expect(checkPlacement(w, 0, buildingKindIndex('barracks'), 48, 40).code).toBe('place.outsideEconomicRadius');
+  });
+});
+
+describe('trade income', () => {
+  const WEALTH = resourceIndex('wealth');
+  const rate = (w: World, p: number): number => rawRates(w)[p * RESOURCE_COUNT + WEALTH]!;
+
+  function pact(w: World, a: number, b: number): void {
+    send(w, a, { kind: 'propose', units: [], target: b, proposal: 'trade' });
+    send(w, b, { kind: 'respondProposal', units: [], target: a, accept: true });
+  }
+
+  it('pays both sides, per pact', () => {
+    const w = world();
+    expect(rate(w, 0)).toBe(0);
+    pact(w, 0, 1);
+    expect(rate(w, 0)).toBe(DIPLOMACY.tradeWealthPerMin);
+    expect(rate(w, 1)).toBe(DIPLOMACY.tradeWealthPerMin);
+    expect(rate(w, 2)).toBe(0);
+    pact(w, 0, 2);
+    expect(rate(w, 0)).toBe(2 * DIPLOMACY.tradeWealthPerMin);
+  });
+
+  it('adds Wealth to the stock over time', () => {
+    const w = world();
+    pact(w, 0, 1);
+    const before = w.sides.stock[WEALTH]!;
+    stepN(w, 1200);
+    expect(Math.round((w.sides.stock[WEALTH]! - before) / MILLI)).toBe(DIPLOMACY.tradeWealthPerMin);
+  });
+
+  it('stops when war starts', () => {
+    const w = world();
+    pact(w, 0, 1);
+    send(w, 1, { kind: 'declareWar', units: [], target: 0 });
+    expect(rate(w, 0)).toBe(0);
+    expect(rate(w, 1)).toBe(0);
   });
 });

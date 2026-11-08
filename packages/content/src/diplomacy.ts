@@ -14,6 +14,8 @@ export interface DiplomacyConfig {
   readonly proposalCooldownTicks: number;
   /** After war, peace, an alliance or a broken alliance, the pair waits this long before the next such step. */
   readonly stateCooldownTicks: number;
+  /** Wealth per minute each side gets from each trade pact (within its commerce limit). */
+  readonly tradeWealthPerMin: number;
   /** Score change between the two sides. */
   readonly warScore: number;
   readonly peaceScore: number;
@@ -32,6 +34,7 @@ export const DIPLOMACY: DiplomacyConfig = {
   proposalTicks: 600,
   proposalCooldownTicks: 1200,
   stateCooldownTicks: 1200,
+  tradeWealthPerMin: 40,
   warScore: -30,
   peaceScore: 10,
   allianceScore: 20,
