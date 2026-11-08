@@ -34,7 +34,8 @@ function attrition(w: World): void {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0) continue;
     const land = w.territory[tileOfFx(c.posY[s]!) * width + tileOfFx(c.posX[s]!)]!;
     const owner = c.owner[s]!;
-    if (land === NO_OWNER || land === owner) continue;
+    // Rebels live off the land.
+    if (land === NO_OWNER || land === owner || owner >= w.playerCount) continue;
     const loss = Math.max(1, floorDiv(unitMaxHp(w, owner, c.kind[s]!) * COMBAT.attritionPerSecMilli, 1000));
     c.hp[s] = c.hp[s]! - loss;
     if (c.hp[s]! <= 0) despawn(w, handleOf(w.entities, s));
@@ -44,7 +45,7 @@ function attrition(w: World): void {
 /** Military strength per side within the capture radius of a city centre. */
 function strengthAround(w: World, city: number): Int32Array {
   const c = w.cols;
-  const out = new Int32Array(w.playerCount);
+  const out = new Int32Array(w.playerCount + 1);
   const r = COMBAT.captureRadiusTiles * FX_ONE;
   const r2 = r * r;
   for (let s = 0; s < w.entities.highWater; s++) {
@@ -85,6 +86,7 @@ export function captureCity(w: World, city: number, to: number): void {
   c.assimilate[city] = COMBAT.assimilateTicks;
   c.stability[city] = STABILITY.capturedStart;
   c.conquest[city] = STABILITY.conquestTicks;
+  c.revolt[city] = 0;
   c.holdTicks[city] = 0;
   recomputeTerritory(w);
 }

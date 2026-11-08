@@ -9,7 +9,7 @@
 
 1. [x] `culture-center`: Culture Center with artists; one per city.
 2. [x] `stability`: per-city stability, thresholds, production effects, culture, research, conquest, starvation and war pressure.
-3. [ ] `revolt`: revolts, the rebel faction, independent cities.
+3. [x] `revolt`: revolts, the rebel faction, independent cities.
 4. [ ] `police`: Police Station, 3 tiers, autonomous officers.
 5. [ ] `render`: modular police props and cosmetic patrols.
 6. [ ] `hud`: stability display, police panel, warnings and events.

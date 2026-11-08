@@ -62,6 +62,29 @@ export const STABILITY: StabilityConfig = {
   revoltPenalty: 10,
 };
 
+export interface RevoltConfig {
+  /** Ticks between rebel waves while a city is in Revolt (the first comes at once). */
+  readonly waveTicks: number;
+  /** Rebels per wave, plus this many per age the city's owner has reached. */
+  readonly rebelsPerWave: number;
+  readonly rebelsPerAge: number;
+  /** At most this many rebels from one city are alive at once. */
+  readonly maxRebelsPerCity: number;
+  /** Rebels appear within this many tiles of the city centre. */
+  readonly spawnRadiusTiles: number;
+  /** A revolt unresolved this long makes the city independent. */
+  readonly loseAfterTicks: number;
+}
+
+export const REVOLT: RevoltConfig = {
+  waveTicks: 600,
+  rebelsPerWave: 3,
+  rebelsPerAge: 1,
+  maxRebelsPerCity: 12,
+  spawnRadiusTiles: 9,
+  loseAfterTicks: 3600,
+};
+
 export type StabilityState = 'calm' | 'unrest' | 'revolt';
 
 export function stabilityState(value: number): StabilityState {

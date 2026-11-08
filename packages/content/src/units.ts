@@ -77,6 +77,11 @@ export const UNIT_KINDS: readonly EntityKind[] = [
     id: 'musketeer', nameKey: 'unit.musketeer.name', role: 'military', unitClass: 'ranged', speedMilli: 1900, sightTiles: 8, cost: { food: 60, metal: 50, wealth: 20 }, trainTicks: 380, pop: 1, terraceMilli: 15,
     hp: 130, attack: 18, attackTicks: 36, rangeMilli: 7000, bonus: { cavalry: 1500, building: 1200 }, age: 'gunpowder',
   },
+  // Never trained: spawned by a revolt.
+  {
+    id: 'rebel', nameKey: 'unit.rebel.name', role: 'military', unitClass: 'infantry', speedMilli: 2000, sightTiles: 8, cost: {}, trainTicks: 1, pop: 0, terraceMilli: 0,
+    hp: 90, attack: 7, attackTicks: 20, rangeMilli: 600, bonus: { building: 700 }, age: 'ancient',
+  },
 ];
 
 export function unitKindIndex(id: string): number {

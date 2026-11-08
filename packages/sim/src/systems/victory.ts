@@ -76,7 +76,8 @@ export function victorySystem(w: World): void {
 
   for (let s = 0; s < w.entities.highWater; s++) {
     if (!isCityCentre(w, s) || (c.mask[s]! & (C_CAPITAL | C_COMPLETE)) !== (C_CAPITAL | C_COMPLETE)) continue;
-    if (c.owner[s] === c.origOwner[s]) {
+    // An independent city is no one's conquest: only a side can hold a capital.
+    if (c.owner[s] === c.origOwner[s] || c.owner[s]! >= w.playerCount) {
       c.holdTicks[s] = 0;
       continue;
     }

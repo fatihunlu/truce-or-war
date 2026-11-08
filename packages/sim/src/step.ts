@@ -13,10 +13,11 @@ import { researchSystem } from './systems/research.js';
 import { combatSystem } from './systems/combat.js';
 import { captureSystem } from './systems/capture.js';
 import { stabilitySystem } from './systems/stability.js';
+import { revoltSystem } from './systems/revolt.js';
 import { matchWinner, victorySystem } from './systems/victory.js';
 import type { World } from './world.js';
 
-const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, movementSystem, separationSystem, combatSystem, captureSystem, stabilitySystem, economySystem, productionSystem, researchSystem, victorySystem, fogSystem];
+const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, movementSystem, separationSystem, combatSystem, captureSystem, stabilitySystem, revoltSystem, economySystem, productionSystem, researchSystem, victorySystem, fogSystem];
 
 export function step(w: World): void {
   // A finished match stands still: no commands or systems, only the clock.

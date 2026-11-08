@@ -10,14 +10,14 @@ import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type
 import { generateMap } from './map/generate.js';
 import { createNavState, releaseNav, type NavState } from './nav/orders.js';
 import { createFog, type FogState } from './systems/fog.js';
-import { RELATION_WIDTH, createSides, type Sides } from './sides.js';
+import { RELATION_WAR, RELATION_WIDTH, createSides, setRelation, type Sides } from './sides.js';
 import type { Terrain } from './map/terrain.js';
 import { createRng, type Rng } from './math/rng.js';
 import type { Fx } from './math/fixed.js';
 import { unitMaxHp } from './units/stats.js';
 
 export const MAX_PLAYERS = 8;
-if (MAX_PLAYERS > RELATION_WIDTH) throw new Error('relation table narrower than MAX_PLAYERS');
+if (MAX_PLAYERS + 1 > RELATION_WIDTH) throw new Error('relation table narrower than MAX_PLAYERS');
 /** Territory value for unowned tiles. */
 export const NO_OWNER = 255;
 
@@ -42,6 +42,11 @@ export interface World {
   readonly nextSeq: Uint32Array;
   /** Pending commands, kept sorted by (tick, player, seq). */
   readonly commands: ScheduledCommand[];
+}
+
+/** The rebel side's index: one past the last player. It issues no commands and has no fog. */
+export function rebelSide(w: World): number {
+  return w.playerCount;
 }
 
 export interface WorldOptions {
@@ -72,6 +77,9 @@ export function createWorld(opts: WorldOptions): World {
     map = { width: terrain.width, height: terrain.height };
   } else terrain = openTerrain(map);
   if (terrain.width !== map.width || terrain.height !== map.height) throw new RangeError('terrain size does not match map');
+  // One extra side row: the rebels, at war with everyone from the start.
+  const sides = createSides(opts.playerCount + 1);
+  for (let p = 0; p < opts.playerCount; p++) setRelation(sides, p, opts.playerCount, RELATION_WAR);
   return {
     tick: 0,
     seed: opts.seed >>> 0,
@@ -83,7 +91,7 @@ export function createWorld(opts: WorldOptions): World {
     cols: createColumns(capacity),
     nav: createNavState(terrain, capacity),
     fog: createFog(map.width, map.height, opts.playerCount),
-    sides: createSides(opts.playerCount),
+    sides,
     territory: new Uint8Array(map.width * map.height).fill(NO_OWNER),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],

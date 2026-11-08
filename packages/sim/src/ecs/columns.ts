@@ -82,6 +82,8 @@ export const COLUMN_DEFS = {
   stability: Uint8Array,
   /** City centre: ticks of conquest pressure left after a capture. */
   conquest: Uint16Array,
+  /** City centre: ticks this revolt has lasted (0 = not in revolt). */
+  revolt: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

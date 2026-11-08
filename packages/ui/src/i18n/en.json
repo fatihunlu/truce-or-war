@@ -25,6 +25,9 @@
     "download": "Download JSON"
   },
   "unit": {
+    "rebel": {
+      "name": "Rebel"
+    },
     "citizen": {
       "name": "Citizen"
     },
