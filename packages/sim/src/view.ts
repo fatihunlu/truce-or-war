@@ -17,6 +17,7 @@ import { unitMaxHp } from './units/stats.js';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { FX_SHIFT } from './math/fixed.js';
 import { isVisible } from './systems/fog.js';
+import { POLICE_STATION, policeActive, stationOf } from './systems/police.js';
 import type { World } from './world.js';
 
 const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY, culture: WORK_STUDY };
@@ -81,7 +82,18 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     }
     out[o + ENT_META] = packMeta(owner, c.kind[s]!, flags);
     const full = (mask & C_BUILDING) !== 0 ? maxHp(w, s) : unitMaxHp(w, owner, c.kind[s]!);
-    out[o + ENT_EXTRA] = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), w.sides.age[owner] ?? 0, strike >= 0);
+    let tier = 0;
+    let onDuty = false;
+    if ((mask & (C_BUILDING | C_COMPLETE)) === (C_BUILDING | C_COMPLETE)) {
+      if (c.kind[s] === POLICE_STATION) {
+        tier = c.policeLevel[s]! + 1;
+        onDuty = policeActive(w, s);
+      } else if (BUILDING_KINDS[c.kind[s]!]?.category === 'city') {
+        const station = stationOf(w, c.city[s]!);
+        if (station >= 0) tier = c.policeLevel[station]! + 1;
+      }
+    }
+    out[o + ENT_EXTRA] = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), w.sides.age[owner] ?? 0, strike >= 0, tier, onDuty);
   }
   return highWater;
 }

@@ -391,7 +391,8 @@ function unitCombat(w: World, g: Grid, s: number): void {
     if (t >= 0) {
       if (order === ORDER_ATTACK) {
         if (!isVisible(w, owner, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) t = -1;
-      } else {
+      } else if (k.role !== 'police') {
+        // Officers are kept inside their city by the police system instead.
         const leash = (k.sightTiles + COMBAT.leashTiles) * FX_ONE;
         if (dist2(c.posX[s]!, c.posY[s]!, c.posX[t]!, c.posY[t]!) > leash * leash) t = -1;
       }

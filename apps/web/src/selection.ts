@@ -3,7 +3,7 @@
  * from the render snapshot and a CPU tile grid, never per-instance raycasts.
  * Only the local side's units are selectable.
  */
-import { BUILDING_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import {
   ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
@@ -30,6 +30,8 @@ export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: n
     if (h === 0) continue;
     const meta = snap.ents[o + ENT_META]!;
     if (metaOwner(meta) !== owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue;
+    // Police officers act on their own and cannot be selected.
+    if (UNIT_KINDS[metaKind(meta)]?.role === 'police') continue;
     fn(h, metaKind(meta), snap.ents[o + ENT_X]! / FX_ONE, snap.ents[o + ENT_Y]! / FX_ONE);
   }
 }

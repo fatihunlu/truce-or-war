@@ -28,6 +28,9 @@ function kindGeometries(): BufferGeometry[] {
     new ConeGeometry(0.4, 1.0, 4).translate(0, 0.5, 0),
     new BoxGeometry(0.62, 0.8, 1.3).translate(0, 0.4, 0),
     new CylinderGeometry(0.18, 0.3, 1.05, 5).translate(0, 0.52, 0),
+    // rebel, police officer
+    new IcosahedronGeometry(0.36, 0).translate(0, 0.36, 0),
+    new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0),
   ];
 }
 

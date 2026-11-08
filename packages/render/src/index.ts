@@ -92,7 +92,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       cam.update(dt);
       time += dt;
       const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
-      buildings.update(cur.ents, cur.count, selectedBuilding);
+      buildings.update(cur.ents, cur.count, selectedBuilding, time);
       renderer.render(scene, cam.camera);
       return drawn;
     },

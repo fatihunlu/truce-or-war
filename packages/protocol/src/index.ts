@@ -182,7 +182,7 @@ export interface ScheduledCommand {
  * Render snapshot layout: ENT_STRIDE int32 per entity slot.
  *   [handle, x, y, meta, extra]   handle 0 = empty slot or hidden by fog
  *   meta = owner | kind << 8 | flags << 16
- *   extra = hit points per mille | owner's age << 10 | attacking << 13
+ *   extra = hit points per mille | owner's age << 10 | attacking << 13 | police tier << 14 | police on duty << 16
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
@@ -196,8 +196,21 @@ export const ENT_EXTRA = 4;
 const EXTRA_AGE_SHIFT = 10;
 const EXTRA_ATTACK_BIT = 1 << 13;
 
-export function packExtra(hpMilli: number, age: number, attacking: boolean): number {
-  return (Math.min(1000, Math.max(0, hpMilli)) & 0x3ff) | ((age & 7) << EXTRA_AGE_SHIFT) | (attacking ? EXTRA_ATTACK_BIT : 0);
+const EXTRA_POLICE_SHIFT = 14;
+const EXTRA_POLICE_ACTIVE_BIT = 1 << 16;
+
+export function packExtra(hpMilli: number, age: number, attacking: boolean, policeTier = 0, policeActive = false): number {
+  return (Math.min(1000, Math.max(0, hpMilli)) & 0x3ff) | ((age & 7) << EXTRA_AGE_SHIFT) | (attacking ? EXTRA_ATTACK_BIT : 0) | ((policeTier & 3) << EXTRA_POLICE_SHIFT) | (policeActive ? EXTRA_POLICE_ACTIVE_BIT : 0);
+}
+
+/** Police Station or city centre: the station's tier, 1-3 (0 = no station). */
+export function extraPoliceTier(extra: number): number {
+  return (extra >>> EXTRA_POLICE_SHIFT) & 3;
+}
+
+/** Police Station: officers are on duty as real units, so no cosmetic patrol is drawn. */
+export function extraPoliceActive(extra: number): boolean {
+  return (extra & EXTRA_POLICE_ACTIVE_BIT) !== 0;
 }
 
 /** Hit points as a share of full, per mille. */
