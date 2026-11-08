@@ -425,7 +425,7 @@ If this fails, stop and propose a changed visual direction before M1.
 - [x] Metrics show AI using culture, police and diplomacy.
 - [x] Average match length is on track for 20-30 minutes.
 - [x] Determinism tests still pass.
-- [ ] **Owner verifies** that diplomacy decisions matter in a 4-side match.
+- [x] **Owner verifies** that diplomacy decisions matter in a 4-side match.
 
 ### M6: Demo and launch preparation
 

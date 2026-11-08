@@ -1,10 +1,22 @@
 # Progress
 
-**Current milestone:** M5, diplomacy and AI. Complete and waiting for the owner's gate approval (branch `m5/diplomacy-and-ai`).
+**Current milestone:** M6, demo and launch preparation (branch `m6/demo-and-launch`). In progress, worked on piece by piece at the owner's request.
+**M5:** approved by the owner on 2026-11-08 (PR #6 merged into `develop`). The owner will comment on match tempo later.
 **M4:** approved by the owner on 2026-11-08 (PR #5 merged into `develop`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
 **M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
+
+## M6 plan
+
+1. [ ] `save-load`: versioned saves in IndexedDB, manual save and autosave, AI memory and the replay log included.
+2. [ ] `main-menu`: main menu with nation and difficulty, settings, loading saves from the menu.
+3. [ ] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
+4. [ ] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
+5. [ ] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
+6. [ ] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
+
+**Owner choices for M6** (2026-11-08): assets are downloaded here; static deployment is left for later, so that part of the M6 build list stays open; the nation keeps the name Türkiye.
 
 ## M5 plan
 
@@ -48,7 +60,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** the owner verifies the M5 gate (below) and merges the PR into `develop`. Then M6, demo and launch preparation.
+**Next step:** M6 piece 1, `save-load`.
 
 ## Known issues
 
@@ -113,8 +125,8 @@ pnpm dev                     # open the printed URL
 
 ### 4. What the owner must verify
 
-- [ ] Diplomacy decisions matter in a 4-side match.
-- [ ] CI passes on the PR.
+- [x] Diplomacy decisions matter in a 4-side match (owner approved and merged PR #6, 2026-11-08).
+- [x] CI passes on the PR.
 
 ### 5. Usage
 
