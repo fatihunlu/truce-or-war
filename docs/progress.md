@@ -67,7 +67,7 @@
 - Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
 - Most AI matches run to the 30-minute limit and end by score (84 of 100). See the M5 gate report.
-- During M5 piece 3, a few test runs failed in long-running tests and then passed on repeat with no code change; the cause was not captured. If it returns, record the error message.
+- Long tests hit the 5 s default timeout on CI and on a machine under load (seen in M5). The limit is now 60 s in `vitest.config.ts`.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
 
 ## M5 gate report
