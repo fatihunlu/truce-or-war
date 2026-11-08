@@ -9,9 +9,10 @@ import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraHpMilli, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
   metaKind, metaOwner,
 } from '@truce-or-war/protocol';
-import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
+import type { Model, Models } from './models.js';
 import type { Heightfield } from './terrain.js';
 
 /** Body height in tiles per building kind id; everything else uses DEFAULT_HEIGHT. */
@@ -38,17 +39,23 @@ export interface Buildings {
   update(cur: Int32Array, count: number, selected: number, time: number): number;
 }
 
-export function createBuildings(parent: Group, hf: Heightfield): Buildings {
+export function createBuildings(parent: Group, hf: Heightfield, models: Models | null): Buildings {
   const material = new MeshLambertNodeMaterial({ flatShading: true });
-  const bodies = BUILDING_KINDS.map((k) => {
-    // Slightly inset from the footprint so neighbours read as separate buildings.
-    const geo = new BoxGeometry(k.size - 0.3, 1, k.size - 0.3).translate(0, 0.5, 0);
-    const m = new InstancedMesh(geo, material, MAX_PER_KIND);
+  const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
+  const addMesh = (geo: BufferGeometry, mat: MeshLambertNodeMaterial, capacity = MAX_PER_KIND): InstancedMesh => {
+    const m = new InstancedMesh(geo, mat, capacity);
     m.count = 0;
     m.frustumCulled = false;
     parent.add(m);
     return m;
+  };
+  const kindModels: (Model | undefined)[] = BUILDING_KINDS.map((k) => models?.get(`building:${k.id}`));
+  // Slightly inset from the footprint so neighbours read as separate buildings.
+  const bodies = BUILDING_KINDS.map((k, i) => {
+    const model = kindModels[i];
+    return model ? addMesh(model.body, modelMaterial) : addMesh(new BoxGeometry(k.size - 0.3, 1, k.size - 0.3).translate(0, 0.5, 0), material);
   });
+  const teams = kindModels.map((model) => (model?.team ? addMesh(model.team, modelMaterial) : null));
   const roofMat = new MeshLambertNodeMaterial({ color: 0x8a4b32, flatShading: true });
   const roofs = new InstancedMesh(new ConeGeometry(1.9, 1.1, 4).rotateY(Math.PI / 4).translate(0, 0.55, 0), roofMat, MAX_PER_KIND);
   roofs.count = 0;
@@ -73,18 +80,19 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
   const walls = makeProps(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
   const posts = makeProps(new CylinderGeometry(0.2, 0.26, 1.7, 6).translate(0, 0.85, 0));
   // Cosmetic patrols: no gameplay state; they walk around the station on the frame clock.
-  const patrols = new InstancedMesh(new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0), material, MAX_PATROLS);
-  patrols.count = 0;
-  patrols.frustumCulled = false;
-  parent.add(patrols);
+  const officer = models?.get('unit:officer');
+  const patrols = officer ? addMesh(officer.body, modelMaterial, MAX_PATROLS) : addMesh(new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0), material, MAX_PATROLS);
+  const patrolTeam = officer?.team ? addMesh(officer.team, modelMaterial, MAX_PATROLS) : null;
+  const patrolTint = officer ? patrolTeam : patrols;
 
   const colors = TEAM_COLORS.map((hex) => new Color(hex));
-  patrols.setColorAt(0, colors[0]!);
+  patrolTint?.setColorAt(0, colors[0]!);
   const scaffold = new Color(0xc8b48a);
   const ash = new Color(0x3a3530);
   const bars = createHealthBars(parent, MAX_PER_KIND);
   const tmp = new Color();
-  for (const m of bodies) m.setColorAt(0, colors[0]!);
+  const white = new Color(0xffffff);
+  for (const m of [...bodies, ...teams]) m?.setColorAt(0, colors[0]!);
   const used = new Int32Array(bodies.length);
   const inv = 1 / FX_ONE;
 
@@ -92,6 +100,17 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
     const o = slot * 16;
     arr.fill(0, o, o + 16);
     arr[o] = sx; arr[o + 5] = sy; arr[o + 10] = sz;
+    arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
+  };
+
+  const writeTurned = (arr: Float32Array, slot: number, heading: number, x: number, y: number, z: number): void => {
+    const o = slot * 16;
+    const s = Math.sin(heading);
+    const c = Math.cos(heading);
+    arr.fill(0, o, o + 16);
+    arr[o] = c; arr[o + 2] = -s;
+    arr[o + 5] = 1;
+    arr[o + 8] = s; arr[o + 10] = c;
     arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
   };
 
@@ -146,7 +165,8 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
   const addPatrol = (cx: number, cz: number, tier: number, handle: number, team: Color, time: number): void => {
     const n = POLICE.tiers[tier - 1]?.officers ?? 0;
     const ma = patrols.instanceMatrix.array as Float32Array;
-    const ca = patrols.instanceColor!.array as Float32Array;
+    const mt = patrolTeam?.instanceMatrix.array as Float32Array | undefined;
+    const ca = patrolTint?.instanceColor!.array as Float32Array | undefined;
     for (let i = 0; i < n && patrolCount < MAX_PATROLS; i++) {
       const beat = PATROL_MIN + (i % 3) * PATROL_STEP;
       const dir = i % 2 === 0 ? 1 : -1;
@@ -157,10 +177,15 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
       clearOfBuildings(patrolPos);
       const px = patrolPos.x;
       const pz = patrolPos.z;
-      write(ma, patrolCount, 1, 1, 1, px, hf.sample(px, pz) + 0.04 * Math.abs(Math.sin(time * 6 + i)), pz);
-      ca[patrolCount * 3] = team.r;
-      ca[patrolCount * 3 + 1] = team.g;
-      ca[patrolCount * 3 + 2] = team.b;
+      // Facing along the walk: the model looks toward +z.
+      const heading = a + (dir > 0 ? 0 : Math.PI);
+      writeTurned(ma, patrolCount, heading, px, hf.sample(px, pz) + 0.04 * Math.abs(Math.sin(time * 6 + i)), pz);
+      if (mt) mt.set(ma.subarray(patrolCount * 16, patrolCount * 16 + 16), patrolCount * 16);
+      if (ca) {
+        ca[patrolCount * 3] = team.r;
+        ca[patrolCount * 3 + 1] = team.g;
+        ca[patrolCount * 3 + 2] = team.b;
+      }
       patrolCount++;
     }
   };
@@ -199,22 +224,32 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
         const hp = extraHpMilli(cur[o + ENT_EXTRA]!);
         // A fallen city centre (zero hit points, waiting for capture) sinks and darkens.
         const fallen = !constructing && hp === 0;
-        const height = (HEIGHT[k.id] ?? DEFAULT_HEIGHT) * (constructing ? CONSTRUCTING_SCALE : fallen ? FALLEN_SCALE : 1);
+        const model = kindModels[kind];
+        const squash = constructing ? CONSTRUCTING_SCALE : fallen ? FALLEN_SCALE : 1;
+        const height = (model?.height ?? HEIGHT[k.id] ?? DEFAULT_HEIGHT) * squash;
         const slot = used[kind]!++;
-        write(mesh.instanceMatrix.array as Float32Array, slot, 1, height, 1, x, y, z);
+        write(mesh.instanceMatrix.array as Float32Array, slot, 1, model ? squash : height, 1, x, y, z);
         const team = colors[metaOwner(meta) % colors.length]!;
-        if (constructing) tmp.copy(team).lerp(scaffold, 0.6);
-        else if (fallen) tmp.copy(team).lerp(ash, 0.7);
-        else tmp.copy(team);
-        const ca = mesh.instanceColor!.array as Float32Array;
-        ca[slot * 3] = tmp.r;
-        ca[slot * 3 + 1] = tmp.g;
-        ca[slot * 3 + 2] = tmp.b;
-        if (k.category === 'city' && !constructing && roofCount < MAX_PER_KIND) {
-          const s = (k.size - 0.3) / 2.7;
-          // A taller roof marks the capital.
-          const capital = (flags & META_FLAG_CAPITAL) !== 0 ? 1.35 : 1;
-          write(roofs.instanceMatrix.array as Float32Array, roofCount++, s, capital, s, x, y + height, z);
+        const paint = (m: InstancedMesh, base: Color): void => {
+          if (constructing) tmp.copy(base).lerp(scaffold, 0.6);
+          else if (fallen) tmp.copy(base).lerp(ash, 0.7);
+          else tmp.copy(base);
+          const ca = m.instanceColor!.array as Float32Array;
+          ca[slot * 3] = tmp.r;
+          ca[slot * 3 + 1] = tmp.g;
+          ca[slot * 3 + 2] = tmp.b;
+        };
+        paint(mesh, model ? white : team);
+        const teamMesh = teams[kind];
+        if (teamMesh) {
+          (teamMesh.instanceMatrix.array as Float32Array).set((mesh.instanceMatrix.array as Float32Array).subarray(slot * 16, slot * 16 + 16), slot * 16);
+          paint(teamMesh, team);
+        }
+        const capitalCity = (flags & META_FLAG_CAPITAL) !== 0;
+        // Plain boxes get a roof; on models, a small golden cap marks the capital.
+        if (k.category === 'city' && !constructing && roofCount < MAX_PER_KIND && (!model || capitalCity)) {
+          const s = model ? 0.28 : (k.size - 0.3) / 2.7;
+          write(roofs.instanceMatrix.array as Float32Array, roofCount++, s, model ? 0.5 : capitalCity ? 1.35 : 1, s, x, y + height, z);
         }
         const extra = cur[o + ENT_EXTRA]!;
         const tier = extraPoliceTier(extra);
@@ -252,9 +287,12 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
         addPatrol(cx, cz, st.tier, st.handle, colors[st.owner % colors.length]!, time);
       }
       bodies.forEach((m, k) => {
-        m.count = used[k]!;
-        m.instanceMatrix.needsUpdate = true;
-        m.instanceColor!.needsUpdate = true;
+        for (const part of [m, teams[k]]) {
+          if (!part) continue;
+          part.count = used[k]!;
+          part.instanceMatrix.needsUpdate = true;
+          part.instanceColor!.needsUpdate = true;
+        }
       });
       roofs.count = roofCount;
       roofs.instanceMatrix.needsUpdate = true;
@@ -264,9 +302,12 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
       walls.instanceMatrix.needsUpdate = true;
       posts.count = postCount;
       posts.instanceMatrix.needsUpdate = true;
-      patrols.count = patrolCount;
-      patrols.instanceMatrix.needsUpdate = true;
-      patrols.instanceColor!.needsUpdate = true;
+      for (const p of [patrols, patrolTeam]) {
+        if (!p) continue;
+        p.count = patrolCount;
+        p.instanceMatrix.needsUpdate = true;
+      }
+      if (patrolTint) patrolTint.instanceColor!.needsUpdate = true;
       ring.instanceMatrix.needsUpdate = true;
       bars.commit();
       return drawn;

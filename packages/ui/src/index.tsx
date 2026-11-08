@@ -13,7 +13,7 @@ export { debugActions, debugStore, type BenchResult, type BackendId, type DebugA
 export { gameStore, hudActions, type GameUiState, type DragRect, type HudActions, type SaveSummary } from './game-store.js';
 export { Minimap, type MinimapHandlers } from './minimap.js';
 export { initSettings, updateSettings } from './settings.js';
-export type { GameSettings } from './game-store.js';
+export type { GameSettings, SoundId } from './game-store.js';
 
 let root: Root | null = null;
 

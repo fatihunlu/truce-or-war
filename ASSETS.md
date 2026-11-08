@@ -1,7 +1,19 @@
 # Assets
 
-Every visual and audio asset is listed here with its source and license. Verify each pack's license at its source before adding it.
+Every visual and audio asset in the game comes from the packs below. Each pack's license was read in the pack itself (`License.txt`: Creative Commons Zero, CC0) and on its page at kenney.nl. The packs are by Kenney (www.kenney.nl). CC0 needs no attribution; we credit them anyway.
 
-| Asset | Source | License | Used for |
+| Pack | Source | License | Used for |
 |---|---|---|---|
-| (none) | - | - | M0 uses only code-generated primitives |
+| Castle Kit | <https://kenney.nl/assets/castle-kit> | CC0 1.0 | City Center, Fort, Tower, flags, rocks, logs |
+| Fantasy Town Kit 2.0 | <https://kenney.nl/assets/fantasy-town-kit> | CC0 1.0 | Civic and economy buildings, stalls, carts, banners |
+| Mini Characters | <https://kenney.nl/assets/mini-characters> | CC0 1.0 | Citizens, soldiers, officers, rebels, weapons, shields |
+| Impact Sounds | <https://kenney.nl/assets/impact-sounds> | CC0 1.0 | Combat and construction sounds |
+| Interface Sounds | <https://kenney.nl/assets/interface-sounds> | CC0 1.0 | Interface and event sounds |
+
+**Code-generated parts** (ours, under the project license): the horses, farm fields, stone bases, coloured unit bases, police props, terrain and trees.
+
+**What ships.** `assets/game/models.bin` and `models.json` are built from the kit models by `tools/src/build-assets.ts`, following `tools/src/asset-recipes.ts`. `assets/game/audio/` holds copies of the sounds, renamed by use. The mapping is in `SOUNDS` in `asset-recipes.ts`.
+
+**Rebuilding.** Download the packs, unzip them into `assets/incoming/extracted/<zip name>/` (git ignores `assets/incoming/`), then run `pnpm --filter @truce-or-war/tools build-assets`.
+
+Blocky Characters and RPG Audio were reviewed but are not used.

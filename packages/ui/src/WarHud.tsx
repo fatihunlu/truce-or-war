@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AGES, NATIONS, RESEARCH_FIELDS, RESOURCES, TECHS, UNIT_KINDS, fieldNameKey, resourceNameKey, type TechEffect } from '@truce-or-war/content';
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
-import { gameStore, hudActions, useGame } from './game-store.js';
+import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
 import { SavesPanel } from './SavesPanel.js';
 
 const TICKS_PER_SECOND = 20;
@@ -490,6 +490,7 @@ function ScoreView({ e }: { e: DigestMessage }) {
 
 function EndScreen({ e }: { e: DigestMessage }) {
   const won = e.match.winner === e.player;
+  useEffect(() => hudActions.sound?.(won ? 'victory' : 'defeat'), [won]);
   const winner = e.sides.find((s) => s.player === e.match.winner);
   return (
     <div className="tow-end" data-testid="end-screen">
@@ -514,6 +515,16 @@ function EndScreen({ e }: { e: DigestMessage }) {
 }
 
 /* ------------------------------------------------------------ event feed */
+
+/** The most important thing that just happened, as a sound. */
+function eventSound(p: DigestMessage, e: DigestMessage): SoundId {
+  const worse = e.cityStatus.some((c) => c.state === 'revolt' && p.cityStatus.find((x) => x.handle === c.handle)?.state !== 'revolt');
+  if (worse || e.cities < p.cities || (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0)) return 'alarm';
+  if (e.sides.some((s) => s.relation === 'war' && p.sides.find((x) => x.player === s.player)?.relation !== 'war')) return 'war';
+  if (e.ageInfo.age > p.ageInfo.age) return 'age';
+  if (p.research.current >= 0 && e.research.current !== p.research.current) return 'research';
+  return 'notice';
+}
 
 interface FeedEntry {
   readonly id: number;
@@ -566,6 +577,7 @@ function EventFeed({ e }: { e: DigestMessage }) {
     if (e.cities > p.cities) add.push(t('event.cityGained'));
     if (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0) add.push(t('event.capitalLost'));
     if (add.length === 0) return;
+    hudActions.sound?.(eventSound(p, e));
     const now = performance.now();
     setFeed((f) => [...f.filter((x) => now - x.at < FEED_MS), ...add.map((text) => ({ id: nextId.current++, text, at: now }))].slice(-6));
   }, [e]);

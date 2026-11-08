@@ -14,6 +14,7 @@ import {
 import { UNIT_KINDS } from '@truce-or-war/content';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
+import type { Models } from './models.js';
 import type { Heightfield } from './terrain.js';
 
 /** Geometry per content kind index (order matches UNIT_KINDS). Base sits at y = 0. */
@@ -32,6 +33,22 @@ function kindGeometries(): BufferGeometry[] {
     new IcosahedronGeometry(0.36, 0).translate(0, 0.36, 0),
     new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0),
   ];
+}
+
+interface KindMeshes {
+  readonly body: InstancedMesh;
+  readonly team: InstancedMesh | null;
+  /** The mesh that takes the side's colour, if any. */
+  readonly tint: InstancedMesh | null;
+  readonly height: number;
+}
+
+function newMesh(g: BufferGeometry, material: MeshLambertNodeMaterial, capacity: number, parent: Group): InstancedMesh {
+  const m = new InstancedMesh(g, material, capacity);
+  m.count = 0;
+  m.frustumCulled = false; // Instances move; a static bounding sphere would cull wrongly.
+  parent.add(m);
+  return m;
 }
 
 export interface Units {
@@ -93,18 +110,22 @@ function workPose(work: number, time: number, phase: number, out: Pose): Pose {
   return out;
 }
 
-export function createUnits(parent: Group, capacity: number, hf: Heightfield): Units {
+export function createUnits(parent: Group, capacity: number, hf: Heightfield, models: Models | null): Units {
   const material = new MeshLambertNodeMaterial({ flatShading: true });
-  const meshes = kindGeometries().map((g) => {
-    const m = new InstancedMesh(g, material, capacity);
-    m.count = 0;
-    m.frustumCulled = false; // Instances move; a static bounding sphere would cull wrongly.
-    parent.add(m);
-    return m;
+  const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
+  const meshes = kindGeometries().map((g, k): KindMeshes => {
+    const model = models?.get(`unit:${UNIT_KINDS[k]?.id ?? ''}`);
+    if (!model) {
+      const body = newMesh(g, material, capacity, parent);
+      return { body, team: null, tint: body, height: UNIT_HEIGHT };
+    }
+    const body = newMesh(model.body, modelMaterial, capacity, parent);
+    const team = model.team ? newMesh(model.team, modelMaterial, capacity, parent) : null;
+    return { body, team, tint: team, height: model.height };
   });
   const colors = TEAM_COLORS.map((hex) => new Color(hex));
   // Ensure instanceColor exists before writing raw arrays.
-  for (const m of meshes) m.setColorAt(0, colors[0]!);
+  for (const m of meshes) m.tint?.setColorAt(0, colors[0]!);
 
   // Selection rings, flat on the ground under selected units.
   const ringMat = new MeshLambertNodeMaterial({ color: 0xf4f1d0, emissive: 0x403c20 });
@@ -145,8 +166,9 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         const meta = cur[o + ENT_META]!;
         if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue; // buildings.ts draws buildings; workers inside are hidden
         const k = metaKind(meta);
-        const mesh = meshes[k];
-        if (!mesh) continue;
+        const part = meshes[k];
+        if (!part) continue;
+        const mesh = part.body;
         const cx = cur[o + ENT_X]!;
         const cz = cur[o + ENT_Y]!;
         let px = cx;
@@ -200,7 +222,8 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         e[m + 8] = s * ct * scale; e[m + 9] = -st * scale; e[m + 10] = co * ct * scale; e[m + 11] = 0;
         const y = hf.sample(x, z) + bob;
         e[m + 12] = x; e[m + 13] = y; e[m + 14] = z; e[m + 15] = 1;
-        const top = y + UNIT_HEIGHT * scale;
+        if (part.team) (part.team.instanceMatrix.array as Float32Array).set(e.subarray(m, m + 16), m);
+        const top = y + part.height * scale;
         if (military[k] && age > 0) {
           const ce = crests.instanceMatrix.array as Float32Array;
           const q = crestCount * 16;
@@ -222,16 +245,21 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
           re[r + 12] = x; re[r + 13] = y + 0.06; re[r + 14] = z; re[r + 15] = 1;
         }
         const col = colors[metaOwner(meta) % colors.length]!;
-        const ca = mesh.instanceColor!.array as Float32Array;
-        ca[slot * 3] = col.r;
-        ca[slot * 3 + 1] = col.g;
-        ca[slot * 3 + 2] = col.b;
+        if (part.tint) {
+          const ca = part.tint.instanceColor!.array as Float32Array;
+          ca[slot * 3] = col.r;
+          ca[slot * 3 + 1] = col.g;
+          ca[slot * 3 + 2] = col.b;
+        }
         drawn++;
       }
-      meshes.forEach((m, k) => {
-        m.count = used[k]!;
-        m.instanceMatrix.needsUpdate = true;
-        m.instanceColor!.needsUpdate = true;
+      meshes.forEach((p, k) => {
+        for (const m of [p.body, p.team]) {
+          if (!m) continue;
+          m.count = used[k]!;
+          m.instanceMatrix.needsUpdate = true;
+          if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        }
       });
       rings.count = ringCount;
       rings.instanceMatrix.needsUpdate = true;

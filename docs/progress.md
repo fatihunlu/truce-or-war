@@ -11,7 +11,7 @@
 
 1. [x] `save-load`: versioned saves in IndexedDB, manual save and autosave, AI memory and the replay log included.
 2. [x] `main-menu`: main menu with nation and difficulty, settings, loading saves from the menu.
-3. [ ] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
+3. [x] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
 4. [ ] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
 5. [ ] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
 6. [ ] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
@@ -60,7 +60,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** M6 piece 3, `assets-and-audio`.
+**Next step:** M6 piece 4, `guided-match`.
 
 ## Known issues
 
@@ -73,7 +73,7 @@
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
 - Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
-- New unit kinds use placeholder shapes until the M6 assets.
+- Safari before 18.4 cannot decode Ogg sounds, so the game is silent there. The packs ship only Ogg.
 - The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
 - Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.

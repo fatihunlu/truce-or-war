@@ -9,9 +9,10 @@
  *   ?reveal        debug: no fog, show every unit
  */
 import { NATIONS } from '@truce-or-war/content';
-import { TICK_MS, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
-import { createGameView, type Snapshot } from '@truce-or-war/render';
+import { ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, TICK_MS, extraAttacking, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
+import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
 import { Minimap, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
@@ -45,6 +46,24 @@ const flags = {
 const fromMenu = params.has('play');
 /** With no game flags at all, the page is the main menu. */
 const isMenu = [...params.keys()].every((k) => k === 'saveError');
+
+const COMBAT_SOUND_MS = 180;
+
+/** Units and buildings striking inside the part of the map on screen. */
+function strikesInView(snap: Snapshot, corners: readonly { x: number; z: number }[]): number {
+  const xs = corners.map((c) => c.x * FX_ONE);
+  const zs = corners.map((c) => c.z * FX_ONE);
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  let n = 0;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    if (snap.ents[o + ENT_HANDLE] === 0 || !extraAttacking(snap.ents[o + ENT_EXTRA]!)) continue;
+    const x = snap.ents[o + ENT_X]!;
+    const z = snap.ents[o + ENT_Y]!;
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) n++;
+  }
+  return n;
+}
 
 const STATS_INTERVAL_MS = 250;
 const MINIMAP_INTERVAL_MS = 200;
@@ -83,6 +102,11 @@ async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui')!;
   initSettings({ showStats: import.meta.env.DEV });
+  const sounds = new SoundBoard(import.meta.env.BASE_URL);
+  hudActions.sound = (id) => sounds.play(id);
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement | null)?.closest('button')) sounds.play('click', 0.5);
+  });
   if (isMenu) {
     showMenu(uiRoot);
     return;
@@ -172,7 +196,12 @@ async function start(): Promise<void> {
   } else send({ type: 'start', autosave: flags.benchS === 0, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
-  const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: init!.seed, overview: flags.benchS > 0 });
+  // A missing model file falls back to plain shapes rather than stopping the game.
+  const models = await loadModels(import.meta.env.BASE_URL).catch((err: unknown) => {
+    console.warn('models', err);
+    return null;
+  });
+  const view = await createGameView(canvas, init!, { models, forceWebGL: flags.forceWebGL, cosmeticSeed: init!.seed, overview: flags.benchS > 0 });
   debugStore.setState({ backend: view.backend });
 
   const input = new InputController({
@@ -182,7 +211,11 @@ async function start(): Promise<void> {
     map: init!.map,
     capacity: init!.capacity,
     snapshot: () => cur!,
-    send: (command) => send({ type: 'command', command }),
+    send: (command) => {
+      if (command.kind === 'build') sounds.play('build');
+      else sounds.play('order', 0.6);
+      send({ type: 'command', command });
+    },
     inspect: (handle) => send({ type: 'inspect', handle }),
     queryPlacement: (id, building, tileX, tileY) => send({ type: 'queryPlacement', id, building, tileX, tileY }),
   });
@@ -250,6 +283,7 @@ async function start(): Promise<void> {
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);
   let minimapAt = 0;
+  let combatSoundAt = 0;
   window.addEventListener('resize', () => view.resize());
   document.addEventListener('visibilitychange', applyPause);
 
@@ -277,6 +311,11 @@ async function start(): Promise<void> {
     }
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
     drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
+    if (now - combatSoundAt >= COMBAT_SOUND_MS) {
+      combatSoundAt = now;
+      const hits = strikesInView(cur!, view.viewCorners());
+      if (hits > 0) sounds.play((['hit1', 'hit2', 'hit3'] as const)[Math.floor(now) % 3]!, Math.min(0.7, 0.2 + hits * 0.05));
+    }
     if (now - minimapAt >= MINIMAP_INTERVAL_MS) {
       minimapAt = now;
       minimap.draw(lastFog, cur!.ents, cur!.count, view.viewCorners());

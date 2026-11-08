@@ -17,6 +17,10 @@ export interface Snapshot {
   readonly count: number;
 }
 
+import type { Models } from './models.js';
+
+export { loadModels, type Models } from './models.js';
+
 export interface GameView {
   readonly backend: Backend;
   /** Draws a frame and returns the number of units drawn. `alpha` blends prev to cur. */
@@ -44,6 +48,8 @@ export interface ViewOptions {
   readonly cosmeticSeed: number;
   /** Start zoomed out over the whole map (used by the benchmark). */
   readonly overview: boolean;
+  /** Built models; null falls back to plain shapes. */
+  readonly models?: Models | null;
 }
 
 export async function createGameView(canvas: HTMLCanvasElement, init: InitMessage, opts: ViewOptions): Promise<GameView> {
@@ -65,8 +71,8 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   const unitGroup = new Group();
   scene.add(unitGroup);
-  const units = createUnits(unitGroup, init.capacity, terrain.heightfield);
-  const buildings = createBuildings(unitGroup, terrain.heightfield);
+  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null);
+  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null);
   const ghost = createGhost(unitGroup, terrain.heightfield);
 
   const cam = new CameraController(canvas, width, height, opts.overview);

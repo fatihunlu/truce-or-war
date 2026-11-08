@@ -50,7 +50,9 @@ export function SavesList() {
   );
 }
 
-function Toggle({ id, label, hint, setting, onChange }: { id: string; label: string; hint: string; setting: keyof GameSettings; onChange?: (on: boolean) => void }) {
+type BooleanSetting = { [K in keyof GameSettings]: GameSettings[K] extends boolean ? K : never }[keyof GameSettings];
+
+function Toggle({ id, label, hint, setting, onChange }: { id: string; label: string; hint: string; setting: BooleanSetting; onChange?: (on: boolean) => void }) {
   const on = useGame((s) => s.settings[setting]);
   return (
     <label className="tow-toggle" title={hint}>
@@ -69,8 +71,13 @@ function Toggle({ id, label, hint, setting, onChange }: { id: string; label: str
 }
 
 export function SettingsSection() {
+  const volume = useGame((s) => s.settings.volume);
   return (
     <div className="tow-settings" data-testid="settings">
+      <label className="tow-menu-field" title={t('settings.volumeHint')}>
+        {t('settings.volume')}
+        <input type="range" min={0} max={100} step={5} data-testid="setting-volume" value={volume} onChange={(ev) => updateSettings({ volume: Number(ev.target.value) })} />
+      </label>
       <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
       <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />
       <Toggle id="setting-stats" label={t('settings.showStats')} hint={t('settings.showStatsHint')} setting="showStats" />

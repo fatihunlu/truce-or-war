@@ -408,6 +408,8 @@
   },
   "settings": {
     "title": "Settings",
+    "volume": "Sound volume",
+    "volumeHint": "Sound effects; move all the way left for silence",
     "smartHint": "Idle citizens find work on their own",
     "edgePan": "Move the camera at screen edges",
     "edgePanHint": "Moving the mouse to the edge of the screen moves the camera",

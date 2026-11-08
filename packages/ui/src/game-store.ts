@@ -23,7 +23,11 @@ export interface GameSettings {
   readonly smartCitizens: boolean;
   readonly edgePan: boolean;
   readonly showStats: boolean;
+  /** Sound volume, 0-100. */
+  readonly volume: number;
 }
+
+export type SoundId = 'click' | 'order' | 'build' | 'hit1' | 'hit2' | 'hit3' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
 
 /** Throttled UI digest written by the app; React reads it. */
 export interface GameUiState {
@@ -58,7 +62,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   modal: null,
   saves: [],
   saveNotice: null,
-  settings: { smartCitizens: true, edgePan: true, showStats: false },
+  settings: { smartCitizens: true, edgePan: true, showStats: false, volume: 60 },
   forceStats: false,
   paused: false,
   attackMove: false,
@@ -90,6 +94,7 @@ export interface HudActions {
   demolish?: (handle: number) => void;
   upgradePolice?: () => void;
   saveGame?: () => void;
+  sound?: (id: SoundId) => void;
   startGame?: (nation: string, difficulty: string) => void;
   mainMenu?: () => void;
   togglePause?: () => void;

@@ -4,6 +4,8 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  // Built models and sounds; see ASSETS.md.
+  publicDir: fileURLToPath(new URL('../../assets/game', import.meta.url)),
   plugins: [react()],
   worker: { format: 'es' },
   build: {
