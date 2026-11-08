@@ -34,7 +34,7 @@ function enemyClasses(c: Ctx): Map<TargetClass, number> {
   return out;
 }
 
-function ownSoldiers(c: Ctx): number {
+export function ownSoldiers(c: Ctx): number {
   const { w, p } = c;
   let n = 0;
   for (let s = 0; s < w.entities.highWater; s++) {
@@ -146,18 +146,14 @@ function waveTarget(c: Ctx): Target | null {
 }
 
 export function armyManager(c: Ctx): void {
-  const { w, p, out, options, memory } = c;
-  if (w.tick >= options.warAtTick && !memory.declared) {
-    for (const e of options.enemies) if (e !== p && e < w.playerCount && !atWar(w.sides, p, e)) out.push({ kind: 'declareWar', units: [], target: e });
-    memory.declared = true;
-  }
+  const { w, out, options, memory } = c;
   const idle = idleSoldiers(c, ORDER_IDLE);
   const threat = intruder(c);
   if (threat && idle.length > 0) {
     out.push({ kind: 'attackMove', units: idle, x: threat[0], y: threat[1] });
     return;
   }
-  if (w.tick < options.warAtTick || idle.length < options.waveMin) return;
+  if (idle.length < options.waveMin) return;
   if (memory.lastWave >= 0 && w.tick - memory.lastWave < options.waveEveryTicks) return;
   const goal = waveTarget(c);
   if (!goal || idle.length * 1000 < goal.guards * WAVE_ADVANTAGE_MILLI) return;

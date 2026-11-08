@@ -1,6 +1,6 @@
 /**
  * The AI player: one code path, built from managers (economy, building and
- * expansion, research, military, stability and police).
+ * expansion, research, military, stability and police, diplomacy).
  *
  * It plays only through the same commands as a human and reads only what its
  * side may know. Its small memory is not simulation state (replays do not run
@@ -10,6 +10,7 @@ import { STABILITY } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
 import { C_COMPLETE, agePrice, atWar, capitalSlot, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, stationOf, type World } from '@truce-or-war/sim';
 import { buildManager } from './build.js';
+import { diplomacyManager } from './diplomacy.js';
 import type { AiOptions, Ctx, Memory } from './context.js';
 import { citizensManager, laborManager } from './economy.js';
 import { armyManager, intruder, trainManager } from './military.js';
@@ -43,7 +44,7 @@ function policeManager(c: Ctx): void {
 }
 
 export class AiPlayer {
-  private readonly memory: Memory = { lastWave: -1, declared: false, siteSeen: new Map() };
+  private readonly memory: Memory = { lastWave: -1, siteSeen: new Map() };
 
   constructor(
     readonly player: number,
@@ -63,7 +64,9 @@ export class AiPlayer {
     for (let e = 0; e < w.playerCount; e++) warNow ||= atWar(w.sides, p, e);
     const base = { w, p, options, memory, out, used: new Set<number>() };
     if (cities.length === 0) {
-      armyManager({ ...base, home: -1, cities, unsettled: [], warFooting: true, saving: false });
+      const lost: Ctx = { ...base, home: -1, cities, unsettled: [], warFooting: true, saving: false };
+      diplomacyManager(lost);
+      armyManager(lost);
       return out;
     }
     const capital = capitalSlot(w, p);
@@ -83,6 +86,7 @@ export class AiPlayer {
     policeManager(c);
     researchManager(c);
     trainManager(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
+    diplomacyManager(c);
     armyManager(c);
     return out;
   }
@@ -90,16 +94,15 @@ export class AiPlayer {
   /** The AI's memory as integers, for a saved game. */
   saveMemory(): number[] {
     const { memory } = this;
-    return [memory.lastWave, memory.declared ? 1 : 0, memory.siteSeen.size, ...[...memory.siteSeen].sort((a, b) => a[0] - b[0]).flat()];
+    return [memory.lastWave, memory.siteSeen.size, ...[...memory.siteSeen].sort((a, b) => a[0] - b[0]).flat()];
   }
 
   loadMemory(data: readonly number[]): void {
     const { memory } = this;
     memory.lastWave = data[0] ?? -1;
-    memory.declared = data[1] === 1;
     memory.siteSeen.clear();
-    const n = data[2] ?? 0;
-    for (let i = 0; i < n; i++) memory.siteSeen.set(data[3 + 2 * i]!, data[4 + 2 * i]!);
+    const n = data[1] ?? 0;
+    for (let i = 0; i < n; i++) memory.siteSeen.set(data[2 + 2 * i]!, data[3 + 2 * i]!);
   }
 }
 

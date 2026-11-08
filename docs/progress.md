@@ -12,7 +12,7 @@
 2. [x] `alliance-and-trade`: shared vision, no attrition between allies, building on allied land, trade Wealth, trade ending at war.
 3. [x] `diplomacy-ui`: diplomacy panel, proposals, responses with reasons, event feed.
 4. [x] `ai-managers`: utility AI with economy, expansion, research, military, stability and police managers; replaces the M3 script; state kept in snapshots.
-5. [ ] `ai-diplomacy`: the AI proposes and answers, by balance of power and past behaviour, with reason codes.
+5. [x] `ai-diplomacy`: the AI proposes and answers, by balance of power and past behaviour, with reason codes.
 6. [ ] `difficulty`: Easy, Normal, Hard on the same code (decision frequency, scouting, resource advantage).
 7. [ ] `match-runner`: parallel headless matches, metrics report, 100 matches, Hard vs Normal, tuning, gate report.
 
@@ -48,7 +48,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** M5 piece 5, `ai-diplomacy`.
+**Next step:** M5 piece 6, `difficulty`.
 
 ## Known issues
 

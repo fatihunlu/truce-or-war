@@ -11,8 +11,12 @@ Status: accepted (M5). Code is in `packages/ai/src`. Replaces the M3 script of d
 | `research` | the highest-scoring tech for present needs |
 | `military` | which soldier counters what has been seen; defence; attack waves |
 | police (in `ai.ts`) | tier upgrades for cities that are not Calm |
+| `diplomacy` | answers offers with a reason, makes offers, chooses wars |
 
-The diplomacy manager comes next (piece 5).
+**Diplomacy.** The AI judges by balance of power (the public score) and past behaviour (the relation score).
+- Offers: peace when clearly losing, an alliance with a trusted side after minute 7, trade from minute 2.
+- Answers: alliance needs trust or a common enemy and a partner not far weaker; peace is refused while clearly winning; each refusal states its reason.
+- War: from its war time, one war of its own choosing at a time, against a side it is not much weaker than. Trust and trade lower the score, grudges and an ally's war raise it, and distance lowers it.
 
 **Scores are integers** and ties break on the lower index, so decisions are deterministic.
 
@@ -22,4 +26,4 @@ The diplomacy manager comes next (piece 5).
 
 **Saving for an age** stops new buildings and research, unless a city is unsettled or there is an invader.
 
-**War timing** is still the staggered timer from the M4 feedback, until the diplomacy manager decides when to fight.
+**War timing.** The staggered times from the M4 feedback (minutes 10, 14, 18) are now the earliest a side may choose war, not a fixed declaration.

@@ -11,9 +11,9 @@ import {
 } from '@truce-or-war/sim';
 
 export interface AiOptions {
-  /** Sides this AI will go to war with. */
+  /** Sides this AI may choose to go to war with. */
   readonly enemies: readonly number[];
-  /** Tick from which it declares war and attacks. */
+  /** Tick from which it may declare war. */
   readonly warAtTick: number;
   /** Ticks between attack waves. */
   readonly waveEveryTicks: number;
@@ -26,7 +26,6 @@ export interface AiOptions {
 /** What an AI remembers between thinks. Saved with `AiPlayer.saveMemory`. */
 export interface Memory {
   lastWave: number;
-  declared: boolean;
   /** Tick each zero-progress construction site was first seen, by site handle. */
   readonly siteSeen: Map<number, number>;
 }
