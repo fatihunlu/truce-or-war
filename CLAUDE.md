@@ -25,7 +25,7 @@ pnpm match -- --seed 1 [--side0 scripted] [easy|normal|hard]   # full match vs t
 pnpm ai-matches -- --n 100 --seed 1 [--mirror]   # parallel AI matches and metrics; --mirror plays Hard vs Normal 1v1
 ```
 
-App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?difficulty=easy|normal|hard` the opponents' level.
+With no URL flags the app opens the main menu; any flag starts a match directly, with the stats overlay on. App URL flags: `?play` as from the menu (no forced stats), `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?difficulty=easy|normal|hard` the opponents' level.
 
 ## Permanent rules
 

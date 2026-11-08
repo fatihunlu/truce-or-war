@@ -147,6 +147,10 @@
     }
   },
   "hud": {
+    "pause": "Pause",
+    "resume": "Resume",
+    "paused": "Paused",
+    "pauseKey": "Pause or resume (Space)",
     "workersInsideHint": "Workers go inside this building. Each square is one place.",
     "selectWorkers": "Select workers",
     "selectWorkersHint": "Selects the workers inside, so you can send them elsewhere",
@@ -388,9 +392,32 @@
     "attack": "attack",
     "speed": "speed"
   },
+  "menu": {
+    "tagline": "Build a nation. Keep its cities calm. Decide who to trust.",
+    "newGame": "New game",
+    "nation": "Nation",
+    "difficulty": "Difficulty",
+    "start": "Start match",
+    "mainMenu": "Main menu",
+    "confirmLeave": "Leave this match?",
+    "difficultyHint": {
+      "easy": "Opponents decide slowly and earn less.",
+      "normal": "Opponents play on equal terms.",
+      "hard": "Opponents decide quickly, scout more and earn more."
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "smartHint": "Idle citizens find work on their own",
+    "edgePan": "Move the camera at screen edges",
+    "edgePanHint": "Moving the mouse to the edge of the screen moves the camera",
+    "showStats": "Show performance stats",
+    "showStatsHint": "Frames per second and simulation time in the corner"
+  },
   "save": {
-    "open": "Saves",
-    "title": "Saved games",
+    "open": "Menu",
+    "title": "Menu",
+    "games": "Saved games",
     "saveNow": "Save game",
     "load": "Load",
     "delete": "Delete",

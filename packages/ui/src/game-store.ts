@@ -18,6 +18,13 @@ export interface SaveSummary {
   readonly tick: number;
 }
 
+/** Player settings; see settings.ts. */
+export interface GameSettings {
+  readonly smartCitizens: boolean;
+  readonly edgePan: boolean;
+  readonly showStats: boolean;
+}
+
 /** Throttled UI digest written by the app; React reads it. */
 export interface GameUiState {
   /** Selected unit count and per-kind counts as [kindIndex, count]. */
@@ -34,6 +41,11 @@ export interface GameUiState {
   readonly saves: readonly SaveSummary[];
   /** Result of the last save action: a save.* code. */
   readonly saveNotice: string | null;
+  readonly settings: GameSettings;
+  /** The stats overlay is forced on (tests and benchmarks started by URL). */
+  readonly forceStats: boolean;
+  /** The player has paused the match. */
+  readonly paused: boolean;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
 }
@@ -46,6 +58,9 @@ export const gameStore = createStore<GameUiState>(() => ({
   modal: null,
   saves: [],
   saveNotice: null,
+  settings: { smartCitizens: true, edgePan: true, showStats: false },
+  forceStats: false,
+  paused: false,
   attackMove: false,
 }));
 
@@ -75,6 +90,9 @@ export interface HudActions {
   demolish?: (handle: number) => void;
   upgradePolice?: () => void;
   saveGame?: () => void;
+  startGame?: (nation: string, difficulty: string) => void;
+  mainMenu?: () => void;
+  togglePause?: () => void;
   loadGame?: (id: string) => void;
   deleteSave?: (id: string) => void;
   refreshSaves?: () => void;

@@ -202,6 +202,7 @@ function DiplomacyPanel({ e }: { e: DigestMessage }) {
 }
 
 function MatchPanel({ e }: { e: DigestMessage }) {
+  const paused = useGame((s) => s.paused);
   const a = e.ageInfo;
   const r = e.research;
   return (
@@ -209,6 +210,9 @@ function MatchPanel({ e }: { e: DigestMessage }) {
       <div className="tow-row">
         <span className="tow-clock" data-testid="clock">{clock(e.tick)}</span>
         <span className="tow-hint">{t('hud.timeLimit', { limit: clock(e.match.timeLimitTicks) })}</span>
+        <button type="button" data-testid="toggle-pause" title={t('hud.pauseKey')} onClick={() => hudActions.togglePause?.()}>
+          {paused ? t('hud.resume') : t('hud.pause')}
+        </button>
       </div>
       <div className="tow-row">
         <span data-testid="age">{t(AGES[a.age]!.nameKey)}</span>
@@ -584,11 +588,17 @@ function EventFeed({ e }: { e: DigestMessage }) {
 export function WarHud() {
   const e = useGame((s) => s.economy);
   const modal = useGame((s) => s.modal);
+  const paused = useGame((s) => s.paused);
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const target = ev.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (ev.code === 'Pause' || (ev.code === 'Space' && target?.tagName !== 'BUTTON')) {
+        ev.preventDefault();
+        hudActions.togglePause?.();
+        return;
+      }
       const current = gameStore.getState().modal;
       if (ev.code === 'KeyT') gameStore.setState({ modal: current === 'tech' ? null : 'tech' });
       else if (ev.code === 'KeyP') gameStore.setState({ modal: current === 'score' ? null : 'score' });
@@ -603,6 +613,7 @@ export function WarHud() {
     <>
       <MatchPanel e={e} />
       <CommandPalette />
+      {paused && <div className="tow-panel tow-paused" data-testid="paused">{t('hud.paused')}</div>}
       <EventFeed e={e} />
       {modal === 'tech' && <TechTree e={e} />}
       {modal === 'score' && <ScoreView e={e} />}

@@ -66,10 +66,6 @@ function IdlePanel({ e }: { e: DigestMessage }) {
       >
         {t('hud.idleCitizens', { count: n, value: formatNumber(n) })}
       </button>
-      <label className="tow-toggle">
-        <input type="checkbox" checked={e.smartCitizens} onChange={(ev) => hudActions.setSmartCitizens?.(ev.target.checked)} />
-        {t('hud.smartCitizens')}
-      </label>
     </div>
   );
 }

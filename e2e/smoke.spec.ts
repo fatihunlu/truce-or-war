@@ -62,7 +62,7 @@ test('benchmark mode produces a JSON result', async ({ page }) => {
 });
 
 test('box selection, move order and clearing', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await expect(page.getByTestId('debug-backend')).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
   await expect(page.getByTestId('selection-count')).toHaveText('No units selected');
   await expect(page.getByTestId('minimap')).toBeVisible();
@@ -84,7 +84,7 @@ test('box selection, move order and clearing', async ({ page }, info) => {
 });
 
 test('economy by hand: select idle citizens, place a farm, train a citizen', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await expect(page.getByTestId('resource-bar')).toBeVisible({ timeout: 20_000 });
   const timber = async () => Number((await page.getByTestId('stock-timber').textContent())!.replace(/\D/g, ''));
   const before = await timber();
@@ -187,4 +187,41 @@ test('save and load: a saved match continues from where it was', async ({ page }
   const [minutes, seconds] = (await page.getByTestId('clock').textContent())!.split(':').map(Number);
   expect(minutes! * 60 + seconds!).toBeGreaterThanOrEqual(2);
   await expect(page.getByTestId('population')).toBeVisible();
+});
+
+test('main menu: choose a nation and difficulty, start, and return', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible();
+  await page.getByTestId('menu-nation').selectOption('england');
+  await page.getByTestId('menu-difficulty-hard').click();
+  await page.getByTestId('menu-start').click();
+  await page.waitForURL(/play.*nation=england.*difficulty=hard/);
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('debug-overlay')).toBeHidden();
+
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('main-menu').click();
+  await page.getByTestId('confirm-main-menu').click();
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible({ timeout: 10_000 });
+});
+
+test('main menu: settings are remembered, and a bad save comes back with a reason', async ({ page }) => {
+  await page.goto('/?saveError=save.corrupt');
+  await expect(page.getByTestId('save-notice')).toContainText('damaged');
+  await page.getByTestId('setting-edge').uncheck();
+  await page.goto('/');
+  await expect(page.getByTestId('setting-edge')).not.toBeChecked();
+});
+
+test('pause stops the clock', async ({ page }) => {
+  await page.goto('/?noai&seed=2');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('toggle-pause').click();
+  await expect(page.getByTestId('paused')).toBeVisible();
+  const before = await page.getByTestId('debug-tick').textContent();
+  await page.waitForTimeout(1500);
+  expect(await page.getByTestId('debug-tick').textContent()).toBe(before);
+  await page.getByTestId('toggle-pause').click();
+  await expect(page.getByTestId('paused')).toBeHidden();
+  await expect(page.getByTestId('debug-tick')).not.toHaveText(before!, { timeout: 5000 });
 });

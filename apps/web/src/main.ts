@@ -11,7 +11,7 @@
 import { NATIONS } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, type BenchResult } from '@truce-or-war/ui';
 import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
@@ -41,13 +41,53 @@ const flags = {
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
 };
 
+/** Started from the menu; other URLs are tests, benchmarks and links with flags. */
+const fromMenu = params.has('play');
+/** With no game flags at all, the page is the main menu. */
+const isMenu = [...params.keys()].every((k) => k === 'saveError');
+
 const STATS_INTERVAL_MS = 250;
 const MINIMAP_INTERVAL_MS = 200;
 const BENCH_WARMUP_S = 3;
 
+function refreshSaves(): void {
+  listSaves().then((saves) => gameStore.setState({ saves }), () => gameStore.setState({ saveNotice: 'save.failed' }));
+}
+
+/** Save-list actions, shared by the main menu and the in-game menu. */
+function wireSaves(): void {
+  hudActions.refreshSaves = refreshSaves;
+  hudActions.loadGame = (id) => location.assign(`${location.pathname}?load=${encodeURIComponent(id)}`);
+  hudActions.deleteSave = (id) => void deleteSave(id).then(refreshSaves);
+}
+
+function showMenu(uiRoot: HTMLElement): void {
+  document.getElementById('scene')!.style.display = 'none';
+  const error = params.get('saveError');
+  if (error && SAVE_ERRORS.includes(error)) gameStore.setState({ saveNotice: error });
+  wireSaves();
+  hudActions.startGame = (nation, difficulty) => {
+    const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
+    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(nation)}&difficulty=${encodeURIComponent(difficulty)}&seed=${seed}`);
+  };
+  mountMenu(uiRoot);
+}
+
+function returnToMenu(code: string): void {
+  location.replace(`${location.pathname}?saveError=${encodeURIComponent(code)}`);
+}
+
+const SAVE_ERRORS = ['save.version', 'save.content', 'save.corrupt', 'save.missing'];
+
 async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui')!;
+  initSettings({ showStats: import.meta.env.DEV });
+  if (isMenu) {
+    showMenu(uiRoot);
+    return;
+  }
+  gameStore.setState({ forceStats: !fromMenu });
   mountUi(uiRoot);
 
   const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' });
@@ -79,7 +119,7 @@ async function start(): Promise<void> {
           storeSave?.(msg.auto, msg.save);
           return;
         case 'loadFailed':
-          debugStore.setState({ error: t(msg.code) });
+          returnToMenu(msg.code);
           return;
         case 'replay': {
           const blob = new Blob([JSON.stringify(msg.replay)], { type: 'application/json' });
@@ -124,7 +164,10 @@ async function start(): Promise<void> {
   const loadId = params.get('load');
   if (loadId) {
     const save = await readSave(loadId);
-    if (!save) throw new Error(t('save.missing'));
+    if (!save) {
+      returnToMenu('save.missing');
+      return;
+    }
     send({ type: 'load', save, revealMap: flags.reveal });
   } else send({ type: 'start', autosave: flags.benchS === 0, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
@@ -179,9 +222,20 @@ async function start(): Promise<void> {
   if (import.meta.env.DEV) debugActions.grantResources = () => command({ kind: 'grantResources', units: [] });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.playAgain = () => location.assign(location.pathname);
-  const refreshSaves = (): void => {
-    listSaves().then((saves) => gameStore.setState({ saves }), () => gameStore.setState({ saveNotice: 'save.failed' }));
+  hudActions.mainMenu = () => location.assign(location.pathname);
+  wireSaves();
+  let manualPause = false;
+  const applyPause = (): void => send({ type: 'pause', paused: manualPause || document.hidden });
+  hudActions.togglePause = () => {
+    manualPause = !manualPause;
+    gameStore.setState({ paused: manualPause });
+    applyPause();
   };
+  const applySettings = (): void => view.setEdgePan(gameStore.getState().settings.edgePan);
+  applySettings();
+  gameStore.subscribe(applySettings);
+  // A new match starts with smart citizens on; a loaded one has whatever it was saved with.
+  if (loadId || !gameStore.getState().settings.smartCitizens) command({ kind: 'setSmartCitizens', units: [], enabled: gameStore.getState().settings.smartCitizens });
   storeSave = (auto, save) => {
     writeSave(auto ? AUTOSAVE_ID : `manual-${Date.now()}`, auto, save).then(
       () => {
@@ -191,16 +245,13 @@ async function start(): Promise<void> {
       () => gameStore.setState({ saveNotice: 'save.failed' }),
     );
   };
-  hudActions.refreshSaves = refreshSaves;
   hudActions.saveGame = () => send({ type: 'requestSave' });
-  hudActions.loadGame = (id) => location.assign(`${location.pathname}?load=${encodeURIComponent(id)}`);
-  hudActions.deleteSave = (id) => void deleteSave(id).then(refreshSaves);
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);
   let minimapAt = 0;
   window.addEventListener('resize', () => view.resize());
-  document.addEventListener('visibilitychange', () => send({ type: 'pause', paused: document.hidden }));
+  document.addEventListener('visibilitychange', applyPause);
 
   let last = performance.now();
   const firstFrameAt = last;

@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { formatNumber, t } from './i18n/index.js';
-import { gameStore, hudActions, useGame, type SaveSummary } from './game-store.js';
+import { gameStore, hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
+import { updateSettings } from './settings.js';
 
 const TICKS_PER_SECOND = 20;
 
@@ -31,12 +32,55 @@ function SaveRow({ save }: { save: SaveSummary }) {
   );
 }
 
-export function SavesPanel() {
+/** The list of saved games; used in the game menu and on the main menu. */
+export function SavesList() {
   const saves = useGame((s) => s.saves);
   const notice = useGame((s) => s.saveNotice);
   useEffect(() => {
     hudActions.refreshSaves?.();
   }, []);
+  return (
+    <>
+      {notice && <div className={notice === 'save.saved' ? 'tow-ok' : 'tow-short'} data-testid="save-notice">{t(notice)}</div>}
+      {saves.length === 0 && <div className="tow-hint">{t('save.none')}</div>}
+      {saves.map((s) => (
+        <SaveRow key={s.id} save={s} />
+      ))}
+    </>
+  );
+}
+
+function Toggle({ id, label, hint, setting, onChange }: { id: string; label: string; hint: string; setting: keyof GameSettings; onChange?: (on: boolean) => void }) {
+  const on = useGame((s) => s.settings[setting]);
+  return (
+    <label className="tow-toggle" title={hint}>
+      <input
+        type="checkbox"
+        data-testid={id}
+        checked={on}
+        onChange={(ev) => {
+          updateSettings({ [setting]: ev.target.checked });
+          onChange?.(ev.target.checked);
+        }}
+      />
+      {label}
+    </label>
+  );
+}
+
+export function SettingsSection() {
+  return (
+    <div className="tow-settings" data-testid="settings">
+      <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
+      <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />
+      <Toggle id="setting-stats" label={t('settings.showStats')} hint={t('settings.showStatsHint')} setting="showStats" />
+    </div>
+  );
+}
+
+/** The in-game menu: saves, settings and the way back to the main menu. */
+export function SavesPanel() {
+  const [leaving, setLeaving] = useState(false);
   return (
     <div className="tow-modal tow-modal-small" data-testid="saves-panel">
       <div className="tow-modal-head">
@@ -45,16 +89,26 @@ export function SavesPanel() {
           {t('hud.close')}
         </button>
       </div>
+      <div className="tow-subtitle">{t('save.games')}</div>
       <div className="tow-buttons">
         <button type="button" data-testid="save-game" onClick={() => hudActions.saveGame?.()}>
           {t('save.saveNow')}
         </button>
       </div>
-      {notice && <div className={notice === 'save.saved' ? 'tow-ok' : 'tow-short'} data-testid="save-notice">{t(notice)}</div>}
-      {saves.length === 0 && <div className="tow-hint">{t('save.none')}</div>}
-      {saves.map((s) => (
-        <SaveRow key={s.id} save={s} />
-      ))}
+      <SavesList />
+      <div className="tow-subtitle">{t('settings.title')}</div>
+      <SettingsSection />
+      <div className="tow-buttons">
+        {leaving ? (
+          <button type="button" className="tow-danger" data-testid="confirm-main-menu" onClick={() => hudActions.mainMenu?.()}>
+            {t('menu.confirmLeave')}
+          </button>
+        ) : (
+          <button type="button" data-testid="main-menu" onClick={() => setLeaving(true)}>
+            {t('menu.mainMenu')}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

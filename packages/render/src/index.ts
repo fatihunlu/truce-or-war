@@ -34,6 +34,7 @@ export interface GameView {
   focusOn(x: number, z: number): void;
   setFog(fog: Uint8Array): void;
   resize(): void;
+  setEdgePan(on: boolean): void;
   dispose(): void;
 }
 
@@ -88,6 +89,9 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   return {
     backend,
+    setEdgePan(on) {
+      cam.edgePan = on;
+    },
     frame(dt, prev, cur, alpha, selected, selectedBuilding) {
       cam.update(dt);
       time += dt;

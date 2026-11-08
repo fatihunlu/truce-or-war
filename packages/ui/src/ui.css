@@ -312,6 +312,121 @@
   background: #8ee59a;
 }
 
+.tow-paused {
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 28px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.tow-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tow-menu {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  padding: 6vh 24px 32px;
+  pointer-events: auto;
+  color: #f1ece0;
+  font: 14px/1.5 system-ui, 'Segoe UI', sans-serif;
+  background: radial-gradient(circle at 30% 20%, #3c4b3a 0%, #1d2620 55%, #121714 100%);
+}
+
+.tow-menu button,
+.tow-menu select {
+  font: inherit;
+  color: inherit;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 4px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.tow-menu select option {
+  color: #1d2620;
+}
+
+.tow-menu button:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.tow-menu button.tow-active {
+  background: rgb(142 229 154 / 28%);
+  border-color: rgb(142 229 154 / 75%);
+}
+
+.tow-menu button.tow-danger {
+  border-color: rgb(216 70 59 / 70%);
+}
+
+.tow-menu header {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.tow-menu h1 {
+  margin: 0;
+  font-size: clamp(40px, 7vw, 72px);
+  letter-spacing: 0.04em;
+}
+
+.tow-menu header p {
+  margin: 8px auto 0;
+  max-width: 560px;
+  opacity: 0.8;
+}
+
+.tow-menu-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.tow-menu-card {
+  flex: 1 1 320px;
+  max-width: 440px;
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 35%);
+}
+
+.tow-menu-card h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.tow-menu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.tow-menu-choice {
+  display: flex;
+  gap: 6px;
+}
+
+.tow-menu-choice button {
+  flex: 1;
+}
+
+.tow-menu-start {
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .tow-save {
   align-items: center;
   padding: 4px 0;
