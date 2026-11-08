@@ -171,6 +171,8 @@ export interface RespondProposalCommand {
   readonly units: readonly number[];
   readonly target: number;
   readonly accept: boolean;
+  /** Why (content ANSWER_REASONS); the AI uses this to explain itself. */
+  readonly reason?: 'accepted' | 'refused' | 'noAnswer' | 'lowTrust' | 'tooStrong' | 'tooWeak' | 'noBenefit';
 }
 
 /** Ends an alliance. Costs trust with every side. */
@@ -596,7 +598,24 @@ export interface SideInfo {
   /** Nation index (content NATIONS). */
   readonly nation: number;
   /** Relation to the digest's side. */
-  readonly relation: 'self' | 'neutral' | 'war';
+  readonly relation: 'self' | 'neutral' | 'war' | 'alliance';
+  /** Relation score toward the digest's side, -100..100 (0 for itself). */
+  readonly relationScore: number;
+  readonly trading: boolean;
+  /** Offer this side has waiting for the digest's side, and the reverse. */
+  readonly incoming: 'peace' | 'alliance' | 'trade' | null;
+  readonly outgoing: 'peace' | 'alliance' | 'trade' | null;
+  /** The last answer to the digest's side's offer; `seq` changes with each answer. */
+  readonly answer: { readonly seq: number; readonly reason: string; readonly proposal: string } | null;
+  /** 'ok' or a diplomacy.* code per action toward this side. */
+  readonly actions: {
+    readonly declareWar: string;
+    readonly peace: string;
+    readonly alliance: string;
+    readonly trade: string;
+    readonly breakAlliance: string;
+    readonly cancelTrade: string;
+  };
   readonly age: number;
   readonly tiles: number;
   readonly score: ScoreInfo;

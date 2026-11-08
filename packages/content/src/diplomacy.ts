@@ -7,6 +7,10 @@
 export const PROPOSALS = ['peace', 'alliance', 'trade'] as const;
 export type ProposalKind = (typeof PROPOSALS)[number];
 
+/** Why an offer ended as it did. Order is the stored index. Append only. */
+export const ANSWER_REASONS = ['accepted', 'refused', 'noAnswer', 'lowTrust', 'tooStrong', 'tooWeak', 'noBenefit'] as const;
+export type AnswerReason = (typeof ANSWER_REASONS)[number];
+
 export interface DiplomacyConfig {
   /** A proposal nobody answers lapses after this long. */
   readonly proposalTicks: number;

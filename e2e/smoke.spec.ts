@@ -141,9 +141,14 @@ test('ages and war HUD: tech tree, declaring war, score view, command palette', 
   await expect(page.getByTestId('tech-tree')).toBeHidden();
 
   // Matches start Neutral; declaring war takes a confirmation.
+  await page.getByTestId('open-diplomacy').click();
+  await page.getByTestId('propose-trade-2').click();
+  await expect(page.getByTestId('side-2')).toContainText('waiting for an answer', { timeout: 10_000 });
   await page.getByTestId('declare-war-1').click();
   await page.getByTestId('confirm-war-1').click();
   await expect(page.getByTestId('diplomacy')).toContainText('At war', { timeout: 10_000 });
+  await expect(page.getByTestId('relations')).toContainText('At war');
+  await page.getByTestId('close-diplomacy').click();
 
   await page.getByTestId('open-score').click();
   await expect(page.getByTestId('score-table')).toBeVisible();

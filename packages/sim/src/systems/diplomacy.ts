@@ -4,7 +4,7 @@
  * UI and the AI can show why something is not possible. Actions are plain
  * commands, so adding one later means adding a check and an effect.
  */
-import { DIPLOMACY, PROPOSALS, type ProposalKind } from '@truce-or-war/content';
+import { ANSWER_REASONS, DIPLOMACY, PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { RELATION_ALLIANCE, RELATION_NEUTRAL, RELATION_WAR, RELATION_WIDTH, atWar, setRelation, type Sides } from '../sides.js';
 import type { World } from '../world.js';
@@ -121,14 +121,23 @@ export function propose(w: World, from: number, to: number, kind: ProposalKind):
   s.dipCooldown[pair(from, to)] = DIPLOMACY.proposalCooldownTicks;
 }
 
-/** `responder` answers the offer `proposer` made it. A refused offer simply goes away. */
-export function respondProposal(w: World, responder: number, proposer: number, accept: boolean): void {
+/** Records how an offer ended, for the side that made it. */
+function recordAnswer(s: Sides, proposer: number, responder: number, kind: ProposalKind, reason: AnswerReason): void {
+  const i = pair(proposer, responder);
+  s.answerReason[i] = ANSWER_REASONS.indexOf(reason) + 1;
+  s.answerKind[i] = PROPOSALS.indexOf(kind);
+  s.answerSeq[i] = (s.answerSeq[i]! + 1) & 0xffff;
+}
+
+/** `responder` answers the offer `proposer` made it, optionally saying why. A refused offer simply goes away. */
+export function respondProposal(w: World, responder: number, proposer: number, accept: boolean, reason?: AnswerReason): void {
   if (!validPair(w, responder, proposer)) return;
   const s = w.sides;
   const kind = pendingProposal(s, proposer, responder);
   if (!kind) return;
   s.proposal[pair(proposer, responder)] = 0;
   s.proposalTimer[pair(proposer, responder)] = 0;
+  recordAnswer(s, proposer, responder, kind, accept ? 'accepted' : (reason ?? 'refused'));
   if (!accept) return;
   if (kind === 'peace') {
     changeState(s, proposer, responder, RELATION_NEUTRAL);
@@ -158,6 +167,14 @@ export function cancelTrade(w: World, from: number, to: number): void {
   adjust(w.sides, from, to, DIPLOMACY.cancelTradeScore);
 }
 
+/** The last answer to an offer `from` made `to`: a counter that changes per answer, and what was said. */
+export function lastAnswer(sides: Sides, from: number, to: number): { seq: number; reason: AnswerReason; proposal: ProposalKind } | null {
+  const i = pair(from, to);
+  const reason = ANSWER_REASONS[sides.answerReason[i]! - 1];
+  const proposal = PROPOSALS[sides.answerKind[i]!];
+  return reason && proposal ? { seq: sides.answerSeq[i]!, reason, proposal } : null;
+}
+
 /** Runs cooldowns and lets unanswered offers lapse. Once per second. */
 export function diplomacySystem(w: World): void {
   if (w.tick % TICK_RATE !== 0) return;
@@ -167,7 +184,11 @@ export function diplomacySystem(w: World): void {
     if (s.stateCooldown[i]! > 0) s.stateCooldown[i] = Math.max(0, s.stateCooldown[i]! - TICK_RATE);
     if (s.proposalTimer[i]! > 0) {
       s.proposalTimer[i] = Math.max(0, s.proposalTimer[i]! - TICK_RATE);
-      if (s.proposalTimer[i] === 0) s.proposal[i] = 0;
+      if (s.proposalTimer[i] === 0) {
+        const kind = PROPOSALS[s.proposal[i]! - 1];
+        if (kind) recordAnswer(s, Math.floor(i / RELATION_WIDTH), i % RELATION_WIDTH, kind, 'noAnswer');
+        s.proposal[i] = 0;
+      }
     }
   }
 }

@@ -61,6 +61,10 @@ export const SIDE_FIELDS = {
   /** Offer this side has waiting for that side (content PROPOSALS index + 1; 0 = none) and ticks until it lapses. */
   proposal: { array: Uint8Array, width: RELATION_WIDTH },
   proposalTimer: { array: Uint16Array, width: RELATION_WIDTH },
+  /** The last answer that side gave this side's offer: reason index + 1, the offer (PROPOSALS index), and a counter that changes with each answer. */
+  answerReason: { array: Uint8Array, width: RELATION_WIDTH },
+  answerKind: { array: Uint8Array, width: RELATION_WIDTH },
+  answerSeq: { array: Uint16Array, width: RELATION_WIDTH },
   /** Resources gathered over the match per resource, milli units (score). */
   earned: { array: Int32Array, width: RESOURCE_COUNT },
   /** Price of enemy units and buildings this side destroyed, whole units (score). */

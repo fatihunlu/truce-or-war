@@ -148,6 +148,10 @@ async function start(): Promise<void> {
   hudActions.advanceAge = () => command({ kind: 'advanceAge', units: [] });
   hudActions.cancelAdvance = () => command({ kind: 'cancelAdvance', units: [] });
   hudActions.declareWar = (side) => command({ kind: 'declareWar', units: [], target: side });
+  hudActions.propose = (side, proposal) => command({ kind: 'propose', units: [], target: side, proposal });
+  hudActions.respond = (side, accept) => command({ kind: 'respondProposal', units: [], target: side, accept });
+  hudActions.breakAlliance = (side) => command({ kind: 'breakAlliance', units: [], target: side });
+  hudActions.cancelTrade = (side) => command({ kind: 'cancelTrade', units: [], target: side });
   hudActions.attackMoveMode = () => input.toggleAttackMove();
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();

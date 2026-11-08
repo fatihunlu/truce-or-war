@@ -14,7 +14,8 @@ import { recomputeTerritory } from './territory.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { stepN } from '../step.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
-import { allied, checkDeclareWar, checkProposal, pendingProposal, relationScore, trading } from './diplomacy.js';
+import { allied, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, trading } from './diplomacy.js';
+import { buildDigest } from '../digest.js';
 
 const DELAY = 3;
 
@@ -380,5 +381,54 @@ describe('trade income', () => {
     send(w, 1, { kind: 'declareWar', units: [], target: 0 });
     expect(rate(w, 0)).toBe(0);
     expect(rate(w, 1)).toBe(0);
+  });
+});
+
+describe('answers', () => {
+  it('tells the side that made an offer how it ended, and why', () => {
+    const w = world();
+    send(w, 0, { kind: 'propose', units: [], target: 1, proposal: 'alliance' });
+    send(w, 1, { kind: 'respondProposal', units: [], target: 0, accept: false, reason: 'lowTrust' });
+    const a = lastAnswer(w.sides, 0, 1)!;
+    expect(a).toMatchObject({ reason: 'lowTrust', proposal: 'alliance' });
+    expect(lastAnswer(w.sides, 1, 0)).toBeNull();
+    settle(w);
+    send(w, 0, { kind: 'propose', units: [], target: 1, proposal: 'trade' });
+    send(w, 1, { kind: 'respondProposal', units: [], target: 0, accept: true });
+    const b = lastAnswer(w.sides, 0, 1)!;
+    expect(b).toMatchObject({ reason: 'accepted', proposal: 'trade' });
+    expect(b.seq).not.toBe(a.seq);
+  });
+
+  it('records a lapsed offer as no answer', () => {
+    const w = world();
+    send(w, 0, { kind: 'propose', units: [], target: 1, proposal: 'trade' });
+    stepN(w, DIPLOMACY.proposalTicks + 21);
+    expect(lastAnswer(w.sides, 0, 1)).toMatchObject({ reason: 'noAnswer', proposal: 'trade' });
+  });
+
+  it('keeps a stated reason through encoding', () => {
+    const cmd: Command = { kind: 'respondProposal', units: [], target: 1, accept: false, reason: 'tooStrong' };
+    const out: number[] = [];
+    encodeCommand(cmd, out);
+    expect(decodeCommand(out, 0)[0]).toEqual(cmd);
+  });
+});
+
+describe('digest', () => {
+  it('reports relation, offers and which actions are open', () => {
+    const w = world();
+    send(w, 1, { kind: 'propose', units: [], target: 0, proposal: 'alliance' });
+    send(w, 0, { kind: 'declareWar', units: [], target: 2 });
+    const d = buildDigest(w, 0, 0);
+    const one = d.sides.find((s) => s.player === 1)!;
+    const two = d.sides.find((s) => s.player === 2)!;
+    expect(one.incoming).toBe('alliance');
+    expect(one.actions.alliance).toBe('diplomacy.pending');
+    expect(two.relation).toBe('war');
+    expect(two.relationScore).toBe(DIPLOMACY.warScore);
+    expect(two.actions.peace).toBe('diplomacy.cooldown');
+    send(w, 0, { kind: 'respondProposal', units: [], target: 1, accept: true });
+    expect(buildDigest(w, 0, 0).sides.find((s) => s.player === 1)!.relation).toBe('alliance');
   });
 });

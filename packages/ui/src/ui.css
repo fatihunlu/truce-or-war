@@ -357,6 +357,32 @@
   font-size: 12px;
 }
 
+.tow-ally {
+  background: rgb(80 170 110 / 55%);
+}
+
+.tow-offer {
+  margin: 3px 0 5px;
+  padding: 4px 6px;
+  border-left: 2px solid #f0c24a;
+  font-size: 12px;
+}
+
+.tow-dip-side {
+  padding: 8px 0;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
+.tow-meter-center {
+  position: relative;
+  margin: 2px 0 4px;
+}
+
+.tow-meter-center .tow-meter-fill {
+  position: absolute;
+  top: 0;
+}
+
 .tow-war {
   background: rgb(216 70 59 / 55%);
 }
