@@ -19,7 +19,7 @@ import { FX_SHIFT } from './math/fixed.js';
 import { isVisible } from './systems/fog.js';
 import type { World } from './world.js';
 
-const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY };
+const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY, culture: WORK_STUDY };
 
 /**
  * Cosmetic work flags for a citizen standing at its task building: the work

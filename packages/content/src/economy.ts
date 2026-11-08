@@ -136,6 +136,11 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     needsEconomicRadius: false, perCity: 0,
     attack: { damage: 10, attackTicks: 30, rangeTiles: 7, bonus: { building: 0 } },
   },
+  {
+    id: 'culture_center', nameKey: 'building.culture_center.name', category: 'civic', size: 3,
+    cost: { timber: 100, wealth: 40 }, buildTicks: 700, hp: 800, sightTiles: 5, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1, workers: { max: 5, resource: 'culture', ratePerMin: 18 },
+  },
 ];
 
 export interface EconomyConfig {

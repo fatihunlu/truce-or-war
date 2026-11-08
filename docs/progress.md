@@ -1,8 +1,19 @@
 # Progress
 
-**Current milestone:** M3, ages and war. Complete and waiting for the owner's gate approval (branch `m3/ages-and-war`).
+**Current milestone:** M4, culture, stability and police (branch `m4/culture-stability-police`). In progress.
+**M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
 **M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
+
+## M4 plan
+
+1. [x] `culture-center`: Culture Center with artists; one per city.
+2. [ ] `stability`: per-city stability, thresholds, production effects, culture, research, conquest, starvation and war pressure.
+3. [ ] `revolt`: revolts, the rebel faction, independent cities.
+4. [ ] `police`: Police Station, 3 tiers, autonomous officers.
+5. [ ] `render`: modular police props and cosmetic patrols.
+6. [ ] `hud`: stability display, police panel, warnings and events.
+7. [ ] `scenario-and-opponents`: the owner's scenario, scripted opponents using the new systems, gate report.
 
 ## M3 plan
 
@@ -137,8 +148,8 @@ pnpm dev                     # open the printed URL
 
 ### 4. What the owner must verify
 
-- [ ] A hand-played match reaches an end.
-- [ ] CI passes on the PR. It now also runs `pnpm match -- --seed 2`, a full match.
+- [x] A hand-played match reaches an end (owner merged PR #4, 2026-11-08).
+- [x] CI passes on the PR. It now also runs `pnpm match -- --seed 2`, a full match.
 
 ### 5. Usage
 

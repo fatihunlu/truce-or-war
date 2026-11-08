@@ -8,6 +8,7 @@ import { MILLI, stockOf } from '../sides.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { stepN } from '../step.js';
 import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
+import { checkPlacement } from '../buildings/placement.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
 import { idleCitizens } from './economy.js';
 import { checkTrain, popUsed, queueKinds, unitPrice } from './production.js';
@@ -44,6 +45,31 @@ function farmWithWorkers(n: number) {
   stepN(w, 200); // walk there
   return { w, farm, workers, capital };
 }
+
+describe('culture', () => {
+  it('needs artists: a Culture Center yields Culture only from the citizens working in it', () => {
+    const { w, capital } = base();
+    w.sides.smartCitizens[0] = 0;
+    const centre = spawnBuilding(w, 0, buildingKindIndex('culture_center'), 26, 19, { complete: true, city: capital });
+    const culture = resourceIndex('culture');
+    stepN(w, MIN);
+    expect(stockOf(w.sides, 0, culture)).toBe(0);
+    const artists = [citizen(w, 25, 18), citizen(w, 25, 22)];
+    submitCommand(w, 0, { kind: 'work', units: artists, target: centre });
+    stepN(w, 200);
+    const before = w.sides.stock[culture]!;
+    stepN(w, MIN);
+    const k = BUILDING_KINDS[buildingKindIndex('culture_center')]!;
+    expect((w.sides.stock[culture]! - before) / MILLI).toBeCloseTo(2 * k.workers!.ratePerMin, 0);
+  });
+
+  it('allows one Culture Center per city', () => {
+    const { w, capital } = base();
+    const kind = buildingKindIndex('culture_center');
+    spawnBuilding(w, 0, kind, 26, 19, { complete: true, city: capital });
+    expect(checkPlacement(w, 0, kind, 12, 19).code).toBe('place.perCityLimit');
+  });
+});
 
 describe('gathering', () => {
   it('produces each worker rate per minute exactly', () => {

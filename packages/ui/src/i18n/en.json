@@ -123,6 +123,9 @@
     "library": {
       "name": "Library"
     },
+    "culture_center": {
+      "name": "Culture Center"
+    },
     "barracks": {
       "name": "Barracks"
     },
