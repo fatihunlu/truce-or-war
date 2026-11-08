@@ -3,11 +3,12 @@ import { RESOURCES, RESOURCE_COUNT, STABILITY, TECHS, resourceIndex, stabilitySt
 import { slotOf } from '../ecs/entities.js';
 import { submitCommand } from '../commands.js';
 import { FX_ONE, fxFromInt } from '../math/fixed.js';
-import { MILLI, RELATION_WAR, setRelation } from '../sides.js';
+import { MILLI, RELATION_WAR, atWar, setRelation } from '../sides.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { step, stepN } from '../step.js';
 import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
-import { cityOutputMilli } from '../buildings/cities.js';
+import { cityOutputMilli, citySlots } from '../buildings/cities.js';
+import { createMatch } from '../replay.js';
 import { unitSpeed } from '../units/stats.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
 import { captureCity } from './capture.js';
@@ -172,5 +173,23 @@ describe('stability movement', () => {
     stepN(w, 200);
     stepN(r, 200);
     expect(hashState(r)).toBe(hashState(w));
+  });
+});
+
+describe('the conquered-city scenario', () => {
+  it('starts a captured city in unrest, under attack, at war, and is deterministic', () => {
+    const make = (): World => createMatch({ seed: 3, playerCount: 4, unitsPerSide: 0, scenario: 'unrest' }).world;
+    const w = make();
+    const cities = citySlots(w, 0);
+    expect(cities).toHaveLength(2);
+    const conquered = cities.find((s) => w.cols.origOwner[s] === 1)!;
+    expect(w.cols.stability[conquered]).toBe(STABILITY.capturedStart);
+    expect(w.cols.conquest[conquered]).toBe(STABILITY.conquestTicks);
+    expect(atWar(w.sides, 0, 1)).toBe(true);
+    const other = make();
+    stepN(w, 600);
+    stepN(other, 600);
+    expect(hashState(w)).toBe(hashState(other));
+    expect(w.cols.stability[conquered]).toBeLessThan(STABILITY.capturedStart);
   });
 });

@@ -66,6 +66,14 @@ describe('scripted opponent', () => {
     expect(atWar(w.sides, 3, 0)).toBe(false);
   }, 60_000);
 
+  it('builds a Culture Center with artists and a Police Station', () => {
+    const { w } = run(1, 16, { warAtTick: 40 * MIN });
+    for (const p of [1, 2, 3]) {
+      expect(countBuildings(w, p, buildingKindIndex('culture_center')), `side ${p}`).toBeGreaterThanOrEqual(1);
+      expect(countBuildings(w, p, buildingKindIndex('police_station')), `side ${p}`).toBeGreaterThanOrEqual(1);
+    }
+  }, 60_000);
+
   it('is deterministic: the same match gives the same commands and hash', () => {
     const a = run(3, 4);
     const b = run(3, 4);

@@ -334,6 +334,8 @@ export interface StartMessage {
   readonly nation: number;
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
+  /** A prepared situation to try (see MatchSetup). */
+  readonly scenario?: 'unrest';
 }
 
 export interface CommandMessage {
@@ -374,6 +376,8 @@ export interface MatchSetup {
   readonly unitsPerSide: number;
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
+  /** A prepared situation to try, applied after the standard start. */
+  readonly scenario?: 'unrest';
 }
 
 /** A scheduled command plus the tick it was issued on. */

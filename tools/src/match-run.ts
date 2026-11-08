@@ -84,7 +84,7 @@ while (world.tick < end && matchWinner(world) < 0) {
       minute: world.tick / TICKS_PER_MIN,
       sides: Array.from({ length: PLAYERS }, (_, p) => ({
         age: world.sides.age[p], pop: popUsed(world, p), military: military(world, p), techs: techCount(world, p),
-        cities: citySlots(world, p).length, tiles: tiles[p], score: scoreOf(world, p, tiles[p]).total, atWarWith0: atWar(world.sides, p, 0),
+        cities: citySlots(world, p).length, minStability: Math.min(100, ...citySlots(world, p).map((s) => world.cols.stability[s]!)), revolts: citySlots(world, p).filter((s) => world.cols.revolt[s]! > 0).length, tiles: tiles[p], score: scoreOf(world, p, tiles[p]).total, atWarWith0: atWar(world.sides, p, 0),
       })),
     });
   }

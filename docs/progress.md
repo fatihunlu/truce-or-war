@@ -13,7 +13,7 @@
 4. [x] `police`: Police Station, 3 tiers, autonomous officers.
 5. [x] `render`: modular police props and cosmetic patrols.
 6. [x] `hud`: stability display, police panel, warnings and events.
-7. [ ] `scenario-and-opponents`: the owner's scenario, scripted opponents using the new systems, gate report.
+7. [x] `scenario-and-opponents`: the owner's scenario, scripted opponents using the new systems, gate report.
 
 ## M3 plan
 

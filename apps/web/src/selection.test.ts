@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UNIT_KINDS } from '@truce-or-war/content';
 import { ENT_STRIDE, FX_ONE, packMeta } from '@truce-or-war/protocol';
 import { ControlGroups, UnitGrid, applyPick, centroid, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
 
@@ -21,6 +22,18 @@ const S = snap([
 
 /** Identity projection: one tile = 10 pixels. */
 const toScreen = (x: number, z: number) => ({ x: x * 10, y: z * 10, inFront: true });
+
+describe('police officers', () => {
+  const OFFICER = UNIT_KINDS.findIndex((k) => k.role === 'police');
+  it('cannot be picked or box-selected', () => {
+    const s = snap([[301, 0, OFFICER, 20.5, 20.5], [302, 0, 1, 21, 20.5]]);
+    const grid = new UnitGrid(64, 64, 16);
+    grid.build(s, 0);
+    expect(grid.nearest(20.5, 20.5, 0.4)).toBe(0);
+    expect(grid.nearest(21, 20.5, 0.4)).toBe(302);
+    expect(unitsInRect(s, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([302]);
+  });
+});
 
 describe('click picking', () => {
   it('picks the nearest own unit within the radius and never an enemy', () => {

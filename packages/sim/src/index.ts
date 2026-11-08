@@ -14,7 +14,7 @@ export { writeRenderSnapshot } from './view.js';
 export { createMatch, matchNations, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
 export { scriptedOrders } from './scripted.js';
 export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf, terracedCost, type Sides } from './sides.js';
-export { setupBases } from './scenario.js';
+export { setupBases, setupUnrestScenario } from './scenario.js';
 export * from './buildings/buildings.js';
 export { checkPlacement, type PlacementCode, type PlacementResult } from './buildings/placement.js';
 export { capitalSlot, citySlots, cityCovering, cityOutputMilli, isAssimilating, isCityCentre } from './buildings/cities.js';

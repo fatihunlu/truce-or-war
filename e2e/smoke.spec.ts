@@ -154,3 +154,12 @@ test('ages and war HUD: tech tree, declaring war, score view, command palette', 
   await expect(page.getByTestId('command-palette')).toBeVisible();
   await expect(page.getByTestId('cmd-attack-move')).toBeVisible();
 });
+
+test('stability and police: the conquered-city scenario shows a city under pressure', async ({ page }) => {
+  await page.goto('/?scenario=unrest&noai');
+  await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('city-1')).toContainText(/Unrest|Revolt/);
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('build-police_station')).toBeVisible();
+  await expect(page.getByTestId('build-culture_center')).toBeVisible();
+});
