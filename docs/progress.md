@@ -1,9 +1,20 @@
 # Progress
 
-**Current milestone:** M4, culture, stability and police. Complete and waiting for the owner's gate approval (branch `m4/culture-stability-police`).
+**Current milestone:** M5, diplomacy and AI (branch `m5/diplomacy-and-ai`). In progress, worked on piece by piece at the owner's request.
+**M4:** approved by the owner on 2026-11-08 (PR #5 merged into `develop`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
 **M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
+
+## M5 plan
+
+1. [ ] `relations`: relation scores (-100 to +100), Alliance state, trade flag, cooldowns, and commands for peace, alliance and trade.
+2. [ ] `alliance-and-trade`: shared vision, no attrition between allies, building on allied land, trade Wealth, trade ending at war.
+3. [ ] `diplomacy-ui`: diplomacy panel, proposals, responses with reasons, event feed.
+4. [ ] `ai-managers`: utility AI with economy, expansion, research, military, stability and police managers; replaces the M3 script; state kept in snapshots.
+5. [ ] `ai-diplomacy`: the AI proposes and answers, by balance of power and past behaviour, with reason codes.
+6. [ ] `difficulty`: Easy, Normal, Hard on the same code (decision frequency, scouting, resource advantage).
+7. [ ] `match-runner`: parallel headless matches, metrics report, 100 matches, Hard vs Normal, tuning, gate report.
 
 ## M4 plan
 
@@ -37,7 +48,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** the owner verifies the M4 gate (below) and merges the PR into `develop`. Then M5, diplomacy and AI.
+**Next step:** M5 piece 1, `relations`.
 
 ## Known issues
 
@@ -116,8 +127,8 @@ pnpm dev                     # open the printed URL, then add ?scenario=unrest&n
 
 ### 4. What the owner must verify
 
-- [ ] Police and army create a real strategic choice. If not, I propose changes before M5.
-- [ ] CI passes on the PR.
+- [x] Police and army create a real strategic choice (owner approved and merged PR #5, 2026-11-08).
+- [x] CI passes on the PR.
 
 ### 5. Usage
 
