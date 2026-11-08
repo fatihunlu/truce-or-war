@@ -218,6 +218,8 @@ test('pause stops the clock', async ({ page }) => {
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('toggle-pause').click();
   await expect(page.getByTestId('paused')).toBeVisible();
+  // The stats readout refreshes four times a second: let it catch up with the pause.
+  await page.waitForTimeout(600);
   const before = await page.getByTestId('debug-tick').textContent();
   await page.waitForTimeout(1500);
   expect(await page.getByTestId('debug-tick').textContent()).toBe(before);
@@ -240,4 +242,29 @@ test('guided match: steps advance, highlight controls and can be skipped', async
   await expect(page.getByTestId('tutorial-step-camp')).toBeVisible();
   await page.getByTestId('tutorial-close').click();
   await expect(page.getByTestId('tutorial')).toBeHidden();
+});
+
+test('failures: no model file falls back to plain shapes, a broken start shows a way out', async ({ page }) => {
+  await page.route('**/models.json', (r) => r.abort());
+  await page.goto('/?noai&seed=5');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('loading-screen')).toBeHidden({ timeout: 20_000 });
+  await expect(page.getByTestId('fatal-screen')).toBeHidden();
+
+  await page.addInitScript(() => {
+    (window as unknown as { Worker: unknown }).Worker = class {
+      constructor() {
+        throw new Error('no workers here');
+      }
+    };
+  });
+  await page.goto('/?noai&seed=6');
+  await expect(page.getByTestId('fatal-screen')).toContainText('no workers here', { timeout: 10_000 });
+  await page.getByTestId('fatal-menu').click();
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible({ timeout: 10_000 });
+});
+
+test('a save that no longer exists returns to the menu with the reason', async ({ page }) => {
+  await page.goto('/?load=gone');
+  await expect(page.getByTestId('save-notice')).toContainText('no longer exists', { timeout: 10_000 });
 });

@@ -2,10 +2,13 @@
   "app": {
     "title": "Truce or War",
     "loading": "Loading…",
+    "fatalTitle": "The game had to stop",
+    "fatalHint": "Reload to try again. Your latest autosave is on the main menu.",
+    "reload": "Reload",
+    "graphicsLost": "The graphics device stopped responding.",
     "error": "Something went wrong: {{message}}"
   },
   "debug": {
-    "grantResources": "+5,000 resources (test)",
     "fps": "FPS",
     "frameTime": "Frame",
     "tickTime": "Tick",

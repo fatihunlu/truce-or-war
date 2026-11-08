@@ -50,6 +50,10 @@ export interface GameUiState {
   readonly forceStats: boolean;
   /** The player has paused the match. */
   readonly paused: boolean;
+  /** The match is still loading. */
+  readonly loading: boolean;
+  /** Something stopped the game: what to show the player. */
+  readonly fatal: string | null;
   /** The guided first match is showing its steps. */
   readonly tutorial: boolean;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
@@ -68,6 +72,8 @@ export const gameStore = createStore<GameUiState>(() => ({
   forceStats: false,
   paused: false,
   tutorial: false,
+  loading: false,
+  fatal: null,
   attackMove: false,
 }));
 

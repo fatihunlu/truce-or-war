@@ -11,7 +11,7 @@
 import { NATIONS } from '@truce-or-war/content';
 import { ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, TICK_MS, extraAttacking, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
@@ -72,6 +72,12 @@ const STATS_INTERVAL_MS = 250;
 const MINIMAP_INTERVAL_MS = 200;
 const BENCH_WARMUP_S = 3;
 
+/** Stops the game with a message the player can act on. */
+function fail(message: string): void {
+  gameStore.setState({ loading: false, fatal: message });
+  debugStore.setState({ error: message });
+}
+
 function refreshSaves(): void {
   listSaves().then((saves) => gameStore.setState({ saves }), () => gameStore.setState({ saveNotice: 'save.failed' }));
 }
@@ -115,7 +121,7 @@ async function start(): Promise<void> {
     showMenu(uiRoot);
     return;
   }
-  gameStore.setState({ forceStats: !fromMenu, tutorial: flags.tutorial });
+  gameStore.setState({ forceStats: !fromMenu, tutorial: flags.tutorial, loading: true });
   mountUi(uiRoot);
 
   const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' });
@@ -188,7 +194,7 @@ async function start(): Promise<void> {
       }
     };
   });
-  worker.onerror = (e) => debugStore.setState({ error: e.message });
+  worker.onerror = (e) => fail(e.message);
   const loadId = params.get('load');
   if (loadId) {
     const save = await readSave(loadId);
@@ -207,6 +213,8 @@ async function start(): Promise<void> {
   });
   const view = await createGameView(canvas, init!, { models, forceWebGL: flags.forceWebGL, cosmeticSeed: init!.seed, overview: flags.benchS > 0 });
   debugStore.setState({ backend: view.backend });
+  gameStore.setState({ loading: false });
+  canvas.addEventListener('webglcontextlost', () => fail(t('app.graphicsLost')));
 
   const input = new InputController({
     canvas,
@@ -255,8 +263,6 @@ async function start(): Promise<void> {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradePolice', units: [], building: input.selectedBuilding });
   };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
-  // Temporary testing aid: only under the dev server, never in a build.
-  if (import.meta.env.DEV) debugActions.grantResources = () => command({ kind: 'grantResources', units: [] });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.playAgain = () => location.assign(location.pathname);
   hudActions.mainMenu = () => location.assign(location.pathname);
@@ -361,5 +367,5 @@ async function start(): Promise<void> {
 
 start().catch((err: unknown) => {
   console.error(err);
-  debugStore.setState({ error: err instanceof Error ? err.message : String(err) });
+  fail(err instanceof Error ? err.message : String(err));
 });

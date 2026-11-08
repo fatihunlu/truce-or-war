@@ -151,12 +151,6 @@ export interface UpgradePoliceCommand {
   readonly building: number;
 }
 
-/** Temporary testing aid: gives the issuing side a large amount of every resource. Remove before M6. */
-export interface GrantResourcesCommand {
-  readonly kind: 'grantResources';
-  readonly units: readonly number[];
-}
-
 /** Offers peace, an alliance or a trade pact to another side. */
 export interface ProposeCommand {
   readonly kind: 'propose';
@@ -206,7 +200,6 @@ export type Command =
   | DemolishCommand
   | ExploreCommand
   | UpgradePoliceCommand
-  | GrantResourcesCommand
   | ProposeCommand
   | RespondProposalCommand
   | BreakAllianceCommand

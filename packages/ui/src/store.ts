@@ -52,8 +52,6 @@ export function useDebug<T>(selector: (s: DebugState) => T): T {
 /** Actions the app wires into debug controls. */
 export interface DebugActions {
   downloadReplay?: () => void;
-  /** Temporary testing aid; set only under the dev server. */
-  grantResources?: () => void;
 }
 
 export const debugActions: DebugActions = {};

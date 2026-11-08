@@ -13,7 +13,7 @@
 2. [x] `main-menu`: main menu with nation and difficulty, settings, loading saves from the menu.
 3. [x] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
 4. [x] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
-5. [ ] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
+5. [x] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
 6. [ ] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
 
 **Owner choices for M6** (2026-11-08): assets are downloaded here; static deployment is left for later, so that part of the M6 build list stays open; the nation keeps the name Türkiye.
@@ -60,7 +60,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** M6 piece 5, `polish-and-performance`.
+**Next step:** M6 piece 6, `launch-docs`.
 
 ## Known issues
 
@@ -75,7 +75,6 @@
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
 - Safari before 18.4 cannot decode Ogg sounds, so the game is silent there. The packs ship only Ogg.
 - The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
-- Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
 - Most AI matches run to the 30-minute limit and end by score (84 of 100). See the M5 gate report.
 - Long tests hit the 5 s default timeout on CI and on a machine under load (seen in M5). The limit is now 60 s in `vitest.config.ts`.

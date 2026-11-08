@@ -6,7 +6,7 @@
  * (dead or foreign units) are ignored, so humans and the AI share one path
  * and neither can bypass the rules.
  */
-import { ANSWER_REASONS, PROPOSALS, RESOURCE_COUNT, UNIT_KINDS } from '@truce-or-war/content';
+import { ANSWER_REASONS, PROPOSALS, UNIT_KINDS } from '@truce-or-war/content';
 import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
 import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
@@ -15,16 +15,13 @@ import { releaseNav } from './nav/orders.js';
 import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandMove } from './systems/combat.js';
 import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
 import { checkPlacement } from './buildings/placement.js';
-import { MILLI, addStockMilli, pay, refund, terracedCost } from './sides.js';
+import { pay, refund, terracedCost } from './sides.js';
 import { breakAlliance, cancelTrade, declareWar, propose, respondProposal } from './systems/diplomacy.js';
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
 import { upgradePolice } from './systems/police.js';
 import type { World } from './world.js';
-
-/** Units of each resource the temporary `grantResources` testing command gives. */
-export const TEST_GRANT = 5000;
 
 /** Sort key comparison: tick, then player, then seq. */
 export function compareScheduled(a: ScheduledCommand, b: ScheduledCommand): number {
@@ -189,9 +186,6 @@ function applyCommand(w: World, player: number, cmd: Command): void {
     case 'cancelAdvance':
       cancelAdvance(w, player);
       return;
-    case 'grantResources':
-      for (let r = 0; r < RESOURCE_COUNT; r++) addStockMilli(w.sides, player, r, TEST_GRANT * MILLI);
-      return;
     case 'upgradePolice':
       upgradePolice(w, player, cmd.building);
       return;
@@ -200,7 +194,7 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, grantResources: 18, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -248,7 +242,6 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   }
   if (code === KIND_CODES.breakAlliance) return [{ kind: 'breakAlliance', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.cancelTrade) return [{ kind: 'cancelTrade', units, target: data[p]! }, p + 1];
-  if (code === KIND_CODES.grantResources) return [{ kind: 'grantResources', units }, p];
   if (code === KIND_CODES.upgradePolice) return [{ kind: 'upgradePolice', units, building: data[p]! }, p + 1];
   if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units }, p];
   if (code === KIND_CODES.advanceAge) return [{ kind: 'advanceAge', units }, p];

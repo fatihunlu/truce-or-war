@@ -467,6 +467,50 @@
   grid-column: 1 / -1;
 }
 
+.tow-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  pointer-events: auto;
+  color: #f1ece0;
+  font: 15px/1.5 system-ui, 'Segoe UI', sans-serif;
+  background: radial-gradient(circle at 50% 35%, #2c3a2d 0%, #151c17 70%);
+}
+
+.tow-screen h1 {
+  margin: 0;
+  font-size: clamp(30px, 5vw, 48px);
+}
+
+.tow-screen-detail {
+  max-width: 640px;
+  font-size: 12px;
+  opacity: 0.7;
+  overflow-wrap: anywhere;
+}
+
+.tow-screen-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.tow-screen button {
+  font: inherit;
+  color: inherit;
+  padding: 6px 14px;
+  background: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
 .tow-save {
   align-items: center;
   padding: 4px 0;
