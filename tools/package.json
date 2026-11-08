@@ -15,7 +15,8 @@
     "economy": "tsx src/economy-run.ts",
     "match": "tsx src/match-run.ts",
     "ai-matches": "tsx src/ai-matches.ts",
-    "build-assets": "tsx src/build-assets.ts"
+    "build-assets": "tsx src/build-assets.ts",
+    "notices": "tsx src/third-party-notices.ts"
   },
   "dependencies": {
     "@truce-or-war/ai": "workspace:*",

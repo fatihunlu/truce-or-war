@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone:** M6, demo and launch preparation (branch `m6/demo-and-launch`). In progress, worked on piece by piece at the owner's request.
+**Current milestone:** M6, demo and launch preparation. Complete and waiting for the owner's gate approval (branch `m6/demo-and-launch`).
 **M5:** approved by the owner on 2026-11-08 (PR #6 merged into `develop`). The owner will comment on match tempo later.
 **M4:** approved by the owner on 2026-11-08 (PR #5 merged into `develop`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
@@ -14,7 +14,7 @@
 3. [x] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
 4. [x] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
 5. [x] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
-6. [ ] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
+6. [x] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
 
 **Owner choices for M6** (2026-11-08): assets are downloaded here; static deployment is left for later, so that part of the M6 build list stays open; the nation keeps the name Türkiye.
 
@@ -60,7 +60,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** M6 piece 6, `launch-docs`.
+**Next step:** the owner verifies the M6 gate (below). Static deployment is left for later at the owner's choice.
 
 ## Known issues
 
@@ -79,6 +79,82 @@
 - Most AI matches run to the 30-minute limit and end by score (84 of 100). See the M5 gate report.
 - Long tests hit the 5 s default timeout on CI and on a machine under load (seen in M5). The limit is now 60 s in `vitest.config.ts`.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
+
+## M6 gate report
+
+### 1. What was completed
+
+All six planned pieces on `m6/demo-and-launch`. Decisions 0034 and 0035 record the design.
+- **Saves:** versioned saves in IndexedDB, manual save and autosave every 2 minutes, AI memory and the replay log included.
+- **Menus:** main menu with nation and difficulty, settings kept in the browser, in-game menu, pause.
+- **Assets and sound:** five CC0 packs built into one small model file by a repeatable tool, team colours, 13 sounds with a volume setting.
+- **Guided first match:** 15 steps over a real match.
+- **Polish:** loading and failure screens, a fallback when models cannot load, a dark map edge. The temporary resource button is gone.
+- **Launch files:** `README.md`, `CONTRIBUTING.md`, `LICENSE` (AGPL-3.0, text from gnu.org), `assets/LICENSE.md`, `THIRD_PARTY_NOTICES.md` (generated).
+
+### 2. Evidence (development machine, 2026-11-08)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass. The build is 3.2 MB.
+- `pnpm test`: 394 tests in 34 files pass. `pnpm test:determinism`: 21 tests pass.
+- `pnpm test:e2e` (bundled Chromium, WebGL2): 14/14. `pnpm test:e2e:webgpu` (Chrome, GPU): 14/14.
+
+**Section 9, definition of done:**
+
+| Item | Status | Evidence |
+|---|---|---|
+| 60 FPS on a mid-range laptop, 500 units | **Open: owner** | 140 FPS average in Chrome with WebGPU at 1600×900, close to the 144 Hz display cap, on this fast machine |
+| Same hash on Chrome, Firefox, Safari | Done | `pnpm test:determinism:browsers` 3/3 in Chromium, Firefox and WebKit. WebKit stands in for Safari |
+| 100 AI matches, no crash or lockup | Done | 100 of 100 finished; 10 replays re-verified, no mismatch |
+| Hard beats Normal at least 70% | Done | 83 of 100 mirrored 1v1 games |
+| Save gives the same hash as uninterrupted | Done | `save.test.ts`: state hash and AI commands, through a revolt and repeated save and load |
+| Demo match ends in 20-30 minutes | Done, see risk | 22.5 to 30.0, average 29.6; 84 of 100 stop at the limit |
+| New player completes the guide unaided | **Open: owner** | A bot finishes all steps in a real match in under 12 game minutes. That shows the steps can be done, not that the text is clear |
+| Assets recorded in `ASSETS.md` | Done | Five packs, with sources and CC0 read from each pack |
+| All UI text from the catalog | Done | Lint rule against hard-coded JSX text, catalog test |
+| No original Rise of Nations material | Done | No such assets, names or tables in code or data |
+
+**Open-source checklist:**
+- Dependency audit: all 151 packages are MIT, Apache-2.0, BSD, ISC, MPL-2.0 or BlueOak-1.0.0, and compatible with the AGPL. The 7 that ship in the game are MIT.
+- Secrets: pattern search of the tree and the history found none, and no key files are tracked.
+- References: "Rise of Nations" appears only in `docs/design/` and `CLAUDE.md`. No personal paths or email in tracked files.
+- Repository: still `private: true`, and nothing was made public.
+
+### 3. How to try it
+
+```
+pnpm install
+pnpm dev                     # open the printed URL: the main menu
+```
+
+1. Play **Start guided match** to the end. Better still, ask someone who has never seen the game to try it without help.
+2. Start a match, save from **Menu**, return to the main menu and load it.
+3. On a mid-range laptop: `pnpm build && pnpm --filter @truce-or-war/web preview`, then open `/?bench` in the preview address and read the result after a minute.
+
+### 4. What the owner must verify
+
+- [ ] 60 FPS with 500 units on a mid-range laptop.
+- [ ] A new player can finish the guided match without help.
+- [ ] CI passes on the PR.
+- [ ] You approve the demo.
+
+Before going public, these remain yours: legal review, a trademark check of the title, and whether `docs/design/` and `CLAUDE.md` should stay in a public repository, since they name the inspiration.
+
+### 5. Usage
+
+Usage on Pro: please add what `/usage` showed for M6 to `docs/budget.md`.
+
+### 6. Deviations, risks, decisions
+
+- **Static deployment is not done,** at your request. The build already uses relative paths, so any static host will work.
+- **Match tempo is untouched,** waiting for your comments: most matches end by score at the limit.
+- **Horses are built from boxes:** the packs have no mounts. They are the weakest-looking models.
+- **Sounds were not heard during development;** they are checked only by the tests that the game keeps running.
+- **Safari before 18.4 has no sound,** because the packs ship only Ogg.
+- **Packs were downloaded by the owner:** the pack site refuses automated downloads. An early attempt here reached a signed link by repeating the browser flow; it was not used.
+
+### 7. Proposed next step
+
+After approval: your playtest notes on tempo, then deployment. Stage 2 starts from section 10 of the brief.
 
 ## M5 gate report
 
