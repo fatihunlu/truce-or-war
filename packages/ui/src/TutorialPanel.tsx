@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { formatNumber, t } from './i18n/index.js';
+import { gameStore, hudActions, useGame } from './game-store.js';
+import { TUTORIAL_STEPS, citizensToSelect } from './tutorial.js';
+
+const HIGHLIGHT = 'tow-highlight';
+
+/** Keeps a highlight on a control that React may redraw or that may appear later. */
+function useHighlight(target: string | undefined): void {
+  useEffect(() => {
+    if (!target) return;
+    const mark = (): void => document.querySelector(`[data-testid="${target}"]`)?.classList.add(HIGHLIGHT);
+    mark();
+    const id = setInterval(mark, 400);
+    return () => {
+      clearInterval(id);
+      document.querySelectorAll(`.${HIGHLIGHT}`).forEach((el) => el.classList.remove(HIGHLIGHT));
+    };
+  }, [target]);
+}
+
+export function TutorialPanel() {
+  const e = useGame((s) => s.economy);
+  const selected = useGame((s) => s.selection.count);
+  const [index, setIndex] = useState(0);
+  const step = TUTORIAL_STEPS[index];
+  const finished = step?.done && e ? step.done({ e, selected }) : false;
+  useEffect(() => {
+    if (finished) {
+      hudActions.sound?.('notice');
+      setIndex((i) => i + 1);
+    }
+  }, [finished]);
+  useHighlight(step?.target);
+  if (!step) return null;
+  const last = index === TUTORIAL_STEPS.length - 1;
+  const citizens = e ? citizensToSelect(e) : [];
+  return (
+    <div className="tow-panel tow-tutorial" data-testid="tutorial">
+      <div className="tow-hint">{t('tutorial.progress', { step: formatNumber(index + 1), total: formatNumber(TUTORIAL_STEPS.length) })}</div>
+      <div data-testid={`tutorial-step-${step.id}`}>{t(`tutorial.${step.id}`)}</div>
+      <div className="tow-buttons">
+        {step.citizens && (
+          <button type="button" data-testid="tutorial-citizens" disabled={citizens.length === 0} onClick={() => hudActions.selectUnits?.(citizens)}>
+            {t('tutorial.selectForMe')}
+          </button>
+        )}
+        {!step.done && !last && (
+          <button type="button" data-testid="tutorial-next" onClick={() => setIndex(index + 1)}>
+            {t('tutorial.next')}
+          </button>
+        )}
+        {step.done && (
+          <button type="button" data-testid="tutorial-skip" onClick={() => setIndex(index + 1)}>
+            {t('tutorial.skip')}
+          </button>
+        )}
+        {last ? (
+          <>
+            <button type="button" data-testid="tutorial-continue" onClick={() => gameStore.setState({ tutorial: false })}>
+              {t('tutorial.keepPlaying')}
+            </button>
+            <button type="button" data-testid="tutorial-menu" onClick={() => hudActions.mainMenu?.()}>
+              {t('menu.mainMenu')}
+            </button>
+          </>
+        ) : (
+          <button type="button" data-testid="tutorial-close" onClick={() => gameStore.setState({ tutorial: false })}>
+            {t('tutorial.close')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

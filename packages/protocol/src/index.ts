@@ -398,7 +398,7 @@ export interface StartMessage {
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
-  readonly scenario?: 'unrest';
+  readonly scenario?: 'unrest' | 'tutorial';
   /** The opponents' difficulty; omitted = Normal. */
   readonly difficulty?: 'easy' | 'normal' | 'hard';
   /** Save automatically every two minutes (off while benchmarking). */
@@ -457,7 +457,7 @@ export interface MatchSetup {
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
-  readonly scenario?: 'unrest';
+  readonly scenario?: 'unrest' | 'tutorial';
   /** Difficulty per side, by side index; missing sides are Normal. */
   readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
 }
@@ -730,6 +730,11 @@ export interface DigestMessage {
   readonly smartCitizens: boolean;
   readonly cities: number;
   readonly cityLimit: number;
+  /** Own buildings per kind (content BUILDING_KINDS order): placed includes unfinished ones. */
+  readonly placed: readonly number[];
+  readonly built: readonly number[];
+  /** Own citizen handles, ascending. */
+  readonly citizens: readonly number[];
   /** The side's finished cities, ascending by slot. */
   readonly cityStatus: readonly CityStatus[];
   readonly build: readonly BuildOption[];

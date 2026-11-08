@@ -50,6 +50,8 @@ export interface GameUiState {
   readonly forceStats: boolean;
   /** The player has paused the match. */
   readonly paused: boolean;
+  /** The guided first match is showing its steps. */
+  readonly tutorial: boolean;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
 }
@@ -65,6 +67,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   settings: { smartCitizens: true, edgePan: true, showStats: false, volume: 60 },
   forceStats: false,
   paused: false,
+  tutorial: false,
   attackMove: false,
 }));
 
@@ -96,6 +99,7 @@ export interface HudActions {
   saveGame?: () => void;
   sound?: (id: SoundId) => void;
   startGame?: (nation: string, difficulty: string) => void;
+  startTutorial?: () => void;
   mainMenu?: () => void;
   togglePause?: () => void;
   loadGame?: (id: string) => void;

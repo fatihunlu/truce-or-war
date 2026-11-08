@@ -13,7 +13,7 @@ import { territoryCounts } from './systems/territory.js';
 import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
 import type { AgeInfo, BuildingInfo, CityStatus, DigestMessage, MatchInfo, PoliceInfo, ResearchInfo, SideInfo, TrainOption } from '@truce-or-war/protocol';
 import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
-import { buildingPrice, buildingSlot, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
+import { buildingPrice, buildingSlot, countBuildings, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
 import { citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
@@ -21,7 +21,7 @@ import { checkTrain, frontTicks, popCap, popUsed, queueKinds, unitPrice } from '
 import { POLICE_STATION, checkPoliceUpgrade, policeActive, stationOf, upgradePrice } from './systems/police.js';
 import { rebelsOf } from './systems/revolt.js';
 import { stabilityParts } from './systems/stability.js';
-import { TASK_GATHER, assignedWorkers } from './systems/tasks.js';
+import { TASK_GATHER, assignedWorkers, isCitizen } from './systems/tasks.js';
 import type { World } from './world.js';
 
 function cityStatus(w: World, city: number, raw: Int32Array): CityStatus {
@@ -49,6 +49,19 @@ function workersAt(w: World, handle: number): number[] {
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] === 1 && c.task[s] === TASK_GATHER && c.taskTarget[s] === handle) out.push(handleOf(w.entities, s));
   }
+  return out;
+}
+
+function finishedBuildings(w: World, player: number, kind: number): number {
+  const c = w.cols;
+  let n = 0;
+  for (let s = 0; s < w.entities.highWater; s++) if (isBuilding(w, s) && c.owner[s] === player && c.kind[s] === kind && (c.mask[s]! & C_COMPLETE) !== 0) n++;
+  return n;
+}
+
+function citizenHandles(w: World, player: number): number[] {
+  const out: number[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) if (isCitizen(w, s) && w.cols.owner[s] === player) out.push(handleOf(w.entities, s));
   return out;
 }
 
@@ -230,6 +243,9 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     smartCitizens: w.sides.smartCitizens[player] === 1,
     cities: citySlots(w, player).length,
     cityLimit: w.sides.cityLimit[player]!,
+    placed: BUILDING_KINDS.map((_, kind) => countBuildings(w, player, kind)),
+    built: BUILDING_KINDS.map((_, kind) => finishedBuildings(w, player, kind)),
+    citizens: citizenHandles(w, player),
     cityStatus: citySlots(w, player).filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0).map((s) => cityStatus(w, s, raw)),
     build: BUILDING_KINDS.map((_, building) => ({ building, price: buildingPrice(w, player, building) })),
     inspected: inspected === 0 ? null : inspect(w, player, inspected, raw),

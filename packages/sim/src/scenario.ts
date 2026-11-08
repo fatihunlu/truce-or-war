@@ -156,3 +156,11 @@ export function setupUnrestScenario(w: World): number {
   if (foes.length > 0) commandMove(w, foes, w.cols.posX[city]!, w.cols.posY[city]!, true, false);
   return handleOf(w.entities, city) === handle ? city : -1;
 }
+
+/** Stock for the guided first match, so every lesson can be afforded straight away. */
+const TUTORIAL_STOCK: Readonly<Record<string, number>> = { food: 900, timber: 1200, metal: 100, knowledge: 0, wealth: 400, culture: 0 };
+
+/** The guided first match: only the learner's stock differs from a normal start. */
+export function setupTutorial(w: World): void {
+  RESOURCES.forEach((r, i) => (w.sides.stock[i] = (TUTORIAL_STOCK[r] ?? 0) * MILLI));
+}

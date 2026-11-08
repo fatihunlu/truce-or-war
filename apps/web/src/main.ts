@@ -25,6 +25,7 @@ declare global {
   }
 }
 
+const TUTORIAL_NO_WAR_MINUTE = 9999;
 const params = new URLSearchParams(location.search);
 const benchS = params.has('bench') ? Number(params.get('bench')) || 60 : 0;
 const flags = {
@@ -37,8 +38,10 @@ const flags = {
   // Scripted opponents run unless benchmarking or turned off with ?noai.
   opponents: !params.has('noai') && benchS === 0,
   nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
-  warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
-  scenario: params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
+  // In the guided match nobody may choose war.
+  warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
+  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
+  tutorial: params.has('tutorial'),
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
 };
 
@@ -89,6 +92,7 @@ function showMenu(uiRoot: HTMLElement): void {
     const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
     location.assign(`${location.pathname}?play&nation=${encodeURIComponent(nation)}&difficulty=${encodeURIComponent(difficulty)}&seed=${seed}`);
   };
+  hudActions.startTutorial = () => location.assign(`${location.pathname}?play&tutorial&difficulty=easy&seed=3`);
   mountMenu(uiRoot);
 }
 
@@ -111,7 +115,7 @@ async function start(): Promise<void> {
     showMenu(uiRoot);
     return;
   }
-  gameStore.setState({ forceStats: !fromMenu });
+  gameStore.setState({ forceStats: !fromMenu, tutorial: flags.tutorial });
   mountUi(uiRoot);
 
   const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' });
@@ -193,7 +197,7 @@ async function start(): Promise<void> {
       return;
     }
     send({ type: 'load', save, revealMap: flags.reveal });
-  } else send({ type: 'start', autosave: flags.benchS === 0, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
+  } else send({ type: 'start', autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
   // A missing model file falls back to plain shapes rather than stopping the game.

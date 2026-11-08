@@ -10,7 +10,7 @@ import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { setupBases, setupUnrestScenario, spawnStartingUnits } from './scenario.js';
+import { setupBases, setupTutorial, setupUnrestScenario, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
@@ -27,6 +27,7 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   const bases = setupBases(world);
   const extra = setup.unitsPerSide > 0 ? spawnStartingUnits(world, setup.unitsPerSide) : bases.map(() => []);
   if (setup.scenario === 'unrest') setupUnrestScenario(world);
+  if (setup.scenario === 'tutorial') setupTutorial(world);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 

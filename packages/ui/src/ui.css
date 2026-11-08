@@ -427,6 +427,46 @@
   font-weight: 600;
 }
 
+.tow-menu-stack {
+  flex: 1 1 320px;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tow-tutorial {
+  top: 76px;
+  left: 290px;
+  width: 240px;
+  padding: 8px 10px;
+  border-color: rgb(240 194 74 / 70%);
+}
+
+.tow-highlight {
+  outline: 2px solid #f0c24a;
+  outline-offset: 2px;
+  animation: tow-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes tow-pulse {
+  from { outline-color: #f0c24a; }
+  to { outline-color: rgb(240 194 74 / 25%); }
+}
+
+.tow-build {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 380px;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+}
+
+.tow-build .tow-panel-title {
+  grid-column: 1 / -1;
+}
+
 .tow-save {
   align-items: center;
   padding: 4px 0;

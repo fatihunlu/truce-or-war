@@ -225,3 +225,19 @@ test('pause stops the clock', async ({ page }) => {
   await expect(page.getByTestId('paused')).toBeHidden();
   await expect(page.getByTestId('debug-tick')).not.toHaveText(before!, { timeout: 5000 });
 });
+
+test('guided match: steps advance, highlight controls and can be skipped', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-tutorial').click();
+  await expect(page.getByTestId('tutorial-step-welcome')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-next').click();
+  await expect(page.getByTestId('tutorial-step-selectCitizens')).toBeVisible();
+  await expect(page.getByTestId('idle-citizens')).toHaveClass(/tow-highlight/);
+  await page.getByTestId('tutorial-citizens').click();
+  await expect(page.getByTestId('tutorial-step-farm')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('build-farm')).toHaveClass(/tow-highlight/, { timeout: 5000 });
+  await page.getByTestId('tutorial-skip').click();
+  await expect(page.getByTestId('tutorial-step-camp')).toBeVisible();
+  await page.getByTestId('tutorial-close').click();
+  await expect(page.getByTestId('tutorial')).toBeHidden();
+});

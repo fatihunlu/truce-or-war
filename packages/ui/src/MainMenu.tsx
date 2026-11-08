@@ -46,7 +46,16 @@ export function MainMenu() {
         <p>{t('menu.tagline')}</p>
       </header>
       <div className="tow-menu-columns">
-        <NewGame />
+        <div className="tow-menu-stack">
+          <section className="tow-menu-card">
+            <h2>{t('menu.firstTime')}</h2>
+            <p className="tow-hint">{t('menu.firstTimeHint')}</p>
+            <button type="button" className="tow-menu-start" data-testid="menu-tutorial" onClick={() => hudActions.startTutorial?.()}>
+              {t('menu.tutorial')}
+            </button>
+          </section>
+          <NewGame />
+        </div>
         <section className="tow-menu-card" data-testid="menu-saves">
           <h2>{t('save.games')}</h2>
           <SavesList />

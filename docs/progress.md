@@ -12,7 +12,7 @@
 1. [x] `save-load`: versioned saves in IndexedDB, manual save and autosave, AI memory and the replay log included.
 2. [x] `main-menu`: main menu with nation and difficulty, settings, loading saves from the menu.
 3. [x] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
-4. [ ] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
+4. [x] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
 5. [ ] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
 6. [ ] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
 
@@ -60,7 +60,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** M6 piece 4, `guided-match`.
+**Next step:** M6 piece 5, `polish-and-performance`.
 
 ## Known issues
 

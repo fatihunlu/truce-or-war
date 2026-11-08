@@ -5,6 +5,7 @@ import { useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
 import { EconomyHud } from './EconomyHud.js';
 import { WarHud } from './WarHud.js';
+import { TutorialPanel } from './TutorialPanel.js';
 
 function SelectionBox() {
   const drag = useGame((s) => s.drag);
@@ -50,6 +51,7 @@ function MinimapPanel({ minimap }: { minimap: Minimap }) {
 }
 
 export function Hud({ minimap }: { minimap: Minimap | null }) {
+  const tutorial = useGame((s) => s.tutorial);
   return (
     <>
       <SelectionBox />
@@ -57,6 +59,7 @@ export function Hud({ minimap }: { minimap: Minimap | null }) {
       <SelectionPanel />
       <EconomyHud />
       <WarHud />
+      {tutorial && <TutorialPanel />}
     </>
   );
 }
