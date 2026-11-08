@@ -7,7 +7,12 @@
  *   left click / drag        select (Shift: toggle / add)
  *   double click             select all own units of that kind on screen
  *   left click building      select a building (shows its panel)
- *   right click              move selection; on an own building: citizens build, repair or work there
+ *   right click              move selection; on an own building: citizens build, repair or work there;
+ *                            on an enemy at war: attack it
+ *   Shift + right click      add a waypoint (after the current orders)
+ *   Ctrl + right click       attack-move (Ctrl + Shift: queued)
+ *   attack-move button       then left click the ground: attack-move there
+ *   H / X                    stop / scouts explore
  *   Ctrl+0..9 or Alt+0..9    assign control group (Chrome reserves Ctrl+1..8 for tabs)
  *   0..9                     recall group; press twice quickly to centre the camera
  *   Escape                   clear selection (or cancel placement)
@@ -18,7 +23,8 @@ import { FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
 import {
-  ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, pickBuilding, prune, unitsInRect, type SnapshotView,
+  ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, ownerOf, pickBuilding, pickOther, prune, unitsInRect,
+  type SnapshotView,
 } from './selection.js';
 
 const DRAG_THRESHOLD_PX = 5;
@@ -123,11 +129,31 @@ export class InputController {
     if (c) this.d.view.focusOn(c.x, c.z);
   }
 
-  /** Orders the selection to a ground point in tile units. */
-  orderMove(x: number, z: number): void {
+  /** Orders the selection to a ground point in tile units (attack-move and queueing optional). */
+  orderMove(x: number, z: number, attackMove = false, queue = false): void {
     if (this.selection.size === 0) return;
     const fx = (v: number, max: number): number => Math.min(max * FX_ONE - 1, Math.max(0, Math.floor(v * FX_ONE)));
-    this.d.send({ kind: 'move', units: [...this.selection], x: fx(x, this.d.map.width), y: fx(z, this.d.map.height) });
+    const cmd = { kind: attackMove ? ('attackMove' as const) : ('move' as const), units: [...this.selection], x: fx(x, this.d.map.width), y: fx(z, this.d.map.height) };
+    this.d.send(queue ? { ...cmd, queue: true } : cmd);
+  }
+
+  /** Palette: the next left click on the ground orders an attack-move. */
+  toggleAttackMove(): void {
+    const on = !gameStore.getState().attackMove && this.selection.size > 0;
+    gameStore.setState({ attackMove: on });
+  }
+
+  stop(): void {
+    if (this.selection.size > 0) this.d.send({ kind: 'stop', units: [...this.selection] });
+  }
+
+  explore(): void {
+    if (this.selection.size > 0) this.d.send({ kind: 'explore', units: [...this.selection] });
+  }
+
+  /** True when the side `p` is at war with us, per the latest digest. */
+  private atWarWith(p: number): boolean {
+    return gameStore.getState().economy?.sides.find((s) => s.player === p)?.relation === 'war';
   }
 
   /** Called on every new snapshot: drops dead units and refreshes the UI digest. */
@@ -172,15 +198,34 @@ export class InputController {
       }
       return;
     }
+    if (gameStore.getState().attackMove) {
+      // Attack-move mode: left click orders, right click cancels.
+      gameStore.setState({ attackMove: false });
+      if (e.button !== 0) return;
+      const p = this.d.view.pickGround(e.clientX, e.clientY);
+      if (p) this.orderMove(p.x, p.z, true, e.shiftKey);
+      return;
+    }
     if (e.button === 0) {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.dragging = false;
     } else if (e.button === 2) {
       const p = this.d.view.pickGround(e.clientX, e.clientY);
       if (!p || this.selection.size === 0) return;
-      const target = pickBuilding(this.d.snapshot(), this.d.owner, p.x, p.z);
-      if (target !== 0) this.d.send({ kind: 'work', units: [...this.selection], target });
-      else this.orderMove(p.x, p.z);
+      const snap = this.d.snapshot();
+      if (!e.ctrlKey) {
+        const enemy = pickOther(snap, this.d.owner, p.x, p.z, PICK_RADIUS_TILES);
+        if (enemy !== 0 && this.atWarWith(ownerOf(snap, enemy))) {
+          this.d.send({ kind: 'attack', units: [...this.selection], target: enemy });
+          return;
+        }
+        const target = pickBuilding(snap, this.d.owner, p.x, p.z);
+        if (target !== 0) {
+          this.d.send({ kind: 'work', units: [...this.selection], target });
+          return;
+        }
+      }
+      this.orderMove(p.x, p.z, e.ctrlKey, e.shiftKey);
     }
   }
 
@@ -241,6 +286,10 @@ export class InputController {
 
   private onKey(e: KeyboardEvent): void {
     if (e.code === 'Escape') {
+      if (gameStore.getState().attackMove) {
+        gameStore.setState({ attackMove: false });
+        return;
+      }
       if (this.placing >= 0) {
         this.stopPlacing();
         return;
@@ -248,6 +297,16 @@ export class InputController {
       this.setSelection(new Set());
       this.selectBuilding(0);
       return;
+    }
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.code === 'KeyH') {
+        this.stop();
+        return;
+      }
+      if (e.code === 'KeyX') {
+        this.explore();
+        return;
+      }
     }
     const m = /^Digit(\d)$/.exec(e.code);
     if (!m) return;

@@ -2,14 +2,21 @@
  * UI digest: a read-only summary of one side's economy and an inspected
  * building, built in the Worker for the HUD. Never mutates the world.
  */
-import { BUILDING_KINDS, RESOURCE_COUNT, UNIT_KINDS } from '@truce-or-war/content';
-import type { BuildingInfo, DigestMessage, TrainOption } from '@truce-or-war/protocol';
+import { AGES, BUILDING_KINDS, RESEARCH, RESOURCE_COUNT, TECHS, UNIT_KINDS, VICTORY } from '@truce-or-war/content';
+import { TICK_RATE } from '@truce-or-war/protocol';
+import { handleOf, isAlive, slotOf } from './ecs/entities.js';
+import { atWar } from './sides.js';
+import { batchSize } from './units/stats.js';
+import { checkAdvance, techStatus, techTally } from './systems/research.js';
+import { territoryCounts } from './systems/territory.js';
+import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
+import type { AgeInfo, BuildingInfo, DigestMessage, MatchInfo, ResearchInfo, SideInfo, TrainOption } from '@truce-or-war/protocol';
 import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
-import { buildingPrice, buildingSlot, isBuilding, kindOf } from './buildings/buildings.js';
+import { buildingPrice, buildingSlot, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
 import { citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
-import { checkTrain, popCap, popUsed, queueKinds, unitPrice } from './systems/production.js';
+import { checkTrain, frontTicks, popCap, popUsed, queueKinds, unitPrice } from './systems/production.js';
 import { assignedWorkers } from './systems/tasks.js';
 import type { World } from './world.js';
 
@@ -24,7 +31,7 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
   const trains: TrainOption[] = own
     ? (k.trains ?? []).map((id) => {
         const unit = UNIT_KINDS.findIndex((u) => u.id === id);
-        return { unit, price: unitPrice(w, player, unit), code: checkTrain(w, player, handle, unit) };
+        return { unit, price: unitPrice(w, player, unit), code: checkTrain(w, player, handle, unit), batch: batchSize(w, player, unit) };
       })
     : [];
   const cityBuildings = new Map<number, number>();
@@ -38,16 +45,97 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     kind: c.kind[b]!,
     owner: c.owner[b]!,
     hp: c.hp[b]!,
-    maxHp: k.hp,
+    maxHp: maxHp(w, b),
     complete: (c.mask[b]! & C_COMPLETE) !== 0,
     capital: (c.mask[b]! & C_CAPITAL) !== 0,
     progressMilli: Math.floor((c.progress[b]! * 1000) / k.buildTicks),
     workers: k.workers ? assignedWorkers(w, handle) : 0,
     maxWorkers: k.workers?.max ?? 0,
     queue,
-    queueMilli: front === undefined ? 0 : Math.floor((c.qProgress[b]! * 1000) / UNIT_KINDS[front]!.trainTicks),
+    queueMilli: front === undefined ? 0 : Math.floor((c.qProgress[b]! * 1000) / frontTicks(w, b)),
     trains,
     cityBuildings: [...cityBuildings.entries()].sort((a, z) => a[0] - z[0]),
+    assimilateSeconds: assimilateSeconds(w, b),
+  };
+}
+
+/** Seconds of assimilation left for the building's city (0 = none). */
+function assimilateSeconds(w: World, b: number): number {
+  const city = w.cols.city[b]!;
+  if (city === 0 || !isAlive(w.entities, city)) return 0;
+  return Math.ceil(w.cols.assimilate[slotOf(city)]! / TICK_RATE);
+}
+
+const LIBRARY = BUILDING_KINDS.findIndex((k) => k.id === RESEARCH.building);
+
+function ageInfo(w: World, player: number): AgeInfo {
+  const s = w.sides;
+  const age = s.age[player]!;
+  const next = AGES[age + 1];
+  const tally = techTally(w, player, age);
+  return {
+    age,
+    code: checkAdvance(w, player),
+    advancing: s.advancing[player] !== 0,
+    progressMilli: next && s.advancing[player] !== 0 ? Math.floor((s.ageProgress[player]! * 1000) / next.advance.ticks) : 0,
+    needTechs: next?.advance.minTechs ?? 0,
+    haveTechs: tally.total,
+    needFields: next?.advance.minFields ?? 0,
+    haveFields: tally.fields,
+    needPrevious: next?.advance.minFromPreviousAge ?? 0,
+    havePrevious: tally.fromAge,
+  };
+}
+
+function researchInfo(w: World, player: number): ResearchInfo {
+  const s = w.sides;
+  const current = s.research[player]! - 1;
+  let library = 0;
+  const c = w.cols;
+  for (let b = 0; b < w.entities.highWater && library === 0; b++) {
+    if (isBuilding(w, b) && c.owner[b] === player && c.kind[b] === LIBRARY && (c.mask[b]! & C_COMPLETE) !== 0) library = handleOf(w.entities, b);
+  }
+  return {
+    current,
+    progressMilli: current >= 0 ? Math.floor((s.researchProgress[player]! * 1000) / TECHS[current]!.ticks) : 0,
+    library,
+    status: TECHS.map((_, t) => (library === 0 && techStatus(w, player, t) === 'ok' ? 'research.notLibrary' : techStatus(w, player, t))),
+  };
+}
+
+function sideInfos(w: World, player: number): SideInfo[] {
+  const tiles = territoryCounts(w);
+  return Array.from({ length: w.playerCount }, (_, p) => ({
+    player: p,
+    nation: w.sides.nation[p]!,
+    relation: p === player ? ('self' as const) : atWar(w.sides, player, p) ? ('war' as const) : ('neutral' as const),
+    age: w.sides.age[p]!,
+    tiles: tiles[p] ?? 0,
+    score: scoreOf(w, p, tiles[p]),
+  }));
+}
+
+function matchInfo(w: World, player: number): MatchInfo {
+  const winner = matchWinner(w);
+  const c = w.cols;
+  let held = 0;
+  let lost = 0;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (!isBuilding(w, s) || (c.mask[s]! & C_CAPITAL) === 0) continue;
+    if (c.owner[s] === player && c.origOwner[s] !== player) held = Math.max(held, c.holdTicks[s]!);
+    if (c.origOwner[s] === player && c.owner[s] !== player) lost = Math.max(lost, c.holdTicks[s]!);
+  }
+  return {
+    timeLimitTicks: VICTORY.timeLimitTicks,
+    winner,
+    reason: winner >= 0 ? victoryReason(w, winner) : 'none',
+    landTiles: landTileCount(w),
+    territoryShareMilli: VICTORY.territoryShareMilli,
+    territoryHeldSeconds: Math.floor(w.sides.territoryHold[player]! / TICK_RATE),
+    territoryNeedSeconds: Math.floor(VICTORY.territoryHoldTicks / TICK_RATE),
+    capitalHeldSeconds: Math.floor(held / TICK_RATE),
+    capitalLostSeconds: Math.floor(lost / TICK_RATE),
+    capitalNeedSeconds: Math.floor(VICTORY.capitalHoldTicks / TICK_RATE),
   };
 }
 
@@ -69,5 +157,9 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     cityLimit: w.sides.cityLimit[player]!,
     build: BUILDING_KINDS.map((_, building) => ({ building, price: buildingPrice(w, player, building) })),
     inspected: inspected === 0 ? null : inspect(w, player, inspected),
+    ageInfo: ageInfo(w, player),
+    research: researchInfo(w, player),
+    sides: sideInfos(w, player),
+    match: matchInfo(w, player),
   };
 }

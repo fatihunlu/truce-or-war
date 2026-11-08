@@ -19,6 +19,10 @@ export interface GameUiState {
   readonly economy: DigestMessage | null;
   /** Building placement mode: kind being placed and the latest placement code. */
   readonly placing: { readonly building: number; readonly code: string } | null;
+  /** Open modal panel, if any. */
+  readonly modal: 'tech' | 'score' | null;
+  /** Attack-move mode: the next left click on the ground orders an attack-move. */
+  readonly attackMove: boolean;
 }
 
 export const gameStore = createStore<GameUiState>(() => ({
@@ -26,6 +30,8 @@ export const gameStore = createStore<GameUiState>(() => ({
   drag: null,
   economy: null,
   placing: null,
+  modal: null,
+  attackMove: false,
 }));
 
 export function useGame<T>(selector: (s: GameUiState) => T): T {
@@ -39,6 +45,17 @@ export interface HudActions {
   train?: (unit: number) => void;
   cancelTrain?: (index: number) => void;
   setSmartCitizens?: (enabled: boolean) => void;
+  research?: (tech: number) => void;
+  cancelResearch?: () => void;
+  advanceAge?: () => void;
+  cancelAdvance?: () => void;
+  declareWar?: (side: number) => void;
+  attackMoveMode?: () => void;
+  stop?: () => void;
+  explore?: () => void;
+  demolish?: (handle: number) => void;
+  downloadReplay?: () => void;
+  playAgain?: () => void;
 }
 
 export const hudActions: HudActions = {};

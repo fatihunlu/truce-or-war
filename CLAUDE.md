@@ -13,7 +13,7 @@ pnpm build                   # static build to apps/web/dist
 pnpm lint | pnpm typecheck | pnpm test | pnpm test:determinism
 pnpm test:e2e                # Playwright smoke, bundled Chromium (needs pnpm build)
 pnpm test:e2e:webgpu         # same, installed Chrome with GPU; asserts WebGPU (local only)
-pnpm bench                   # headless sim tick benchmark -> tools/out/bench-sim.json
+pnpm bench [-- --war]        # headless sim tick benchmark -> tools/out/bench-sim.json
 pnpm matches -- --n 4 --seed 1   # scripted matches; records and re-verifies replays
 pnpm replay -- <file.json>       # verify a replay (e.g. downloaded from the debug overlay)
 pnpm test:determinism:browsers   # fixture replay hashes in Chromium, Firefox, WebKit (needs pnpm build)
@@ -21,9 +21,10 @@ pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture
 pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
 pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
 pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing metrics
+pnpm match -- --seed 1 [--side0 scripted]   # full match vs the M3 scripted opponents; replay re-verified
 ```
 
-App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog.
+App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it).
 
 ## Permanent rules
 

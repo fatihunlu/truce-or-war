@@ -9,7 +9,7 @@ import { type Handle } from '../ecs/entities.js';
 import { FX_ONE } from '../math/fixed.js';
 import { tileCenter } from '../nav/grid.js';
 import { orderMove } from '../nav/orders.js';
-import { approachTile, buildingSlot, constructionHp, distanceToFootprint, isComplete, kindOf } from '../buildings/buildings.js';
+import { approachTile, buildingSlot, constructionHp, distanceToFootprint, isComplete, kindOf, maxHp } from '../buildings/buildings.js';
 import { onBuildingComplete } from './territory.js';
 import type { World } from '../world.js';
 
@@ -41,7 +41,7 @@ export function assignedWorkers(w: World, target: Handle): number {
 export function taskFor(w: World, bslot: number, target: Handle): number {
   if (!isComplete(w, bslot)) return TASK_BUILD;
   const k = kindOf(w, bslot);
-  if (w.cols.hp[bslot]! < k.hp) return TASK_REPAIR;
+  if (w.cols.hp[bslot]! < maxHp(w, bslot)) return TASK_REPAIR;
   if (k.workers && assignedWorkers(w, target) < k.workers.max) return TASK_GATHER;
   return TASK_NONE;
 }
@@ -104,6 +104,9 @@ export function clearTask(w: World, slot: number): void {
   w.cols.idleTicks[slot] = 0;
 }
 
+/** Failed walks before a citizen gives up a task it cannot reach. */
+const GIVE_UP_RETRIES = 4;
+
 /** Per-tick builder count per building slot (scratch, never hashed). */
 const builderScratch = new WeakMap<World, Uint8Array>();
 
@@ -128,8 +131,16 @@ export function taskSystem(w: World): void {
 
     if (distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > REACH) {
       // Not there yet: keep walking, re-issuing the walk if it stopped short.
-      if ((c.mask[s]! & C_MOVING) === 0 && c.idleTicks[s]! % RETRY_TICKS === 0) walkTo(w, s, b);
-      c.idleTicks[s] = (c.idleTicks[s]! + 1) & 0xffff;
+      // After several failed walks the building is unreachable from here: give up.
+      if ((c.mask[s]! & C_MOVING) === 0 && c.idleTicks[s]! >= RETRY_TICKS * GIVE_UP_RETRIES) {
+        clearTask(w, s);
+        continue;
+      }
+      if ((c.mask[s]! & C_MOVING) === 0) {
+        // Counts only ticks spent standing short of the building.
+        if (c.idleTicks[s]! % RETRY_TICKS === 0) walkTo(w, s, b);
+        c.idleTicks[s] = (c.idleTicks[s]! + 1) & 0xffff;
+      }
       continue;
     }
     // Within reach but still walking to the claimed spot: arrive first, then work.
@@ -148,17 +159,17 @@ export function taskSystem(w: World): void {
       if (c.progress[b]! >= k.buildTicks) {
         c.progress[b] = k.buildTicks;
         c.mask[b] = c.mask[b]! | C_COMPLETE;
-        c.hp[b] = k.hp;
+        c.hp[b] = maxHp(w, b);
         onBuildingComplete(w, b);
       } else {
-        c.hp[b] = Math.max(c.hp[b]!, constructionHp(k, c.progress[b]!));
+        c.hp[b] = Math.max(c.hp[b]!, constructionHp(w, b, c.progress[b]!));
       }
     } else if (task === TASK_REPAIR) {
-      if (c.hp[b]! >= k.hp) {
+      if (c.hp[b]! >= maxHp(w, b)) {
         setTask(w, s, taskFor(w, b, target), target);
         continue;
       }
-      c.hp[b] = Math.min(k.hp, c.hp[b]! + ECONOMY.repairPerTick);
+      c.hp[b] = Math.min(maxHp(w, b), c.hp[b]! + ECONOMY.repairPerTick);
     }
     // TASK_GATHER: output is computed by the economy system.
   }

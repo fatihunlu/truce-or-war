@@ -1,0 +1,120 @@
+/**
+ * Attrition, city capture and assimilation. Runs once per second.
+ *
+ * - Attrition: a unit standing on territory owned by another side loses a
+ *   share of its full hit points (allies are exempt from M5 on). Unowned
+ *   land is safe.
+ * - Capture: a city centre at zero hit points falls to the side at war with
+ *   its owner that has the most military strength (sum of soldiers' hit
+ *   points) within the capture radius, if that strength exceeds the
+ *   owner's there. The city centre and every building of that city change
+ *   hands; queues are cleared and the city assimilates.
+ * - Assimilation: for a while a captured city's buildings produce nothing.
+ *   It also starts with low stability (M4).
+ */
+import { COMBAT, UNIT_KINDS } from '@truce-or-war/content';
+import { TICK_RATE } from '@truce-or-war/protocol';
+import { C_BUILDING, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
+import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
+import { FX_ONE, floorDiv } from '../math/fixed.js';
+import { tileOfFx } from '../nav/grid.js';
+import { isCityCentre } from '../buildings/cities.js';
+import { maxHp } from '../buildings/buildings.js';
+import { atWar } from '../sides.js';
+import { unitMaxHp } from '../units/stats.js';
+import { NO_OWNER, despawn, type World } from '../world.js';
+import { QUEUE_COLUMNS } from './production.js';
+import { clearOrders } from './combat.js';
+import { recomputeTerritory } from './territory.js';
+
+function attrition(w: World): void {
+  const c = w.cols;
+  const width = w.map.width;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0) continue;
+    const land = w.territory[tileOfFx(c.posY[s]!) * width + tileOfFx(c.posX[s]!)]!;
+    const owner = c.owner[s]!;
+    if (land === NO_OWNER || land === owner) continue;
+    const loss = Math.max(1, floorDiv(unitMaxHp(w, owner, c.kind[s]!) * COMBAT.attritionPerSecMilli, 1000));
+    c.hp[s] = c.hp[s]! - loss;
+    if (c.hp[s]! <= 0) despawn(w, handleOf(w.entities, s));
+  }
+}
+
+/** Military strength per side within the capture radius of a city centre. */
+function strengthAround(w: World, city: number): Int32Array {
+  const c = w.cols;
+  const out = new Int32Array(w.playerCount);
+  const r = COMBAT.captureRadiusTiles * FX_ONE;
+  const r2 = r * r;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0) continue;
+    if (UNIT_KINDS[c.kind[s]!]?.role !== 'military') continue;
+    const dx = c.posX[s]! - c.posX[city]!;
+    const dy = c.posY[s]! - c.posY[city]!;
+    if (dx * dx + dy * dy > r2) continue;
+    out[c.owner[s]!] = out[c.owner[s]!]! + c.hp[s]!;
+  }
+  return out;
+}
+
+/** Transfers a fallen city and its buildings to `to`. */
+export function captureCity(w: World, city: number, to: number): void {
+  const c = w.cols;
+  const handle = handleOf(w.entities, city);
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_BUILDING) === 0 || c.city[s] !== handle) continue;
+    c.owner[s] = to;
+    for (const q of QUEUE_COLUMNS) c[q][s] = 0;
+    c.qProgress[s] = 0;
+    c.target[s] = 0;
+  }
+  // Workers of other sides lose their task at the city's buildings.
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0 || c.owner[s] === to || c.taskTarget[s] === 0) continue;
+    if (!isAlive(w.entities, c.taskTarget[s]!)) continue;
+    const b = slotOf(c.taskTarget[s]!);
+    if (c.city[b] === handle) {
+      c.task[s] = 0;
+      c.taskTarget[s] = 0;
+      c.workSpot[s] = 0;
+      clearOrders(w, s);
+    }
+  }
+  c.hp[city] = Math.max(1, floorDiv(maxHp(w, city) * COMBAT.capturedHpMilli, 1000));
+  c.assimilate[city] = COMBAT.assimilateTicks;
+  c.holdTicks[city] = 0;
+  recomputeTerritory(w);
+}
+
+function captures(w: World): void {
+  const c = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (!isCityCentre(w, s) || (c.mask[s]! & C_COMPLETE) === 0 || c.hp[s]! > 0) continue;
+    const owner = c.owner[s]!;
+    const strength = strengthAround(w, s);
+    let best = -1;
+    for (let p = 0; p < w.playerCount; p++) {
+      if (!atWar(w.sides, owner, p) || strength[p]! <= 0) continue;
+      if (best < 0 || strength[p]! > strength[best]!) best = p;
+    }
+    if (best < 0) continue;
+    if (strength[best]! * 1000 <= strength[owner]! * COMBAT.captureSuperiorityMilli) continue;
+    captureCity(w, s, best);
+  }
+}
+
+function assimilation(w: World): void {
+  const c = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || c.assimilate[s] === 0) continue;
+    c.assimilate[s] = Math.max(0, c.assimilate[s]! - TICK_RATE);
+  }
+}
+
+export function captureSystem(w: World): void {
+  if (w.tick % TICK_RATE !== 0) return;
+  attrition(w);
+  captures(w);
+  assimilation(w);
+}

@@ -2,12 +2,14 @@
  * Headless simulation benchmark on a generated map: ticks the sim World in
  * Node under a heavy order load and reports tick time, plus the cost of
  * hashState() and snapshots.
- * Usage: pnpm bench [-- --count 500 --ticks 2400 --seed 1]
+ * Usage: pnpm bench [-- --count 500 --ticks 2400 --seed 1 --war]
+ * --war: all sides at war and every order is an attack-move toward the map
+ * centre, so armies meet and fight (combat load).
  * Writes the full result to tools/out/bench-sim.json.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { MAP_GEN } from '@truce-or-war/content';
+import { MAP_GEN, UNIT_KINDS } from '@truce-or-war/content';
 import { FX_ONE, createPrng, createWorld, fxFromInt, hashState, nextInt, passable, snapshotWorld, spawnUnit, step, submitCommand } from '@truce-or-war/sim';
 import { intArg } from './args.js';
 
@@ -17,6 +19,7 @@ const ticks = intArg(argv, 'ticks', 2400);
 const seed = intArg(argv, 'seed', 1);
 const PLAYERS = 4;
 const WARMUP = 200;
+const war = argv.includes('--war');
 
 const world = createWorld({ seed, map: { width: 256, height: 256 }, playerCount: PLAYERS, mapGen: MAP_GEN });
 const input = createPrng(seed ^ 0x5eed);
@@ -31,7 +34,11 @@ for (let i = 0; i < count; i++) {
     x = s.x + nextInt(input, 31) - 15;
     y = s.y + nextInt(input, 31) - 15;
   } while (!passable(world.nav.grid, x, y));
-  handles.push(spawnUnit(world, { kind: i % 5, owner, x: fxFromInt(x), y: fxFromInt(y), speed: FX_ONE >> 3 }));
+  handles.push(spawnUnit(world, { kind: i % UNIT_KINDS.length, owner, x: fxFromInt(x), y: fxFromInt(y), speed: FX_ONE >> 3 }));
+}
+
+if (war) {
+  for (let a = 0; a < PLAYERS; a++) for (let b = a + 1; b < PLAYERS; b++) submitCommand(world, a, { kind: 'declareWar', units: [], target: b });
 }
 
 /**
@@ -45,7 +52,12 @@ function issueOrders(): void {
   const size = turn % 2 === 0 ? 20 : 4;
   const units: number[] = [];
   for (let i = 0; i < size; i++) units.push(handles[(nextInt(input, count / PLAYERS) * PLAYERS + player) % count]!);
-  submitCommand(world, player, { kind: 'move', units, x: nextInt(input, 256 * FX_ONE), y: nextInt(input, 256 * FX_ONE) });
+  if (war) {
+    // Toward the centre, where the four sides meet.
+    const x = (96 + nextInt(input, 64)) * FX_ONE;
+    const y = (96 + nextInt(input, 64)) * FX_ONE;
+    submitCommand(world, player, { kind: 'attackMove', units, x, y });
+  } else submitCommand(world, player, { kind: 'move', units, x: nextInt(input, 256 * FX_ONE), y: nextInt(input, 256 * FX_ONE) });
 }
 
 for (let i = 0; i < WARMUP; i++) {
@@ -98,7 +110,9 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(new URL('bench-sim.json', outDir), `${JSON.stringify(result, null, 2)}\n`);
 
 const f = (v: number): string => v.toFixed(3);
-console.log(`sim tick: ${count} entities, ${ticks} ticks, generated map, group orders every 5 ticks`);
+let survivors = 0;
+for (let i = 0; i < world.entities.highWater; i++) if (world.entities.alive[i] === 1) survivors++;
+console.log(`sim tick: ${count} entities${war ? ' at war' : ''}, ${ticks} ticks, generated map, group orders every 5 ticks; ${survivors} alive at the end`);
 console.log(`  avg ${f(avg)} ms  p95 ${f(result.tickMs.p95)} ms  p99 ${f(result.tickMs.p99)} ms  max ${f(result.tickMs.max)} ms  >16ms: ${over16}`);
 console.log(`  hashState ${f(hashMs)} ms  snapshot ${f(snapshotMs)} ms (${snapshotBytes} bytes)`);
 console.log(`  budget 10 ms avg: ${result.withinBudget ? 'OK' : 'OVER'}  hash ${result.finalHash}`);

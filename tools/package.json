@@ -12,9 +12,11 @@
     "map-stats": "tsx src/map-stats.ts",
     "replay": "tsx src/replay.ts",
     "determinism:fixture": "tsx src/determinism-fixture.ts",
-    "economy": "tsx src/economy-run.ts"
+    "economy": "tsx src/economy-run.ts",
+    "match": "tsx src/match-run.ts"
   },
   "dependencies": {
+    "@truce-or-war/ai": "workspace:*",
     "@truce-or-war/content": "workspace:*",
     "@truce-or-war/protocol": "workspace:*",
     "@truce-or-war/sim": "workspace:*"

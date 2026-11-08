@@ -122,6 +122,8 @@ export function orderMove(w: World, unitSlots: readonly number[], x: Fx, y: Fx):
 
   slots.forEach((slot, k) => {
     releaseNav(w, slot);
+    c.stuck[slot] = 0;
+    c.bestDist[slot] = 0;
     const spot = spots[k % spots.length]!;
     const sx = spot % width;
     const sy = (spot - sx) / width;

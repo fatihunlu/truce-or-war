@@ -11,6 +11,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@truce-or-war/content": "workspace:*",
     "@truce-or-war/protocol": "workspace:*",
     "@truce-or-war/sim": "workspace:*"
   }

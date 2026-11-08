@@ -42,6 +42,15 @@
     },
     "unknown": {
       "name": "Unknown unit"
+    },
+    "swordsman": {
+      "name": "Swordsman"
+    },
+    "heavy_cavalry": {
+      "name": "Heavy Cavalry"
+    },
+    "musketeer": {
+      "name": "Musketeer"
     }
   },
   "tile": {
@@ -110,6 +119,18 @@
     },
     "fort": {
       "name": "Fort"
+    },
+    "library": {
+      "name": "Library"
+    },
+    "barracks": {
+      "name": "Barracks"
+    },
+    "stable": {
+      "name": "Stable"
+    },
+    "tower": {
+      "name": "Tower"
     }
   },
   "hud": {
@@ -138,7 +159,23 @@
     "train": "Train",
     "queue": "Queue",
     "queueHint": "Click an entry to cancel it.",
-    "enemy": "Another side"
+    "enemy": "Another side",
+    "clockValue": "{{minutes}}:{{seconds}}",
+    "timeLimit": "of {{limit}}",
+    "sideName": "Side {{side}} ({{nation}})",
+    "techTree": "Tech tree",
+    "techTreeKey": "Tech tree (T)",
+    "score": "Score",
+    "scoreKey": "Score (P)",
+    "close": "Close",
+    "cancel": "Cancel",
+    "batch": "×{{count}}",
+    "assimilating": "Assimilating: {{seconds}} s left, produces nothing",
+    "fallen": "Fallen: repair it or bring soldiers, or it will be captured",
+    "demolish": "Demolish",
+    "demolishHint": "Remove this building (no refund)",
+    "cancelBuild": "Cancel building",
+    "cancelBuildHint": "Remove the foundation and get its price back"
   },
   "place": {
     "ok": "Can build here",
@@ -160,6 +197,233 @@
     "notTrainable": "Cannot train here",
     "queueFull": "Queue is full",
     "popCap": "Population limit reached",
-    "cannotAfford": "Not enough resources"
+    "cannotAfford": "Not enough resources",
+    "age": "Needs a later age"
+  },
+  "age": {
+    "ancient": {
+      "name": "Ancient Age"
+    },
+    "classical": {
+      "name": "Classical Age"
+    },
+    "medieval": {
+      "name": "Medieval Age"
+    },
+    "gunpowder": {
+      "name": "Gunpowder Age"
+    },
+    "ok": "Ready to advance",
+    "final": "Final age reached",
+    "busy": "Already advancing",
+    "needTechs": "Needs more research",
+    "needFields": "Needs research in more fields",
+    "needPrevious": "Needs more research from this age",
+    "cannotAfford": "Not enough resources",
+    "advancing": "Advancing {{percent}}",
+    "next": "Next: {{name}}",
+    "needTechsValue": "Research: {{have}} of {{need}} techs",
+    "needFieldsValue": "Fields: {{have}} of {{need}}",
+    "needPreviousValue": "From the {{age}}: {{have}} of {{need}}",
+    "advance": "Advance",
+    "advanceTo": "Advance to the {{name}}",
+    "advancingTo": "Advancing to the {{name}}"
+  },
+  "research": {
+    "field": {
+      "military": "Military",
+      "civic": "Civic",
+      "commerce": "Commerce",
+      "science": "Science",
+      "culture": "Culture"
+    },
+    "ok": "Ready",
+    "notLibrary": "Needs a Library",
+    "busy": "Already researching",
+    "done": "Researched",
+    "age": "Needs a later age",
+    "requires": "Needs earlier research",
+    "cannotAfford": "Not enough resources",
+    "inProgress": "Researching {{name}}: {{percent}}",
+    "requiresList": "Needs {{list}}"
+  },
+  "tech": {
+    "drill": {
+      "name": "Drill",
+      "desc": "Soldiers who train together last longer."
+    },
+    "bowcraft": {
+      "name": "Bowcraft",
+      "desc": "Better bows and straighter arrows."
+    },
+    "census": {
+      "name": "Census",
+      "desc": "Count the people to feed more of them."
+    },
+    "land_survey": {
+      "name": "Land Survey",
+      "desc": "Mapped land is claimed land."
+    },
+    "irrigation": {
+      "name": "Irrigation",
+      "desc": "Channels bring water to the fields."
+    },
+    "lumber_trade": {
+      "name": "Lumber Trade",
+      "desc": "Timber moves faster when it is traded."
+    },
+    "writing": {
+      "name": "Writing",
+      "desc": "Knowledge outlives the people who found it."
+    },
+    "oral_tradition": {
+      "name": "Oral Tradition",
+      "desc": "Stories hold a people together."
+    },
+    "horse_breeding": {
+      "name": "Horse Breeding",
+      "desc": "Stronger, faster horses."
+    },
+    "provinces": {
+      "name": "Provinces",
+      "desc": "Govern the land in parts."
+    },
+    "coinage": {
+      "name": "Coinage",
+      "desc": "Coins make every trade easier."
+    },
+    "mathematics": {
+      "name": "Mathematics",
+      "desc": "Numbers for builders and scholars alike."
+    },
+    "festivals": {
+      "name": "Festivals",
+      "desc": "Shared joy calms the streets."
+    },
+    "tempered_steel": {
+      "name": "Tempered Steel",
+      "desc": "Harder blades, deeper cuts."
+    },
+    "charters": {
+      "name": "City Charters",
+      "desc": "Cities with rights grow outward."
+    },
+    "guilds": {
+      "name": "Guilds",
+      "desc": "Crafts organised for steady supply."
+    },
+    "engineering": {
+      "name": "Engineering",
+      "desc": "Walls that stand and mines that go deeper."
+    },
+    "theatre": {
+      "name": "Theatre",
+      "desc": "The stage gives artists a voice."
+    },
+    "powder_drill": {
+      "name": "Powder Drill",
+      "desc": "Firearms in disciplined ranks."
+    },
+    "civil_service": {
+      "name": "Civil Service",
+      "desc": "Officials who keep a large realm running."
+    },
+    "banking": {
+      "name": "Banking",
+      "desc": "Wealth that works while it waits."
+    },
+    "printing": {
+      "name": "Printing",
+      "desc": "Books for everyone who can read."
+    },
+    "humanism": {
+      "name": "Humanism",
+      "desc": "People at the centre of the realm."
+    }
+  },
+  "nation": {
+    "turkiye": {
+      "name": "Türkiye"
+    },
+    "england": {
+      "name": "England"
+    }
+  },
+  "effect": {
+    "popCap": "Population cap +{{value}}",
+    "cityLimit": "City limit +{{value}}",
+    "borderRange": "Borders +{{value}} tiles",
+    "farmsPerCity": "Farms per city +{{value}}",
+    "commerceAll": "All commerce limits +{{value}}/min",
+    "stability": "City stability +{{value}}",
+    "commerce": "{{resource}} limit +{{value}}/min",
+    "gatherRate": "{{resource}} gathering +{{percent}}",
+    "unitStat": "{{units}} {{stat}} +{{percent}}",
+    "buildingHp": "Building hit points +{{percent}}"
+  },
+  "unitClass": {
+    "infantry": "Infantry",
+    "ranged": "Ranged units",
+    "cavalry": "Cavalry",
+    "all": "All soldiers"
+  },
+  "stat": {
+    "hp": "hit points",
+    "attack": "attack",
+    "speed": "speed"
+  },
+  "diplomacy": {
+    "title": "Relations",
+    "war": "At war",
+    "declareWar": "Declare war",
+    "confirm": "Confirm war",
+    "neutralHint": "Neutral: neither side can attack the other until war is declared"
+  },
+  "victory": {
+    "territoryShare": "Territory",
+    "shareValue": "{{have}} (win at {{need}})",
+    "territoryHolding": "Holding the territory share: {{have}} of {{need}} s",
+    "capitalHolding": "Holding an enemy capital: {{have}} of {{need}} s",
+    "capitalLost": "Your capital is held by an enemy: {{have}} of {{need}} s"
+  },
+  "cmd": {
+    "attackMove": "Attack-move",
+    "attackMoveHint": "Then click the ground: move there, fighting enemies on the way (or Ctrl + right click)",
+    "stop": "Stop",
+    "stopHint": "Stop all orders (H)",
+    "explore": "Explore",
+    "exploreHint": "Scouts explore unexplored land on their own (X)",
+    "queueHint": "Shift + right click: add a waypoint"
+  },
+  "score": {
+    "side": "Side",
+    "economy": "Economy",
+    "culture": "Culture",
+    "territory": "Territory",
+    "military": "Military",
+    "age": "Age",
+    "total": "Total",
+    "limitHint": "At {{limit}} the highest score wins."
+  },
+  "end": {
+    "victory": "Victory",
+    "defeat": "Defeat",
+    "reason": {
+      "capital": "{{side}} held an enemy capital.",
+      "territory": "{{side}} held the territory share.",
+      "score": "{{side}} had the highest score at the time limit.",
+      "none": ""
+    },
+    "time": "Match time {{time}}",
+    "playAgain": "Play again"
+  },
+  "event": {
+    "war": "{{side}} is now at war with you.",
+    "ageSelf": "You entered the {{age}}.",
+    "ageOther": "{{side}} entered the {{age}}.",
+    "researched": "Research complete: {{name}}.",
+    "cityLost": "You lost a city.",
+    "cityGained": "You gained a city.",
+    "capitalLost": "Your capital has fallen to an enemy."
   }
 }

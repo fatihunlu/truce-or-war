@@ -31,6 +31,44 @@ export interface MoveCommand {
   readonly units: readonly number[];
   readonly x: number;
   readonly y: number;
+  /** Append as a waypoint after the current orders instead of replacing them. */
+  readonly queue?: boolean;
+}
+
+/** Moves toward a point, fighting enemies met on the way. */
+export interface AttackMoveCommand {
+  readonly kind: 'attackMove';
+  readonly units: readonly number[];
+  readonly x: number;
+  readonly y: number;
+  readonly queue?: boolean;
+}
+
+/** Attacks one unit or building of a side at war with the issuer. */
+export interface AttackCommand {
+  readonly kind: 'attack';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+/** Removes an own building. An unfinished one refunds its base price; a finished one refunds nothing. */
+export interface DemolishCommand {
+  readonly kind: 'demolish';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+/** Scouts: explore unexplored land on their own until given another order. */
+export interface ExploreCommand {
+  readonly kind: 'explore';
+  readonly units: readonly number[];
+}
+
+/** Declares war on another side. Matches start Neutral; attacks need war. */
+export interface DeclareWarCommand {
+  readonly kind: 'declareWar';
+  readonly units: readonly number[];
+  readonly target: number;
 }
 
 export interface StopCommand {
@@ -80,7 +118,49 @@ export interface SetSmartCitizensCommand {
   readonly enabled: boolean;
 }
 
-export type Command = MoveCommand | StopCommand | BuildCommand | WorkCommand | TrainCommand | CancelTrainCommand | SetSmartCitizensCommand;
+/** Starts researching a tech (content TECHS index) at an own Library. */
+export interface ResearchCommand {
+  readonly kind: 'research';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly tech: number;
+}
+
+/** Cancels the side's current research and refunds it. */
+export interface CancelResearchCommand {
+  readonly kind: 'cancelResearch';
+  readonly units: readonly number[];
+}
+
+/** Starts advancing the side to the next age. */
+export interface AdvanceAgeCommand {
+  readonly kind: 'advanceAge';
+  readonly units: readonly number[];
+}
+
+/** Cancels the age advance in progress and refunds it. */
+export interface CancelAdvanceCommand {
+  readonly kind: 'cancelAdvance';
+  readonly units: readonly number[];
+}
+
+export type Command =
+  | MoveCommand
+  | StopCommand
+  | BuildCommand
+  | WorkCommand
+  | TrainCommand
+  | CancelTrainCommand
+  | SetSmartCitizensCommand
+  | ResearchCommand
+  | CancelResearchCommand
+  | AdvanceAgeCommand
+  | CancelAdvanceCommand
+  | AttackMoveCommand
+  | AttackCommand
+  | DeclareWarCommand
+  | DemolishCommand
+  | ExploreCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -92,17 +172,40 @@ export interface ScheduledCommand {
 
 /* ---------------------------------------------------------------------------
  * Render snapshot layout: ENT_STRIDE int32 per entity slot.
- *   [handle, x, y, meta]   handle 0 = empty slot or hidden by fog
+ *   [handle, x, y, meta, extra]   handle 0 = empty slot or hidden by fog
  *   meta = owner | kind << 8 | flags << 16
+ *   extra = hit points per mille | owner's age << 10 | attacking << 13
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
 
-export const ENT_STRIDE = 4;
+export const ENT_STRIDE = 5;
 export const ENT_HANDLE = 0;
 export const ENT_X = 1;
 export const ENT_Y = 2;
 export const ENT_META = 3;
+export const ENT_EXTRA = 4;
+const EXTRA_AGE_SHIFT = 10;
+const EXTRA_ATTACK_BIT = 1 << 13;
+
+export function packExtra(hpMilli: number, age: number, attacking: boolean): number {
+  return (Math.min(1000, Math.max(0, hpMilli)) & 0x3ff) | ((age & 7) << EXTRA_AGE_SHIFT) | (attacking ? EXTRA_ATTACK_BIT : 0);
+}
+
+/** Hit points as a share of full, per mille. */
+export function extraHpMilli(extra: number): number {
+  return extra & 0x3ff;
+}
+
+/** The owner's age index (unit looks change with age). */
+export function extraAge(extra: number): number {
+  return (extra >>> EXTRA_AGE_SHIFT) & 7;
+}
+
+/** True during the moment a unit or building strikes (attack animation; facing points at the target). */
+export function extraAttacking(extra: number): boolean {
+  return (extra & EXTRA_ATTACK_BIT) !== 0;
+}
 export const META_OWNER_MASK = 0xff;
 export const META_KIND_SHIFT = 8;
 export const META_KIND_MASK = 0xff;
@@ -204,6 +307,12 @@ export interface StartMessage {
   readonly unitsPerSide: number;
   /** Debug and benchmark: show every unit and the whole map to the human side. */
   readonly revealMap: boolean;
+  /** Run the scripted opponents for the other sides. */
+  readonly opponents: boolean;
+  /** The human's nation (content NATIONS index). */
+  readonly nation: number;
+  /** Minute at which the opponents declare war (testing); omitted = their default. */
+  readonly warMinute?: number;
 }
 
 export interface CommandMessage {
@@ -242,6 +351,8 @@ export interface MatchSetup {
   readonly seed: number;
   readonly playerCount: number;
   readonly unitsPerSide: number;
+  /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
+  readonly playerNation?: number;
 }
 
 /** A scheduled command plus the tick it was issued on. */
@@ -293,6 +404,8 @@ export interface TrainOption {
   readonly price: readonly number[];
   /** 'ok' or a train.* code. */
   readonly code: string;
+  /** Soldiers this production yields (nation and age). */
+  readonly batch: number;
 }
 
 export interface BuildingInfo {
@@ -315,6 +428,75 @@ export interface BuildingInfo {
   readonly trains: readonly TrainOption[];
   /** City centre only: buildings that belong to it, by building kind index. */
   readonly cityBuildings: readonly (readonly [number, number])[];
+  /** Seconds of assimilation left after a capture (0 = none). */
+  readonly assimilateSeconds: number;
+}
+
+/** Research and age status for the tech tree. */
+export interface ResearchInfo {
+  /** Tech in progress (content TECHS index) or -1. */
+  readonly current: number;
+  readonly progressMilli: number;
+  /** A finished own Library to research at (0 = none). */
+  readonly library: number;
+  /** Per tech: 'ok' or a research.* code. */
+  readonly status: readonly string[];
+}
+
+export interface AgeInfo {
+  /** Current age index (content AGES). */
+  readonly age: number;
+  /** 'ok' or an age.* code for advancing to the next age. */
+  readonly code: string;
+  /** Progress of the advance in progress, 0..1000 (0 when not advancing). */
+  readonly progressMilli: number;
+  readonly advancing: boolean;
+  /** Requirements of the next age and what the side has (all 0 at the final age). */
+  readonly needTechs: number;
+  readonly haveTechs: number;
+  readonly needFields: number;
+  readonly haveFields: number;
+  readonly needPrevious: number;
+  readonly havePrevious: number;
+}
+
+export interface ScoreInfo {
+  readonly economy: number;
+  readonly culture: number;
+  readonly territory: number;
+  readonly military: number;
+  readonly age: number;
+  readonly total: number;
+}
+
+/** Public facts about a side, for diplomacy and the score view. */
+export interface SideInfo {
+  readonly player: number;
+  /** Nation index (content NATIONS). */
+  readonly nation: number;
+  /** Relation to the digest's side. */
+  readonly relation: 'self' | 'neutral' | 'war';
+  readonly age: number;
+  readonly tiles: number;
+  readonly score: ScoreInfo;
+}
+
+export interface MatchInfo {
+  readonly timeLimitTicks: number;
+  /** Winning side or -1. */
+  readonly winner: number;
+  /** Victory reason id (content VICTORY_REASONS), 'none' while playing. */
+  readonly reason: string;
+  /** Land tiles (territory victory) and the share needed, per mille. */
+  readonly landTiles: number;
+  readonly territoryShareMilli: number;
+  /** Seconds the digest's side has held the territory share, and needs. */
+  readonly territoryHeldSeconds: number;
+  readonly territoryNeedSeconds: number;
+  /** Longest hold of an enemy-founded capital by the digest's side, and by anyone against it, in seconds. */
+  readonly capitalHeldSeconds: number;
+  readonly capitalLostSeconds: number;
+  readonly capitalNeedSeconds: number;
 }
 
 export interface BuildOption {
@@ -343,6 +525,10 @@ export interface DigestMessage {
   readonly cityLimit: number;
   readonly build: readonly BuildOption[];
   readonly inspected: BuildingInfo | null;
+  readonly ageInfo: AgeInfo;
+  readonly research: ResearchInfo;
+  readonly sides: readonly SideInfo[];
+  readonly match: MatchInfo;
 }
 
 /** Answer to a placement query; `code` is 'ok' or a place.* code. */

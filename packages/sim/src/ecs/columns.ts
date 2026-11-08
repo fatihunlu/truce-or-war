@@ -47,6 +47,37 @@ export const COLUMN_DEFS = {
   qProgress: Int32Array,
   /** Citizen: claimed work tile next to its task building, as tile index + 1 (0 = none). */
   workSpot: Int32Array,
+  /** Unit order (ORDER_* in systems/combat.ts). */
+  order: Uint8Array,
+  /** Handle of the unit or building being attacked (units and shooting buildings). */
+  target: Int32Array,
+  /** Ticks until the next hit. */
+  cooldown: Uint16Array,
+  /** Order destination (move and attack-move), Q16.16 tiles. */
+  destX: Int32Array,
+  destY: Int32Array,
+  /** Ticks until a chasing unit re-plans its path. */
+  repath: Uint8Array,
+  /** Queued waypoints: count, attack-move bits (bit i = waypoint i), then positions. */
+  wpCount: Uint8Array,
+  wpMode: Uint8Array,
+  wp0x: Int32Array,
+  wp0y: Int32Array,
+  wp1x: Int32Array,
+  wp1y: Int32Array,
+  wp2x: Int32Array,
+  wp2y: Int32Array,
+  wp3x: Int32Array,
+  wp3y: Int32Array,
+  /** City centre: the side that founded it (capital victory). */
+  origOwner: Uint8Array,
+  /** City centre: ticks of assimilation left after a capture (0 = none). */
+  assimilate: Uint16Array,
+  /** City centre: ticks a capturer has held this capital (capital victory). */
+  holdTicks: Uint16Array,
+  /** Moving unit: ticks without getting closer to its destination, and the closest distance so far (Q16.16). */
+  stuck: Uint8Array,
+  bestDist: Int32Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

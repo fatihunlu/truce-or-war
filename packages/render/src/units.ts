@@ -8,9 +8,11 @@ import {
   OctahedronGeometry, RingGeometry, type BufferGeometry, type Group,
 } from 'three/webgpu';
 import {
-  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD, WORK_CHOP,
-  WORK_FARM, WORK_MINE, WORK_STUDY, metaFacing, metaKind, metaOwner, metaWork,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
+import { UNIT_KINDS } from '@truce-or-war/content';
+import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Heightfield } from './terrain.js';
 
@@ -22,6 +24,10 @@ function kindGeometries(): BufferGeometry[] {
     new OctahedronGeometry(0.42).translate(0, 0.45, 0),
     new BoxGeometry(0.5, 0.6, 1.1).translate(0, 0.3, 0),
     new IcosahedronGeometry(0.32, 0).translate(0, 0.32, 0),
+    // swordsman, heavy cavalry, musketeer
+    new ConeGeometry(0.4, 1.0, 4).translate(0, 0.5, 0),
+    new BoxGeometry(0.62, 0.8, 1.3).translate(0, 0.4, 0),
+    new CylinderGeometry(0.18, 0.3, 1.05, 5).translate(0, 0.52, 0),
   ];
 }
 
@@ -31,6 +37,12 @@ export interface Units {
 }
 
 const TAU = Math.PI * 2;
+/** Approximate unit height in tiles (health bars and crests sit above it). */
+const UNIT_HEIGHT = 1.0;
+/** Soldiers grow a little with each age. */
+const AGE_SCALE = 0.06;
+/** Crest colour per age: none, bronze, iron, steel. */
+const AGE_CREST: readonly number[] = [0x000000, 0xb87333, 0x8a8f96, 0xdfe6ee];
 
 interface Pose {
   /** Forward lean in radians. */
@@ -98,6 +110,17 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
   rings.frustumCulled = false;
   parent.add(rings);
 
+  // Age crests: a small cap on soldiers from the Classical age on, coloured per age.
+  const crestMat = new MeshLambertNodeMaterial({ flatShading: true });
+  const crests = new InstancedMesh(new ConeGeometry(0.16, 0.22, 4).translate(0, 0.11, 0), crestMat, capacity);
+  crests.count = 0;
+  crests.frustumCulled = false;
+  parent.add(crests);
+  crests.setColorAt(0, new Color(AGE_CREST[0]));
+  const crestColors = AGE_CREST.map((hex) => new Color(hex));
+  const military = UNIT_KINDS.map((k) => k.role === 'military');
+  const bars = createHealthBars(parent, capacity);
+
   const heading = new Float32Array(capacity);
   const lastHandle = new Int32Array(capacity);
   const used = new Int32Array(meshes.length);
@@ -109,6 +132,8 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
       used.fill(0);
       let drawn = 0;
       let ringCount = 0;
+      let crestCount = 0;
+      bars.begin();
       const re = rings.instanceMatrix.array as Float32Array;
       for (let i = 0; i < curCount; i++) {
         const o = i * ENT_STRIDE;
@@ -148,6 +173,17 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
           x += Math.cos(hd) * p.side;
           z -= Math.sin(hd) * p.side;
         }
+        const extra = cur[o + ENT_EXTRA]!;
+        if (extraAttacking(extra)) {
+          // Strike: face the target and lunge forward briefly.
+          heading[i] = Math.PI / 2 - metaFacing(meta);
+          const lunge = Math.sin(time * 18 + (h % 13)) * 0.5 + 0.5;
+          tilt = 0.35 * lunge;
+          x += Math.sin(heading[i]!) * 0.15 * lunge;
+          z += Math.cos(heading[i]!) * 0.15 * lunge;
+        }
+        const age = extraAge(extra);
+        const scale = military[k] ? 1 + age * AGE_SCALE : 1;
         const s = Math.sin(heading[i]! + turn);
         const co = Math.cos(heading[i]! + turn);
         const st = Math.sin(tilt);
@@ -156,11 +192,26 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         const e = mesh.instanceMatrix.array as Float32Array;
         const m = slot * 16;
         // Rotation Ry(heading) * Rx(tilt), column-major: lean toward the facing direction.
-        e[m] = co; e[m + 1] = 0; e[m + 2] = -s; e[m + 3] = 0;
-        e[m + 4] = s * st; e[m + 5] = ct; e[m + 6] = co * st; e[m + 7] = 0;
-        e[m + 8] = s * ct; e[m + 9] = -st; e[m + 10] = co * ct; e[m + 11] = 0;
+        e[m] = co * scale; e[m + 1] = 0; e[m + 2] = -s * scale; e[m + 3] = 0;
+        e[m + 4] = s * st * scale; e[m + 5] = ct * scale; e[m + 6] = co * st * scale; e[m + 7] = 0;
+        e[m + 8] = s * ct * scale; e[m + 9] = -st * scale; e[m + 10] = co * ct * scale; e[m + 11] = 0;
         const y = hf.sample(x, z) + bob;
         e[m + 12] = x; e[m + 13] = y; e[m + 14] = z; e[m + 15] = 1;
+        const top = y + UNIT_HEIGHT * scale;
+        if (military[k] && age > 0) {
+          const ce = crests.instanceMatrix.array as Float32Array;
+          const q = crestCount * 16;
+          ce.set(e.subarray(m, m + 12), q);
+          ce[q + 12] = x; ce[q + 13] = top - 0.08; ce[q + 14] = z; ce[q + 15] = 1;
+          const cc = crestColors[Math.min(age, crestColors.length - 1)]!;
+          const ca2 = crests.instanceColor!.array as Float32Array;
+          ca2[crestCount * 3] = cc.r;
+          ca2[crestCount * 3 + 1] = cc.g;
+          ca2[crestCount * 3 + 2] = cc.b;
+          crestCount++;
+        }
+        const hp = extraHpMilli(extra);
+        if (hp < 1000 || selected.has(h)) bars.add(x, top + 0.3, z, 0.8, hp);
         if (selected.has(h)) {
           const r = ringCount++ * 16;
           re.fill(0, r, r + 16);
@@ -181,6 +232,10 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
       });
       rings.count = ringCount;
       rings.instanceMatrix.needsUpdate = true;
+      crests.count = crestCount;
+      crests.instanceMatrix.needsUpdate = true;
+      crests.instanceColor!.needsUpdate = true;
+      bars.commit();
       return drawn;
     },
   };

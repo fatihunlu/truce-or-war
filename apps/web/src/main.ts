@@ -8,6 +8,7 @@
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
+import { NATIONS } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, type Snapshot } from '@truce-or-war/render';
 import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, type BenchResult } from '@truce-or-war/ui';
@@ -31,6 +32,10 @@ const flags = {
   unitsPerSide: Math.min(1000, Math.max(0, Number(params.get('units')) || (benchS > 0 ? 125 : 0))),
   seed: Number(params.get('seed')) || 1,
   reveal: params.has('reveal') || benchS > 0,
+  // Scripted opponents run unless benchmarking or turned off with ?noai.
+  opponents: !params.has('noai') && benchS === 0,
+  nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
+  warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
 };
 
 const STATS_INTERVAL_MS = 250;
@@ -106,7 +111,7 @@ async function start(): Promise<void> {
     };
   });
   worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal });
+  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }) });
   await ready;
 
   const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
@@ -134,7 +139,21 @@ async function start(): Promise<void> {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelTrain', units: [], building: input.selectedBuilding, index });
   };
   hudActions.setSmartCitizens = (enabled) => command({ kind: 'setSmartCitizens', units: [], enabled });
+  hudActions.research = (tech) => {
+    const library = gameStore.getState().economy?.research.library ?? 0;
+    if (library !== 0) command({ kind: 'research', units: [], building: library, tech });
+  };
+  hudActions.cancelResearch = () => command({ kind: 'cancelResearch', units: [] });
+  hudActions.advanceAge = () => command({ kind: 'advanceAge', units: [] });
+  hudActions.cancelAdvance = () => command({ kind: 'cancelAdvance', units: [] });
+  hudActions.declareWar = (side) => command({ kind: 'declareWar', units: [], target: side });
+  hudActions.attackMoveMode = () => input.toggleAttackMove();
+  hudActions.stop = () => input.stop();
+  hudActions.explore = () => input.explore();
+  hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
+  hudActions.downloadReplay = () => send({ type: 'requestReplay' });
+  hudActions.playAgain = () => location.reload();
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);

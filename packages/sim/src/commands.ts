@@ -7,15 +7,17 @@
  * and neither can bypass the rules.
  */
 import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
-import { C_MOVING, C_UNIT } from './ecs/columns.js';
+import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
 import { FX_ONE } from './math/fixed.js';
-import { orderMove, releaseNav } from './nav/orders.js';
-import { buildingPrice, buildingSlot, spawnBuilding } from './buildings/buildings.js';
+import { releaseNav } from './nav/orders.js';
+import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandMove } from './systems/combat.js';
+import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
 import { checkPlacement } from './buildings/placement.js';
-import { pay } from './sides.js';
+import { RELATION_WAR, pay, refund, setRelation, terracedCost } from './sides.js';
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, train } from './systems/production.js';
+import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
 import type { World } from './world.js';
 
 /** Sort key comparison: tick, then player, then seq. */
@@ -77,22 +79,54 @@ function ownedUnitSlots(w: World, player: number, units: readonly number[]): num
   return slots;
 }
 
+/** Clears combat orders of units sent to work. */
+function idleOrders(w: World, slots: number[]): number[] {
+  for (const s of slots) clearOrders(w, s);
+  return slots;
+}
+
 function applyCommand(w: World, player: number, cmd: Command): void {
   const c = w.cols;
   switch (cmd.kind) {
-    case 'move': {
+    case 'move':
+    case 'attackMove': {
       if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return;
       // Clamp the target inside the map.
       const x = Math.min(Math.max(cmd.x, 0), w.map.width * FX_ONE - 1);
       const y = Math.min(Math.max(cmd.y, 0), w.map.height * FX_ONE - 1);
       const slots = ownedUnitSlots(w, player, cmd.units);
       for (const slot of slots) clearTask(w, slot);
-      orderMove(w, slots, x, y);
+      commandMove(w, slots, x, y, cmd.kind === 'attackMove', cmd.queue === true);
       return;
     }
+    case 'attack': {
+      const slots = ownedUnitSlots(w, player, cmd.units);
+      if (!Number.isInteger(cmd.target)) return;
+      if (commandAttack(w, player, slots, cmd.target)) for (const slot of slots) if (c.order[slot] === ORDER_ATTACK) clearTask(w, slot);
+      return;
+    }
+    case 'demolish': {
+      const b = buildingSlot(w, cmd.target);
+      if (b < 0 || c.owner[b] !== player) return;
+      // A city centre cannot be demolished (it would bypass capture and victory).
+      if (kindOf(w, b).category === 'city' && (c.mask[b]! & C_COMPLETE) !== 0) return;
+      if ((c.mask[b]! & C_COMPLETE) === 0) refund(w.sides, player, terracedCost(kindOf(w, b).cost, 0, 0));
+      removeBuilding(w, cmd.target);
+      return;
+    }
+    case 'explore':
+      for (const slot of ownedUnitSlots(w, player, cmd.units)) {
+        clearTask(w, slot);
+        commandExplore(w, slot);
+      }
+      return;
+    case 'declareWar':
+      if (Number.isInteger(cmd.target) && cmd.target >= 0 && cmd.target < w.playerCount && cmd.target !== player) setRelation(w.sides, player, cmd.target, RELATION_WAR);
+      return;
     case 'stop':
       for (const slot of ownedUnitSlots(w, player, cmd.units)) {
         clearTask(w, slot);
+        clearOrders(w, slot);
         releaseNav(w, slot);
         c.mask[slot] = c.mask[slot]! & ~C_MOVING;
         c.moveX[slot] = 0;
@@ -105,13 +139,13 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       if (r.code !== 'ok') return;
       if (!pay(w.sides, player, buildingPrice(w, player, cmd.building))) return;
       const h = spawnBuilding(w, player, cmd.building, cmd.tileX, cmd.tileY, { complete: false, city: r.city });
-      if (h !== 0) assignWork(w, ownedUnitSlots(w, player, cmd.units), h);
+      if (h !== 0) assignWork(w, idleOrders(w, ownedUnitSlots(w, player, cmd.units)), h);
       return;
     }
     case 'work': {
       const b = buildingSlot(w, cmd.target);
       if (b < 0 || c.owner[b] !== player) return;
-      assignWork(w, ownedUnitSlots(w, player, cmd.units), cmd.target);
+      assignWork(w, idleOrders(w, ownedUnitSlots(w, player, cmd.units)), cmd.target);
       return;
     }
     case 'train':
@@ -123,21 +157,35 @@ function applyCommand(w: World, player: number, cmd: Command): void {
     case 'setSmartCitizens':
       w.sides.smartCitizens[player] = cmd.enabled ? 1 : 0;
       return;
+    case 'research':
+      startResearch(w, player, cmd.building, cmd.tech);
+      return;
+    case 'cancelResearch':
+      cancelResearch(w, player);
+      return;
+    case 'advanceAge':
+      startAdvance(w, player);
+      return;
+    case 'cancelAdvance':
+      cancelAdvance(w, player);
+      return;
   }
 }
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
-  if (cmd.kind === 'move') out.push(cmd.x, cmd.y);
+  if (cmd.kind === 'move' || cmd.kind === 'attackMove') out.push(cmd.x, cmd.y, cmd.queue ? 1 : 0);
+  else if (cmd.kind === 'attack' || cmd.kind === 'declareWar' || cmd.kind === 'demolish') out.push(cmd.target);
   else if (cmd.kind === 'build') out.push(cmd.building, cmd.tileX, cmd.tileY);
   else if (cmd.kind === 'work') out.push(cmd.target);
   else if (cmd.kind === 'train') out.push(cmd.building, cmd.unit, cmd.count);
   else if (cmd.kind === 'cancelTrain') out.push(cmd.building, cmd.index);
   else if (cmd.kind === 'setSmartCitizens') out.push(cmd.enabled ? 1 : 0);
+  else if (cmd.kind === 'research') out.push(cmd.building, cmd.tech);
 }
 
 /** Decodes one command starting at `at`; returns it and the next offset. */
@@ -145,17 +193,26 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   const code = data[at]!;
   const n = data[at + 1]!;
   const units = Array.from({ length: n }, (_, i) => data[at + 2 + i]!);
-  let p = at + 2 + n;
-  if (code === KIND_CODES.move) {
-    const cmd: Command = { kind: 'move', units, x: data[p]!, y: data[p + 1]! };
-    p += 2;
-    return [cmd, p];
+  const p = at + 2 + n;
+  if (code === KIND_CODES.move || code === KIND_CODES.attackMove) {
+    const kind = code === KIND_CODES.move ? 'move' : 'attackMove';
+    const queue = data[p + 2] === 1;
+    const cmd: Command = queue ? { kind, units, x: data[p]!, y: data[p + 1]!, queue } : { kind, units, x: data[p]!, y: data[p + 1]! };
+    return [cmd, p + 3];
   }
+  if (code === KIND_CODES.attack) return [{ kind: 'attack', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.declareWar) return [{ kind: 'declareWar', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.demolish) return [{ kind: 'demolish', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.explore) return [{ kind: 'explore', units }, p];
   if (code === KIND_CODES.stop) return [{ kind: 'stop', units }, p];
   if (code === KIND_CODES.build) return [{ kind: 'build', units, building: data[p]!, tileX: data[p + 1]!, tileY: data[p + 2]! }, p + 3];
   if (code === KIND_CODES.work) return [{ kind: 'work', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.train) return [{ kind: 'train', units, building: data[p]!, unit: data[p + 1]!, count: data[p + 2]! }, p + 3];
   if (code === KIND_CODES.cancelTrain) return [{ kind: 'cancelTrain', units, building: data[p]!, index: data[p + 1]! }, p + 2];
   if (code === KIND_CODES.setSmartCitizens) return [{ kind: 'setSmartCitizens', units, enabled: data[p] === 1 }, p + 1];
+  if (code === KIND_CODES.research) return [{ kind: 'research', units, building: data[p]!, tech: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units }, p];
+  if (code === KIND_CODES.advanceAge) return [{ kind: 'advanceAge', units }, p];
+  if (code === KIND_CODES.cancelAdvance) return [{ kind: 'cancelAdvance', units }, p];
   throw new RangeError(`unknown command code ${code}`);
 }

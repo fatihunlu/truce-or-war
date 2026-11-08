@@ -1,38 +1,167 @@
 # Progress
 
-**Current milestone:** M2, economy and cities. Complete and waiting for the owner's gate approval (branch `m2/economy-and-cities`).
+**Current milestone:** M3, ages and war. Complete and waiting for the owner's gate approval (branch `m3/ages-and-war`).
+**M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
 
-## M2 plan
+## M3 plan
 
-1. [x] `economy-content`: six resources, unit roles and costs, building table, economy settings, Zod validation, per-side state (stock, commerce limit, population cap, city limit, farms per city, smart citizens) in hash and snapshots.
-2. [x] `buildings`: building entities, footprints blocking movement with flow refresh, placement rules with codes, construction, repair, terraced cost (decision 0014).
-3. [x] `cities-and-territory`: capital and starting bases, city limit and spacing, economic radius, one-per-city and farm limits, territory grid with the contested-keeps-owner rule (decision 0014). Landed in the same commit as piece 2.
-4. [x] `gathering-and-production`: worker buildings, market income, commerce limit with exact remainders, training queues with terraced prices and population, cancel, smart citizens (decision 0015).
-5. [x] `protocol-and-render`: territory, digest and placement messages; building rendering; real borders; building selection and work orders; home-area retune so mines, camps and a second city fit inside the borders (decision 0016).
-6. [x] `economy-ui`: resource bar with commerce-limit marker, idle-citizen button and smart-citizen toggle, build menu with prices, placement ghost with sim-checked reasons, building and city panel with training and a cancellable queue; city sight raised to 16 so the home area is visible.
-7. [x] `pacing`: `pnpm economy` scripted four-side build order with per-minute metrics; gate report (decision 0017).
-8. [x] Owner request after the gate report: workers hold their own work spot instead of drifting, and show simple procedural work animations (decision 0018).
+1. [x] `research-and-ages`: four ages, five fields, 20-25 techs with prerequisites and typed effects (pop cap, commerce limits, city limit, border range, stat modifiers, unlocks); Library; one research at a time per side; age advancement from techs plus resources. (decision 0021)
+2. [x] `military-and-nations`: Spearman, Swordsman, Archer, Light Cavalry, Heavy Cavalry, Musketeer with age gating and age upgrades; Barracks, Stable, Tower; Türkiye and England data with soldiers per production (1-3) and its cost and time trade-off. (decision 0022)
+3. [x] `combat`: health, damage, original counter table; attack, attack-move, waypoint queue, stop; auto-targeting; towers and forts shoot; buildings take damage and citizens repair; per-pair Neutral/War state with a `declareWar` command (decision below). (decision 0023)
+4. [x] `attrition-and-capture`: attrition on non-allied territory; city capture (city center at zero health plus superior strength in its radius), assimilation timer, territory transfer. (decision 0024)
+5. [x] `victory`: capital, territory and score victories, match time limit, match-end state. (decision 0025)
+6. [x] `scripted-opponents`: a fixed script in `packages/ai` (build order, research, army, attack waves, war declaration after a set time). (decision 0026)
+7. [x] `protocol-and-render`: health bars, attack feedback, unit looks per kind and age, scout auto-explore. (decision 0027)
+8. [x] `war-ui`: command palette (attack-move, stop, waypoints), tech tree with age advancement, declare-war button, score view, end screen. (decision 0028)
+9. [x] `match-run`: headless full matches against the scripted opponents, pacing metrics, gate report.
 
-**Owner-facing choices made for M2** (stop me if wrong):
-- Fort is in M2 for border growth only; its combat role arrives in M3.
-- New cities, like all buildings, go only on own territory.
-- Each side starts with a city centre, 6 citizens and a scout. The 125-mixed-units setup stays as the stress test.
-- Library and research come in M3; Culture Center and Police Station in M4.
+**Owner choices for M3** (2026-11-08):
+- Minimal war state now: each pair of sides is Neutral or War, matches start Neutral, `declareWar` is a command, and units auto-target only sides at war. Peace, alliance, trade, relation scores and AI reactions come in M5 on this model.
+- M3 opponents follow a fixed script: build order, research, army and attack waves at the player's nearest city.
 
-**Next step:** the owner verifies the M2 gate (below) and merges the PR into `develop`. Then M3, ages and war.
+**Defaults I chose** (stop me if wrong): match time limit 30 minutes; territory victory at 40% of land tiles held for 2 minutes; capital victory after holding an enemy capital for 90 seconds. All are content values to tune in the match run.
+
+**Gate feedback from the owner** (2026-11-08):
+- An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
+- The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
+
+**Next step:** the owner verifies the M3 gate (below) and merges the PR into `develop`. Then M4, culture, stability and police.
 
 ## Known issues
 
 - WebGPU cannot be tested in CI. Headless bundled Chromium has no WebGPU device, so CI covers WebGL2 and the fallback. Use `pnpm test:e2e:webgpu` locally (decision 0004).
 - The in-browser tick time is coarse (about 0.1 ms resolution in Workers). Use `pnpm bench` for precise numbers.
-- `pnpm matches` drives matches with scripted orders until the M5 AI exists.
+- `pnpm matches` still drives matches with random scripted orders (a stress test). `pnpm match` plays a real match against the M3 scripted opponents.
 - Command latency is about 150 ms: the 2-tick input delay plus one tick of interpolation. There is no instant click feedback (such as a move marker) yet.
 - Enemy buildings are shown only while in sight (no "last seen" memory yet).
-- Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 17 ms (decision 0009). Average is far below budget; optimise if AI order volume grows.
+- Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 18 ms (decision 0009). Average is far below budget.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
-- In M2 the economy plateaus at the starting population cap of 30, around minute 5–6. Research raises the cap in M3.
-- Repair is free and buildings take no damage yet. Damage arrives with combat in M3.
+- The scripted opponents keep a little memory outside the sim state (decision 0026). Save and load (M6) will need the M5 AI to keep its state in snapshots.
+- Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
+- In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
+- New unit kinds use placeholder shapes until the M6 assets.
+
+## M3 gate report
+
+### 1. What was completed
+
+All nine planned pieces, one commit each, on `m3/ages-and-war`. Decisions 0020–0028 record the design.
+- **Research and ages** (0021):
+  - four ages and a five-field tree of 23 techs, with prerequisites and typed effects;
+  - the Library; one research at a time;
+  - advancing an age needs techs spread over fields, some from the age before, plus a price.
+- **Soldiers and nations** (0022):
+  - six soldier roles over four ages, with an original counter cycle (spears beat cavalry, cavalry beats ranged, ranged beats infantry);
+  - upgrades from age and research;
+  - Barracks, Stable and Tower;
+  - Türkiye and England produce 1–3 soldiers per production, by unit and age, with a cost and time trade-off.
+- **Combat** (0020, 0023):
+  - every pair of sides is Neutral or at War; matches start Neutral and attacks need a declaration;
+  - orders: move, attack, attack-move, queued waypoints, stop;
+  - soldiers find targets on their own; towers, forts and city centres shoot;
+  - buildings can be destroyed, and citizens repair them.
+- **Attrition, capture and assimilation** (0024):
+  - units lose health on another side's territory;
+  - a city centre at zero hit points falls to the strongest side at war with its owner nearby, if that side outnumbers the owner's soldiers there;
+  - the whole city changes hands and produces nothing for a minute.
+- **Victory** (0025):
+  - capital victory: hold an enemy capital for 90 s;
+  - territory victory: hold 40% of the land for 2 minutes;
+  - score victory: the highest score at the 30-minute limit;
+  - a finished match stops.
+- **Scripted opponents** (0026):
+  - a fixed script plays through the same commands as you and sees only what its side sees;
+  - it builds an economy, researches, ages up and trains an army, then declares war at minute 9 and sends attack waves.
+  - The script exposed movement and task bugs, now fixed (units re-plan or give up when stuck), and led to a new `demolish` command.
+- **Rendering** (0027):
+  - health bars; strike animation; soldiers grow and gain a crest with each age; fallen city centres sink;
+  - scouts explore on their own.
+- **War HUD** (0028):
+  - a match panel with clock, age, research, relations with Declare war, and victory progress;
+  - command palette, tech tree, score view, event feed and end screen;
+  - right-click attacks, Shift queues waypoints, Ctrl attack-moves.
+
+### 2. Evidence (development machine, 2026-11-08)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass.
+- `pnpm test`: 275 tests in 28 files pass. `pnpm test:determinism`: 21 tests pass.
+- **Tests cover research prerequisites, age advancement, counters, attrition, capture and every victory path:**
+  - `research.test.ts` (16): prerequisites and age gates; one research at a time; price, refunds and a lost Library; every kind of effect; the age requirements (techs, fields, previous age); reaching the final age through the whole tree; snapshot mid-research.
+  - `military.test.ts` (11): roster and counter cycle; age gating; soldiers per production by nation and age, with its trade-off; refunds; population; nation assignment; upgrades reaching existing units.
+  - `combat.test.ts` (16): Neutral start and declarations; no fighting without war; duels follow the counter cycle; counter damage; move versus attack-move; waypoints; chasing and stop; civilians; towers; destroyed buildings and fallen city centres; determinism mid-battle; command encoding; scout exploring.
+  - `capture.test.ts` (7): attrition rate and safe land; capture needs zero hit points, war and superior strength; the city transfers and assimilates; capital ownership; capture by fighting.
+  - `victory.test.ts` (8): capital (and its reset), territory (and its reset), score at the limit with ties, score parts, kill credit, the finished match stops.
+  - `movement-recovery.test.ts` (5) and `scripted.test.ts` (4): stuck units, unreachable tasks, demolish; the opponent progresses, declares war on time, is deterministic, and wins a full match.
+- **Determinism tests still pass:**
+  - `pnpm test:determinism:browsers`: 3/3; Chromium, Firefox and WebKit match Node on the re-recorded fixture;
+  - every `pnpm match` replay re-verifies from scratch, and `pnpm matches` replays verify.
+- e2e: `pnpm test:e2e` 6/6. The new "ages and war HUD" test checks the tech tree, declaring war, the score view and the command palette.
+- **Performance** (`pnpm bench`, 500 units):
+  - moving: 1.59 ms average tick, max 17.9 ms;
+  - at war and fighting (`--war`): 0.84 ms average, max 12.4 ms;
+  - a full match against three opponents: 0.12–0.36 ms per tick.
+- **Full matches** (`pnpm match`, seeds 1–6). Every match ended, and every replay verified:
+
+  | Side 0 | Result |
+  |---|---|
+  | passive (absent player) | an opponent wins by capital at minutes 13.9–17.1 |
+  | scripted (fights back) | 2 capital wins (minutes 24.2 and 29.0), 4 score wins at 30:00 |
+
+  Ages entered, all sides: Classical at minutes 5.5–8.1, Medieval at 11.3–16.6, Gunpowder at 20.4–29.9. The targets are 5, 12 and 20.
+- Screenshots checked in a real browser: match panel, event feed, tech tree with effects and age requirements, score view; no console errors.
+
+### 3. How to try it
+
+```
+pnpm install
+pnpm dev                     # open the printed URL
+```
+
+1. Build your economy as in M2, then a Library. Press **T** for the tech tree; click a green tech to research it. After two techs in two fields, advance to the Classical age at the bottom of the tree.
+2. Build a Barracks (and a Stable from the Classical age). A tag such as ×2 means one production yields two soldiers for your nation in this age.
+3. The opponents declare war one after another, at minutes 10, 14 and 18, on every other side. Each one attacks its nearest enemy every 3 minutes. Health bars appear on damaged units, and the event feed tells you about wars and ages.
+4. Fighting:
+   - right-click an enemy to attack it;
+   - Ctrl + right click (or the Attack-move button, then a left click) to attack-move;
+   - Shift + right click to queue waypoints;
+   - H to stop; X sends scouts exploring.
+5. Declare war yourself in the Relations list (top left; it needs a second click to confirm). Take an enemy capital: bring its City Centre to zero (it sinks and darkens), keep more soldiers near it than the defender, then hold it for 90 s.
+6. Press **P** for the score. The match ends by capital, by territory, or at 30:00 by score. The end screen offers the replay download and Play again.
+7. Useful flags:
+   - `?war=3`: the first opponent declares war at minute 3 (the others 4 and 8 minutes later);
+   - `?noai`: no opponents;
+   - `?nation=england`: play England;
+   - `?reveal`: no fog.
+8. Headless: `pnpm match -- --seed 1` (side 0 passive) or `pnpm match -- --seed 1 --side0 scripted`.
+
+### 4. What the owner must verify
+
+- [ ] A hand-played match reaches an end.
+- [ ] CI passes on the PR. It now also runs `pnpm match -- --seed 2`, a full match.
+
+### 5. Usage
+
+Usage on Pro: please add what `/usage` showed for M3 to `docs/budget.md`.
+
+### 6. Deviations, risks, decisions
+
+- **War state ahead of diplomacy** (your choice, decision 0020): Neutral and War now; alliance, peace and trade come in M5 on the same model.
+- **Opponents are a fixed script** (your choice, decision 0026). They are weaker than a good player. After your feedback they fight every side and declare war at minutes 10, 14 and 18. A player who never trains soldiers still loses around minute 14–17. `warAtTick`, `WAR_STAGGER_TICKS` and the wave settings are easy to tune.
+- **Pacing changes:**
+  - Market income doubled to 60 Wealth per minute, because Wealth was too scarce for Classical techs and the Medieval price;
+  - Fort hit points rose to 2,500, and the archer's bonus against infantry to ×2.0, so the counter cycle holds in duels.
+- **Sim fixes from M1/M2 behaviour:**
+  - paths were never re-planned around newly placed buildings, so units could walk forever; they now re-plan or give up;
+  - citizens now drop tasks they cannot reach.
+- **New command `demolish`**: a foundation refunds its price, a finished building refunds nothing, and city centres cannot be demolished.
+- **Score and ages of all sides are public** in the score view.
+- **The territory threshold (40%)** was never reached in headless matches. It is tested, but may be too high; review it with the M5 AI.
+- **Stability effects** of Culture techs are stored but unused until M4.
+
+### 7. Proposed next step
+
+After approval: M4, culture, stability and police. Start with the Culture Center and artists, then per-city stability (using the stored tech bonuses and the low stability after capture), unrest and revolt with rebels, and the Police Station with three visible tiers.
 
 ## M2 gate report
 
@@ -102,9 +231,9 @@ pnpm dev                     # open the printed URL
 
 ### 4. What the owner must verify
 
-- [ ] An economy can be built by hand.
-- [ ] The pacing feels promising. Keep in mind the population cap of 30 stops growth around minute 5–6 until research arrives in M3.
-- [ ] CI passes on the PR.
+- [x] An economy can be built by hand (owner, 2026-11-08).
+- [x] The pacing feels promising. Keep in mind the population cap of 30 stops growth around minute 5–6 until research arrives in M3.
+- [x] CI passes on the PR (PR #3 merged into `develop`).
 
 ### 5. Usage
 

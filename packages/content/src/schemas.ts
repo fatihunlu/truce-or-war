@@ -7,7 +7,10 @@
 import { z } from 'zod';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
 import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
-import { FOG_INTERVAL_TICKS, TEAM_COUNT, UNIT_KINDS } from './units.js';
+import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
+import { BATCH, NATIONS } from './nations.js';
+import { VICTORY } from './victory.js';
+import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
 const translationKey = z.string().regex(/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/, 'keys are dotted lowerCamel/snake segments');
@@ -29,6 +32,32 @@ export const UnitKindSchema = z.object({
   trainTicks: posInt,
   pop: nonNegInt.max(10),
   terraceMilli: nonNegInt.max(1000),
+  unitClass: z.enum(UNIT_CLASSES).optional(),
+  hp: posInt.max(100000),
+  attack: nonNegInt.max(10000),
+  attackTicks: posInt.max(65535),
+  rangeMilli: posInt.max(32000),
+  bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
+  age: id,
+});
+
+export const NationSchema = z.object({
+  id,
+  nameKey: translationKey,
+  batch: z.record(id, z.array(z.number().int().min(1).max(3)).length(AGES.length)),
+});
+
+export const CombatSchema = z.object({
+  ageUpgradeMilli: nonNegInt.max(1000),
+  acquireEveryTicks: posInt.max(100),
+  gridCellTiles: posInt.max(64),
+  maxWaypoints: posInt.max(8),
+  leashTiles: nonNegInt.max(32),
+  attritionPerSecMilli: nonNegInt.max(1000),
+  captureRadiusTiles: posInt.max(32),
+  captureSuperiorityMilli: posInt.max(10000),
+  assimilateTicks: nonNegInt.max(65535),
+  capturedHpMilli: posInt.max(1000),
 });
 
 export const BuildingKindSchema = z.object({
@@ -53,6 +82,14 @@ export const BuildingKindSchema = z.object({
   passiveIncome: z.object({ resource, perMin: posInt }).optional(),
   territoryRadius: posInt.max(32).optional(),
   trains: z.array(id).optional(),
+  attack: z
+    .object({
+      damage: posInt.max(10000),
+      attackTicks: posInt.max(65535),
+      rangeTiles: posInt.max(32),
+      bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
+    })
+    .optional(),
 });
 
 export const EconomySchema = z
@@ -122,6 +159,76 @@ export const MovementSchema = z.object({
   flowArriveTiles: posInt,
 });
 
+const milliMod = z.number().int().min(-900).max(5000);
+
+export const TechEffectSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('popCap'), add: posInt.max(125) }),
+  z.object({ kind: z.literal('cityLimit'), add: posInt.max(8) }),
+  z.object({ kind: z.literal('borderRange'), add: posInt.max(8) }),
+  z.object({ kind: z.literal('farmsPerCity'), add: posInt.max(16) }),
+  z.object({ kind: z.literal('commerce'), resource, add: posInt.max(10000) }),
+  z.object({ kind: z.literal('commerceAll'), add: posInt.max(10000) }),
+  z.object({ kind: z.literal('gatherRate'), resource, addMilli: milliMod }),
+  z.object({ kind: z.literal('unitStat'), unitClass: z.enum([...UNIT_CLASSES, 'all']), stat: z.enum(['hp', 'attack', 'speed']), addMilli: milliMod }),
+  z.object({ kind: z.literal('buildingHp'), addMilli: milliMod }),
+  z.object({ kind: z.literal('stability'), add: z.number().int().min(-100).max(100) }),
+]);
+
+export const AgeKindSchema = z.object({
+  id,
+  nameKey: translationKey,
+  advance: z.object({
+    cost: CostSchema,
+    ticks: posInt.max(65535),
+    minTechs: nonNegInt,
+    minFields: nonNegInt.max(RESEARCH_FIELDS.length),
+    minFromPreviousAge: nonNegInt,
+  }),
+  effects: z.array(TechEffectSchema),
+});
+
+export const TechKindSchema = z.object({
+  id,
+  nameKey: translationKey,
+  descKey: translationKey,
+  field: z.enum(RESEARCH_FIELDS),
+  age: id,
+  requires: z.array(id),
+  cost: CostSchema,
+  ticks: posInt.max(65535),
+  effects: z.array(TechEffectSchema).min(1),
+});
+
+function validateResearch(): void {
+  z.array(AgeKindSchema).min(1).max(32).parse(AGES);
+  uniqueIds(AGES, 'age');
+  z.array(TechKindSchema).min(1).max(255).parse(TECHS);
+  uniqueIds(TECHS, 'tech');
+  const ageOf = new Map(AGES.map((a, i) => [a.id, i]));
+  TECHS.forEach((t, i) => {
+    const age = ageOf.get(t.age);
+    if (age === undefined) throw new Error(`content: tech "${t.id}" has unknown age "${t.age}"`);
+    for (const r of t.requires) {
+      const j = TECHS.findIndex((x) => x.id === r);
+      if (j < 0) throw new Error(`content: tech "${t.id}" requires unknown tech "${r}"`);
+      // Prerequisites come earlier, so the graph cannot have cycles.
+      if (j >= i) throw new Error(`content: tech "${t.id}" requires "${r}", which is not listed before it`);
+      if (ageOf.get(TECHS[j]!.age)! > age) throw new Error(`content: tech "${t.id}" requires a tech from a later age`);
+    }
+  });
+  AGES.forEach((a, i) => {
+    if (i === 0) return;
+    const available = TECHS.filter((t) => ageOf.get(t.age)! < i);
+    const fields = new Set(available.map((t) => t.field));
+    const previous = available.filter((t) => ageOf.get(t.age) === i - 1).length;
+    if (a.advance.minTechs > available.length || a.advance.minFields > fields.size || a.advance.minFromPreviousAge > previous) {
+      throw new Error(`content: age "${a.id}" cannot be reached with the techs of earlier ages`);
+    }
+  });
+  if (RESEARCH.parallel !== 1) throw new Error('content: Stage 1 allows one research at a time');
+  if (!BUILDING_KINDS.some((b) => b.id === RESEARCH.building)) throw new Error(`content: research building "${RESEARCH.building}" is missing`);
+}
+
 function uniqueIds(list: readonly { id: string }[], what: string): void {
   const seen = new Set<string>();
   for (const item of list) {
@@ -157,6 +264,42 @@ export function validateContent(): void {
   for (const u of Object.keys(ECONOMY.startingUnits)) {
     if (!UNIT_KINDS.some((k) => k.id === u)) throw new Error(`content: unknown starting unit "${u}"`);
   }
+  validateResearch();
+  validateMilitary();
+}
+
+export const VictorySchema = z
+  .object({
+    capitalHoldTicks: posInt.max(65535),
+    territoryShareMilli: posInt.max(1000),
+    territoryHoldTicks: posInt.max(65535),
+    timeLimitTicks: posInt,
+    score: z.object({
+      gatheredPerPoint: posInt,
+      culturePerPoint: posInt,
+      tilesPerPoint: posInt,
+      killValuePerPoint: posInt,
+      agePoints: nonNegInt,
+    }),
+  })
+  .refine((v) => v.capitalHoldTicks < v.timeLimitTicks && v.territoryHoldTicks < v.timeLimitTicks, 'hold timers longer than the match');
+
+function validateMilitary(): void {
+  VictorySchema.parse(VICTORY);
+  CombatSchema.parse(COMBAT);
+  z.array(NationSchema).min(1).max(255).parse(NATIONS);
+  uniqueIds(NATIONS, 'nation');
+  for (const n of NATIONS) {
+    for (const u of Object.keys(n.batch)) {
+      const k = UNIT_KINDS.find((x) => x.id === u);
+      if (!k || k.role !== 'military') throw new Error(`content: nation "${n.id}" batches non-military unit "${u}"`);
+    }
+  }
+  if (BATCH.costMilli.length !== 3 || BATCH.timeMilli.length !== 3) throw new Error('content: batch tables need sizes 1-3');
+  for (const k of UNIT_KINDS) {
+    if (!AGES.some((a) => a.id === k.age)) throw new Error(`content: unit "${k.id}" has unknown age "${k.age}"`);
+    if ((k.role === 'military') !== (k.unitClass !== undefined)) throw new Error(`content: unit "${k.id}": military units, and only they, need a class`);
+  }
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */
@@ -166,5 +309,9 @@ export function contentTranslationKeys(): string[] {
     ...TILE_TYPES.map((t) => t.nameKey),
     ...BUILDING_KINDS.map((b) => b.nameKey),
     ...RESOURCES.map(resourceNameKey),
+    ...AGES.map((a) => a.nameKey),
+    ...TECHS.flatMap((t) => [t.nameKey, t.descKey]),
+    ...RESEARCH_FIELDS.map(fieldNameKey),
+    ...NATIONS.map((n) => n.nameKey),
   ];
 }

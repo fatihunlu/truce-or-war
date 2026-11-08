@@ -11,16 +11,25 @@ export * from './nav/index.js';
 export { fogBytes, isExplored, isVisible, recomputeFog, type FogState } from './systems/fog.js';
 export { kindSpeed, spawnStartingUnits } from './scenario.js';
 export { writeRenderSnapshot } from './view.js';
-export { createMatch, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
+export { createMatch, matchNations, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
 export { scriptedOrders } from './scripted.js';
 export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf, terracedCost, type Sides } from './sides.js';
 export { setupBases } from './scenario.js';
 export * from './buildings/buildings.js';
 export { checkPlacement, type PlacementCode, type PlacementResult } from './buildings/placement.js';
-export { capitalSlot, citySlots, cityCovering, isCityCentre } from './buildings/cities.js';
+export { capitalSlot, citySlots, cityCovering, isAssimilating, isCityCentre } from './buildings/cities.js';
 export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen } from './systems/tasks.js';
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
 export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';
-export { checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
+export { TRAIN_CODES, checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
+export {
+  ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, startAdvance, startResearch, techPrice, techStatus,
+  ADVANCE_CODES, RESEARCH_CODES, type AdvanceCode, type ResearchCode,
+} from './systems/research.js';
+export { batchSize, batchTicks, unitAge, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
+export { ORDER_IDLE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_EXPLORE, isHostileTo } from './systems/combat.js';
+export { captureCity } from './systems/capture.js';
+export { RELATION_NEUTRAL, RELATION_WAR, atWar } from './sides.js';
+export { landTileCount, matchWinner, scoreOf, victoryReason, type Score } from './systems/victory.js';

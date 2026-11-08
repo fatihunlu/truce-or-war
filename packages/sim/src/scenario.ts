@@ -11,6 +11,7 @@ import { C_CAPITAL } from './ecs/columns.js';
 import { slotOf } from './ecs/entities.js';
 import { recomputeTerritory } from './systems/territory.js';
 import { spawnUnit, type World } from './world.js';
+import { commandExplore } from './systems/combat.js';
 
 /** Speed of a unit kind in Q16.16 tiles per tick. */
 export function kindSpeed(kind: number): Fx {
@@ -83,7 +84,9 @@ export function setupBases(w: World): number[][] {
         const x = t % w.map.width;
         const y = (t - x) / w.map.width;
         const h = spawnUnit(w, { kind, owner: p, x: tileCenter(x), y: tileCenter(y), speed: kindSpeed(kind) });
-        if (h !== 0) handles.push(h);
+        if (h === 0) return;
+        handles.push(h);
+        if (UNIT_KINDS[kind]!.role === 'scout') commandExplore(w, slotOf(h));
       });
     }
     out.push(handles);

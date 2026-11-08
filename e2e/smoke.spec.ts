@@ -123,3 +123,34 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
   await page.getByTestId('train-citizen').click();
   await expect(page.getByTestId('queue')).toBeVisible({ timeout: 15_000 });
 });
+
+test('ages and war HUD: tech tree, declaring war, score view, command palette', async ({ page }) => {
+  await page.goto('/?noai');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('age')).toHaveText('Ancient Age');
+  // Age advancement is one click from the main screen, disabled until the requirements are met.
+  await expect(page.getByTestId('quick-advance-age')).toContainText('Classical');
+  await expect(page.getByTestId('quick-advance-age')).toBeDisabled();
+
+  // The tech tree lists every field and shows effects from content data.
+  await page.keyboard.press('KeyT');
+  await expect(page.getByTestId('tech-tree')).toBeVisible();
+  await expect(page.getByTestId('tech-census')).toContainText('Population cap +10');
+  await expect(page.getByTestId('advance-age')).toBeDisabled();
+  await page.getByTestId('close-modal').click();
+  await expect(page.getByTestId('tech-tree')).toBeHidden();
+
+  // Matches start Neutral; declaring war takes a confirmation.
+  await page.getByTestId('declare-war-1').click();
+  await page.getByTestId('confirm-war-1').click();
+  await expect(page.getByTestId('diplomacy')).toContainText('At war', { timeout: 10_000 });
+
+  await page.getByTestId('open-score').click();
+  await expect(page.getByTestId('score-table')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Selecting units shows the command palette.
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('command-palette')).toBeVisible();
+  await expect(page.getByTestId('cmd-attack-move')).toBeVisible();
+});

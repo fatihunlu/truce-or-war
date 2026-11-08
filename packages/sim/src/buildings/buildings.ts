@@ -56,13 +56,14 @@ export function spawnBuilding(w: World, player: number, kind: number, tx: number
   c.mask[slot] = C_POSITION | C_OWNED | C_BUILDING | (opts.complete ? C_COMPLETE : 0);
   c.kind[slot] = kind;
   c.owner[slot] = player;
+  c.origOwner[slot] = player;
   c.tileX[slot] = tx;
   c.tileY[slot] = ty;
   // Position is the footprint centre.
   c.posX[slot] = tx * FX_ONE + (k.size * FX_ONE) / 2;
   c.posY[slot] = ty * FX_ONE + (k.size * FX_ONE) / 2;
   c.progress[slot] = opts.complete ? k.buildTicks : 0;
-  c.hp[slot] = opts.complete ? k.hp : 1;
+  c.hp[slot] = opts.complete ? maxHp(w, slot) : 1;
   const h = handleOf(w.entities, slot);
   c.city[slot] = k.category === 'city' ? h : (opts.city ?? 0);
   setFootprint(w.nav.grid, tx, ty, k.size, true);
@@ -156,7 +157,13 @@ export function approachTile(w: World, slot: number, x: Fx, y: Fx, taken?: Reado
   return best;
 }
 
+/** A building's full hit points: its kind's value plus the owner's research bonus. */
+export function maxHp(w: World, slot: number): number {
+  const base = kindOf(w, slot).hp;
+  return base + floorDiv(base * w.sides.buildingHp[w.cols.owner[slot]!]!, 1000);
+}
+
 /** Hit points a building under construction has at a given progress. */
-export function constructionHp(k: BuildingKind, progress: number): number {
-  return Math.max(1, floorDiv(k.hp * progress, k.buildTicks));
+export function constructionHp(w: World, slot: number, progress: number): number {
+  return Math.max(1, floorDiv(maxHp(w, slot) * progress, kindOf(w, slot).buildTicks));
 }
