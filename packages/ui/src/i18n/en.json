@@ -5,6 +5,7 @@
     "error": "Something went wrong: {{message}}"
   },
   "debug": {
+    "grantResources": "+5,000 resources (test)",
     "fps": "FPS",
     "frameTime": "Frame",
     "tickTime": "Tick",
@@ -146,6 +147,9 @@
     }
   },
   "hud": {
+    "workersInsideHint": "Workers go inside this building. Each square is one place.",
+    "selectWorkers": "Select workers",
+    "selectWorkersHint": "Selects the workers inside, so you can send them elsewhere",
     "rate": "{{value}}/min",
     "atLimit": "At commerce limit ({{limit}}/min)",
     "population": "Population",

@@ -151,6 +151,12 @@ export interface UpgradePoliceCommand {
   readonly building: number;
 }
 
+/** Temporary testing aid: gives the issuing side a large amount of every resource. Remove before M6. */
+export interface GrantResourcesCommand {
+  readonly kind: 'grantResources';
+  readonly units: readonly number[];
+}
+
 export type Command =
   | MoveCommand
   | StopCommand
@@ -168,7 +174,8 @@ export type Command =
   | DeclareWarCommand
   | DemolishCommand
   | ExploreCommand
-  | UpgradePoliceCommand;
+  | UpgradePoliceCommand
+  | GrantResourcesCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -247,6 +254,8 @@ export const WORK_FARM = 2;
 export const WORK_CHOP = 3;
 export const WORK_MINE = 4;
 export const WORK_STUDY = 5;
+/** Working inside a building: the unit is not drawn and cannot be clicked. */
+export const WORK_INSIDE = 6;
 
 export function metaFlags(meta: number): number {
   return meta >>> META_FLAG_SHIFT;
@@ -259,6 +268,10 @@ export function metaWork(meta: number): number {
 /** Facing toward the work, in radians (0 = +x, increasing toward +y). */
 export function metaFacing(meta: number): number {
   return (((metaFlags(meta) >>> META_FACING_SHIFT) & 0xff) / 256) * 2 * Math.PI;
+}
+
+export function metaInside(meta: number): boolean {
+  return (metaFlags(meta) & META_FLAG_WORKING) !== 0 && metaWork(meta) === WORK_INSIDE;
 }
 
 export function packMeta(owner: number, kind: number, flags: number): number {
@@ -490,6 +503,8 @@ export interface BuildingInfo {
   readonly progressMilli: number;
   readonly workers: number;
   readonly maxWorkers: number;
+  /** Handles of the citizens assigned here (own buildings only), ascending by slot. */
+  readonly workerHandles: readonly number[];
   /** Queued unit kinds; the first is in progress. */
   readonly queue: readonly number[];
   /** Progress of the first queue entry, 0..1000. */

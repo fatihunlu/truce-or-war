@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UNIT_KINDS } from '@truce-or-war/content';
-import { ENT_STRIDE, FX_ONE, packMeta } from '@truce-or-war/protocol';
+import { ENT_STRIDE, FX_ONE, META_FLAG_WORKING, META_WORK_SHIFT, WORK_INSIDE, packMeta } from '@truce-or-war/protocol';
 import { ControlGroups, UnitGrid, applyPick, centroid, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
 
 /** Units as [handle, owner, kind, x, z] in tile units. */
@@ -32,6 +32,21 @@ describe('police officers', () => {
     expect(grid.nearest(20.5, 20.5, 0.4)).toBe(0);
     expect(grid.nearest(21, 20.5, 0.4)).toBe(302);
     expect(unitsInRect(s, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([302]);
+  });
+});
+
+describe('workers inside a building', () => {
+  const inside = packMeta(0, 0, META_FLAG_WORKING | (WORK_INSIDE << META_WORK_SHIFT));
+  const ents = new Int32Array(ENT_STRIDE);
+  ents.set([401, Math.round(20.5 * FX_ONE), Math.round(20.5 * FX_ONE), inside]);
+  const s: SnapshotView = { ents, count: 1 };
+
+  it('cannot be clicked or box-selected, but still count once selected from the panel', () => {
+    const grid = new UnitGrid(64, 64, 16);
+    grid.build(s, 0);
+    expect(grid.nearest(20.5, 20.5, 0.4)).toBe(0);
+    expect(unitsInRect(s, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([]);
+    expect(countByKind(s, 0, new Set([401]))).toEqual([[0, 1]]);
   });
 });
 

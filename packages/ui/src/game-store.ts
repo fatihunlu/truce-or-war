@@ -55,6 +55,7 @@ export interface HudActions {
   explore?: () => void;
   demolish?: (handle: number) => void;
   upgradePolice?: () => void;
+  selectUnits?: (handles: readonly number[]) => void;
   downloadReplay?: () => void;
   playAgain?: () => void;
 }

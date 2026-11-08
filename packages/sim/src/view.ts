@@ -5,12 +5,12 @@
  */
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, packExtra, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, packMeta,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta,
 } from '@truce-or-war/protocol';
 import { buildingSlot, distanceToFootprint, isComplete, kindOf, maxHp } from './buildings/buildings.js';
 import { FX_ONE } from './math/fixed.js';
 import { fxAtan2 } from './math/trig.js';
-import { TASK_NONE } from './systems/tasks.js';
+import { TASK_NONE, isSheltered } from './systems/tasks.js';
 import { C_BUILDING, C_CAPITAL, C_COMPLETE, C_MOVING, C_POSITION } from './ecs/columns.js';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { unitMaxHp } from './units/stats.js';
@@ -29,6 +29,7 @@ const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, ti
 function workFlags(w: World, s: number): number {
   const c = w.cols;
   if (c.task[s] === TASK_NONE || (c.mask[s]! & C_MOVING) !== 0) return 0;
+  if (isSheltered(w, s)) return META_FLAG_WORKING | (WORK_INSIDE << META_WORK_SHIFT);
   const b = buildingSlot(w, c.taskTarget[s]!);
   if (b < 0 || distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) return 0;
   const gather = isComplete(w, b) && c.hp[b]! >= maxHp(w, b);

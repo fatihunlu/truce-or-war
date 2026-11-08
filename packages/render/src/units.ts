@@ -9,7 +9,7 @@ import {
 } from 'three/webgpu';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
-  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaKind, metaOwner, metaWork,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
 import { UNIT_KINDS } from '@truce-or-war/content';
 import { createHealthBars } from './healthbars.js';
@@ -143,7 +143,7 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         const h = cur[o + ENT_HANDLE]!;
         if (h === 0) continue;
         const meta = cur[o + ENT_META]!;
-        if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue; // drawn by buildings.ts
+        if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue; // buildings.ts draws buildings; workers inside are hidden
         const k = metaKind(meta);
         const mesh = meshes[k];
         if (!mesh) continue;

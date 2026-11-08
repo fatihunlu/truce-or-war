@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { INPUT_DELAY_TICKS } from '@truce-or-war/protocol';
 import { C_MOVING } from './ecs/columns.js';
 import { slotOf } from './ecs/entities.js';
-import { scheduleCommand, submitCommand } from './commands.js';
+import { RESOURCE_COUNT } from '@truce-or-war/content';
+import { TEST_GRANT, decodeCommand, encodeCommand, scheduleCommand, submitCommand } from './commands.js';
+import { stockOf } from './sides.js';
 import { FX_ONE, fxFromInt } from './math/fixed.js';
 import { step, stepN } from './step.js';
 import { createWorld, despawn, spawnUnit, type World } from './world.js';
@@ -18,6 +20,25 @@ function setup(): { w: World; a: number; b: number } {
 }
 
 const moving = (w: World, h: number): boolean => (w.cols.mask[slotOf(h)]! & C_MOVING) !== 0;
+
+describe('grantResources (temporary testing aid)', () => {
+  it('adds the grant to every resource of the issuing side only', () => {
+    const { w } = setup();
+    const before = Array.from({ length: RESOURCE_COUNT }, (_, r) => [stockOf(w.sides, 0, r), stockOf(w.sides, 1, r)] as const);
+    submitCommand(w, 0, { kind: 'grantResources', units: [] });
+    stepN(w, INPUT_DELAY_TICKS + 1);
+    before.forEach(([mine, theirs], r) => {
+      expect(stockOf(w.sides, 0, r)).toBe(mine + TEST_GRANT);
+      expect(stockOf(w.sides, 1, r)).toBe(theirs);
+    });
+  });
+
+  it('survives encoding, so replays can repeat it', () => {
+    const out: number[] = [];
+    encodeCommand({ kind: 'grantResources', units: [] }, out);
+    expect(decodeCommand(out, 0)[0]).toEqual({ kind: 'grantResources', units: [] });
+  });
+});
 
 describe('command scheduling', () => {
   it('executes after the input delay, not before', () => {

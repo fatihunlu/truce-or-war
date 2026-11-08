@@ -24,6 +24,11 @@ const MAX_PER_KIND = 512;
 const MAX_PROPS = 2048;
 const MAX_PATROLS = 1024;
 const TAU = Math.PI * 2;
+/** Patrol beats: rings this far from the city centre (tiles), and walking pace (tiles per second). */
+const PATROL_MIN = 5;
+const PATROL_STEP = 2.5;
+const PATROL_SPEED = 1.1;
+const MAX_LISTED = 1024;
 
 /** A fallen city centre is drawn this much lower. */
 const FALLEN_SCALE = 0.45;
@@ -94,6 +99,12 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
   let wallCount = 0;
   let postCount = 0;
   let patrolCount = 0;
+  const patrolPos = { x: 0, z: 0 };
+  // Rebuilt every frame: building footprints (x, z, half-edge), city centres and stations seen this frame.
+  const footprints = new Float32Array(MAX_LISTED * 3);
+  let footprintCount = 0;
+  const cities: { x: number; z: number; owner: number }[] = [];
+  const stations: { x: number; z: number; owner: number; tier: number; handle: number }[] = [];
 
   /** The visible upgrades around a footprint of half-edge `half`, by police tier. */
   const addProps = (x: number, y: number, z: number, half: number, tier: number): void => {
@@ -117,16 +128,36 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
     }
   };
 
-  const addPatrol = (x: number, z: number, half: number, tier: number, handle: number, team: Color, time: number): void => {
+  /** Moves a point out of any building footprint it stands on. */
+  const clearOfBuildings = (p: { x: number; z: number }): void => {
+    for (let b = 0; b < footprintCount; b++) {
+      const fx = footprints[b * 3]!;
+      const fz = footprints[b * 3 + 1]!;
+      const r = footprints[b * 3 + 2]! + 0.35;
+      const dx = p.x - fx;
+      const dz = p.z - fz;
+      if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;
+      if (Math.abs(dx) > Math.abs(dz)) p.x = fx + Math.sign(dx || 1) * r;
+      else p.z = fz + Math.sign(dz || 1) * r;
+    }
+  };
+
+  /** Each officer walks its own winding beat through the city, at walking pace. */
+  const addPatrol = (cx: number, cz: number, tier: number, handle: number, team: Color, time: number): void => {
     const n = POLICE.tiers[tier - 1]?.officers ?? 0;
     const ma = patrols.instanceMatrix.array as Float32Array;
     const ca = patrols.instanceColor!.array as Float32Array;
     for (let i = 0; i < n && patrolCount < MAX_PATROLS; i++) {
-      const a = time * 0.3 + (i / n) * TAU + (handle % 17);
-      const r = half + 2 + 0.5 * Math.sin(time * 0.5 + i);
-      const px = x + Math.cos(a) * r;
-      const pz = z + Math.sin(a) * r;
-      write(ma, patrolCount, 1, 1, 1, px, hf.sample(px, pz), pz);
+      const beat = PATROL_MIN + (i % 3) * PATROL_STEP;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const a = (dir * time * PATROL_SPEED) / beat + (i / n) * TAU + (handle % 17);
+      const r = beat + 1.6 * Math.sin(a * 3 + i * 1.7);
+      patrolPos.x = cx + Math.cos(a) * r;
+      patrolPos.z = cz + Math.sin(a) * r;
+      clearOfBuildings(patrolPos);
+      const px = patrolPos.x;
+      const pz = patrolPos.z;
+      write(ma, patrolCount, 1, 1, 1, px, hf.sample(px, pz) + 0.04 * Math.abs(Math.sin(time * 6 + i)), pz);
       ca[patrolCount * 3] = team.r;
       ca[patrolCount * 3 + 1] = team.g;
       ca[patrolCount * 3 + 2] = team.b;
@@ -141,6 +172,9 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
       wallCount = 0;
       postCount = 0;
       patrolCount = 0;
+      footprintCount = 0;
+      cities.length = 0;
+      stations.length = 0;
       let roofCount = 0;
       let drawn = 0;
       ring.count = 0;
@@ -186,14 +220,36 @@ export function createBuildings(parent: Group, hf: Heightfield): Buildings {
         const tier = extraPoliceTier(extra);
         if (tier > 0 && !constructing) {
           addProps(x, y, z, half, tier);
-          if (k.id === 'police_station' && !extraPoliceActive(extra)) addPatrol(x, z, half, tier, h, team, time);
+          if (k.id === 'police_station' && !extraPoliceActive(extra)) stations.push({ x, z, owner: metaOwner(meta), tier, handle: h });
         }
+        if (footprintCount < MAX_LISTED) {
+          footprints[footprintCount * 3] = x;
+          footprints[footprintCount * 3 + 1] = z;
+          footprints[footprintCount * 3 + 2] = half;
+          footprintCount++;
+        }
+        if (k.category === 'city' && !constructing) cities.push({ x, z, owner: metaOwner(meta) });
         if (h === selected) {
           write(ring.instanceMatrix.array as Float32Array, 0, k.size + 0.6, 1, k.size + 0.6, x, y + 0.06, z);
           ring.count = 1;
         }
         if (!constructing && (hp < 1000 || h === selected)) bars.add(x, y + height + (k.category === 'city' ? 1.6 : 0.5), z, Math.min(2.4, k.size * 0.8), hp);
         drawn++;
+      }
+      // Patrols centre on the station's city: the nearest own city centre.
+      for (const st of stations) {
+        let cx = st.x;
+        let cz = st.z;
+        let best = Infinity;
+        for (const c of cities) {
+          const d = (c.x - st.x) ** 2 + (c.z - st.z) ** 2;
+          if (c.owner === st.owner && d < best) {
+            best = d;
+            cx = c.x;
+            cz = c.z;
+          }
+        }
+        addPatrol(cx, cz, st.tier, st.handle, colors[st.owner % colors.length]!, time);
       }
       bodies.forEach((m, k) => {
         m.count = used[k]!;

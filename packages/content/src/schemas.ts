@@ -81,6 +81,7 @@ export const BuildingKindSchema = z.object({
     ])
     .optional(),
   workers: z.object({ max: posInt.max(20), resource, ratePerMin: posInt }).optional(),
+  workersInside: z.boolean().optional(),
   passiveIncome: z.object({ resource, perMin: posInt }).optional(),
   territoryRadius: posInt.max(32).optional(),
   trains: z.array(id).optional(),

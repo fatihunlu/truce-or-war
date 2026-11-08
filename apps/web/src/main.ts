@@ -152,10 +152,13 @@ async function start(): Promise<void> {
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
   hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
+  hudActions.selectUnits = (handles) => input.selectIdle(handles, true);
   hudActions.upgradePolice = () => {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradePolice', units: [], building: input.selectedBuilding });
   };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
+  // Temporary testing aid: only under the dev server, never in a build.
+  if (import.meta.env.DEV) debugActions.grantResources = () => command({ kind: 'grantResources', units: [] });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.playAgain = () => location.reload();
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);

@@ -20,7 +20,7 @@ import { checkTrain, frontTicks, popCap, popUsed, queueKinds, unitPrice } from '
 import { POLICE_STATION, checkPoliceUpgrade, policeActive, stationOf, upgradePrice } from './systems/police.js';
 import { rebelsOf } from './systems/revolt.js';
 import { stabilityParts } from './systems/stability.js';
-import { assignedWorkers } from './systems/tasks.js';
+import { TASK_GATHER, assignedWorkers } from './systems/tasks.js';
 import type { World } from './world.js';
 
 function cityStatus(w: World, city: number, raw: Int32Array): CityStatus {
@@ -40,6 +40,15 @@ function cityStatus(w: World, city: number, raw: Int32Array): CityStatus {
     policeOnDuty: station >= 0 && policeActive(w, station),
     parts,
   };
+}
+
+function workersAt(w: World, handle: number): number[] {
+  const c = w.cols;
+  const out: number[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && c.task[s] === TASK_GATHER && c.taskTarget[s] === handle) out.push(handleOf(w.entities, s));
+  }
+  return out;
 }
 
 function policeInfo(w: World, player: number, handle: number, b: number): PoliceInfo {
@@ -100,6 +109,7 @@ function inspect(w: World, player: number, handle: number, raw: Int32Array): Bui
     progressMilli: Math.floor((c.progress[b]! * 1000) / k.buildTicks),
     workers: k.workers ? assignedWorkers(w, handle) : 0,
     maxWorkers: k.workers?.max ?? 0,
+    workerHandles: own && k.workers ? workersAt(w, handle) : [],
     queue,
     queueMilli: front === undefined ? 0 : Math.floor((c.qProgress[b]! * 1000) / frontTicks(w, b)),
     trains,

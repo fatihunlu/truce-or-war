@@ -176,6 +176,18 @@ function BuildingPanel({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           <span data-testid="workers">{t('hud.workersValue', { count: formatNumber(b.workers), max: formatNumber(b.maxWorkers) })}</span>
         </div>
       )}
+      {own && b.complete && k.workersInside && (
+        <>
+          <div className="tow-slots" data-testid="worker-slots" title={t('hud.workersInsideHint')}>
+            {Array.from({ length: b.maxWorkers }, (_, i) => (
+              <span key={i} className={i < b.workers ? 'tow-slot tow-slot-full' : 'tow-slot'} />
+            ))}
+          </div>
+          <button type="button" data-testid="select-workers" disabled={b.workerHandles.length === 0} title={t('hud.selectWorkersHint')} onClick={() => hudActions.selectUnits?.(b.workerHandles)}>
+            {t('hud.selectWorkers')}
+          </button>
+        </>
+      )}
       {b.cityBuildings.length > 0 && (
         <>
           <div className="tow-subtitle">{t('hud.cityBuildings')}</div>

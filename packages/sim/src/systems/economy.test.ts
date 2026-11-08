@@ -4,15 +4,19 @@ import { C_CAPITAL } from '../ecs/columns.js';
 import { slotOf } from '../ecs/entities.js';
 import { submitCommand } from '../commands.js';
 import { fxFromInt } from '../math/fixed.js';
-import { MILLI, stockOf } from '../sides.js';
+import { MILLI, RELATION_WAR, setRelation, stockOf } from '../sides.js';
+import { ENT_META, ENT_STRIDE, metaInside } from '@truce-or-war/protocol';
+import { buildDigest } from '../digest.js';
+import { writeRenderSnapshot } from '../view.js';
+import { isHostileTo } from './combat.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { stepN } from '../step.js';
-import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
+import { buildingKindIndex, removeBuilding, spawnBuilding } from '../buildings/buildings.js';
 import { checkPlacement } from '../buildings/placement.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
 import { idleCitizens } from './economy.js';
 import { checkTrain, popUsed, queueKinds, unitPrice } from './production.js';
-import { TASK_BUILD, TASK_GATHER, TASK_NONE } from './tasks.js';
+import { TASK_BUILD, TASK_GATHER, TASK_NONE, isSheltered } from './tasks.js';
 import { recomputeTerritory } from './territory.js';
 
 const CITY = buildingKindIndex('city_center');
@@ -45,6 +49,61 @@ function farmWithWorkers(n: number) {
   stepN(w, 200); // walk there
   return { w, farm, workers, capital };
 }
+
+describe('workers inside buildings', () => {
+  function inside() {
+    const { w, capital } = base();
+    w.sides.smartCitizens[0] = 0;
+    const centre = spawnBuilding(w, 0, buildingKindIndex('culture_center'), 26, 19, { complete: true, city: capital });
+    const artist = citizen(w, 25, 18);
+    submitCommand(w, 0, { kind: 'work', units: [artist], target: centre });
+    stepN(w, 120);
+    return { w, centre, artist, slot: slotOf(artist) };
+  }
+
+  it('hides a citizen working in a sheltering building, and shows it as it leaves', () => {
+    const { w, artist, slot } = inside();
+    const snap = new Int32Array(w.entities.capacity * ENT_STRIDE);
+    expect(isSheltered(w, slot)).toBe(true);
+    writeRenderSnapshot(w, 0, snap);
+    expect(metaInside(snap[slot * ENT_STRIDE + ENT_META]!)).toBe(true);
+    submitCommand(w, 0, { kind: 'move', units: [artist], x: fxFromInt(40), y: fxFromInt(40) });
+    stepN(w, 5);
+    expect(isSheltered(w, slot)).toBe(false);
+    writeRenderSnapshot(w, 0, snap);
+    expect(metaInside(snap[slot * ENT_STRIDE + ENT_META]!)).toBe(false);
+  });
+
+  it('keeps farm workers outside', () => {
+    const { w, capital } = base();
+    w.sides.smartCitizens[0] = 0;
+    const farm = spawnBuilding(w, 0, FARM, 26, 19, { complete: true, city: capital });
+    const worker = citizen(w, 25, 18);
+    submitCommand(w, 0, { kind: 'work', units: [worker], target: farm });
+    stepN(w, 120);
+    expect(w.cols.task[slotOf(worker)]).toBe(TASK_GATHER);
+    expect(isSheltered(w, slotOf(worker))).toBe(false);
+  });
+
+  it('keeps enemies from targeting those inside, until the building is gone', () => {
+    const { w, centre, slot, artist } = inside();
+    setRelation(w.sides, 0, 1, RELATION_WAR);
+    expect(isHostileTo(w, 1, slot)).toBe(false);
+    removeBuilding(w, centre);
+    expect(isSheltered(w, slot)).toBe(false);
+    expect(isHostileTo(w, 1, slotOf(artist))).toBe(true);
+  });
+
+  it('lists the workers of a building for the panel', () => {
+    const { w, centre, artist } = inside();
+    expect(buildDigest(w, 0, centre).inspected!.workerHandles).toEqual([artist]);
+  });
+
+  it('shelters workers in the University too', () => {
+    expect(BUILDING_KINDS[buildingKindIndex('university')]!.workersInside).toBe(true);
+    expect(BUILDING_KINDS[FARM]!.workersInside).toBeUndefined();
+  });
+});
 
 describe('culture', () => {
   it('needs artists: a Culture Center yields Culture only from the citizens working in it', () => {

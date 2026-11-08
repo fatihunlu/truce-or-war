@@ -18,7 +18,7 @@ export { setupBases, setupUnrestScenario } from './scenario.js';
 export * from './buildings/buildings.js';
 export { checkPlacement, type PlacementCode, type PlacementResult } from './buildings/placement.js';
 export { capitalSlot, citySlots, cityCovering, cityOutputMilli, isAssimilating, isCityCentre } from './buildings/cities.js';
-export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen } from './systems/tasks.js';
+export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen, isSheltered } from './systems/tasks.js';
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
 export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';

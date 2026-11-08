@@ -53,6 +53,8 @@
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
 - New unit kinds use placeholder shapes until the M6 assets.
 - The scripted opponents sometimes demolish a stalled construction site and place it again, which can hold up the rest of their build order (seen on seed 1). The M5 AI replaces this script.
+- Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
+- Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
 
 ## M4 gate report

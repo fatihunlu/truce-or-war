@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import {
-  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, metaKind, metaOwner,
+  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
 
 export interface SnapshotView {
@@ -23,7 +23,7 @@ export interface Rect {
 export type ToScreen = (x: number, z: number) => { x: number; y: number; inFront: boolean };
 
 /** Calls fn for each of `owner` units (not buildings) in the snapshot. Positions in tile units. */
-export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: number, kind: number, x: number, z: number) => void): void {
+export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: number, kind: number, x: number, z: number) => void, pickableOnly = false): void {
   for (let i = 0; i < snap.count; i++) {
     const o = i * ENT_STRIDE;
     const h = snap.ents[o + ENT_HANDLE]!;
@@ -32,6 +32,8 @@ export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: n
     if (metaOwner(meta) !== owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue;
     // Police officers act on their own and cannot be selected.
     if (UNIT_KINDS[metaKind(meta)]?.role === 'police') continue;
+    // Workers inside a building are out of sight: only the building panel reaches them.
+    if (pickableOnly && metaInside(meta)) continue;
     fn(h, metaKind(meta), snap.ents[o + ENT_X]! / FX_ONE, snap.ents[o + ENT_Y]! / FX_ONE);
   }
 }
@@ -68,7 +70,7 @@ export class UnitGrid {
       this.zs[i] = z;
       this.next[i] = this.head[tz * this.width + tx]!;
       this.head[tz * this.width + tx] = i;
-    });
+    }, true);
   }
 
   /** Handle of the unit nearest (x, z) within `radius` tiles, or 0. Ties go to the lower handle. */
@@ -106,7 +108,7 @@ export function unitsInRect(snap: SnapshotView, owner: number, rect: Rect, toScr
     if (kind >= 0 && k !== kind) return;
     const p = toScreen(x, z);
     if (p.inFront && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) out.push(h);
-  });
+  }, true);
   return out;
 }
 
@@ -206,7 +208,7 @@ export function pickOther(snap: SnapshotView, owner: number, x: number, z: numbe
     const h = snap.ents[o + ENT_HANDLE]!;
     if (h === 0) continue;
     const meta = snap.ents[o + ENT_META]!;
-    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue;
+    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue;
     const dx = snap.ents[o + ENT_X]! / FX_ONE - x;
     const dz = snap.ents[o + ENT_Y]! / FX_ONE - z;
     const d = dx * dx + dz * dz;

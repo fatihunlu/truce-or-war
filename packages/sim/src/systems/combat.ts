@@ -25,6 +25,7 @@ import { atWar } from '../sides.js';
 import { unitAttack } from '../units/stats.js';
 import { despawn, type World } from '../world.js';
 import { isExplored, isVisible } from './fog.js';
+import { isSheltered } from './tasks.js';
 
 export const ORDER_IDLE = 0;
 export const ORDER_MOVE = 1;
@@ -72,6 +73,7 @@ export function targetClass(w: World, slot: number): TargetClass {
 /** Whether `slot` is something side `player` may fight: a unit or building of a side at war. */
 export function isHostileTo(w: World, player: number, slot: number): boolean {
   if (w.entities.alive[slot] !== 1 || (w.cols.mask[slot]! & (C_UNIT | C_BUILDING)) === 0) return false;
+  if ((w.cols.mask[slot]! & C_UNIT) !== 0 && isSheltered(w, slot)) return false;
   return atWar(w.sides, player, w.cols.owner[slot]!);
 }
 
@@ -271,6 +273,7 @@ function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: F
         if (w.entities.alive[s] !== 1 || !atWar(w.sides, player, c.owner[s]!)) continue;
         const building = (c.mask[s]! & C_BUILDING) !== 0;
         if (building && (!buildings || c.hp[s]! <= 0)) continue;
+        if (!building && isSheltered(w, s)) continue;
         let d: number;
         if (building) {
           const e = distanceToFootprint(w, s, x, y);
