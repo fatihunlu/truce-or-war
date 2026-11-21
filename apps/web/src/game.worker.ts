@@ -18,7 +18,7 @@ const scope = self as unknown as WorkerScope;
 
 validateContent();
 
-const PLAYERS = 4;
+const DEFAULT_PLAYERS = 4;
 const HUMAN = 0;
 const MAX_CATCH_UP_STEPS = 4;
 /** Replay checkpoint interval: a state hash every 5 seconds of game time. */
@@ -92,7 +92,7 @@ function postSave(auto: boolean): void {
 function postInit(w: World, setup: MatchSetup): void {
   const tiles = w.terrain.tiles.slice();
   scope.postMessage(
-    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: PLAYERS, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity },
+    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: w.playerCount, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity },
     [tiles.buffer],
   );
 }
@@ -157,10 +157,17 @@ scope.onmessage = (e) => {
   switch (msg.type) {
     case 'start': {
       reveal = msg.revealMap;
-      const setup = { seed: msg.seed, playerCount: PLAYERS, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation, ...(msg.scenario ? { scenario: msg.scenario } : {}), ...(msg.difficulty ? { difficulties: Array.from({ length: PLAYERS }, (_, p) => (p === HUMAN ? 'normal' as const : msg.difficulty!)) } : {}) };
+      const players = Math.min(DEFAULT_PLAYERS, Math.max(2, msg.players ?? DEFAULT_PLAYERS));
+      const setup = {
+        seed: msg.seed, playerCount: players, unitsPerSide: msg.unitsPerSide, playerNation: msg.nation,
+        ...(msg.scenario ? { scenario: msg.scenario } : {}),
+        ...(msg.difficulty ? { difficulties: Array.from({ length: players }, (_, p) => (p === HUMAN ? 'normal' as const : msg.difficulty!)) } : {}),
+        ...(msg.teams && msg.teams.length === players ? { teams: msg.teams } : {}),
+        ...(msg.nations ? { nations: msg.nations.slice(0, players) } : {}),
+      };
       const w = createMatch(setup).world;
       const options = msg.warMinute === undefined ? DEFAULT_AI : { ...DEFAULT_AI, warAtTick: msg.warMinute * 60 * 20 };
-      opponents = msg.opponents ? createOpponents(Array.from({ length: PLAYERS - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), PLAYERS, options, msg.difficulty ?? 'normal') : [];
+      opponents = msg.opponents ? createOpponents(Array.from({ length: players - 1 }, (_, i) => i + 1).filter((p) => p !== HUMAN), players, options, msg.difficulty ?? 'normal', setup.teams) : [];
       recorder = new ReplayRecorder(setup);
       matchSetup = setup;
       autosave = msg.autosave;

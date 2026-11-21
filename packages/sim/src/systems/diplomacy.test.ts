@@ -14,7 +14,8 @@ import { recomputeTerritory } from './territory.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { stepN } from '../step.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
-import { allied, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, trading } from './diplomacy.js';
+import { createMatch } from '../replay.js';
+import { allied, checkBreakAlliance, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, sameTeam, trading } from './diplomacy.js';
 import { buildDigest } from '../digest.js';
 
 const DELAY = 3;
@@ -430,5 +431,33 @@ describe('digest', () => {
     expect(two.actions.peace).toBe('diplomacy.cooldown');
     send(w, 0, { kind: 'respondProposal', units: [], target: 1, accept: true });
     expect(buildDigest(w, 0, 0).sides.find((s) => s.player === 1)!.relation).toBe('alliance');
+  });
+});
+
+describe('team matches', () => {
+  it('teammates start allied, cannot fight or split, and no alliance crosses the teams', () => {
+    const { world: w } = createMatch({ seed: 4, playerCount: 4, unitsPerSide: 0, teams: [0, 0, 1, 1] });
+    expect(sameTeam(w, 0, 1)).toBe(true);
+    expect(sameTeam(w, 0, 2)).toBe(false);
+    expect(allied(w.sides, 0, 1)).toBe(true);
+    expect(allied(w.sides, 2, 3)).toBe(true);
+    expect(allied(w.sides, 0, 2)).toBe(false);
+    expect(relationScore(w.sides, 0, 1)).toBe(DIPLOMACY.teamScore);
+    expect(checkDeclareWar(w, 0, 1)).toBe('diplomacy.team');
+    expect(checkBreakAlliance(w, 1, 0)).toBe('diplomacy.team');
+    settle(w);
+    expect(checkProposal(w, 0, 2, 'alliance')).toBe('diplomacy.teams');
+    expect(checkProposal(w, 0, 2, 'trade')).toBe('ok');
+    expect(checkDeclareWar(w, 0, 2)).toBe('ok');
+    // Rebels are nobody's teammates.
+    expect(sameTeam(w, 0, w.playerCount)).toBe(false);
+  });
+
+  it('a match without teams has no teammates and the usual free alliances', () => {
+    const { world: w } = createMatch({ seed: 4, playerCount: 3, unitsPerSide: 0 });
+    expect(w.playerCount).toBe(3);
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) expect(sameTeam(w, a, b)).toBe(false);
+    settle(w);
+    expect(checkProposal(w, 0, 1, 'alliance')).toBe('ok');
   });
 });

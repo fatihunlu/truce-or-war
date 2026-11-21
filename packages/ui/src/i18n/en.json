@@ -30,37 +30,60 @@
   },
   "unit": {
     "officer": {
-      "name": "Police Officer"
+      "name": "Police Officer",
+      "desc": "Keeps the peace in its city and patrols its streets."
     },
     "rebel": {
-      "name": "Rebel"
+      "name": "Rebel",
+      "desc": "Rises when a city revolts and fights whoever holds it."
     },
     "citizen": {
-      "name": "Citizen"
+      "name": "Citizen",
+      "desc": "Gathers resources, builds and repairs. The backbone of your economy."
     },
     "spearman": {
-      "name": "Spearman"
+      "name": "Spearman",
+      "desc": "Cheap line infantry. Strong against cavalry."
     },
     "archer": {
-      "name": "Archer"
+      "name": "Archer",
+      "desc": "Shoots from a distance. Strong against infantry, weak up close."
     },
     "light_cavalry": {
-      "name": "Light Cavalry"
+      "name": "Light Cavalry",
+      "desc": "Fast riders that run down ranged units and civilians."
     },
     "scout": {
-      "name": "Scout"
+      "name": "Scout",
+      "desc": "Fast and far-sighted. It cannot fight; the Explore command sends it roaming on its own."
     },
     "unknown": {
       "name": "Unknown unit"
     },
     "swordsman": {
-      "name": "Swordsman"
+      "name": "Swordsman",
+      "desc": "Heavy infantry that breaks other infantry and buildings."
     },
     "heavy_cavalry": {
-      "name": "Heavy Cavalry"
+      "name": "Heavy Cavalry",
+      "desc": "Armoured shock cavalry. Strong against infantry and ranged units."
     },
     "musketeer": {
-      "name": "Musketeer"
+      "name": "Musketeer",
+      "desc": "Long-range gunpowder infantry. Strong against cavalry and buildings."
+    },
+    "fact": {
+      "time": "Trains in {{seconds}} s",
+      "pop": "{{pop}} population",
+      "hp": "{{hp}} hit points",
+      "attack": "{{damage}} damage every {{seconds}} s",
+      "range": "Range {{tiles}} tiles",
+      "noAttack": "Cannot fight",
+      "speed": "Speed {{speed}} tiles/s",
+      "sight": "Sees {{tiles}} tiles",
+      "class": "{{class}}",
+      "strong": "Strong against {{targets}}",
+      "age": "From the {{age}}"
     }
   },
   "tile": {
@@ -110,43 +133,56 @@
   },
   "building": {
     "city_center": {
-      "name": "City Center"
+      "name": "City Center",
+      "desc": "The heart of a city. It claims the land around it, trains citizens and scouts, and fires at raiders. Each city you own raises the price of the next."
     },
     "farm": {
-      "name": "Farm"
+      "name": "Farm",
+      "desc": "Grows Food on two tiles beside your city. Up to two farmers work its furrows."
     },
     "woodcutter_camp": {
-      "name": "Woodcutter Camp"
+      "name": "Woodcutter Camp",
+      "desc": "Cuts Timber from nearby forest. It needs trees close by and takes up to five workers."
     },
     "mine": {
-      "name": "Mine"
+      "name": "Mine",
+      "desc": "Digs Metal out of a rock face. It must stand on a mine site."
     },
     "university": {
-      "name": "University"
+      "name": "University",
+      "desc": "Scholars inside produce Knowledge for research. One per city."
     },
     "market": {
-      "name": "Market"
+      "name": "Market",
+      "desc": "Trade brings in Wealth on its own, with no workers. One per city."
     },
     "fort": {
-      "name": "Fort"
+      "name": "Fort",
+      "desc": "A strong point that claims land, shoots at enemies and anchors a frontier. It can stand outside your cities."
     },
     "library": {
-      "name": "Library"
+      "name": "Library",
+      "desc": "Opens the tech tree, where you choose what to research. One per city."
     },
     "culture_center": {
-      "name": "Culture Center"
+      "name": "Culture Center",
+      "desc": "Artists inside raise Culture, which keeps your cities calm. One per city."
     },
     "police_station": {
-      "name": "Police Station"
+      "name": "Police Station",
+      "desc": "Officers patrol the city and hold its stability up. It can be upgraded in tiers. One per city."
     },
     "barracks": {
-      "name": "Barracks"
+      "name": "Barracks",
+      "desc": "Trains foot soldiers: spearmen, archers, swordsmen and later musketeers."
     },
     "stable": {
-      "name": "Stable"
+      "name": "Stable",
+      "desc": "Trains light and heavy cavalry."
     },
     "tower": {
-      "name": "Tower"
+      "name": "Tower",
+      "desc": "A watch post that shoots at enemies in range. It can stand outside your cities."
     }
   },
   "hud": {
@@ -176,6 +212,15 @@
     "construction": "Under construction: {{percent}}",
     "workers": "Workers",
     "workersValue": "{{count}} / {{max}}",
+    "workersResource": "{{count}} / {{max}} {{resource}}",
+    "jobs": "{{count}}/{{max}} workers",
+    "jobsHint": "Citizens working on {{resource}}, out of the places in your finished buildings",
+    "rallyHint": "Right-click the map to set where new units go. Right-click a farm, camp or mine to send new citizens to work there; right-click this building to remove the flag.",
+    "rallySet": "Rally point set",
+    "rallyWork": "New citizens go to work",
+    "clearRally": "Remove flag",
+    "cityBuildingCount": "{{count}}",
+    "cityBuildingJobs": "{{count}} · {{workers}}/{{max}} {{resource}}",
     "capital": "Capital",
     "city": "City",
     "cityBuildings": "Buildings in this city",
@@ -198,7 +243,15 @@
     "demolish": "Demolish",
     "demolishHint": "Remove this building (no refund)",
     "cancelBuild": "Cancel building",
-    "cancelBuildHint": "Remove the foundation and get its price back"
+    "cancelBuildHint": "Remove the foundation and get its price back",
+    "rally": "Rally point",
+    "clickToTrain": "Click to add one to the queue.",
+    "trainBatchName": "{{name}} ×{{count}}",
+    "ageLabel": "Age",
+    "production": "In production",
+    "productionHint": "Everything your buildings are training right now.",
+    "productionItem": "{{count}} × {{name}} in production at {{buildings}} building(s)",
+    "productionCount": "×{{count}}"
   },
   "place": {
     "ok": "Can build here",
@@ -365,11 +418,37 @@
     }
   },
   "nation": {
-    "turkiye": {
-      "name": "Türkiye"
-    },
     "england": {
-      "name": "England"
+      "name": "England",
+      "desc": "Foot and missile troops. Infantry and archers arrive in larger batches."
+    },
+    "turkiye": {
+      "name": "Türkiye",
+      "desc": "Horse peoples. Cavalry and archers arrive in larger batches as the ages pass."
+    },
+    "france": {
+      "name": "France",
+      "desc": "Knights. Heavy cavalry and swordsmen arrive in larger batches."
+    },
+    "germany": {
+      "name": "Germany",
+      "desc": "Heavy foot. Spearmen and swordsmen arrive in the largest batches."
+    },
+    "mongolia": {
+      "name": "Mongolia",
+      "desc": "Steppe riders. Light cavalry arrives in the largest batches of all, archers early."
+    },
+    "china": {
+      "name": "China",
+      "desc": "Massed ranks. Spearmen and archers arrive in larger batches, musketeers in the largest late."
+    },
+    "japan": {
+      "name": "Japan",
+      "desc": "Bow and blade. Archers and swordsmen arrive in larger batches."
+    },
+    "russia": {
+      "name": "Russia",
+      "desc": "Streltsy and Cossacks. Musketeers arrive in the largest batches, light cavalry late."
     }
   },
   "effect": {
@@ -407,7 +486,7 @@
     "farm": "With citizens selected, the build menu appears at the bottom right. Choose Farm, then click open ground inside your borders.",
     "camp": "Food feeds new citizens and soldiers; Timber pays for buildings. Select citizens again and build a Woodcutter Camp next to the forest.",
     "income": "Builders stay on and work in what they built. Wait until the highlighted bar shows income for both Food and Timber.",
-    "train": "Now grow your people. Click your City Center, the large building with the tall roof, and train a Citizen in the panel that opens.",
+    "train": "Now grow your people. Click your City Center, the large building with the tall roof, and train a Citizen in the panel that opens. While it is selected, right-click a farm to plant a flag there: new citizens will go to work at it.",
     "library": "Research makes your nation stronger and leads to the next age. Select citizens and build a Library inside your city.",
     "research": "When the Library is finished, open the Tech tree and click a green technology to start researching it.",
     "stability": "Every city has a stability value: see the bars in the highlighted list. Calm cities work normally. Unrest slows them down, and in Revolt rebels appear. Conquest, hunger and war lower it.",
@@ -425,6 +504,7 @@
     "tagline": "Build a nation. Keep its cities calm. Decide who to trust.",
     "newGame": "New game",
     "nation": "Nation",
+    "you": "You",
     "difficulty": "Difficulty",
     "start": "Start match",
     "mainMenu": "Main menu",
@@ -433,7 +513,15 @@
       "easy": "Opponents decide slowly and earn less.",
       "normal": "Opponents play on equal terms.",
       "hard": "Opponents decide quickly, scout more and earn more."
-    }
+    },
+    "footer": "Free and open source. Saves stay in this browser.",
+    "format": "Match",
+    "otherSides": "Other sides",
+    "otherSidesHint": "Pick a nation for each side, or leave it to chance.",
+    "opponent": "Opponent {{n}}",
+    "ally": "Ally",
+    "randomNation": "Random nation",
+    "randomNationHint": "Decided by the match seed."
   },
   "settings": {
     "title": "Settings",
@@ -443,7 +531,8 @@
     "edgePan": "Move the camera at screen edges",
     "edgePanHint": "Moving the mouse to the edge of the screen moves the camera",
     "showStats": "Show performance stats",
-    "showStatsHint": "Frames per second and simulation time in the corner"
+    "showStatsHint": "Frames per second and simulation time in the corner",
+    "volumeValue": "{{value}}%"
   },
   "save": {
     "open": "Menu",
@@ -534,7 +623,10 @@
     "allied": "Break the alliance first",
     "alreadyAtWar": "Already at war",
     "notAllied": "Not allied",
-    "notTrading": "No trade pact"
+    "notTrading": "No trade pact",
+    "teammate": "Teammate",
+    "team": "Teammates stay allied",
+    "teams": "No pacts across teams"
   },
   "victory": {
     "territoryShare": "Territory",
@@ -640,5 +732,65 @@
     "cityLost": "You lost a city.",
     "cityGained": "You gained a city.",
     "capitalLost": "Your capital has fallen to an enemy."
+  },
+  "build": {
+    "category": {
+      "economy": "Economy",
+      "civic": "Civic",
+      "military": "Military",
+      "city": "City"
+    },
+    "have": "({{have}} in stock)",
+    "clickToPlace": "Click, then choose a spot on the map.",
+    "cannotAfford": "Not enough resources yet.",
+    "fact": {
+      "time": "Build time {{seconds}} s with one builder",
+      "size": "{{size}} × {{size}} tiles",
+      "hp": "{{hp}} hit points",
+      "workers": "{{count}} workers, {{rate}} {{resource}}/min each",
+      "workersInside": "{{count}} workers inside, {{rate}} {{resource}}/min each",
+      "income": "+{{rate}} {{resource}}/min on its own",
+      "territory": "Claims land within {{tiles}} tiles",
+      "trains": "Trains {{units}}",
+      "attack": "{{damage}} damage every {{seconds}} s, range {{range}} tiles",
+      "forest": "Needs {{trees}} forest tiles within {{radius}} tiles",
+      "mineSite": "Must cover a mine site",
+      "inCity": "Inside a city’s economic radius",
+      "anywhere": "Can stand outside your cities",
+      "onePerCity": "One per city",
+      "perCity": "Up to {{count}} per city"
+    },
+    "tabHint": "{{ready}} of {{total}} affordable now"
+  },
+  "role": {
+    "citizen": "Civilian",
+    "scout": "Scout",
+    "military": "Soldier",
+    "police": "Police"
+  },
+  "target": {
+    "infantry": "infantry",
+    "ranged": "ranged units",
+    "cavalry": "cavalry",
+    "civilian": "civilians",
+    "building": "buildings"
+  },
+  "format": {
+    "duel": {
+      "name": "1 v 1",
+      "desc": "You against one opponent. Two sides on the map."
+    },
+    "ffa3": {
+      "name": "Free for all · 3",
+      "desc": "Three sides, each for itself."
+    },
+    "ffa4": {
+      "name": "Free for all · 4",
+      "desc": "Four sides, each for itself. The standard match."
+    },
+    "teams2v2": {
+      "name": "2 v 2",
+      "desc": "You and an allied side against two allies. Teams stay allied for the whole match."
+    }
   }
 }

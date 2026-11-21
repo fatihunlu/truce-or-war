@@ -18,7 +18,7 @@ import { checkPlacement } from './buildings/placement.js';
 import { pay, refund, terracedCost } from './sides.js';
 import { breakAlliance, cancelTrade, declareWar, propose, respondProposal } from './systems/diplomacy.js';
 import { assignWork, clearTask } from './systems/tasks.js';
-import { cancelTrain, train } from './systems/production.js';
+import { cancelTrain, setRally, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
 import { upgradePolice } from './systems/police.js';
 import type { World } from './world.js';
@@ -171,6 +171,9 @@ function applyCommand(w: World, player: number, cmd: Command): void {
     case 'cancelTrain':
       cancelTrain(w, player, cmd.building, cmd.index);
       return;
+    case 'setRally':
+      setRally(w, player, cmd.building, cmd.x, cmd.y, cmd.target);
+      return;
     case 'setSmartCitizens':
       w.sides.smartCitizens[player] = cmd.enabled ? 1 : 0;
       return;
@@ -194,7 +197,7 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -204,6 +207,7 @@ export function encodeCommand(cmd: Command, out: number[]): void {
   else if (cmd.kind === 'work') out.push(cmd.target);
   else if (cmd.kind === 'train') out.push(cmd.building, cmd.unit, cmd.count);
   else if (cmd.kind === 'cancelTrain') out.push(cmd.building, cmd.index);
+  else if (cmd.kind === 'setRally') out.push(cmd.building, cmd.x, cmd.y, cmd.target);
   else if (cmd.kind === 'setSmartCitizens') out.push(cmd.enabled ? 1 : 0);
   else if (cmd.kind === 'research') out.push(cmd.building, cmd.tech);
   else if (cmd.kind === 'upgradePolice') out.push(cmd.building);
@@ -233,6 +237,7 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.work) return [{ kind: 'work', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.train) return [{ kind: 'train', units, building: data[p]!, unit: data[p + 1]!, count: data[p + 2]! }, p + 3];
   if (code === KIND_CODES.cancelTrain) return [{ kind: 'cancelTrain', units, building: data[p]!, index: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.setRally) return [{ kind: 'setRally', units, building: data[p]!, x: data[p + 1]!, y: data[p + 2]!, target: data[p + 3]! }, p + 4];
   if (code === KIND_CODES.setSmartCitizens) return [{ kind: 'setSmartCitizens', units, enabled: data[p] === 1 }, p + 1];
   if (code === KIND_CODES.research) return [{ kind: 'research', units, building: data[p]!, tech: data[p + 1]! }, p + 2];
   if (code === KIND_CODES.propose) return [{ kind: 'propose', units, target: data[p]!, proposal: PROPOSALS[data[p + 1]!]! }, p + 2];

@@ -165,6 +165,7 @@ test('stability and police: the conquered-city scenario shows a city under press
   await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('city-1')).toContainText(/Unrest|Revolt/);
   await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await page.getByTestId('build-tab-civic').click();
   await expect(page.getByTestId('build-police_station')).toBeVisible();
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
 });
@@ -192,12 +193,26 @@ test('save and load: a saved match continues from where it was', async ({ page }
 test('main menu: choose a nation and difficulty, start, and return', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu-screen')).toBeVisible();
-  await page.getByTestId('menu-nation').selectOption('england');
+  await page.getByTestId('menu-nation').click();
+  await page.getByTestId('menu-nation-england').click();
+  await expect(page.getByTestId('menu-nation')).toContainText('England');
   await page.getByTestId('menu-difficulty-hard').click();
+  await page.getByTestId('menu-format-duel').click();
+  await page.getByTestId('menu-side-1-nation').click();
+  await page.getByTestId('menu-side-1-nation-france').click();
+  await expect(page.getByTestId('menu-side-1-nation')).toContainText('France');
+  // Saved games open from the settings card.
+  await page.getByTestId('menu-saves-open').click();
+  await expect(page.getByTestId('menu-saves')).toContainText('No saved games yet');
+  await page.getByTestId('menu-saves-close').click();
+  await expect(page.getByTestId('menu-saves')).toBeHidden();
   await page.getByTestId('menu-start').click();
-  await page.waitForURL(/play.*nation=england.*difficulty=hard/);
+  await page.waitForURL(/play.*nation=england.*difficulty=hard.*format=duel.*ai=france/);
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('debug-overlay')).toBeHidden();
+  // A duel: one other side in the relations list.
+  await expect(page.getByTestId('relations').locator('.tow-side')).toHaveCount(1);
+  await expect(page.getByTestId('relations')).toContainText('France');
 
   await page.getByTestId('open-saves').click();
   await page.getByTestId('main-menu').click();
@@ -207,7 +222,10 @@ test('main menu: choose a nation and difficulty, start, and return', async ({ pa
 
 test('main menu: settings are remembered, and a bad save comes back with a reason', async ({ page }) => {
   await page.goto('/?saveError=save.corrupt');
+  // The saves dialog opens by itself with the reason, over the menu.
   await expect(page.getByTestId('save-notice')).toContainText('damaged');
+  await page.getByTestId('menu-saves-close').click();
+  await expect(page.getByTestId('menu-saves')).toBeHidden();
   await page.getByTestId('setting-edge').uncheck();
   await page.goto('/');
   await expect(page.getByTestId('setting-edge')).not.toBeChecked();

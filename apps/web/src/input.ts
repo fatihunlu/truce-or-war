@@ -8,7 +8,8 @@
  *   double click             select all own units of that kind on screen
  *   left click building      select a building (shows its panel)
  *   right click              move selection; on an own building: citizens build, repair or work there;
- *                            on an enemy at war: attack it
+ *                            on an enemy at war: attack it. With only a training building selected:
+ *                            set its rally flag (on an own building: work there; on itself: remove it)
  *   Shift + right click      add a waypoint (after the current orders)
  *   Ctrl + right click       attack-move (Ctrl + Shift: queued)
  *   attack-move button       then left click the ground: attack-move there
@@ -137,6 +138,24 @@ export class InputController {
     this.d.send(queue ? { ...cmd, queue: true } : cmd);
   }
 
+  /**
+   * With a training building selected: right-click sets its rally flag. On
+   * an own building the flag points at it (citizens work there); on the
+   * selected building itself it removes the flag.
+   */
+  private setRally(x: number, z: number): void {
+    const b = this.selectedBuilding;
+    const info = gameStore.getState().economy?.inspected;
+    if (b === 0 || !info || info.handle !== b || !info.rallyable) return;
+    const target = pickBuilding(this.d.snapshot(), this.d.owner, x, z);
+    if (target === b) {
+      this.d.send({ kind: 'setRally', units: [], building: b, x: 0, y: 0, target: 0 });
+      return;
+    }
+    const fx = (v: number, max: number): number => Math.min(max * FX_ONE - 1, Math.max(1, Math.floor(v * FX_ONE)));
+    this.d.send({ kind: 'setRally', units: [], building: b, x: fx(x, this.d.map.width), y: fx(z, this.d.map.height), target });
+  }
+
   /** Palette: the next left click on the ground orders an attack-move. */
   toggleAttackMove(): void {
     const on = !gameStore.getState().attackMove && this.selection.size > 0;
@@ -211,7 +230,11 @@ export class InputController {
       this.dragging = false;
     } else if (e.button === 2) {
       const p = this.d.view.pickGround(e.clientX, e.clientY);
-      if (!p || this.selection.size === 0) return;
+      if (!p) return;
+      if (this.selection.size === 0) {
+        this.setRally(p.x, p.z);
+        return;
+      }
       const snap = this.d.snapshot();
       if (!e.ctrlKey) {
         const enemy = pickOther(snap, this.d.owner, p.x, p.z, PICK_RADIUS_TILES);

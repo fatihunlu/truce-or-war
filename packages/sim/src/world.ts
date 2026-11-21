@@ -20,6 +20,8 @@ export const MAX_PLAYERS = 8;
 if (MAX_PLAYERS + 1 > RELATION_WIDTH) throw new Error('relation table narrower than MAX_PLAYERS');
 /** Territory value for unowned tiles. */
 export const NO_OWNER = 255;
+/** Team value for a side that plays alone. */
+export const NO_TEAM = 255;
 
 export interface World {
   tick: number;
@@ -28,6 +30,8 @@ export interface World {
   readonly terrain: Terrain;
   readonly playerCount: number;
   readonly rng: Rng;
+  /** Team per side (NO_TEAM = alone). Match setup, not state: replays and saves carry it in their setup. */
+  readonly teams: Uint8Array;
   readonly entities: EntityStore;
   readonly cols: Columns;
   /** Paths and flow fields; see nav/orders.ts for what is hashed. */
@@ -58,6 +62,8 @@ export interface WorldOptions {
   readonly terrain?: Terrain;
   /** Generate terrain from the world's map stream. Ignored when `terrain` is given. */
   readonly mapGen?: MapGenConfig;
+  /** Team id per side; missing = every side for itself. */
+  readonly teams?: readonly number[];
 }
 
 /** Terrain of open ground with no start areas. */
@@ -87,6 +93,7 @@ export function createWorld(opts: WorldOptions): World {
     terrain,
     playerCount: opts.playerCount,
     rng,
+    teams: Uint8Array.from({ length: opts.playerCount }, (_, p) => opts.teams?.[p] ?? NO_TEAM),
     entities: createEntityStore(capacity),
     cols: createColumns(capacity),
     nav: createNavState(terrain, capacity),

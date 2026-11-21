@@ -182,7 +182,23 @@ export interface CancelTradeCommand {
   readonly target: number;
 }
 
+/**
+ * Sets where units trained at an own building go when they come out: a ground
+ * point, or an own building (`target`), where citizens start working. x = y = 0
+ * clears it, and the units stay by the building.
+ */
+export interface SetRallyCommand {
+  readonly kind: 'setRally';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly x: number;
+  readonly y: number;
+  /** An own building at the rally point (0 = ground). */
+  readonly target: number;
+}
+
 export type Command =
+  | SetRallyCommand
   | MoveCommand
   | StopCommand
   | BuildCommand
@@ -396,6 +412,12 @@ export interface StartMessage {
   readonly difficulty?: 'easy' | 'normal' | 'hard';
   /** Save automatically every two minutes (off while benchmarking). */
   readonly autosave: boolean;
+  /** Sides on the map including the human (2-4); omitted = 4. */
+  readonly players?: number;
+  /** Team id per side (see MatchSetup). */
+  readonly teams?: readonly number[];
+  /** Nation per side by side index (see MatchSetup.nations); omitted = the opponents' nations come from the seed. */
+  readonly nations?: readonly number[];
 }
 
 export interface CommandMessage {
@@ -453,6 +475,13 @@ export interface MatchSetup {
   readonly scenario?: 'unrest' | 'tutorial';
   /** Difficulty per side, by side index; missing sides are Normal. */
   readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
+  /** Team id per side: teammates start allied and stay so. Missing = every side for itself. */
+  readonly teams?: readonly number[];
+  /**
+   * Nation index per side, chosen on the menu. A missing or negative entry
+   * means side 0 uses `playerNation` and any other side a seed-derived nation.
+   */
+  readonly nations?: readonly number[];
 }
 
 /** A scheduled command plus the tick it was issued on. */
@@ -585,6 +614,20 @@ export interface PoliceInfo {
   readonly upgradeMilli: number;
 }
 
+/** One building kind in a city: how many, and its workers and work places (finished buildings only). */
+export interface CityBuildingRow {
+  readonly kind: number;
+  readonly count: number;
+  readonly workers: number;
+  readonly slots: number;
+}
+
+/** Workers and work places for one resource over the side's finished buildings. */
+export interface JobCount {
+  readonly workers: number;
+  readonly slots: number;
+}
+
 export interface BuildingInfo {
   readonly handle: number;
   /** Building kind index. */
@@ -606,13 +649,26 @@ export interface BuildingInfo {
   readonly queueMilli: number;
   readonly trains: readonly TrainOption[];
   /** City centre only: buildings that belong to it, by building kind index. */
-  readonly cityBuildings: readonly (readonly [number, number])[];
+  readonly cityBuildings: readonly CityBuildingRow[];
   /** Seconds of assimilation left after a capture (0 = none). */
   readonly assimilateSeconds: number;
   /** The building's own city, when it belongs to the digest's side. */
   readonly city: CityStatus | null;
   /** Police Station only. */
   readonly police: PoliceInfo | null;
+  /** Whether this (own, training) building takes a rally point. */
+  readonly rallyable: boolean;
+  /** Its rally point and the building's centre, Q16.16 tiles; null when none is set. */
+  readonly rally: RallyInfo | null;
+}
+
+export interface RallyInfo {
+  readonly x: number;
+  readonly y: number;
+  /** An own building at the rally point (0 = ground). */
+  readonly target: number;
+  readonly fromX: number;
+  readonly fromY: number;
 }
 
 /** Research and age status for the tech tree. */
@@ -659,6 +715,8 @@ export interface SideInfo {
   readonly nation: number;
   /** Relation to the digest's side. */
   readonly relation: 'self' | 'neutral' | 'war' | 'alliance';
+  /** On the same team as the digest's side: a fixed alliance. */
+  readonly teammate: boolean;
   /** Relation score toward the digest's side, -100..100 (0 for itself). */
   readonly relationScore: number;
   readonly trading: boolean;
@@ -705,6 +763,18 @@ export interface BuildOption {
   readonly price: readonly number[];
 }
 
+/** One queued production anywhere on the side, in building order then queue order. */
+export interface ProductionEntry {
+  /** Unit kind index. */
+  readonly unit: number;
+  /** Soldiers this entry yields. */
+  readonly batch: number;
+  /** Progress 0..1000; only a building's front entry is in progress. */
+  readonly progressMilli: number;
+  /** The producing building's handle. */
+  readonly building: number;
+}
+
 /** Throttled summary of the local side's economy for the HUD. */
 export interface DigestMessage {
   readonly type: 'digest';
@@ -716,6 +786,8 @@ export interface DigestMessage {
   /** Current income per minute after the commerce limit. */
   readonly rates: readonly number[];
   readonly commerce: readonly number[];
+  /** Per resource: citizens assigned to gather it and the work places for it. */
+  readonly jobs: readonly JobCount[];
   readonly pop: number;
   readonly popCap: number;
   /** Idle citizen handles, ascending. */
@@ -731,6 +803,8 @@ export interface DigestMessage {
   /** The side's finished cities, ascending by slot. */
   readonly cityStatus: readonly CityStatus[];
   readonly build: readonly BuildOption[];
+  /** Everything in production on the side, for the production strip. */
+  readonly production: readonly ProductionEntry[];
   readonly inspected: BuildingInfo | null;
   readonly ageInfo: AgeInfo;
   readonly research: ResearchInfo;

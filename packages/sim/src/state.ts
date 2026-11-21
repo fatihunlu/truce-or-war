@@ -16,7 +16,8 @@ import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
-export const SNAPSHOT_VERSION = 6;
+/** 7: rally points on training buildings. */
+export const SNAPSHOT_VERSION = 7;
 
 type Sink = (v: number) => void;
 
@@ -154,7 +155,7 @@ export function snapshotWorld(w: World): Uint8Array {
 }
 
 /** Rebuilds a world from snapshotWorld() output. Throws on a bad or newer snapshot. */
-export function restoreWorld(bytes: Uint8Array): World {
+export function restoreWorld(bytes: Uint8Array, teams?: readonly number[]): World {
   if (bytes.byteLength % 4 !== 0) throw new RangeError('snapshot: truncated');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = bytes.byteLength / 4;
@@ -190,7 +191,7 @@ export function restoreWorld(bytes: Uint8Array): World {
     if (i + 3 < tiles.length) tiles[i + 3] = v >>> 24;
   }
 
-  const w = createWorld({ seed, map: { width, height }, playerCount, capacity, terrain: { width, height, tiles, starts } });
+  const w = createWorld({ seed, map: { width, height }, playerCount, capacity, terrain: { width, height, tiles, starts }, ...(teams ? { teams } : {}) });
   w.tick = tick;
 
   const streams = u32();

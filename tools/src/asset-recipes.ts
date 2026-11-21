@@ -49,10 +49,11 @@ const BUILDINGS: readonly Recipe[] = [
   },
   {
     id: 'building:farm',
+    // Fills its 2x2 footprint. Farmers walk the furrows at x = -0.44 and +0.44 (units.ts).
     parts: [
-      { box: [1.7, 0.06, 1.7], color: '#7b5a3a' },
-      ...[-0.6, -0.2, 0.2, 0.6].map((x): Part => ({ box: [0.26, 0.2, 1.5], color: '#d6b84a', p: [x, 0.06, 0] })),
-      ...([[0, 0.82, 1.7, 0.06], [0, -0.82, 1.7, 0.06], [0.82, 0, 0.06, 1.7], [-0.82, 0, 0.06, 1.7]] as const).map(([x, z, w, d]): Part => ({ box: [w, 0.28, d], color: '#8b6a45', p: [x, 0, z] })),
+      { box: [1.94, 0.06, 1.94], color: '#7b5a3a' },
+      ...[-0.7, -0.22, 0.22, 0.7].map((x): Part => ({ box: [0.24, 0.2, 1.7], color: '#d6b84a', p: [x, 0.06, 0] })),
+      ...([[0, 0.94, 1.94, 0.06], [0, -0.94, 1.94, 0.06], [0.94, 0, 0.06, 1.94], [-0.94, 0, 0.06, 1.94]] as const).map(([x, z, w, d]): Part => ({ box: [w, 0.24, d], color: '#8b6a45', p: [x, 0, z] })),
     ],
   },
   {
@@ -181,7 +182,28 @@ const UNITS: readonly Recipe[] = [
   soldier('officer', 'character-male-e', []),
 ];
 
-export const GALLERY_MODELS: readonly Recipe[] = [...BUILDINGS, ...UNITS];
+/**
+ * Scenery the terrain scatters: trees on forest tiles, rocks on mountains,
+ * hills and mine sites. The renderer scales and turns each instance; these
+ * sizes are the average look, about one tile wide.
+ */
+const NATURE: readonly Recipe[] = [
+  { id: 'nature:tree-round', parts: [{ glb: 'town:tree', s: 0.62 }] },
+  { id: 'nature:tree-tall', parts: [{ glb: 'town:tree-high-round', s: 0.6 }] },
+  { id: 'nature:tree-crooked', parts: [{ glb: 'town:tree-crooked', s: 0.62 }] },
+  { id: 'nature:pine', parts: [{ glb: 'castle:tree-large', s: 0.92 }] },
+  { id: 'nature:pine-small', parts: [{ glb: 'castle:tree-small', s: 0.95 }] },
+  { id: 'nature:rock-large', parts: [{ glb: 'town:rock-large', s: 0.75 }] },
+  { id: 'nature:rock-wide', parts: [{ glb: 'town:rock-wide', s: 0.8 }] },
+  { id: 'nature:rocks-small', parts: [{ glb: 'castle:rocks-small', s: 0.9 }] },
+];
+
+/** Markers drawn by the renderer: the rally flag of a training building (its cloth takes the side's colour). */
+const PROPS: readonly Recipe[] = [
+  { id: 'prop:rally-flag', parts: [{ disc: 0.32, color: '#8b6a45' }, { glb: 'castle:flag', s: 1.7, team: 'roof' }] },
+];
+
+export const GALLERY_MODELS: readonly Recipe[] = [...BUILDINGS, ...UNITS, ...NATURE, ...PROPS];
 
 /** Sounds shipped with the game: id to [pack folder prefix, file in its Audio folder]. */
 export const SOUNDS: Readonly<Record<string, readonly [string, string]>> = {

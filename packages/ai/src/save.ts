@@ -33,7 +33,7 @@ export function loadSave(save: SaveGame): LoadResult {
   if (version === -1) return { ok: false, code: 'save.corrupt' };
   if (version !== SNAPSHOT_VERSION) return { ok: false, code: 'save.version' };
   try {
-    const world = restoreWorld(save.snapshot);
+    const world = restoreWorld(save.snapshot, save.setup.teams);
     if (world.tick !== save.tick) return { ok: false, code: 'save.corrupt' };
     const ais = save.ai.map((a) => {
       const player = new AiPlayer(a.player, a.options);

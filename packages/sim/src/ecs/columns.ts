@@ -93,6 +93,10 @@ export const COLUMN_DEFS = {
   policeOut: Uint8Array,
   policeLost: Uint8Array,
   policeReturn: Uint16Array,
+  /** Training building: rally point, Q16.16 tiles (both 0 = none), and an own building there (0 = ground). */
+  rallyX: Int32Array,
+  rallyY: Int32Array,
+  rallyTarget: Int32Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

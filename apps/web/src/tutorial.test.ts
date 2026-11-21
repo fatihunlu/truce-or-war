@@ -73,7 +73,7 @@ describe('the guided first match', () => {
   it('can be finished in a real match, one step after another, in a sensible time', () => {
     const { world: w } = createMatch(SETUP);
     const ais = createOpponents([1, 2, 3], 4, { ...DEFAULT_AI, warAtTick: 999 * MIN }, 'easy');
-    w.sides.smartCitizens[0] = 1;
+    w.sides.smartCitizens[0] = 0; // the player's default
     let digest: DigestMessage = buildDigest(w, 0, 0);
     const advance = (ticks: number): void => {
       for (let i = 0; i < ticks; i++) {

@@ -14,6 +14,7 @@ import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Model, Models } from './models.js';
 import type { Heightfield } from './terrain.js';
+import { UNIT_SCALE } from './units.js';
 
 /** Body height in tiles per building kind id; everything else uses DEFAULT_HEIGHT. */
 const HEIGHT: Readonly<Record<string, number>> = {
@@ -39,7 +40,10 @@ export interface Buildings {
   update(cur: Int32Array, count: number, selected: number, time: number): number;
 }
 
-export function createBuildings(parent: Group, hf: Heightfield, models: Models | null): Buildings {
+/** Levels the ground under a footprint centred on (x, z); called for every building seen, repeats are cheap. */
+export type LevelGround = (x: number, z: number, half: number) => void;
+
+export function createBuildings(parent: Group, hf: Heightfield, models: Models | null, level: LevelGround = () => {}): Buildings {
   const material = new MeshLambertNodeMaterial({ flatShading: true });
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
   const addMesh = (geo: BufferGeometry, mat: MeshLambertNodeMaterial, capacity = MAX_PER_KIND): InstancedMesh => {
@@ -103,13 +107,14 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
     arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
   };
 
+  /** A patrolling officer, turned to `heading` and drawn at the units' size. */
   const writeTurned = (arr: Float32Array, slot: number, heading: number, x: number, y: number, z: number): void => {
     const o = slot * 16;
-    const s = Math.sin(heading);
-    const c = Math.cos(heading);
+    const s = Math.sin(heading) * UNIT_SCALE;
+    const c = Math.cos(heading) * UNIT_SCALE;
     arr.fill(0, o, o + 16);
     arr[o] = c; arr[o + 2] = -s;
-    arr[o + 5] = 1;
+    arr[o + 5] = UNIT_SCALE;
     arr[o + 8] = s; arr[o + 10] = c;
     arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
   };
@@ -217,9 +222,10 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
         if (!k || !mesh || used[kind]! >= MAX_PER_KIND) continue;
         const x = cur[o + ENT_X]! * inv;
         const z = cur[o + ENT_Y]! * inv;
-        // Sit on the lowest corner so the building never floats.
+        // Level the ground first (slopes would bury a field), then sit on the lowest corner so nothing floats.
         const half = k.size / 2;
-        const y = Math.min(hf.sample(x - half, z - half), hf.sample(x + half, z - half), hf.sample(x - half, z + half), hf.sample(x + half, z + half), hf.sample(x, z));
+        level(x, z, half);
+        const y =Math.min(hf.sample(x - half, z - half), hf.sample(x + half, z - half), hf.sample(x - half, z + half), hf.sample(x + half, z + half), hf.sample(x, z));
         const constructing = (flags & META_FLAG_CONSTRUCTING) !== 0;
         const hp = extraHpMilli(cur[o + ENT_EXTRA]!);
         // A fallen city centre (zero hit points, waiting for capture) sinks and darkens.

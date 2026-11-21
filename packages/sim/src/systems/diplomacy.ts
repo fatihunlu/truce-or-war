@@ -7,13 +7,30 @@
 import { ANSWER_REASONS, DIPLOMACY, PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { RELATION_ALLIANCE, RELATION_NEUTRAL, RELATION_WAR, RELATION_WIDTH, atWar, setRelation, type Sides } from '../sides.js';
-import type { World } from '../world.js';
+import { NO_TEAM, type World } from '../world.js';
 
 export const DIPLOMACY_CODES = [
   'ok', 'diplomacy.invalid', 'diplomacy.cooldown', 'diplomacy.pending', 'diplomacy.notAtWar', 'diplomacy.atWar', 'diplomacy.alreadyAllied',
-  'diplomacy.alreadyTrading', 'diplomacy.allied', 'diplomacy.alreadyAtWar', 'diplomacy.notAllied', 'diplomacy.notTrading',
+  'diplomacy.alreadyTrading', 'diplomacy.allied', 'diplomacy.alreadyAtWar', 'diplomacy.notAllied', 'diplomacy.notTrading', 'diplomacy.team', 'diplomacy.teams',
 ] as const;
 export type DiplomacyCode = (typeof DIPLOMACY_CODES)[number];
+
+/** Both sides belong to the same team (a fixed alliance for the whole match). */
+export function sameTeam(w: World, a: number, b: number): boolean {
+  return a !== b && a < w.playerCount && b < w.playerCount && w.teams[a] !== NO_TEAM && w.teams[a] === w.teams[b];
+}
+
+/** Allies teammates at the start of a team match, with a warm relation. */
+export function formTeams(w: World): void {
+  for (let a = 0; a < w.playerCount; a++) {
+    for (let b = a + 1; b < w.playerCount; b++) {
+      if (!sameTeam(w, a, b)) continue;
+      setRelation(w.sides, a, b, RELATION_ALLIANCE);
+      w.sides.relationScore[pair(a, b)] = DIPLOMACY.teamScore;
+      w.sides.relationScore[pair(b, a)] = DIPLOMACY.teamScore;
+    }
+  }
+}
 
 function pair(a: number, b: number): number {
   return a * RELATION_WIDTH + b;
@@ -67,6 +84,7 @@ function endTrade(sides: Sides, a: number, b: number): void {
 
 export function checkDeclareWar(w: World, from: number, to: number): DiplomacyCode {
   if (!validPair(w, from, to)) return 'diplomacy.invalid';
+  if (sameTeam(w, from, to)) return 'diplomacy.team';
   if (atWar(w.sides, from, to)) return 'diplomacy.alreadyAtWar';
   if (allied(w.sides, from, to)) return 'diplomacy.allied';
   // Only a recent change of state holds back a war: an offer of trade does not.
@@ -81,12 +99,15 @@ export function checkProposal(w: World, from: number, to: number, kind: Proposal
   const war = atWar(s, from, to);
   if (kind === 'peace') return war ? 'ok' : 'diplomacy.notAtWar';
   if (war) return 'diplomacy.atWar';
+  // In a team match alliances are the teams: no pacts across them.
+  if (kind === 'alliance' && w.teams[from] !== NO_TEAM && w.teams[to] !== NO_TEAM && !sameTeam(w, from, to)) return 'diplomacy.teams';
   if (kind === 'alliance') return allied(s, from, to) ? 'diplomacy.alreadyAllied' : 'ok';
   return trading(s, from, to) ? 'diplomacy.alreadyTrading' : 'ok';
 }
 
 export function checkBreakAlliance(w: World, from: number, to: number): DiplomacyCode {
   if (!validPair(w, from, to)) return 'diplomacy.invalid';
+  if (sameTeam(w, from, to)) return 'diplomacy.team';
   return allied(w.sides, from, to) ? 'ok' : 'diplomacy.notAllied';
 }
 

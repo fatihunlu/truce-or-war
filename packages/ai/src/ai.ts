@@ -123,13 +123,14 @@ export function withDifficulty(options: AiOptions, difficulty: DifficultyId): Ai
  * three against the player), and they go to war one after another, in the
  * given order, `WAR_STAGGER_TICKS` apart from `options.warAtTick`.
  */
-export function createOpponents(sides: readonly number[], playerCount: number, options: AiOptions = DEFAULT_AI, difficulty: DifficultyId = 'normal'): AiPlayer[] {
+export function createOpponents(sides: readonly number[], playerCount: number, options: AiOptions = DEFAULT_AI, difficulty: DifficultyId = 'normal', teams?: readonly number[]): AiPlayer[] {
+  const teammates = (p: number, q: number): boolean => teams !== undefined && teams[p] !== undefined && teams[p] === teams[q];
   return sides.map(
     (p, k) =>
       new AiPlayer(p, {
         ...withDifficulty(options, difficulty),
         warAtTick: options.warAtTick + k * WAR_STAGGER_TICKS,
-        enemies: Array.from({ length: playerCount }, (_, q) => q).filter((q) => q !== p),
+        enemies: Array.from({ length: playerCount }, (_, q) => q).filter((q) => q !== p && !teammates(p, q)),
       }),
   );
 }

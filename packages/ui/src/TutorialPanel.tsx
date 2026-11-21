@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 import { TUTORIAL_STEPS, citizensToSelect } from './tutorial.js';
+import { categoryOfTarget } from './build-facts.js';
 
 const HIGHLIGHT = 'tow-highlight';
 
@@ -9,6 +10,8 @@ const HIGHLIGHT = 'tow-highlight';
 function useHighlight(target: string | undefined): void {
   useEffect(() => {
     if (!target) return;
+    const tab = categoryOfTarget(target);
+    if (tab) gameStore.setState({ buildTab: tab });
     const mark = (): void => document.querySelector(`[data-testid="${target}"]`)?.classList.add(HIGHLIGHT);
     mark();
     const id = setInterval(mark, 400);

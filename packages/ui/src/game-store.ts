@@ -1,4 +1,5 @@
 import { createStore } from 'zustand/vanilla';
+import type { BuildingCategory } from '@truce-or-war/content';
 import { useStore } from 'zustand';
 import type { DigestMessage } from '@truce-or-war/protocol';
 
@@ -58,6 +59,8 @@ export interface GameUiState {
   readonly tutorial: boolean;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
+  /** Open tab of the build bar. */
+  readonly buildTab: BuildingCategory;
 }
 
 export const gameStore = createStore<GameUiState>(() => ({
@@ -68,13 +71,15 @@ export const gameStore = createStore<GameUiState>(() => ({
   modal: null,
   saves: [],
   saveNotice: null,
-  settings: { smartCitizens: true, edgePan: true, showStats: false, volume: 60 },
+  // Smart citizens start off (owner's choice, 2026-11-10): citizens wait for orders or a rally point.
+  settings: { smartCitizens: false, edgePan: true, showStats: false, volume: 60 },
   forceStats: false,
   paused: false,
   tutorial: false,
   loading: false,
   fatal: null,
   attackMove: false,
+  buildTab: 'economy',
 }));
 
 export function useGame<T>(selector: (s: GameUiState) => T): T {
@@ -82,11 +87,16 @@ export function useGame<T>(selector: (s: GameUiState) => T): T {
 }
 
 /** HUD actions the app wires up; the UI never talks to the Worker directly. */
+/** The menu's "let the seed decide" choice for an opponent's nation. */
+export const RANDOM_NATION = 'random';
+
 export interface HudActions {
   selectIdle?: (all: boolean) => void;
   startPlacing?: (building: number) => void;
   train?: (unit: number) => void;
   cancelTrain?: (index: number) => void;
+  /** Removes the selected building's rally point. */
+  clearRally?: () => void;
   setSmartCitizens?: (enabled: boolean) => void;
   research?: (tech: number) => void;
   cancelResearch?: () => void;
@@ -104,7 +114,8 @@ export interface HudActions {
   upgradePolice?: () => void;
   saveGame?: () => void;
   sound?: (id: SoundId) => void;
-  startGame?: (nation: string, difficulty: string) => void;
+  /** `opponents`: nation id per other side in side order, or RANDOM_NATION. */
+  startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[]) => void;
   startTutorial?: () => void;
   mainMenu?: () => void;
   togglePause?: () => void;

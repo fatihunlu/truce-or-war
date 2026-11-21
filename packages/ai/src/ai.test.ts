@@ -39,7 +39,9 @@ describe('scripted opponent', () => {
   it('declares no war before its war time, and chooses one when strong enough', () => {
     const early = run(1, 3, { warAtTick: 4 * MIN });
     expect(early.log.some((l) => l.endsWith('declareWar'))).toBe(false);
-    const { w, log } = run(1, 12, { warAtTick: 4 * MIN });
+    // Seed 2 pairs two Germanies with a Russia: one side is clearly stronger by minute 12. Whether a war
+    // is chosen depends on the balance of power, so an even seed may stay at peace (that is by design).
+    const { w, log } = run(2, 12, { warAtTick: 4 * MIN });
     expect(log.some((l) => l.endsWith('declareWar'))).toBe(true);
     for (const p of [1, 2, 3]) for (const q of [1, 2, 3]) if (q !== p) expect(atWar(w.sides, p, q)).toBe(false);
   }, 60_000);
@@ -48,6 +50,11 @@ describe('scripted opponent', () => {
     const ais = createOpponents([1, 2, 3], 4, { ...DEFAULT_AI, warAtTick: MIN });
     expect(ais.map((a) => a.options.warAtTick)).toEqual([MIN, MIN + WAR_STAGGER_TICKS, MIN + 2 * WAR_STAGGER_TICKS]);
     expect(ais.map((a) => a.options.enemies)).toEqual([[0, 2, 3], [0, 1, 3], [0, 1, 2]]);
+  });
+
+  it('never picks a teammate as an enemy', () => {
+    const ais = createOpponents([1, 2, 3], 4, DEFAULT_AI, 'normal', [0, 0, 1, 1]);
+    expect(ais.map((a) => a.options.enemies)).toEqual([[2, 3], [0, 1], [0, 1]]);
   });
 
   it('builds a Culture Center with artists and a Police Station', () => {

@@ -8,10 +8,10 @@
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
-import { NATIONS } from '@truce-or-war/content';
+import { NATIONS, matchFormat } from '@truce-or-war/content';
 import { ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, TICK_MS, extraAttacking, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { Minimap, RANDOM_NATION, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
@@ -38,11 +38,15 @@ const flags = {
   // Scripted opponents run unless benchmarking or turned off with ?noai.
   opponents: !params.has('noai') && benchS === 0,
   nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
+  /** Opponents' nations by side (1..); an unknown id, 'random' or a missing entry leaves that side to the seed. */
+  opponentNations: params.get('ai')?.split(',').map((id) => NATIONS.findIndex((n) => n.id === id)),
   // In the guided match nobody may choose war.
   warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
   scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
   tutorial: params.has('tutorial'),
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
+  /** Sides and teams; an unknown or missing id means the default four-side free-for-all. */
+  format: matchFormat(params.get('format')),
 };
 
 /** Started from the menu; other URLs are tests, benchmarks and links with flags. */
@@ -94,9 +98,10 @@ function showMenu(uiRoot: HTMLElement): void {
   const error = params.get('saveError');
   if (error && SAVE_ERRORS.includes(error)) gameStore.setState({ saveNotice: error });
   wireSaves();
-  hudActions.startGame = (nation, difficulty) => {
+  hudActions.startGame = (nation, difficulty, format, opponents) => {
     const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
-    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(nation)}&difficulty=${encodeURIComponent(difficulty)}&seed=${seed}`);
+    const ai = opponents.some((id) => id !== RANDOM_NATION) ? `&ai=${opponents.map(encodeURIComponent).join(',')}` : '';
+    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(nation)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}${ai}&seed=${seed}`);
   };
   hudActions.startTutorial = () => location.assign(`${location.pathname}?play&tutorial&difficulty=easy&seed=3`);
   mountMenu(uiRoot);
@@ -134,6 +139,9 @@ async function start(): Promise<void> {
   let pendingFog: Uint8Array | null = null;
   let lastFog: Uint8Array | null = null;
   let pendingTerritory: Uint8Array | null = null;
+  let nationsKey = '';
+  /** Nation per side from the latest digest, applied to the view on the next frame (the view may not exist yet). */
+  let pendingNations: number[] | null = null;
   let curAt = 0;
   // Set by the build-placement controller; a holder object so callbacks see later assignments.
   const placement: { listener: ((id: number, code: string) => void) | null } = { listener: null };
@@ -167,9 +175,15 @@ async function start(): Promise<void> {
         case 'territory':
           pendingTerritory = msg.owners;
           return;
-        case 'digest':
+        case 'digest': {
           gameStore.setState({ economy: msg });
+          const key = msg.sides.map((x) => x.nation).join(',');
+          if (key !== nationsKey) {
+            nationsKey = key;
+            pendingNations = msg.sides.map((x) => x.nation);
+          }
           return;
+        }
         case 'placement':
           placement.listener?.(msg.id, msg.code);
           return;
@@ -203,7 +217,7 @@ async function start(): Promise<void> {
       return;
     }
     send({ type: 'load', save, revealMap: flags.reveal });
-  } else send({ type: 'start', autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
+  } else send({ type: 'start', autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, players: flags.format.players, ...(flags.opponentNations ? { nations: [flags.nation, ...flags.opponentNations] } : {}), ...(flags.format.teams ? { teams: flags.format.teams } : {}), ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
   // A missing model file falls back to plain shapes rather than stopping the game.
@@ -241,6 +255,9 @@ async function start(): Promise<void> {
   hudActions.cancelTrain = (index) => {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelTrain', units: [], building: input.selectedBuilding, index });
   };
+  hudActions.clearRally = () => {
+    if (input.selectedBuilding !== 0) command({ kind: 'setRally', units: [], building: input.selectedBuilding, x: 0, y: 0, target: 0 });
+  };
   hudActions.setSmartCitizens = (enabled) => command({ kind: 'setSmartCitizens', units: [], enabled });
   hudActions.research = (tech) => {
     const library = gameStore.getState().economy?.research.library ?? 0;
@@ -277,7 +294,7 @@ async function start(): Promise<void> {
   const applySettings = (): void => view.setEdgePan(gameStore.getState().settings.edgePan);
   applySettings();
   gameStore.subscribe(applySettings);
-  // A new match starts with smart citizens on; a loaded one has whatever it was saved with.
+  // The simulation starts every side with smart citizens on: send the player's setting (off by default) as a command.
   if (loadId || !gameStore.getState().settings.smartCitizens) command({ kind: 'setSmartCitizens', units: [], enabled: gameStore.getState().settings.smartCitizens });
   storeSave = (auto, save) => {
     writeSave(auto ? AUTOSAVE_ID : `manual-${Date.now()}`, auto, save).then(
@@ -319,6 +336,13 @@ async function start(): Promise<void> {
       send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
       pendingFog = null;
     }
+    if (pendingNations) {
+      view.setNations(pendingNations);
+      pendingNations = null;
+    }
+    // The selected building's rally flag, from the latest digest.
+    const inspected = gameStore.getState().economy?.inspected;
+    view.setRally(inspected && inspected.handle === input.selectedBuilding ? inspected.rally : null);
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
     drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
     if (now - combatSoundAt >= COMBAT_SOUND_MS) {

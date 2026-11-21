@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
 import { updateSettings } from './settings.js';
+import { MenuGlyph } from './menu-icons.js';
 
 const TICKS_PER_SECOND = 20;
 
@@ -12,16 +13,16 @@ function matchTime(tick: number): string {
 
 function SaveRow({ save }: { save: SaveSummary }) {
   return (
-    <div className="tow-row tow-save" data-testid={`save-${save.id}`}>
-      <span>
-        <span className="tow-build-name">{save.auto ? t('save.autosave') : t('save.manual')}</span>
+    <div className="tow-save" data-testid={`save-${save.id}`}>
+      <MenuGlyph id="scroll" className="tow-icon tow-save-icon" />
+      <span className="tow-save-text">
+        <span className="tow-save-name">{save.auto ? t('save.autosave') : t('save.manual')}</span>
         <span className="tow-hint">
-          {' '}
           {t('save.detail', { time: matchTime(save.tick), date: new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(save.savedAt) })}
         </span>
       </span>
-      <span className="tow-buttons">
-        <button type="button" data-testid={`load-${save.id}`} onClick={() => hudActions.loadGame?.(save.id)}>
+      <span className="tow-save-buttons">
+        <button type="button" className="tow-primary-sm" data-testid={`load-${save.id}`} onClick={() => hudActions.loadGame?.(save.id)}>
           {t('save.load')}
         </button>
         <button type="button" className="tow-danger" data-testid={`delete-${save.id}`} onClick={() => hudActions.deleteSave?.(save.id)}>
@@ -42,7 +43,7 @@ export function SavesList() {
   return (
     <>
       {notice && <div className={notice === 'save.saved' ? 'tow-ok' : 'tow-short'} data-testid="save-notice">{t(notice)}</div>}
-      {saves.length === 0 && <div className="tow-hint">{t('save.none')}</div>}
+      {saves.length === 0 && <div className="tow-save-empty">{t('save.none')}</div>}
       {saves.map((s) => (
         <SaveRow key={s.id} save={s} />
       ))}
@@ -55,9 +56,14 @@ type BooleanSetting = { [K in keyof GameSettings]: GameSettings[K] extends boole
 function Toggle({ id, label, hint, setting, onChange }: { id: string; label: string; hint: string; setting: BooleanSetting; onChange?: (on: boolean) => void }) {
   const on = useGame((s) => s.settings[setting]);
   return (
-    <label className="tow-toggle" title={hint}>
+    <label className="tow-toggle">
+      <span className="tow-toggle-text">
+        <span>{label}</span>
+        <span className="tow-hint">{hint}</span>
+      </span>
       <input
         type="checkbox"
+        className="tow-switch"
         data-testid={id}
         checked={on}
         onChange={(ev) => {
@@ -65,7 +71,6 @@ function Toggle({ id, label, hint, setting, onChange }: { id: string; label: str
           onChange?.(ev.target.checked);
         }}
       />
-      {label}
     </label>
   );
 }
@@ -74,9 +79,23 @@ export function SettingsSection() {
   const volume = useGame((s) => s.settings.volume);
   return (
     <div className="tow-settings" data-testid="settings">
-      <label className="tow-menu-field" title={t('settings.volumeHint')}>
-        {t('settings.volume')}
-        <input type="range" min={0} max={100} step={5} data-testid="setting-volume" value={volume} onChange={(ev) => updateSettings({ volume: Number(ev.target.value) })} />
+      <label className="tow-volume" title={t('settings.volumeHint')}>
+        <span className="tow-volume-head">
+          <MenuGlyph id="speaker" className="tow-icon tow-volume-icon" />
+          <span>{t('settings.volume')}</span>
+          <span className="tow-volume-value">{t('settings.volumeValue', { value: formatNumber(volume) })}</span>
+        </span>
+        <input
+          type="range"
+          className="tow-slider"
+          min={0}
+          max={100}
+          step={5}
+          data-testid="setting-volume"
+          value={volume}
+          style={{ ['--tow-fill' as string]: `${volume}%` }}
+          onChange={(ev) => updateSettings({ volume: Number(ev.target.value) })}
+        />
       </label>
       <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
       <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />

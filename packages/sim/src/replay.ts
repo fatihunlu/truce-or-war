@@ -14,6 +14,7 @@ import { setupBases, setupTutorial, setupUnrestScenario, spawnStartingUnits } fr
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
+import { formTeams } from './systems/diplomacy.js';
 
 /**
  * Creates the standard match world: generated map, a capital and starting
@@ -21,7 +22,8 @@ import { createWorld, type World } from './world.js';
  * normal games). `sides` lists every starting unit per side.
  */
 export function createMatch(setup: MatchSetup): { world: World; sides: number[][] } {
-  const world = createWorld({ seed: setup.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: setup.playerCount, mapGen: MAP_GEN });
+  const world = createWorld({ seed: setup.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: setup.playerCount, mapGen: MAP_GEN, ...(setup.teams ? { teams: setup.teams } : {}) });
+  formTeams(world);
   matchNations(setup).forEach((n, p) => (world.sides.nation[p] = n));
   setup.difficulties?.forEach((d, p) => (world.sides.incomeMilli[p] = DIFFICULTIES[d].incomeMilli));
   const bases = setupBases(world);
@@ -31,9 +33,11 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 
-/** Nation per side: side 0 as chosen, the others derived from the seed. */
+/** Nation per side: as chosen on the menu where given, side 0 else as `playerNation`, the rest derived from the seed. */
 export function matchNations(setup: MatchSetup): number[] {
   return Array.from({ length: setup.playerCount }, (_, p) => {
+    const chosen = setup.nations?.[p];
+    if (chosen !== undefined && Number.isInteger(chosen) && chosen >= 0 && chosen < NATIONS.length) return chosen;
     if (p === 0) return Math.min(Math.max(setup.playerNation ?? 0, 0), NATIONS.length - 1);
     // Integer mix of seed and side (no RNG stream, so the map is unaffected).
     let h = Math.imul((setup.seed >>> 0) ^ Math.imul(p + 1, 0x9e3779b1), 0x85ebca6b);

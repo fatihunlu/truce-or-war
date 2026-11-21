@@ -9,6 +9,7 @@ import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.j
 import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { BATCH, NATIONS } from './nations.js';
+import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
 import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 import { POLICE, STABILITY } from './stability.js';
@@ -44,10 +45,22 @@ export const UnitKindSchema = z.object({
   matchInfantryMilli: posInt.max(1000).optional(),
 });
 
+const color = z.string().regex(/^#[0-9a-f]{6}$/, 'flag colours are #rrggbb');
+const FlagLayerSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('field'), color }),
+  z.object({ kind: z.literal('hstripes'), colors: z.array(color).min(2).max(13) }),
+  z.object({ kind: z.literal('vstripes'), colors: z.array(color).min(2).max(13) }),
+  z.object({ kind: z.literal('rect'), color, x: z.number().min(0), y: z.number().min(0), w: z.number().positive(), h: z.number().positive() }),
+  z.object({ kind: z.literal('disc'), color, cx: z.number(), cy: z.number(), r: z.number().positive() }),
+  z.object({ kind: z.literal('star'), color, cx: z.number(), cy: z.number(), r: z.number().positive(), turn: z.number() }),
+]);
+
 export const NationSchema = z.object({
   id,
   nameKey: translationKey,
   batch: z.record(id, z.array(z.number().int().min(1).max(3)).length(AGES.length)),
+  /** The first layer must cover the whole flag. */
+  flag: z.array(FlagLayerSchema).min(1).refine((f) => f[0]!.kind !== 'rect' && f[0]!.kind !== 'disc' && f[0]!.kind !== 'star', 'a flag starts with a field or stripes'),
 });
 
 export const CombatSchema = z.object({
@@ -254,6 +267,12 @@ export function validateContent(): void {
   if (MAP_GEN.starts < TEAM_COUNT) throw new Error('content: fewer map starts than sides');
   MovementSchema.parse(MOVEMENT);
   posInt.parse(FOG_INTERVAL_TICKS);
+  uniqueIds(MATCH_FORMATS, 'match format');
+  for (const f of MATCH_FORMATS) {
+    if (f.players < 2 || f.players > MAP_GEN.starts) throw new Error(`content: format "${f.id}" needs ${f.players} starts`);
+    if (f.teams && (f.teams.length !== f.players || new Set(f.teams).size < 2)) throw new Error(`content: format "${f.id}" has bad teams`);
+  }
+  if (!MATCH_FORMATS.some((f) => f.id === DEFAULT_FORMAT)) throw new Error('content: default match format missing');
 
   z.array(BuildingKindSchema).min(1).max(255).parse(BUILDING_KINDS);
   uniqueIds(BUILDING_KINDS, 'building kind');
@@ -327,5 +346,6 @@ export function contentTranslationKeys(): string[] {
     ...RESEARCH_FIELDS.map(fieldNameKey),
     ...NATIONS.map((n) => n.nameKey),
     ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
+    ...MATCH_FORMATS.flatMap((f) => [f.nameKey, f.descKey]),
   ];
 }
