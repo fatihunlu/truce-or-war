@@ -11,9 +11,10 @@ import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
   WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
-import { UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
+import type { Models } from './models.js';
 import type { Heightfield } from './terrain.js';
 
 /** Geometry per content kind index (order matches UNIT_KINDS). Base sits at y = 0. */
@@ -34,6 +35,22 @@ function kindGeometries(): BufferGeometry[] {
   ];
 }
 
+interface KindMeshes {
+  readonly body: InstancedMesh;
+  readonly team: InstancedMesh | null;
+  /** The mesh that takes the side's colour, if any. */
+  readonly tint: InstancedMesh | null;
+  readonly height: number;
+}
+
+function newMesh(g: BufferGeometry, material: MeshLambertNodeMaterial, capacity: number, parent: Group): InstancedMesh {
+  const m = new InstancedMesh(g, material, capacity);
+  m.count = 0;
+  m.frustumCulled = false; // Instances move; a static bounding sphere would cull wrongly.
+  parent.add(m);
+  return m;
+}
+
 export interface Units {
   /** Rebuilds instances; returns the number drawn. `alpha` in [0, 1] blends prev to cur. */
   update(prev: Int32Array, prevCount: number, cur: Int32Array, curCount: number, alpha: number, selected: ReadonlySet<number>, time: number): number;
@@ -42,6 +59,17 @@ export interface Units {
 const TAU = Math.PI * 2;
 /** Approximate unit height in tiles (health bars and crests sit above it). */
 const UNIT_HEIGHT = 1.0;
+/** Every unit is drawn at this size, so people look right next to a 2x2 field. */
+export const UNIT_SCALE = 0.8;
+const RING_SCALE = 0.85;
+/** Farmers are drawn inside the field (the simulation keeps them on its edge): the furrows they walk, from the field's centre. */
+const FARM = BUILDING_KINDS.findIndex((b) => b.id === 'farm');
+const FURROWS = [-0.46, 0.46, 0];
+/** How far along the furrow they walk each way, and how fast they step into the field (per second). */
+const FURROW_REACH = 0.62;
+const FARM_BLEND_RATE = 1.5;
+/** A working farmer within this many tiles (each axis) of a field's centre works that field. */
+const FARM_REACH = 1.9;
 /** Soldiers grow a little with each age. */
 const AGE_SCALE = 0.06;
 /** Crest colour per age: none, bronze, iron, steel. */
@@ -93,18 +121,22 @@ function workPose(work: number, time: number, phase: number, out: Pose): Pose {
   return out;
 }
 
-export function createUnits(parent: Group, capacity: number, hf: Heightfield): Units {
+export function createUnits(parent: Group, capacity: number, hf: Heightfield, models: Models | null): Units {
   const material = new MeshLambertNodeMaterial({ flatShading: true });
-  const meshes = kindGeometries().map((g) => {
-    const m = new InstancedMesh(g, material, capacity);
-    m.count = 0;
-    m.frustumCulled = false; // Instances move; a static bounding sphere would cull wrongly.
-    parent.add(m);
-    return m;
+  const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
+  const meshes = kindGeometries().map((g, k): KindMeshes => {
+    const model = models?.get(`unit:${UNIT_KINDS[k]?.id ?? ''}`);
+    if (!model) {
+      const body = newMesh(g, material, capacity, parent);
+      return { body, team: null, tint: body, height: UNIT_HEIGHT };
+    }
+    const body = newMesh(model.body, modelMaterial, capacity, parent);
+    const team = model.team ? newMesh(model.team, modelMaterial, capacity, parent) : null;
+    return { body, team, tint: team, height: model.height };
   });
   const colors = TEAM_COLORS.map((hex) => new Color(hex));
   // Ensure instanceColor exists before writing raw arrays.
-  for (const m of meshes) m.setColorAt(0, colors[0]!);
+  for (const m of meshes) m.tint?.setColorAt(0, colors[0]!);
 
   // Selection rings, flat on the ground under selected units.
   const ringMat = new MeshLambertNodeMaterial({ color: 0xf4f1d0, emissive: 0x403c20 });
@@ -129,10 +161,65 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
   const used = new Int32Array(meshes.length);
   const inv = 1 / FX_ONE;
   const pose: Pose = { tilt: 0, bob: 0, side: 0, turn: 0 };
+  // Farms seen this frame (centres) and the farmers at each, sorted by handle so each keeps its furrow.
+  const farmX: number[] = [];
+  const farmZ: number[] = [];
+  const farmers = new Map<number, number[]>();
+  const farmOf = new Map<number, number>();
+  /** Per farmer: 0 at its simulated spot on the field's edge, 1 inside the field. */
+  const blend = new Map<number, number>();
+  let lastTime = 0;
+
+  /** Finds the field each working farmer works, from the snapshot. */
+  const collectFarms = (cur: Int32Array, count: number): void => {
+    farmX.length = 0;
+    farmZ.length = 0;
+    farmers.clear();
+    farmOf.clear();
+    for (let i = 0; i < count; i++) {
+      const o = i * ENT_STRIDE;
+      if (cur[o + ENT_HANDLE] === 0) continue;
+      const meta = cur[o + ENT_META]!;
+      const flags = meta >>> META_FLAG_SHIFT;
+      if ((flags & META_FLAG_BUILDING) !== 0 && metaKind(meta) === FARM) {
+        farmX.push(cur[o + ENT_X]! * inv);
+        farmZ.push(cur[o + ENT_Y]! * inv);
+      }
+    }
+    if (farmX.length === 0) return;
+    for (let i = 0; i < count; i++) {
+      const o = i * ENT_STRIDE;
+      const h = cur[o + ENT_HANDLE]!;
+      const meta = cur[o + ENT_META]!;
+      const flags = meta >>> META_FLAG_SHIFT;
+      if (h === 0 || (flags & META_FLAG_BUILDING) !== 0 || (flags & META_FLAG_WORKING) === 0 || metaWork(meta) !== WORK_FARM) continue;
+      const x = cur[o + ENT_X]! * inv;
+      const z = cur[o + ENT_Y]! * inv;
+      let best = -1;
+      let bestD = Infinity;
+      for (let f = 0; f < farmX.length; f++) {
+        const d = Math.max(Math.abs(farmX[f]! - x), Math.abs(farmZ[f]! - z));
+        if (d <= FARM_REACH && d < bestD) {
+          best = f;
+          bestD = d;
+        }
+      }
+      if (best < 0) continue;
+      farmOf.set(h, best);
+      const list = farmers.get(best);
+      if (list) list.push(h);
+      else farmers.set(best, [h]);
+    }
+    for (const list of farmers.values()) list.sort((a, b) => a - b);
+  };
 
   return {
     update(prev, prevCount, cur, curCount, alpha, selected, time) {
       used.fill(0);
+      const dt = Math.min(0.1, Math.max(0, time - lastTime));
+      lastTime = time;
+      collectFarms(cur, curCount);
+      for (const h of blend.keys()) if (!farmOf.has(h)) blend.delete(h);
       let drawn = 0;
       let ringCount = 0;
       let crestCount = 0;
@@ -145,8 +232,9 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         const meta = cur[o + ENT_META]!;
         if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue; // buildings.ts draws buildings; workers inside are hidden
         const k = metaKind(meta);
-        const mesh = meshes[k];
-        if (!mesh) continue;
+        const part = meshes[k];
+        if (!part) continue;
+        const mesh = part.body;
         const cx = cur[o + ENT_X]!;
         const cz = cur[o + ENT_Y]!;
         let px = cx;
@@ -165,7 +253,23 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         let tilt = 0;
         let bob = 0;
         let turn = 0;
-        if (((meta >>> META_FLAG_SHIFT) & META_FLAG_WORKING) !== 0) {
+        let lift = 0;
+        const field = farmOf.get(h);
+        if (field !== undefined) {
+          // Step into the field and walk a furrow, bent over the crop.
+          const slot = farmers.get(field)!.indexOf(h);
+          const phase = (h % 97) * 0.37;
+          const fx = farmX[field]! + FURROWS[slot % FURROWS.length]!;
+          const fz = farmZ[field]! + FURROW_REACH * Math.sin(time * 0.5 + phase);
+          const b = Math.min(1, (blend.get(h) ?? 0) + dt * FARM_BLEND_RATE);
+          blend.set(h, b);
+          x += (fx - x) * b;
+          z += (fz - z) * b;
+          if (b > 0.5) heading[i] = Math.cos(time * 0.5 + phase) >= 0 ? 0 : Math.PI;
+          tilt = 0.22;
+          bob = 0.03 * Math.abs(Math.sin(time * 1.6 * TAU + phase));
+          lift = 0.06 * b; // on the field's soil
+        } else if (((meta >>> META_FLAG_SHIFT) & META_FLAG_WORKING) !== 0) {
           // Face the work: snapshot facing is 0 along +x; heading is measured from +z.
           heading[i] = Math.PI / 2 - metaFacing(meta);
           const p = workPose(metaWork(meta), time, (h % 97) * 0.37, pose);
@@ -186,7 +290,7 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
           z += Math.cos(heading[i]!) * 0.15 * lunge;
         }
         const age = extraAge(extra);
-        const scale = military[k] ? 1 + age * AGE_SCALE : 1;
+        const scale = (military[k] ? 1 + age * AGE_SCALE : 1) * UNIT_SCALE;
         const s = Math.sin(heading[i]! + turn);
         const co = Math.cos(heading[i]! + turn);
         const st = Math.sin(tilt);
@@ -198,9 +302,10 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         e[m] = co * scale; e[m + 1] = 0; e[m + 2] = -s * scale; e[m + 3] = 0;
         e[m + 4] = s * st * scale; e[m + 5] = ct * scale; e[m + 6] = co * st * scale; e[m + 7] = 0;
         e[m + 8] = s * ct * scale; e[m + 9] = -st * scale; e[m + 10] = co * ct * scale; e[m + 11] = 0;
-        const y = hf.sample(x, z) + bob;
+        const y = hf.sample(x, z) + bob + lift;
         e[m + 12] = x; e[m + 13] = y; e[m + 14] = z; e[m + 15] = 1;
-        const top = y + UNIT_HEIGHT * scale;
+        if (part.team) (part.team.instanceMatrix.array as Float32Array).set(e.subarray(m, m + 16), m);
+        const top = y + part.height * scale;
         if (military[k] && age > 0) {
           const ce = crests.instanceMatrix.array as Float32Array;
           const q = crestCount * 16;
@@ -218,20 +323,25 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield): U
         if (selected.has(h)) {
           const r = ringCount++ * 16;
           re.fill(0, r, r + 16);
-          re[r] = 1; re[r + 5] = 1; re[r + 10] = 1;
+          re[r] = RING_SCALE; re[r + 5] = 1; re[r + 10] = RING_SCALE;
           re[r + 12] = x; re[r + 13] = y + 0.06; re[r + 14] = z; re[r + 15] = 1;
         }
         const col = colors[metaOwner(meta) % colors.length]!;
-        const ca = mesh.instanceColor!.array as Float32Array;
-        ca[slot * 3] = col.r;
-        ca[slot * 3 + 1] = col.g;
-        ca[slot * 3 + 2] = col.b;
+        if (part.tint) {
+          const ca = part.tint.instanceColor!.array as Float32Array;
+          ca[slot * 3] = col.r;
+          ca[slot * 3 + 1] = col.g;
+          ca[slot * 3 + 2] = col.b;
+        }
         drawn++;
       }
-      meshes.forEach((m, k) => {
-        m.count = used[k]!;
-        m.instanceMatrix.needsUpdate = true;
-        m.instanceColor!.needsUpdate = true;
+      meshes.forEach((p, k) => {
+        for (const m of [p.body, p.team]) {
+          if (!m) continue;
+          m.count = used[k]!;
+          m.instanceMatrix.needsUpdate = true;
+          if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        }
       });
       rings.count = ringCount;
       rings.instanceMatrix.needsUpdate = true;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDING_KINDS, ECONOMY, UNIT_KINDS, resourceIndex, unitKindIndex } from '@truce-or-war/content';
-import { C_CAPITAL } from '../ecs/columns.js';
+import { C_CAPITAL, C_UNIT } from '../ecs/columns.js';
 import { slotOf } from '../ecs/entities.js';
-import { submitCommand } from '../commands.js';
+import { decodeCommand, encodeCommand, submitCommand } from '../commands.js';
 import { fxFromInt } from '../math/fixed.js';
 import { MILLI, RELATION_WAR, setRelation, stockOf } from '../sides.js';
 import { ENT_META, ENT_STRIDE, metaInside } from '@truce-or-war/protocol';
@@ -97,6 +97,19 @@ describe('workers inside buildings', () => {
   it('lists the workers of a building for the panel', () => {
     const { w, centre, artist } = inside();
     expect(buildDigest(w, 0, centre).inspected!.workerHandles).toEqual([artist]);
+  });
+
+  it('counts workers and work places per resource and per city building kind', () => {
+    const { w, farm, capital } = farmWithWorkers(1);
+    spawnBuilding(w, 0, FARM, 28, 20, { complete: true, city: capital });
+    spawnBuilding(w, 0, FARM, 28, 24, { complete: false, city: capital }); // unfinished: no places yet
+    const slots = BUILDING_KINDS[FARM]!.workers!.max;
+    const d = buildDigest(w, 0, capital);
+    expect(d.jobs[FOOD]).toEqual({ workers: 1, slots: 2 * slots });
+    expect(d.jobs[WEALTH]).toEqual({ workers: 0, slots: 0 });
+    expect(d.inspected!.cityBuildings.find((r) => r.kind === FARM)).toEqual({ kind: FARM, count: 3, workers: 1, slots: 2 * slots });
+    expect(buildDigest(w, 1, 0).jobs[FOOD]).toEqual({ workers: 0, slots: 0 });
+    expect(farm).toBeGreaterThan(0);
   });
 
   it('shelters workers in the University too', () => {
@@ -213,6 +226,20 @@ describe('training and population', () => {
     expect(popUsed(w, 0)).toBe(2);
   });
 
+  it('lists every queued production of the side in the digest, front entries with progress', () => {
+    const { w, capital } = base();
+    submitCommand(w, 0, { kind: 'train', units: [], building: capital, unit: CITIZEN, count: 2 });
+    stepN(w, 3);
+    const d = buildDigest(w, 0, 0);
+    expect(d.production.map((p) => [p.unit, p.batch, p.building])).toEqual([[CITIZEN, 1, capital], [CITIZEN, 1, capital]]);
+    expect(d.production[1]!.progressMilli).toBe(0);
+    stepN(w, Math.floor(UNIT_KINDS[CITIZEN]!.trainTicks / 2));
+    const half = buildDigest(w, 0, 0).production[0]!.progressMilli;
+    expect(half).toBeGreaterThan(300);
+    expect(half).toBeLessThan(700);
+    expect(buildDigest(w, 1, 0).production).toEqual([]);
+  });
+
   it('enforces queue length, population cap and trainable kinds', () => {
     const { w, capital } = base();
     for (let r = 0; r < 6; r++) w.sides.stock[r] = 100000 * MILLI;
@@ -250,6 +277,93 @@ describe('training and population', () => {
     stepN(w, 900);
     stepN(r, 900);
     expect(hashState(r)).toBe(hashState(w));
+  });
+});
+
+describe('rally points', () => {
+  /** A capital with plenty of stock, smart citizens off, and the handles of units it trains. */
+  function trainer() {
+    const { w, capital } = base();
+    w.sides.smartCitizens[0] = 0;
+    for (let r = 0; r < 6; r++) w.sides.stock[r] = 100000 * MILLI;
+    const before = new Set<number>();
+    for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1) before.add(s);
+    const trained = (): number[] => {
+      const out: number[] = [];
+      for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && !before.has(s) && (w.cols.mask[s]! & C_UNIT) !== 0) out.push(s);
+      return out;
+    };
+    return { w, capital, trained };
+  }
+  const at = (w: World, s: number): [number, number] => [w.cols.posX[s]! >> 16, w.cols.posY[s]! >> 16];
+
+  it('sends trained units to the rally point', () => {
+    const { w, capital, trained } = trainer();
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: capital, x: fxFromInt(34) + 32768, y: fxFromInt(30) + 32768, target: 0 });
+    submitCommand(w, 0, { kind: 'train', units: [], building: capital, unit: SCOUT, count: 1 });
+    stepN(w, 1500);
+    const [s] = trained();
+    expect(s).toBeDefined();
+    const [x, y] = at(w, s!);
+    expect(Math.abs(x - 34) + Math.abs(y - 30)).toBeLessThanOrEqual(2);
+  });
+
+  it('puts trained citizens to work at a rally building, and sends the rest to its spot when it is full', () => {
+    const { w, capital, trained } = trainer();
+    const farm = spawnBuilding(w, 0, FARM, 26, 19, { complete: true, city: capital });
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: capital, x: fxFromInt(27), y: fxFromInt(20), target: farm });
+    const places = BUILDING_KINDS[FARM]!.workers!.max;
+    submitCommand(w, 0, { kind: 'train', units: [], building: capital, unit: CITIZEN, count: places + 1 });
+    stepN(w, 4000);
+    const citizens = trained();
+    expect(citizens).toHaveLength(places + 1);
+    expect(citizens.filter((s) => w.cols.task[s] === TASK_GATHER && w.cols.taskTarget[s] === farm)).toHaveLength(places);
+    const extra = citizens.find((s) => w.cols.task[s] !== TASK_GATHER)!;
+    const [x, y] = at(w, extra);
+    expect(Math.abs(x - 27) + Math.abs(y - 20)).toBeLessThanOrEqual(3);
+  });
+
+  it('keeps units by the building without a rally point, and clears it on request', () => {
+    const { w, capital, trained } = trainer();
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: capital, x: fxFromInt(40), y: fxFromInt(40), target: 0 });
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: capital, x: 0, y: 0, target: 0 });
+    submitCommand(w, 0, { kind: 'train', units: [], building: capital, unit: CITIZEN, count: 1 });
+    stepN(w, 800);
+    const [s] = trained();
+    const [x, y] = at(w, s!);
+    expect(Math.abs(x - 20) + Math.abs(y - 21)).toBeLessThanOrEqual(4);
+    expect(buildDigest(w, 0, capital).inspected!.rally).toBeNull();
+  });
+
+  it('accepts rally points only on own training buildings, and reports them to the owner', () => {
+    const { w, capital } = trainer();
+    const farm = spawnBuilding(w, 0, FARM, 26, 19, { complete: true, city: capital });
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: farm, x: fxFromInt(30), y: fxFromInt(30), target: 0 });
+    submitCommand(w, 1, { kind: 'setRally', units: [], building: capital, x: fxFromInt(30), y: fxFromInt(30), target: 0 });
+    stepN(w, 3);
+    expect(w.cols.rallyX[slotOf(farm)]).toBe(0);
+    expect(w.cols.rallyX[slotOf(capital)]).toBe(0);
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: capital, x: fxFromInt(30), y: fxFromInt(31), target: farm });
+    stepN(w, 3);
+    const d = buildDigest(w, 0, capital).inspected!;
+    expect(d.rallyable).toBe(true);
+    expect(d.rally).toMatchObject({ x: fxFromInt(30), y: fxFromInt(31), target: farm });
+    expect(buildDigest(w, 0, farm).inspected!.rallyable).toBe(false);
+    expect(buildDigest(w, 1, capital).inspected!.rally).toBeNull();
+  });
+
+  it('keeps rally points in the hash, snapshots and replays', () => {
+    const { w, capital } = trainer();
+    const plain = hashState(w);
+    submitCommand(w, 0, { kind: 'setRally', units: [], building: capital, x: fxFromInt(30), y: fxFromInt(31), target: 0 });
+    stepN(w, 3);
+    expect(hashState(w)).not.toBe(plain);
+    const r = restoreWorld(snapshotWorld(w));
+    expect(r.cols.rallyY[slotOf(capital)]).toBe(fxFromInt(31));
+    const out: number[] = [];
+    const cmd = { kind: 'setRally' as const, units: [], building: capital, x: 5, y: 6, target: 7 };
+    encodeCommand(cmd, out);
+    expect(decodeCommand(out, 0)).toEqual([cmd, out.length]);
   });
 });
 

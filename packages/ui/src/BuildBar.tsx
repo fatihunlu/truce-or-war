@@ -1,0 +1,86 @@
+/**
+ * The build bar: a dock along the bottom of the screen with one tab per building category,
+ * icon tiles for the buildings in the open tab, and a detail tooltip on hover or focus.
+ */
+import { BUILDING_KINDS } from '@truce-or-war/content';
+import type { BuildOption, DigestMessage } from '@truce-or-war/protocol';
+import { formatNumber, t } from './i18n/index.js';
+import { gameStore, hudActions, useGame } from './game-store.js';
+import { BuildingIcon } from './icons.js';
+import { BUILD_CATEGORIES, buildingFacts, descriptionKey, kindsInCategory } from './build-facts.js';
+import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, affordable, useDockTip } from './dock-tip.js';
+
+function BuildTip({ option, stock, x }: { option: BuildOption; stock: readonly number[]; x: number }) {
+  const k = BUILDING_KINDS[option.building]!;
+  const ok = affordable(stock, option.price);
+  return (
+    <TipFrame x={x} testId="build-tooltip">
+      <TipHead icon={<BuildingIcon id={k.id} className="tow-icon tow-tip-icon" />} name={t(k.nameKey)} kicker={t(`build.category.${k.category}`)} />
+      <div className="tow-tip-desc">{t(descriptionKey(k))}</div>
+      <TipCost price={option.price} stock={stock} />
+      <TipFacts facts={buildingFacts(k)} />
+      <div className={ok ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>{t(ok ? 'build.clickToPlace' : 'build.cannotAfford')}</div>
+    </TipFrame>
+  );
+}
+
+export function BuildBar({ e }: { e: DigestMessage }) {
+  const dock = useDockTip<number>();
+  const tab = useGame((s) => s.buildTab);
+  const options = new Map(e.build.map((b) => [b.building, b]));
+  const tabs = BUILD_CATEGORIES.map((cat) => ({ cat, kinds: kindsInCategory(cat).filter((i) => options.has(i)) })).filter((x) => x.kinds.length > 0);
+  const open = tabs.find((x) => x.cat === tab) ?? tabs[0];
+
+  return (
+    <div className="tow-panel tow-dock tow-buildbar" data-testid="build-menu" ref={dock.host} onMouseLeave={dock.hide}>
+      <div className="tow-buildtabs" role="tablist">
+        {tabs.map(({ cat, kinds }) => {
+          const ready = kinds.filter((i) => affordable(e.stock, options.get(i)!.price)).length;
+          return (
+            <button
+              key={cat}
+              type="button"
+              role="tab"
+              aria-selected={open?.cat === cat}
+              className={open?.cat === cat ? 'tow-buildtab tow-buildtab-on' : 'tow-buildtab'}
+              data-testid={`build-tab-${cat}`}
+              title={t('build.tabHint', { ready: formatNumber(ready), total: formatNumber(kinds.length) })}
+              onClick={() => gameStore.setState({ buildTab: cat })}
+            >
+              <span>{t(`build.category.${cat}`)}</span>
+              <span className={ready > 0 ? 'tow-buildtab-count tow-buildtab-ready' : 'tow-buildtab-count'}>{formatNumber(ready)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="tow-tiles" role="tabpanel">
+        {open?.kinds.map((i) => {
+          const k = BUILDING_KINDS[i]!;
+          const o = options.get(i)!;
+          const ok = affordable(e.stock, o.price);
+          return (
+            <button
+              key={k.id}
+              type="button"
+              className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
+              data-testid={`build-${k.id}`}
+              aria-disabled={!ok}
+              aria-label={t(k.nameKey)}
+              onClick={() => {
+                if (ok) hudActions.startPlacing?.(i);
+              }}
+              onMouseEnter={(ev) => dock.show(i, ev.currentTarget)}
+              onFocus={(ev) => dock.show(i, ev.currentTarget)}
+              onBlur={dock.hide}
+            >
+              <BuildingIcon id={k.id} className="tow-icon tow-tile-icon" />
+              <span className="tow-tile-name">{t(k.nameKey)}</span>
+              <TilePrice price={o.price} stock={e.stock} />
+            </button>
+          );
+        })}
+      </div>
+      {dock.tip && options.has(dock.tip.key) && <BuildTip option={options.get(dock.tip.key)!} stock={e.stock} x={dock.tip.x} />}
+    </div>
+  );
+}

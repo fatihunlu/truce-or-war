@@ -425,7 +425,7 @@ If this fails, stop and propose a changed visual direction before M1.
 - [x] Metrics show AI using culture, police and diplomacy.
 - [x] Average match length is on track for 20-30 minutes.
 - [x] Determinism tests still pass.
-- [ ] **Owner verifies** that diplomacy decisions matter in a 4-side match.
+- [x] **Owner verifies** that diplomacy decisions matter in a 4-side match.
 
 ### M6: Demo and launch preparation
 
@@ -448,15 +448,15 @@ If this fails, stop and propose a changed visual direction before M1.
 ## 9. Stage 1 definition of done
 
 - [ ] 60 FPS on a mid-range laptop with 500 units on a 256×256 map.
-- [ ] Same seed and commands produce the same state hash on Chrome, Firefox and Safari.
-- [ ] 100 AI versus AI matches finish without a crash or lockup.
-- [ ] Hard beats Normal in at least 70% of matches in mirrored 1v1 tests.
-- [ ] A match loaded from a save produces the same state hash as an uninterrupted match.
-- [ ] A demo match ends in 20-30 minutes.
+- [x] Same seed and commands produce the same state hash on Chrome, Firefox and Safari.
+- [x] 100 AI versus AI matches finish without a crash or lockup.
+- [x] Hard beats Normal in at least 70% of matches in mirrored 1v1 tests.
+- [x] A match loaded from a save produces the same state hash as an uninterrupted match.
+- [x] A demo match ends in 20-30 minutes.
 - [ ] A new player can complete the guided first match without help.
-- [ ] Every visual and audio asset has its source and license recorded in `ASSETS.md`.
-- [ ] All UI text comes from the English translation catalog.
-- [ ] No original Rise of Nations material or tables exist in the repository.
+- [x] Every visual and audio asset has its source and license recorded in `ASSETS.md`.
+- [x] All UI text comes from the English translation catalog.
+- [x] No original Rise of Nations material or tables exist in the repository.
 
 ## 10. Out of scope for Stage 1
 

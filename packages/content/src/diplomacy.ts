@@ -41,6 +41,7 @@ export interface DiplomacyConfig {
   readonly tradeWealthPerMin: number;
   /** Score change between the two sides. */
   readonly warScore: number;
+  readonly teamScore: number;
   readonly peaceScore: number;
   readonly allianceScore: number;
   readonly tradeScore: number;
@@ -59,6 +60,8 @@ export const DIPLOMACY: DiplomacyConfig = {
   stateCooldownTicks: 1200,
   tradeWealthPerMin: 40,
   warScore: -30,
+  /** Relation score teammates start with in a team match. */
+  teamScore: 80,
   peaceScore: 10,
   allianceScore: 20,
   tradeScore: 10,

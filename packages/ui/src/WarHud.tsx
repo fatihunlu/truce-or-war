@@ -8,7 +8,11 @@ import { useEffect, useRef, useState } from 'react';
 import { AGES, NATIONS, RESEARCH_FIELDS, RESOURCES, TECHS, UNIT_KINDS, fieldNameKey, resourceNameKey, type TechEffect } from '@truce-or-war/content';
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
-import { gameStore, hudActions, useGame } from './game-store.js';
+import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
+import { SavesPanel } from './SavesPanel.js';
+import { AgeIcon, MenuGlyph, NationFlag } from './menu-icons.js';
+import { BuildingIcon, ResourceIcon } from './icons.js';
+import { TilePrice } from './dock-tip.js';
 
 const TICKS_PER_SECOND = 20;
 const SCOUT = UNIT_KINDS.findIndex((k) => k.role === 'scout');
@@ -71,6 +75,7 @@ function costOf(cost: Partial<Record<string, number>>): number[] {
 /* --------------------------------------------------------------- panels */
 
 function RelationTag({ s }: { s: SideInfo }) {
+  if (s.teammate) return <span className="tow-tag tow-ally">{t('diplomacy.teammate')}</span>;
   if (s.relation === 'war') return <span className="tow-tag tow-war">{t('diplomacy.war')}</span>;
   if (s.relation === 'alliance') return <span className="tow-tag tow-ally">{t('diplomacy.alliance')}</span>;
   return <span className="tow-tag">{t('diplomacy.neutral')}</span>;
@@ -103,8 +108,11 @@ function Relations({ e }: { e: DigestMessage }) {
         .map((s) => (
           <div key={s.player}>
             <div className="tow-row tow-side">
-              <span>{sideName(s)}</span>
-              <span>
+              <span className="tow-side-name">
+                <NationFlag id={NATIONS[s.nation]?.id ?? ''} className="tow-flag tow-flag-sm" />
+                {sideName(s)}
+              </span>
+              <span className="tow-side-tags">
                 {s.trading && <span className="tow-tag">{t('diplomacy.trading')}</span>}
                 <RelationTag s={s} />
               </span>
@@ -201,47 +209,103 @@ function DiplomacyPanel({ e }: { e: DigestMessage }) {
 }
 
 function MatchPanel({ e }: { e: DigestMessage }) {
+  const paused = useGame((s) => s.paused);
   const a = e.ageInfo;
   const r = e.research;
+  const age = AGES[a.age]!;
+  const self = e.sides.find((s) => s.relation === 'self');
+  const m = e.match;
+  const share = self && m.landTiles > 0 ? Math.floor((self.tiles * 1000) / m.landTiles) : 0;
   return (
     <div className="tow-panel tow-match" data-testid="match-panel">
-      <div className="tow-row">
+      <div className="tow-match-top">
         <span className="tow-clock" data-testid="clock">{clock(e.tick)}</span>
         <span className="tow-hint">{t('hud.timeLimit', { limit: clock(e.match.timeLimitTicks) })}</span>
+        <button type="button" className="tow-iconbtn" data-testid="toggle-pause" title={t('hud.pauseKey')} aria-label={paused ? t('hud.resume') : t('hud.pause')} onClick={() => hudActions.togglePause?.()}>
+          <MenuGlyph id={paused ? 'play' : 'pause'} className="tow-icon tow-iconbtn-icon" />
+        </button>
       </div>
-      <div className="tow-row">
-        <span data-testid="age">{t(AGES[a.age]!.nameKey)}</span>
-        {a.advancing && <span className="tow-hint">{t('age.advancing', { percent: percent(a.progressMilli) })}</span>}
+
+      <div className={`tow-age-banner tow-age-${age.id}`}>
+        <AgeIcon id={age.id} className="tow-icon tow-age-icon" />
+        <div className="tow-age-text">
+          <div className="tow-match-label">{t('hud.ageLabel')}</div>
+          <div className="tow-age-name" data-testid="age">{t(age.nameKey)}</div>
+        </div>
+        {a.advancing && <span className="tow-age-progress">{percent(a.progressMilli)}</span>}
       </div>
-      <QuickAdvance e={e} />
-      {r.current >= 0 && (
-        <div className="tow-row" data-testid="researching">
-          <span>{t(TECHS[r.current]!.nameKey)}</span>
-          <span className="tow-hint">{percent(r.progressMilli)}</span>
+      {a.advancing && (
+        <div className="tow-bar tow-bar-thin">
+          <span className="tow-bar-fill tow-bar-build" style={{ width: `${a.progressMilli / 10}%` }} />
         </div>
       )}
-      <div className="tow-buttons">
+      <QuickAdvance e={e} />
+
+      {r.current >= 0 && (
+        <div className="tow-research" data-testid="researching" title={t(TECHS[r.current]!.descKey)}>
+          <ResourceIcon id="knowledge" className="tow-icon tow-research-icon" />
+          <div className="tow-research-text">
+            <div className="tow-row">
+              <span>{t(TECHS[r.current]!.nameKey)}</span>
+              <span className="tow-hint">{percent(r.progressMilli)}</span>
+            </div>
+            <div className="tow-bar tow-bar-thin">
+              <span className="tow-bar-fill" style={{ width: `${r.progressMilli / 10}%` }} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="tow-match-actions">
         <button type="button" data-testid="open-tech-tree" title={t('hud.techTreeKey')} onClick={() => gameStore.setState({ modal: 'tech' })}>
-          {t('hud.techTree')}
+          <MenuGlyph id="tree" className="tow-icon tow-match-action-icon" />
+          <span>{t('hud.techTree')}</span>
         </button>
         <button type="button" data-testid="open-score" title={t('hud.scoreKey')} onClick={() => gameStore.setState({ modal: 'score' })}>
-          {t('hud.score')}
+          <MenuGlyph id="trophy" className="tow-icon tow-match-action-icon" />
+          <span>{t('hud.score')}</span>
+        </button>
+        <button type="button" data-testid="open-saves" onClick={() => gameStore.setState({ modal: 'saves', saveNotice: null })}>
+          <MenuGlyph id="gear" className="tow-icon tow-match-action-icon" />
+          <span>{t('save.open')}</span>
         </button>
       </div>
+
       {e.cityStatus.length > 0 && (
-        <div data-testid="city-list">
-          <div className="tow-subtitle">{t('city.title')}</div>
+        <div data-testid="city-list" className="tow-match-section">
+          <div className="tow-match-label">{t('city.title')}</div>
           {e.cityStatus.map((c, i) => (
             <CityRow key={c.handle} city={c} index={i} />
           ))}
         </div>
       )}
-      <div className="tow-subtitle">{t('diplomacy.title')}</div>
-      <Relations e={e} />
-      <button type="button" data-testid="open-diplomacy" title={t('diplomacy.key')} onClick={() => gameStore.setState({ modal: 'diplomacy' })}>
-        {t('diplomacy.panelTitle')}
-      </button>
-      <VictoryProgress e={e} />
+
+      <div className="tow-match-section">
+        <div className="tow-match-label">{t('diplomacy.title')}</div>
+        <Relations e={e} />
+        <button type="button" className="tow-action tow-match-diplomacy" data-testid="open-diplomacy" title={t('diplomacy.key')} onClick={() => gameStore.setState({ modal: 'diplomacy' })}>
+          <span className="tow-match-action-inline">
+            <MenuGlyph id="pact" className="tow-icon tow-match-action-icon" />
+            {t('diplomacy.panelTitle')}
+          </span>
+        </button>
+      </div>
+
+      <div className="tow-match-section tow-victory" data-testid="victory-progress">
+        <div className="tow-row">
+          <span className="tow-match-action-inline">
+            <MenuGlyph id="map" className="tow-icon tow-match-action-icon" />
+            {t('victory.territoryShare')}
+          </span>
+          <span className="tow-hint">{t('victory.shareValue', { have: percent(share), need: percent(m.territoryShareMilli) })}</span>
+        </div>
+        <div className="tow-bar tow-bar-thin">
+          <span className="tow-bar-fill tow-bar-territory" style={{ width: `${Math.min(100, m.territoryShareMilli > 0 ? (share * 100) / m.territoryShareMilli : 0)}%` }} />
+        </div>
+        {m.territoryHeldSeconds > 0 && <div className="tow-row tow-ok">{t('victory.territoryHolding', { have: formatNumber(m.territoryHeldSeconds), need: formatNumber(m.territoryNeedSeconds) })}</div>}
+        {m.capitalHeldSeconds > 0 && <div className="tow-row tow-ok">{t('victory.capitalHolding', { have: formatNumber(m.capitalHeldSeconds), need: formatNumber(m.capitalNeedSeconds) })}</div>}
+        {m.capitalLostSeconds > 0 && <div className="tow-row tow-short">{t('victory.capitalLost', { have: formatNumber(m.capitalLostSeconds), need: formatNumber(m.capitalNeedSeconds) })}</div>}
+      </div>
     </div>
   );
 }
@@ -253,7 +317,7 @@ function QuickAdvance({ e }: { e: DigestMessage }) {
   if (!next) return null;
   if (a.advancing) {
     return (
-      <div className="tow-row">
+      <div className="tow-row tow-advance-row">
         <span className="tow-hint">{t('age.advancingTo', { name: t(next.nameKey) })}</span>
         <button type="button" data-testid="quick-cancel-advance" onClick={() => hudActions.cancelAdvance?.()}>
           {t('hud.cancel')}
@@ -270,8 +334,11 @@ function QuickAdvance({ e }: { e: DigestMessage }) {
   const title = ready ? next.effects.map(effectText).join(' · ') : [codeText(a.code), ...missing].join('\n');
   return (
     <button type="button" className={ready ? 'tow-advance-quick tow-available' : 'tow-advance-quick'} data-testid="quick-advance-age" disabled={!ready} title={title} onClick={() => hudActions.advanceAge?.()}>
-      <span>{t('age.advanceTo', { name: t(next.nameKey) })}</span>
-      <Price price={costOf(next.advance.cost)} stock={e.stock} />
+      <AgeIcon id={next.id} className="tow-icon tow-advance-icon" />
+      <span className="tow-advance-text">
+        <span className="tow-advance-name">{t('age.advanceTo', { name: t(next.nameKey) })}</span>
+        <TilePrice price={costOf(next.advance.cost)} stock={e.stock} />
+      </span>
     </button>
   );
 }
@@ -280,30 +347,16 @@ function CityRow({ city, index }: { city: CityStatus; index: number }) {
   return (
     <div className="tow-city" data-testid={`city-${index}`} title={t(`city.effect.${city.state}`)}>
       <div className="tow-row">
-        <span>{city.capital ? t('hud.capital') : t('city.number', { number: formatNumber(index + 1) })}</span>
+        <span className="tow-match-action-inline">
+          <BuildingIcon id="city_center" className="tow-icon tow-city-glyph" />
+          {city.capital ? t('hud.capital') : t('city.number', { number: formatNumber(index + 1) })}
+        </span>
         <span className={city.state === 'calm' ? 'tow-ok' : 'tow-short'}>{t(`city.state.${city.state}`)}</span>
       </div>
       <div className="tow-meter">
         <span className={`tow-meter-fill tow-${city.state}`} style={{ width: `${city.stability}%` }} />
       </div>
       {city.loseSeconds > 0 && <div className="tow-short">{t('city.revoltTimer', { seconds: formatNumber(city.loseSeconds) })}</div>}
-    </div>
-  );
-}
-
-function VictoryProgress({ e }: { e: DigestMessage }) {
-  const m = e.match;
-  const self = e.sides.find((s) => s.relation === 'self');
-  const share = self && m.landTiles > 0 ? Math.floor((self.tiles * 1000) / m.landTiles) : 0;
-  return (
-    <div className="tow-victory" data-testid="victory-progress">
-      <div className="tow-row tow-hint">
-        <span>{t('victory.territoryShare')}</span>
-        <span>{t('victory.shareValue', { have: percent(share), need: percent(m.territoryShareMilli) })}</span>
-      </div>
-      {m.territoryHeldSeconds > 0 && <div className="tow-row tow-ok">{t('victory.territoryHolding', { have: formatNumber(m.territoryHeldSeconds), need: formatNumber(m.territoryNeedSeconds) })}</div>}
-      {m.capitalHeldSeconds > 0 && <div className="tow-row tow-ok">{t('victory.capitalHolding', { have: formatNumber(m.capitalHeldSeconds), need: formatNumber(m.capitalNeedSeconds) })}</div>}
-      {m.capitalLostSeconds > 0 && <div className="tow-row tow-short">{t('victory.capitalLost', { have: formatNumber(m.capitalLostSeconds), need: formatNumber(m.capitalNeedSeconds) })}</div>}
     </div>
   );
 }
@@ -482,6 +535,7 @@ function ScoreView({ e }: { e: DigestMessage }) {
 
 function EndScreen({ e }: { e: DigestMessage }) {
   const won = e.match.winner === e.player;
+  useEffect(() => hudActions.sound?.(won ? 'victory' : 'defeat'), [won]);
   const winner = e.sides.find((s) => s.player === e.match.winner);
   return (
     <div className="tow-end" data-testid="end-screen">
@@ -506,6 +560,16 @@ function EndScreen({ e }: { e: DigestMessage }) {
 }
 
 /* ------------------------------------------------------------ event feed */
+
+/** The most important thing that just happened, as a sound. */
+function eventSound(p: DigestMessage, e: DigestMessage): SoundId {
+  const worse = e.cityStatus.some((c) => c.state === 'revolt' && p.cityStatus.find((x) => x.handle === c.handle)?.state !== 'revolt');
+  if (worse || e.cities < p.cities || (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0)) return 'alarm';
+  if (e.sides.some((s) => s.relation === 'war' && p.sides.find((x) => x.player === s.player)?.relation !== 'war')) return 'war';
+  if (e.ageInfo.age > p.ageInfo.age) return 'age';
+  if (p.research.current >= 0 && e.research.current !== p.research.current) return 'research';
+  return 'notice';
+}
 
 interface FeedEntry {
   readonly id: number;
@@ -558,6 +622,7 @@ function EventFeed({ e }: { e: DigestMessage }) {
     if (e.cities > p.cities) add.push(t('event.cityGained'));
     if (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0) add.push(t('event.capitalLost'));
     if (add.length === 0) return;
+    hudActions.sound?.(eventSound(p, e));
     const now = performance.now();
     setFeed((f) => [...f.filter((x) => now - x.at < FEED_MS), ...add.map((text) => ({ id: nextId.current++, text, at: now }))].slice(-6));
   }, [e]);
@@ -580,11 +645,17 @@ function EventFeed({ e }: { e: DigestMessage }) {
 export function WarHud() {
   const e = useGame((s) => s.economy);
   const modal = useGame((s) => s.modal);
+  const paused = useGame((s) => s.paused);
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const target = ev.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (ev.code === 'Pause' || (ev.code === 'Space' && target?.tagName !== 'BUTTON')) {
+        ev.preventDefault();
+        hudActions.togglePause?.();
+        return;
+      }
       const current = gameStore.getState().modal;
       if (ev.code === 'KeyT') gameStore.setState({ modal: current === 'tech' ? null : 'tech' });
       else if (ev.code === 'KeyP') gameStore.setState({ modal: current === 'score' ? null : 'score' });
@@ -599,10 +670,12 @@ export function WarHud() {
     <>
       <MatchPanel e={e} />
       <CommandPalette />
+      {paused && <div className="tow-panel tow-paused" data-testid="paused">{t('hud.paused')}</div>}
       <EventFeed e={e} />
       {modal === 'tech' && <TechTree e={e} />}
       {modal === 'score' && <ScoreView e={e} />}
       {modal === 'diplomacy' && <DiplomacyPanel e={e} />}
+      {modal === 'saves' && <SavesPanel />}
       {e.match.winner >= 0 && <EndScreen e={e} />}
     </>
   );

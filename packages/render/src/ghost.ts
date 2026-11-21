@@ -1,39 +1,92 @@
 /**
- * Placement ghost: a translucent footprint box that follows the mouse while
- * placing a building, green when the Worker reports the spot valid, red
- * otherwise. Cosmetic only.
+ * Placement ghost: the building's own model, see-through and tinted green
+ * when the Worker reports the spot valid (red otherwise), over a faint
+ * footprint plate. Without models, a tinted box. Cosmetic only.
  */
 import { BUILDING_KINDS } from '@truce-or-war/content';
-import { BoxGeometry, Mesh, MeshBasicNodeMaterial, type Group } from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, Color, Group, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial } from 'three/webgpu';
+import { mix, uniform, vertexColor } from 'three/tsl';
+import type { Models } from './models.js';
 import type { Heightfield } from './terrain.js';
 
 const VALID = 0x5fd16b;
 const INVALID = 0xe0523f;
+/** How strongly the tint covers the model's own colours. */
+const TINT = 0.45;
+const MODEL_OPACITY = 0.6;
+const PLATE_OPACITY = 0.3;
 
 export interface Ghost {
   /** Shows `kind` with its footprint origin at (tileX, tileY), or hides with kind -1. */
   set(kind: number, tileX: number, tileY: number, valid: boolean): void;
 }
 
-export function createGhost(parent: Group, hf: Heightfield): Ghost {
-  const material = new MeshBasicNodeMaterial({ color: VALID, transparent: true, opacity: 0.45, depthWrite: false });
-  const mesh = new Mesh(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), material);
-  mesh.visible = false;
-  mesh.renderOrder = 10;
-  parent.add(mesh);
+export function createGhost(parent: Group, hf: Heightfield, models: Models | null = null): Ghost {
+  const tint = uniform(new Color(VALID));
+  // The model keeps its colours under a light tint; depth writes keep its own faces from showing through each other.
+  const modelMat = new MeshLambertNodeMaterial({ transparent: true, opacity: MODEL_OPACITY, depthWrite: true });
+  modelMat.colorNode = mix(vertexColor(), tint, TINT);
+  const boxMat = new MeshBasicNodeMaterial({ transparent: true, opacity: 0.45, depthWrite: false });
+  boxMat.colorNode = tint;
+  const plateMat = new MeshBasicNodeMaterial({ transparent: true, opacity: PLATE_OPACITY, depthWrite: false });
+  plateMat.colorNode = tint;
+
+  const root = new Group();
+  root.visible = false;
+  root.renderOrder = 10;
+  parent.add(root);
+  const plate = new Mesh(new BoxGeometry(1, 0.06, 1).translate(0, 0.03, 0), plateMat);
+  plate.renderOrder = 10;
+  root.add(plate);
+
+  /** One child per building kind, made on first use. */
+  const shapes = new Map<number, Group>();
+  const shapeFor = (kind: number): Group => {
+    let g = shapes.get(kind);
+    if (g) return g;
+    g = new Group();
+    const k = BUILDING_KINDS[kind]!;
+    const model = models?.get(`building:${k.id}`);
+    const parts: BufferGeometry[] = model ? [model.body, ...(model.team ? [model.team] : [])] : [];
+    if (parts.length > 0) {
+      for (const geo of parts) {
+        const m = new Mesh(geo, modelMat);
+        m.renderOrder = 11;
+        g.add(m);
+      }
+    } else {
+      const m = new Mesh(new BoxGeometry(k.size, 0.9, k.size).translate(0, 0.45, 0), boxMat);
+      m.renderOrder = 11;
+      g.add(m);
+    }
+    g.visible = false;
+    root.add(g);
+    shapes.set(kind, g);
+    return g;
+  };
+
+  let shown = -1;
   return {
     set(kind, tileX, tileY, valid) {
       const k = BUILDING_KINDS[kind];
       if (!k) {
-        mesh.visible = false;
+        root.visible = false;
         return;
       }
-      const x = tileX + k.size / 2;
-      const z = tileY + k.size / 2;
-      mesh.scale.set(k.size, 0.9, k.size);
-      mesh.position.set(x, hf.sample(x, z), z);
-      material.color.setHex(valid ? VALID : INVALID);
-      mesh.visible = true;
+      if (shown !== kind) {
+        if (shown >= 0) shapeFor(shown).visible = false;
+        shapeFor(kind).visible = true;
+        shown = kind;
+      }
+      const half = k.size / 2;
+      const x = tileX + half;
+      const z = tileY + half;
+      // The ground is levelled only once the building is placed: rest on the highest corner so the preview is never buried.
+      const y = Math.max(hf.sample(x - half, z - half), hf.sample(x + half - 1e-3, z - half), hf.sample(x - half, z + half - 1e-3), hf.sample(x + half - 1e-3, z + half - 1e-3), hf.sample(x, z));
+      root.position.set(x, y, z);
+      plate.scale.set(k.size, 1, k.size);
+      tint.value.setHex(valid ? VALID : INVALID);
+      root.visible = true;
     },
   };
 }

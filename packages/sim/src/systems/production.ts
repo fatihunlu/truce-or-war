@@ -17,7 +17,9 @@ import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
 import { batchCostMilli, batchSize, batchTicks, unitAge, unitSpeed } from '../units/stats.js';
 import { spawnUnit, type World } from '../world.js';
 import { slotOf } from '../ecs/entities.js';
-import { commandExplore } from './combat.js';
+import { FX_ONE } from '../math/fixed.js';
+import { commandExplore, commandMove } from './combat.js';
+import { TASK_NONE, setTask, taskFor } from './tasks.js';
 
 export const QUEUE_COLUMNS = ['q0', 'q1', 'q2', 'q3', 'q4'] as const;
 if (ECONOMY.queueLength > QUEUE_COLUMNS.length) throw new Error('content: queueLength exceeds queue columns');
@@ -155,7 +157,56 @@ export function cancelTrain(w: World, player: number, building: number, index: n
   if (index === 0) w.cols.qProgress[b] = 0;
 }
 
-/** Spawns finished units on open tiles next to the building. */
+/**
+ * Sets or clears (x = y = 0) the rally point of an own building that trains
+ * units. `target` is kept only when it is an own building; otherwise the
+ * point is plain ground. Positions are clamped inside the map.
+ */
+export function setRally(w: World, player: number, building: number, x: number, y: number, target: number): void {
+  const b = buildingSlot(w, building);
+  const c = w.cols;
+  if (b < 0 || c.owner[b] !== player || !kindOf(w, b).trains || !Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(target)) return;
+  if (x === 0 && y === 0) {
+    c.rallyX[b] = 0;
+    c.rallyY[b] = 0;
+    c.rallyTarget[b] = 0;
+    return;
+  }
+  const t = buildingSlot(w, target);
+  c.rallyX[b] = Math.min(Math.max(x, 1), w.map.width * FX_ONE - 1);
+  c.rallyY[b] = Math.min(Math.max(y, 1), w.map.height * FX_ONE - 1);
+  c.rallyTarget[b] = t >= 0 && t !== b && c.owner[t] === player ? target : 0;
+}
+
+export function hasRally(w: World, b: number): boolean {
+  return w.cols.rallyX[b] !== 0 || w.cols.rallyY[b] !== 0;
+}
+
+/**
+ * Sends a unit fresh out of building `b` to its rally point: citizens start
+ * work at a rally building that still needs them, everyone else (and citizens
+ * it cannot take) walks to the point. Without a rally point, scouts explore.
+ */
+function sendToRally(w: World, b: number, slot: number): void {
+  const c = w.cols;
+  const role = UNIT_KINDS[c.kind[slot]!]!.role;
+  if (!hasRally(w, b)) {
+    if (role === 'scout') commandExplore(w, slot);
+    return;
+  }
+  const target = c.rallyTarget[b]!;
+  const t = target !== 0 ? buildingSlot(w, target) : -1;
+  if (role === 'citizen' && t >= 0 && c.owner[t] === c.owner[slot]) {
+    const task = taskFor(w, t, target);
+    if (task !== TASK_NONE) {
+      setTask(w, slot, task, target);
+      return;
+    }
+  }
+  commandMove(w, [slot], c.rallyX[b]!, c.rallyY[b]!, false, false);
+}
+
+/** Spawns finished units on open tiles next to the building, and sends them to its rally point. */
 function release(w: World, b: number, kind: number, count: number): void {
   const c = w.cols;
   const size = kindOf(w, b).size;
@@ -166,8 +217,7 @@ function release(w: World, b: number, kind: number, count: number): void {
     if (t === undefined) return;
     const x = t % w.map.width;
     const h = spawnUnit(w, { kind, owner, x: tileCenter(x), y: tileCenter((t - x) / w.map.width), speed: unitSpeed(w, owner, kind) });
-    // Scouts set off exploring on their own (auto-explore).
-    if (h !== 0 && UNIT_KINDS[kind]!.role === 'scout') commandExplore(w, slotOf(h));
+    if (h !== 0) sendToRally(w, b, slotOf(h));
   }
 }
 

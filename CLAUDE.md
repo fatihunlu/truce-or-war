@@ -23,9 +23,11 @@ pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and 
 pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing metrics
 pnpm match -- --seed 1 [--side0 scripted] [easy|normal|hard]   # full match vs the AI; replay re-verified
 pnpm ai-matches -- --n 100 --seed 1 [--mirror]   # parallel AI matches and metrics; --mirror plays Hard vs Normal 1v1
+pnpm --filter @truce-or-war/tools build-assets   # rebuild assets/game from unpacked packs (see ASSETS.md)
+pnpm --filter @truce-or-war/tools notices   # regenerate THIRD_PARTY_NOTICES.md
 ```
 
-App URL flags: `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?difficulty=easy|normal|hard` the opponents' level.
+With no URL flags the app opens the main menu; any flag starts a match directly, with the stats overlay on. App URL flags: `?play` as from the menu (no forced stats), `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?difficulty=easy|normal|hard` the opponents' level.
 
 ## Permanent rules
 

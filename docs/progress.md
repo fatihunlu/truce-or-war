@@ -1,10 +1,42 @@
 # Progress
 
-**Current milestone:** M5, diplomacy and AI. Complete and waiting for the owner's gate approval (branch `m5/diplomacy-and-ai`).
+**Current milestone:** M6, demo and launch preparation. Complete and waiting for the owner's gate approval (branch `m6/demo-and-launch`).
+**M5:** approved by the owner on 2026-11-08 (PR #6 merged into `develop`). The owner will comment on match tempo later.
 **M4:** approved by the owner on 2026-11-08 (PR #5 merged into `develop`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
 **M2:** approved by the owner on 2026-11-08 (PR #3 merged into `develop`).
 **M1:** approved by the owner on 2026-11-07 (PR #2 merged into `develop`). Movement feel verified: "flows well".
+
+## M6 plan
+
+1. [x] `save-load`: versioned saves in IndexedDB, manual save and autosave, AI memory and the replay log included.
+2. [x] `main-menu`: main menu with nation and difficulty, settings, loading saves from the menu.
+3. [x] `assets-and-audio`: CC0 packs, verified at their source and listed in `ASSETS.md`; shared palette and scale; sounds.
+4. [x] `guided-match`: a guided first match teaching economy, research, culture, police and diplomacy.
+5. [x] `polish-and-performance`: loading states, error handling, performance pass, WebGL2 fallback check, removing the temporary resource button.
+6. [x] `launch-docs`: `README.md`, `CONTRIBUTING.md`, `LICENSE`, asset license file, third-party notices, dependency audit, open-source checklist, gate report.
+
+**Owner choices for M6** (2026-11-08): assets are downloaded here; static deployment is left for later, so that part of the M6 build list stays open; the nation keeps the name Türkiye.
+
+**Owner playtest feedback** (2026-11-10), on `m6/demo-and-launch`, not committed yet: from now on nothing is committed without the owner's approval.
+- [x] Workers per economy area: the resource bar shows workers and work places per resource (such as "4/4 workers" under Food), the city panel shows them per building kind ("Farm 3 · 4/4 Food"), and the building panel names the resource. Free places show in green.
+- [x] Fields on hills looked broken: the ground is now levelled under every building (decision 0036).
+- [x] The terrain looked like 8 pixels: new heights, ground shader, water, soft borders and fog, kit trees and rocks, adaptive detail (decision 0036).
+- [x] Mining should look like digging at a rock face: every mine site now has a large crag behind it, and the Mine stands at its foot (decision 0036).
+- [x] The placement ghost shows the building's own model, see-through and tinted green (red where it cannot go), over a faint footprint plate. Without models it stays a tinted box.
+- [x] Rally flags: units leaving a training building go to its flag, and citizens start work when the flag is on a farm, camp or mine. Set it by right-clicking with the building selected (decision 0037). Saves from before this change no longer load (snapshot version 7).
+- [x] Smart citizens are off by default (decision 0037).
+- [x] Farmers work inside the field: the renderer moves a working farmer from its spot on the field's edge into a furrow, where it walks up and down (render only; the simulation keeps the edge spot). Units are drawn at 80% size, and the field model fills its 2x2 footprint.
+- [x] Build bar (2026-11-12): the build menu is now a dock along the bottom of the screen, grouped by Economy, Civic, Military and City, with our own flat SVG icons for every building and resource (`packages/ui/src/icons.tsx`). Hovering or focusing a tile shows a tooltip with the description, the cost against the stock, build time, size, hit points, workers and output, income, territory, trained units, attack and placement rules; the facts come from `content` only (`packages/ui/src/build-facts.ts`, tested). Unaffordable tiles stay hoverable and say what is short. The categories are tabs (owner request, 2026-11-12), so more buildings and per-nation variety fit later; each tab counts what is affordable now, the open tab is kept in the UI store, and the guided match opens the tab that holds the building it points at. The inspected building moved to the same bottom dock (status, buildings in the city, training tiles, actions): training options are icon tiles with resource-icon prices and a tooltip of unit facts (`unit.<id>.desc`, `unitFacts()`), the queue shows unit icons, and the resource bar carries the same resource icons.
+- [x] Main menu redesign (owner request, 2026-11-12): emblem and serif title over a contour-map background, a guided-match banner, nation cards with SVG flags and a one-line trait from the content comments (`nation.<id>.desc`), difficulty cards with icons and hints, a gold primary button, saved games with icons, switch-style settings and a filled volume slider (`packages/ui/src/menu-icons.tsx`). Same test ids, except the nation select became `menu-nation-<id>` buttons.
+- [x] Eight nations (owner request, 2026-11-12): France, Germany, Spain, Japan, Greece and Sweden join Türkiye and England, each with its own batch table (decision 0038). Flags are content data (a few drawing layers per nation) that the menu renders as SVG and the renderer paints onto a cloth texture: every capital city centre flies its owner's flag on a tall pole, rippling, and a conquered capital changes flag with its owner. The rally flag is drawn smaller (scale 1.25 instead of 1.9).
+- [x] Nation list and order (owner request, 2026-11-21): England, Türkiye, France, Germany, Mongolia, China, Japan, Russia. Spain, Greece and Sweden were replaced by Mongolia, China and Russia, each with its own batch table and flag; England is now the default (decision 0038). Older saves and replays are refused by the content fingerprint; the determinism fixture was regenerated. lint, typecheck, test (420), test:determinism, build, test:e2e (14) and test:determinism:browsers (3) pass.
+- [x] Other sides nation dropdown (owner request, 2026-11-21): each other side on the menu chooses its nation from a dropdown instead of a strip of flags. The closed dropdown shows the chosen flag and name; the open list shows "random" and every nation with its flag and lean, fits the room below it, and works with the keyboard (arrows, Home/End, Enter, Escape). The e2e menu test picks France through it.
+- [x] Own nation dropdown (owner request, 2026-11-21): the eight nation cards are replaced by one gold "You" row with the same dropdown (no "random" entry); the chosen nation's lean shows next to it. The New game card now fits a 900 px high window without scrolling.
+- [x] Scrollbars (owner request, 2026-11-21): one game-wide style in `ui.css` instead of the browser default: a thin dark rounded track and a rounded gold thumb that brightens on hover and drag, no arrow buttons. Chromium and Safari use the `::-webkit-scrollbar` parts; Firefox gets the same colours from `scrollbar-color` (behind `@supports`, since Chromium ignores the parts once that is set).
+- [x] Match panel and production strip (owner request, 2026-11-12): the left panel has a large clock with a pause icon button, an age banner with an age icon and colour, a gold advance button with the next age's icon and resource-icon price, a research row with a progress bar, three icon buttons (tech tree, score, menu), city rows with a city glyph, relations with each side's flag, and a territory bar. Under the resource bar a production strip shows everything the side is training, grouped by unit with the units coming and the furthest progress; the digest carries `production` entries for it (sim test added).
+- [x] Match formats (owner request, 2026-11-12): a Match card on the main menu between saved games and settings offers 1 v 1, free for all with 3 or 4 sides, and 2 v 2, drawn as shield diagrams; teams start allied and stay so, with the AI never targeting a teammate (decision 0039). The side count now comes from the start message instead of a Worker constant.
+- [x] Opponents' nations and the saves dialog (owner request, 2026-11-13): under the player's nation the menu lists every other side of the chosen format (ally or opponent) with a strip of small flags, so each AI nation can be chosen or left to the seed; the choice travels as `?ai=` and `MatchSetup.nations`, so replays and saves keep it. Saved games left the menu column and open as a dialog from the settings card; a failed load opens it with the reason.
 
 ## M5 plan
 
@@ -48,7 +80,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** the owner verifies the M5 gate (below) and merges the PR into `develop`. Then M6, demo and launch preparation.
+**Next step:** the owner verifies the M6 gate (below). Static deployment is left for later at the owner's choice.
 
 ## Known issues
 
@@ -59,16 +91,93 @@
 - Enemy buildings are shown only while in sight (no "last seen" memory yet).
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 18 ms (decision 0009). Average is far below budget.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
-- The AI keeps a little memory outside the sim state, on purpose: replays do not run the AI. `AiPlayer.saveMemory` and `loadMemory` exist for save and load in M6.
 - Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
-- New unit kinds use placeholder shapes until the M6 assets.
+- Safari before 18.4 cannot decode Ogg sounds, so the game is silent there. The packs ship only Ogg.
 - The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
-- Temporary testing aid (owner's request): under `pnpm dev`, the debug overlay has a button that gives 5,000 of every resource. It sends the `grantResources` command, which the sim still accepts in builds. Remove the button and the command before M6.
 - Cosmetic police patrols can cross trees or water: the renderer does not know the terrain's walkable tiles.
 - Most AI matches run to the 30-minute limit and end by score (84 of 100). See the M5 gate report.
 - Long tests hit the 5 s default timeout on CI and on a machine under load (seen in M5). The limit is now 60 s in `vitest.config.ts`.
 - City rows in the match panel are not clickable yet: select a city on the map to see its stability details.
+- The ground stays levelled where a building stood after it is gone, and the levelling of an enemy building is kept after it leaves sight (decision 0036).
+- Adaptive scenery detail only goes down during a match, never back up (decision 0036).
+- A farmer is drawn inside its field but picked at its simulated spot on the edge, up to about a tile away, so clicking it in the field can miss.
+
+## M6 gate report
+
+### 1. What was completed
+
+All six planned pieces on `m6/demo-and-launch`. Decisions 0034 and 0035 record the design.
+- **Saves:** versioned saves in IndexedDB, manual save and autosave every 2 minutes, AI memory and the replay log included.
+- **Menus:** main menu with nation and difficulty, settings kept in the browser, in-game menu, pause.
+- **Assets and sound:** five CC0 packs built into one small model file by a repeatable tool, team colours, 13 sounds with a volume setting.
+- **Guided first match:** 15 steps over a real match.
+- **Polish:** loading and failure screens, a fallback when models cannot load, a dark map edge. The temporary resource button is gone.
+- **Launch files:** `README.md`, `CONTRIBUTING.md`, `LICENSE` (AGPL-3.0, text from gnu.org), `assets/LICENSE.md`, `THIRD_PARTY_NOTICES.md` (generated).
+
+### 2. Evidence (development machine, 2026-11-08)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`: pass. The build is 3.2 MB.
+- `pnpm test`: 394 tests in 34 files pass. `pnpm test:determinism`: 21 tests pass.
+- `pnpm test:e2e` (bundled Chromium, WebGL2): 14/14. `pnpm test:e2e:webgpu` (Chrome, GPU): 14/14.
+
+**Section 9, definition of done:**
+
+| Item | Status | Evidence |
+|---|---|---|
+| 60 FPS on a mid-range laptop, 500 units | **Open: owner** | 140 FPS average in Chrome with WebGPU at 1600×900, close to the 144 Hz display cap, on this fast machine |
+| Same hash on Chrome, Firefox, Safari | Done | `pnpm test:determinism:browsers` 3/3 in Chromium, Firefox and WebKit. WebKit stands in for Safari |
+| 100 AI matches, no crash or lockup | Done | 100 of 100 finished; 10 replays re-verified, no mismatch |
+| Hard beats Normal at least 70% | Done | 83 of 100 mirrored 1v1 games |
+| Save gives the same hash as uninterrupted | Done | `save.test.ts`: state hash and AI commands, through a revolt and repeated save and load |
+| Demo match ends in 20-30 minutes | Done, see risk | 22.5 to 30.0, average 29.6; 84 of 100 stop at the limit |
+| New player completes the guide unaided | **Open: owner** | A bot finishes all steps in a real match in under 12 game minutes. That shows the steps can be done, not that the text is clear |
+| Assets recorded in `ASSETS.md` | Done | Five packs, with sources and CC0 read from each pack |
+| All UI text from the catalog | Done | Lint rule against hard-coded JSX text, catalog test |
+| No original Rise of Nations material | Done | No such assets, names or tables in code or data |
+
+**Open-source checklist:**
+- Dependency audit: all 151 packages are MIT, Apache-2.0, BSD, ISC, MPL-2.0 or BlueOak-1.0.0, and compatible with the AGPL. The 7 that ship in the game are MIT.
+- Secrets: pattern search of the tree and the history found none, and no key files are tracked.
+- References: "Rise of Nations" appears only in `docs/design/` and `CLAUDE.md`. No personal paths or email in tracked files.
+- Repository: still `private: true`, and nothing was made public.
+
+### 3. How to try it
+
+```
+pnpm install
+pnpm dev                     # open the printed URL: the main menu
+```
+
+1. Play **Start guided match** to the end. Better still, ask someone who has never seen the game to try it without help.
+2. Start a match, save from **Menu**, return to the main menu and load it.
+3. On a mid-range laptop: `pnpm build && pnpm --filter @truce-or-war/web preview`, then open `/?bench` in the preview address and read the result after a minute.
+
+### 4. What the owner must verify
+
+- [ ] 60 FPS with 500 units on a mid-range laptop.
+- [ ] A new player can finish the guided match without help.
+- [ ] CI passes on the PR.
+- [ ] You approve the demo.
+
+Before going public, these remain yours: legal review, a trademark check of the title, and whether `docs/design/` and `CLAUDE.md` should stay in a public repository, since they name the inspiration.
+
+### 5. Usage
+
+Usage on Pro: please add what `/usage` showed for M6 to `docs/budget.md`.
+
+### 6. Deviations, risks, decisions
+
+- **Static deployment is not done,** at your request. The build already uses relative paths, so any static host will work.
+- **Match tempo is untouched,** waiting for your comments: most matches end by score at the limit.
+- **Horses are built from boxes:** the packs have no mounts. They are the weakest-looking models.
+- **Sounds were not heard during development;** they are checked only by the tests that the game keeps running.
+- **Safari before 18.4 has no sound,** because the packs ship only Ogg.
+- **Packs were downloaded by the owner:** the pack site refuses automated downloads. An early attempt here reached a signed link by repeating the browser flow; it was not used.
+
+### 7. Proposed next step
+
+After approval: your playtest notes on tempo, then deployment. Stage 2 starts from section 10 of the brief.
 
 ## M5 gate report
 
@@ -113,8 +222,8 @@ pnpm dev                     # open the printed URL
 
 ### 4. What the owner must verify
 
-- [ ] Diplomacy decisions matter in a 4-side match.
-- [ ] CI passes on the PR.
+- [x] Diplomacy decisions matter in a 4-side match (owner approved and merged PR #6, 2026-11-08).
+- [x] CI passes on the PR.
 
 ### 5. Usage
 

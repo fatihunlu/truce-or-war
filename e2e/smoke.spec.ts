@@ -62,7 +62,7 @@ test('benchmark mode produces a JSON result', async ({ page }) => {
 });
 
 test('box selection, move order and clearing', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await expect(page.getByTestId('debug-backend')).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
   await expect(page.getByTestId('selection-count')).toHaveText('No units selected');
   await expect(page.getByTestId('minimap')).toBeVisible();
@@ -84,7 +84,7 @@ test('box selection, move order and clearing', async ({ page }, info) => {
 });
 
 test('economy by hand: select idle citizens, place a farm, train a citizen', async ({ page }, info) => {
-  await page.goto('/');
+  await page.goto('/?seed=1');
   await expect(page.getByTestId('resource-bar')).toBeVisible({ timeout: 20_000 });
   const timber = async () => Number((await page.getByTestId('stock-timber').textContent())!.replace(/\D/g, ''));
   const before = await timber();
@@ -165,6 +165,124 @@ test('stability and police: the conquered-city scenario shows a city under press
   await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('city-1')).toContainText(/Unrest|Revolt/);
   await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await page.getByTestId('build-tab-civic').click();
   await expect(page.getByTestId('build-police_station')).toBeVisible();
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
+});
+
+test('save and load: a saved match continues from where it was', async ({ page }) => {
+  await page.goto('/?noai&seed=4');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('clock')).not.toHaveText('0:00', { timeout: 20_000 });
+  await page.waitForTimeout(3000);
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('save-game').click();
+  await expect(page.getByTestId('save-notice')).toContainText('Game saved', { timeout: 10_000 });
+  const row = page.locator('[data-testid^="save-manual-"]');
+  await expect(row).toHaveCount(1);
+  const load = page.locator('[data-testid^="load-manual-"]');
+  await load.click();
+  await page.waitForURL(/load=/);
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  const [minutes, seconds] = (await page.getByTestId('clock').textContent())!.split(':').map(Number);
+  expect(minutes! * 60 + seconds!).toBeGreaterThanOrEqual(2);
+  await expect(page.getByTestId('population')).toBeVisible();
+});
+
+test('main menu: choose a nation and difficulty, start, and return', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible();
+  await page.getByTestId('menu-nation').click();
+  await page.getByTestId('menu-nation-england').click();
+  await expect(page.getByTestId('menu-nation')).toContainText('England');
+  await page.getByTestId('menu-difficulty-hard').click();
+  await page.getByTestId('menu-format-duel').click();
+  await page.getByTestId('menu-side-1-nation').click();
+  await page.getByTestId('menu-side-1-nation-france').click();
+  await expect(page.getByTestId('menu-side-1-nation')).toContainText('France');
+  // Saved games open from the settings card.
+  await page.getByTestId('menu-saves-open').click();
+  await expect(page.getByTestId('menu-saves')).toContainText('No saved games yet');
+  await page.getByTestId('menu-saves-close').click();
+  await expect(page.getByTestId('menu-saves')).toBeHidden();
+  await page.getByTestId('menu-start').click();
+  await page.waitForURL(/play.*nation=england.*difficulty=hard.*format=duel.*ai=france/);
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('debug-overlay')).toBeHidden();
+  // A duel: one other side in the relations list.
+  await expect(page.getByTestId('relations').locator('.tow-side')).toHaveCount(1);
+  await expect(page.getByTestId('relations')).toContainText('France');
+
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('main-menu').click();
+  await page.getByTestId('confirm-main-menu').click();
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible({ timeout: 10_000 });
+});
+
+test('main menu: settings are remembered, and a bad save comes back with a reason', async ({ page }) => {
+  await page.goto('/?saveError=save.corrupt');
+  // The saves dialog opens by itself with the reason, over the menu.
+  await expect(page.getByTestId('save-notice')).toContainText('damaged');
+  await page.getByTestId('menu-saves-close').click();
+  await expect(page.getByTestId('menu-saves')).toBeHidden();
+  await page.getByTestId('setting-edge').uncheck();
+  await page.goto('/');
+  await expect(page.getByTestId('setting-edge')).not.toBeChecked();
+});
+
+test('pause stops the clock', async ({ page }) => {
+  await page.goto('/?noai&seed=2');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('toggle-pause').click();
+  await expect(page.getByTestId('paused')).toBeVisible();
+  // The stats readout refreshes four times a second: let it catch up with the pause.
+  await page.waitForTimeout(600);
+  const before = await page.getByTestId('debug-tick').textContent();
+  await page.waitForTimeout(1500);
+  expect(await page.getByTestId('debug-tick').textContent()).toBe(before);
+  await page.getByTestId('toggle-pause').click();
+  await expect(page.getByTestId('paused')).toBeHidden();
+  await expect(page.getByTestId('debug-tick')).not.toHaveText(before!, { timeout: 5000 });
+});
+
+test('guided match: steps advance, highlight controls and can be skipped', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-tutorial').click();
+  await expect(page.getByTestId('tutorial-step-welcome')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-next').click();
+  await expect(page.getByTestId('tutorial-step-selectCitizens')).toBeVisible();
+  await expect(page.getByTestId('idle-citizens')).toHaveClass(/tow-highlight/);
+  await page.getByTestId('tutorial-citizens').click();
+  await expect(page.getByTestId('tutorial-step-farm')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('build-farm')).toHaveClass(/tow-highlight/, { timeout: 5000 });
+  await page.getByTestId('tutorial-skip').click();
+  await expect(page.getByTestId('tutorial-step-camp')).toBeVisible();
+  await page.getByTestId('tutorial-close').click();
+  await expect(page.getByTestId('tutorial')).toBeHidden();
+});
+
+test('failures: no model file falls back to plain shapes, a broken start shows a way out', async ({ page }) => {
+  await page.route('**/models.json', (r) => r.abort());
+  await page.goto('/?noai&seed=5');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('loading-screen')).toBeHidden({ timeout: 20_000 });
+  await expect(page.getByTestId('fatal-screen')).toBeHidden();
+
+  await page.addInitScript(() => {
+    (window as unknown as { Worker: unknown }).Worker = class {
+      constructor() {
+        throw new Error('no workers here');
+      }
+    };
+  });
+  await page.goto('/?noai&seed=6');
+  await expect(page.getByTestId('fatal-screen')).toContainText('no workers here', { timeout: 10_000 });
+  await page.getByTestId('fatal-menu').click();
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible({ timeout: 10_000 });
+});
+
+test('a save that no longer exists returns to the menu with the reason', async ({ page }) => {
+  await page.goto('/?load=gone');
+  await expect(page.getByTestId('save-notice')).toContainText('no longer exists', { timeout: 10_000 });
 });

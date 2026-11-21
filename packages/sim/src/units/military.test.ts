@@ -138,6 +138,14 @@ describe('military production', () => {
     for (let seed = 1; seed < 40; seed++) for (const n of matchNations({ seed, playerCount: 4, unitsPerSide: 0 }).slice(1)) seen.add(n);
     expect(seen.size).toBe(NATIONS.length);
   });
+
+  it('uses the nations chosen on the menu, leaving the rest to the seed', () => {
+    const bySeed = matchNations({ seed: 5, playerCount: 4, unitsPerSide: 0, playerNation: ENGLAND });
+    const other = (bySeed[2]! + 1) % NATIONS.length;
+    const chosen = matchNations({ seed: 5, playerCount: 4, unitsPerSide: 0, playerNation: ENGLAND, nations: [-1, -1, other, 99] });
+    expect(chosen).toEqual([ENGLAND, bySeed[1], other, bySeed[3]]);
+    expect(matchNations({ seed: 5, playerCount: 2, unitsPerSide: 0, playerNation: ENGLAND, nations: [TURKIYE] })[0]).toBe(TURKIYE);
+  });
 });
 
 describe('unit upgrades', () => {

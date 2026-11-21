@@ -2,7 +2,9 @@
  * Rendering entry point. Reads snapshots; holds no gameplay authority.
  */
 import { Color, DirectionalLight, Group, HemisphereLight, Raycaster, Scene, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
-import type { InitMessage } from '@truce-or-war/protocol';
+import type { InitMessage, RallyInfo } from '@truce-or-war/protocol';
+import { createRally } from './rally.js';
+import { createCapitalFlags } from './flags.js';
 import { CameraController } from './camera.js';
 import { SKY_COLOR } from './palette.js';
 import { createBuildings } from './buildings.js';
@@ -17,6 +19,10 @@ export interface Snapshot {
   readonly count: number;
 }
 
+import type { Models } from './models.js';
+
+export { loadModels, type Models } from './models.js';
+
 export interface GameView {
   readonly backend: Backend;
   /** Draws a frame and returns the number of units drawn. `alpha` blends prev to cur. */
@@ -25,6 +31,10 @@ export interface GameView {
   setTerritory(owners: Uint8Array): void;
   /** Placement ghost for building `kind` at a footprint origin; kind -1 hides it. */
   setGhost(kind: number, tileX: number, tileY: number, valid: boolean): void;
+  /** The selected building's rally flag (from the digest), or null to hide it. */
+  setRally(rally: RallyInfo | null): void;
+  /** Nation index per side (from the digest); capitals fly their owner's flag. */
+  setNations(nations: readonly number[]): void;
   /** Ground point (tile units) under a client-space pixel, or null if the ray misses the map. */
   pickGround(clientX: number, clientY: number): { x: number; z: number } | null;
   /** Projects a ground point (tile units) to client-space pixels. */
@@ -34,6 +44,7 @@ export interface GameView {
   focusOn(x: number, z: number): void;
   setFog(fog: Uint8Array): void;
   resize(): void;
+  setEdgePan(on: boolean): void;
   dispose(): void;
 }
 
@@ -43,6 +54,8 @@ export interface ViewOptions {
   readonly cosmeticSeed: number;
   /** Start zoomed out over the whole map (used by the benchmark). */
   readonly overview: boolean;
+  /** Built models; null falls back to plain shapes. */
+  readonly models?: Models | null;
 }
 
 export async function createGameView(canvas: HTMLCanvasElement, init: InitMessage, opts: ViewOptions): Promise<GameView> {
@@ -53,20 +66,23 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   const scene = new Scene();
   scene.background = new Color(SKY_COLOR);
-  scene.add(new HemisphereLight(0xeaf2ff, 0x5a5040, 1.6));
-  const sun = new DirectionalLight(0xffffff, 2.2);
-  sun.position.set(-0.6, 1, 0.4);
+  scene.add(new HemisphereLight(0xe4eeff, 0x4f4636, 1.45));
+  // A warm, low-ish sun from the upper left gives slopes and mountains their shape.
+  const sun = new DirectionalLight(0xfff1dc, 2.5);
+  sun.position.set(-0.7, 0.85, 0.35);
   scene.add(sun);
 
   const { width, height } = init.map;
-  const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed);
+  const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed, opts.models ?? null, init.starts);
   scene.add(terrain.group);
 
   const unitGroup = new Group();
   scene.add(unitGroup);
-  const units = createUnits(unitGroup, init.capacity, terrain.heightfield);
-  const buildings = createBuildings(unitGroup, terrain.heightfield);
-  const ghost = createGhost(unitGroup, terrain.heightfield);
+  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null);
+  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half));
+  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null);
+  const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
+  const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
 
   const cam = new CameraController(canvas, width, height, opts.overview);
   const home = init.starts[init.humanPlayer];
@@ -88,17 +104,25 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   return {
     backend,
+    setEdgePan(on) {
+      cam.edgePan = on;
+    },
     frame(dt, prev, cur, alpha, selected, selectedBuilding) {
       cam.update(dt);
+      terrain.update(cam.camera, dt);
       time += dt;
       const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
       buildings.update(cur.ents, cur.count, selectedBuilding, time);
+      capitalFlags.update(cur.ents, cur.count, time);
+      rally.update(time);
       renderer.render(scene, cam.camera);
       return drawn;
     },
     setFog: (fog) => terrain.setFog(fog),
     setTerritory: (owners) => terrain.setTerritory(owners),
     setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
+    setRally: (info) => rally.set(info),
+    setNations: (nations) => capitalFlags.setNations(nations),
     pickGround(clientX, clientY) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);

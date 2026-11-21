@@ -8,10 +8,12 @@
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
  */
-import { NATIONS } from '@truce-or-war/content';
-import { TICK_MS, type Command, type InitMessage, type MainToWorker, type WorkerToMain } from '@truce-or-war/protocol';
-import { createGameView, type Snapshot } from '@truce-or-war/render';
-import { Minimap, debugActions, debugStore, gameStore, hudActions, mountUi, type BenchResult } from '@truce-or-war/ui';
+import { NATIONS, matchFormat } from '@truce-or-war/content';
+import { ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, TICK_MS, extraAttacking, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
+import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
+import { Minimap, RANDOM_NATION, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { SoundBoard } from './audio.js';
+import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
 import './main.css';
@@ -23,6 +25,7 @@ declare global {
   }
 }
 
+const TUTORIAL_NO_WAR_MINUTE = 9999;
 const params = new URLSearchParams(location.search);
 const benchS = params.has('bench') ? Number(params.get('bench')) || 60 : 0;
 const flags = {
@@ -35,29 +38,110 @@ const flags = {
   // Scripted opponents run unless benchmarking or turned off with ?noai.
   opponents: !params.has('noai') && benchS === 0,
   nation: Math.max(0, NATIONS.findIndex((n) => n.id === params.get('nation'))),
-  warMinute: params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
-  scenario: params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
+  /** Opponents' nations by side (1..); an unknown id, 'random' or a missing entry leaves that side to the seed. */
+  opponentNations: params.get('ai')?.split(',').map((id) => NATIONS.findIndex((n) => n.id === id)),
+  // In the guided match nobody may choose war.
+  warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
+  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : undefined,
+  tutorial: params.has('tutorial'),
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
+  /** Sides and teams; an unknown or missing id means the default four-side free-for-all. */
+  format: matchFormat(params.get('format')),
 };
+
+/** Started from the menu; other URLs are tests, benchmarks and links with flags. */
+const fromMenu = params.has('play');
+/** With no game flags at all, the page is the main menu. */
+const isMenu = [...params.keys()].every((k) => k === 'saveError');
+
+const COMBAT_SOUND_MS = 180;
+
+/** Units and buildings striking inside the part of the map on screen. */
+function strikesInView(snap: Snapshot, corners: readonly { x: number; z: number }[]): number {
+  const xs = corners.map((c) => c.x * FX_ONE);
+  const zs = corners.map((c) => c.z * FX_ONE);
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  let n = 0;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    if (snap.ents[o + ENT_HANDLE] === 0 || !extraAttacking(snap.ents[o + ENT_EXTRA]!)) continue;
+    const x = snap.ents[o + ENT_X]!;
+    const z = snap.ents[o + ENT_Y]!;
+    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) n++;
+  }
+  return n;
+}
 
 const STATS_INTERVAL_MS = 250;
 const MINIMAP_INTERVAL_MS = 200;
 const BENCH_WARMUP_S = 3;
 
+/** Stops the game with a message the player can act on. */
+function fail(message: string): void {
+  gameStore.setState({ loading: false, fatal: message });
+  debugStore.setState({ error: message });
+}
+
+function refreshSaves(): void {
+  listSaves().then((saves) => gameStore.setState({ saves }), () => gameStore.setState({ saveNotice: 'save.failed' }));
+}
+
+/** Save-list actions, shared by the main menu and the in-game menu. */
+function wireSaves(): void {
+  hudActions.refreshSaves = refreshSaves;
+  hudActions.loadGame = (id) => location.assign(`${location.pathname}?load=${encodeURIComponent(id)}`);
+  hudActions.deleteSave = (id) => void deleteSave(id).then(refreshSaves);
+}
+
+function showMenu(uiRoot: HTMLElement): void {
+  document.getElementById('scene')!.style.display = 'none';
+  const error = params.get('saveError');
+  if (error && SAVE_ERRORS.includes(error)) gameStore.setState({ saveNotice: error });
+  wireSaves();
+  hudActions.startGame = (nation, difficulty, format, opponents) => {
+    const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
+    const ai = opponents.some((id) => id !== RANDOM_NATION) ? `&ai=${opponents.map(encodeURIComponent).join(',')}` : '';
+    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(nation)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}${ai}&seed=${seed}`);
+  };
+  hudActions.startTutorial = () => location.assign(`${location.pathname}?play&tutorial&difficulty=easy&seed=3`);
+  mountMenu(uiRoot);
+}
+
+function returnToMenu(code: string): void {
+  location.replace(`${location.pathname}?saveError=${encodeURIComponent(code)}`);
+}
+
+const SAVE_ERRORS = ['save.version', 'save.content', 'save.corrupt', 'save.missing'];
+
 async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui')!;
+  initSettings({ showStats: import.meta.env.DEV });
+  const sounds = new SoundBoard(import.meta.env.BASE_URL);
+  hudActions.sound = (id) => sounds.play(id);
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement | null)?.closest('button')) sounds.play('click', 0.5);
+  });
+  if (isMenu) {
+    showMenu(uiRoot);
+    return;
+  }
+  gameStore.setState({ forceStats: !fromMenu, tutorial: flags.tutorial, loading: true });
   mountUi(uiRoot);
 
   const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' });
   const send = (msg: MainToWorker, transfer: Transferable[] = []): void => worker.postMessage(msg, transfer);
 
   let init: InitMessage | null = null;
+  let storeSave: ((auto: boolean, save: SaveGame) => void) | null = null;
   let prev: Snapshot | null = null;
   let cur: Snapshot | null = null;
   let pendingFog: Uint8Array | null = null;
   let lastFog: Uint8Array | null = null;
   let pendingTerritory: Uint8Array | null = null;
+  let nationsKey = '';
+  /** Nation per side from the latest digest, applied to the view on the next frame (the view may not exist yet). */
+  let pendingNations: number[] | null = null;
   let curAt = 0;
   // Set by the build-placement controller; a holder object so callbacks see later assignments.
   const placement: { listener: ((id: number, code: string) => void) | null } = { listener: null };
@@ -73,6 +157,12 @@ async function start(): Promise<void> {
         case 'init':
           init = msg;
           return;
+        case 'saveData':
+          storeSave?.(msg.auto, msg.save);
+          return;
+        case 'loadFailed':
+          returnToMenu(msg.code);
+          return;
         case 'replay': {
           const blob = new Blob([JSON.stringify(msg.replay)], { type: 'application/json' });
           const a = document.createElement('a');
@@ -85,9 +175,15 @@ async function start(): Promise<void> {
         case 'territory':
           pendingTerritory = msg.owners;
           return;
-        case 'digest':
+        case 'digest': {
           gameStore.setState({ economy: msg });
+          const key = msg.sides.map((x) => x.nation).join(',');
+          if (key !== nationsKey) {
+            nationsKey = key;
+            pendingNations = msg.sides.map((x) => x.nation);
+          }
           return;
+        }
         case 'placement':
           placement.listener?.(msg.id, msg.code);
           return;
@@ -112,12 +208,27 @@ async function start(): Promise<void> {
       }
     };
   });
-  worker.onerror = (e) => debugStore.setState({ error: e.message });
-  send({ type: 'start', seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
+  worker.onerror = (e) => fail(e.message);
+  const loadId = params.get('load');
+  if (loadId) {
+    const save = await readSave(loadId);
+    if (!save) {
+      returnToMenu('save.missing');
+      return;
+    }
+    send({ type: 'load', save, revealMap: flags.reveal });
+  } else send({ type: 'start', autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, players: flags.format.players, ...(flags.opponentNations ? { nations: [flags.nation, ...flags.opponentNations] } : {}), ...(flags.format.teams ? { teams: flags.format.teams } : {}), ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
-  const view = await createGameView(canvas, init!, { forceWebGL: flags.forceWebGL, cosmeticSeed: flags.seed, overview: flags.benchS > 0 });
+  // A missing model file falls back to plain shapes rather than stopping the game.
+  const models = await loadModels(import.meta.env.BASE_URL).catch((err: unknown) => {
+    console.warn('models', err);
+    return null;
+  });
+  const view = await createGameView(canvas, init!, { models, forceWebGL: flags.forceWebGL, cosmeticSeed: init!.seed, overview: flags.benchS > 0 });
   debugStore.setState({ backend: view.backend });
+  gameStore.setState({ loading: false });
+  canvas.addEventListener('webglcontextlost', () => fail(t('app.graphicsLost')));
 
   const input = new InputController({
     canvas,
@@ -126,7 +237,11 @@ async function start(): Promise<void> {
     map: init!.map,
     capacity: init!.capacity,
     snapshot: () => cur!,
-    send: (command) => send({ type: 'command', command }),
+    send: (command) => {
+      if (command.kind === 'build') sounds.play('build');
+      else sounds.play('order', 0.6);
+      send({ type: 'command', command });
+    },
     inspect: (handle) => send({ type: 'inspect', handle }),
     queryPlacement: (id, building, tileX, tileY) => send({ type: 'queryPlacement', id, building, tileX, tileY }),
   });
@@ -139,6 +254,9 @@ async function start(): Promise<void> {
   };
   hudActions.cancelTrain = (index) => {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelTrain', units: [], building: input.selectedBuilding, index });
+  };
+  hudActions.clearRally = () => {
+    if (input.selectedBuilding !== 0) command({ kind: 'setRally', units: [], building: input.selectedBuilding, x: 0, y: 0, target: 0 });
   };
   hudActions.setSmartCitizens = (enabled) => command({ kind: 'setSmartCitizens', units: [], enabled });
   hudActions.research = (tech) => {
@@ -162,16 +280,39 @@ async function start(): Promise<void> {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradePolice', units: [], building: input.selectedBuilding });
   };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
-  // Temporary testing aid: only under the dev server, never in a build.
-  if (import.meta.env.DEV) debugActions.grantResources = () => command({ kind: 'grantResources', units: [] });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
-  hudActions.playAgain = () => location.reload();
+  hudActions.playAgain = () => location.assign(location.pathname);
+  hudActions.mainMenu = () => location.assign(location.pathname);
+  wireSaves();
+  let manualPause = false;
+  const applyPause = (): void => send({ type: 'pause', paused: manualPause || document.hidden });
+  hudActions.togglePause = () => {
+    manualPause = !manualPause;
+    gameStore.setState({ paused: manualPause });
+    applyPause();
+  };
+  const applySettings = (): void => view.setEdgePan(gameStore.getState().settings.edgePan);
+  applySettings();
+  gameStore.subscribe(applySettings);
+  // The simulation starts every side with smart citizens on: send the player's setting (off by default) as a command.
+  if (loadId || !gameStore.getState().settings.smartCitizens) command({ kind: 'setSmartCitizens', units: [], enabled: gameStore.getState().settings.smartCitizens });
+  storeSave = (auto, save) => {
+    writeSave(auto ? AUTOSAVE_ID : `manual-${Date.now()}`, auto, save).then(
+      () => {
+        if (!auto) gameStore.setState({ saveNotice: 'save.saved' });
+        refreshSaves();
+      },
+      () => gameStore.setState({ saveNotice: 'save.failed' }),
+    );
+  };
+  hudActions.saveGame = () => send({ type: 'requestSave' });
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   mountUi(uiRoot, minimap);
   let minimapAt = 0;
+  let combatSoundAt = 0;
   window.addEventListener('resize', () => view.resize());
-  document.addEventListener('visibilitychange', () => send({ type: 'pause', paused: document.hidden }));
+  document.addEventListener('visibilitychange', applyPause);
 
   let last = performance.now();
   const firstFrameAt = last;
@@ -195,8 +336,20 @@ async function start(): Promise<void> {
       send({ type: 'returnBuffer', fog: pendingFog }, [pendingFog.buffer]);
       pendingFog = null;
     }
+    if (pendingNations) {
+      view.setNations(pendingNations);
+      pendingNations = null;
+    }
+    // The selected building's rally flag, from the latest digest.
+    const inspected = gameStore.getState().economy?.inspected;
+    view.setRally(inspected && inspected.handle === input.selectedBuilding ? inspected.rally : null);
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
     drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
+    if (now - combatSoundAt >= COMBAT_SOUND_MS) {
+      combatSoundAt = now;
+      const hits = strikesInView(cur!, view.viewCorners());
+      if (hits > 0) sounds.play((['hit1', 'hit2', 'hit3'] as const)[Math.floor(now) % 3]!, Math.min(0.7, 0.2 + hits * 0.05));
+    }
     if (now - minimapAt >= MINIMAP_INTERVAL_MS) {
       minimapAt = now;
       minimap.draw(lastFog, cur!.ents, cur!.count, view.viewCorners());
@@ -238,5 +391,5 @@ async function start(): Promise<void> {
 
 start().catch((err: unknown) => {
   console.error(err);
-  debugStore.setState({ error: err instanceof Error ? err.message : String(err) });
+  fail(err instanceof Error ? err.message : String(err));
 });

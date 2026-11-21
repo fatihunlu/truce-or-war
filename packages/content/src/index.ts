@@ -8,3 +8,4 @@ export * from './nations.js';
 export * from './victory.js';
 export * from './stability.js';
 export * from './diplomacy.js';
+export * from './match.js';

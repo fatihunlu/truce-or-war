@@ -14,6 +14,8 @@ export class CameraController {
   private focusX: number;
   private focusZ: number;
   private dist: number;
+  /** Whether the mouse at a screen edge moves the camera. */
+  edgePan = true;
   private readonly keys = new Set<string>();
   private mouseX = -1;
   private mouseY = -1;
@@ -51,10 +53,10 @@ export class CameraController {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dz += 1;
     if (this.mouseX >= 0) {
       const r = this.el.getBoundingClientRect();
-      if (this.mouseX - r.left < EDGE_PX) dx -= 1;
-      if (r.right - this.mouseX < EDGE_PX) dx += 1;
-      if (this.mouseY - r.top < EDGE_PX) dz -= 1;
-      if (r.bottom - this.mouseY < EDGE_PX) dz += 1;
+      if (this.edgePan && this.mouseX - r.left < EDGE_PX) dx -= 1;
+      if (this.edgePan && r.right - this.mouseX < EDGE_PX) dx += 1;
+      if (this.edgePan && this.mouseY - r.top < EDGE_PX) dz -= 1;
+      if (this.edgePan && r.bottom - this.mouseY < EDGE_PX) dz += 1;
     }
     if (dx !== 0 || dz !== 0) {
       const speed = this.dist * 1.1 * dt;

@@ -2,26 +2,27 @@
  * UI digest: a read-only summary of one side's economy and an inspected
  * building, built in the Worker for the HUD. Never mutates the world.
  */
-import { AGES, BUILDING_KINDS, POLICE, RESEARCH, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, POLICE, RESEARCH, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { atWar } from './sides.js';
-import { allied, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, trading } from './systems/diplomacy.js';
+import { allied, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, sameTeam, trading } from './systems/diplomacy.js';
 import { batchSize } from './units/stats.js';
 import { checkAdvance, techStatus, techTally } from './systems/research.js';
 import { territoryCounts } from './systems/territory.js';
 import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
-import type { AgeInfo, BuildingInfo, CityStatus, DigestMessage, MatchInfo, PoliceInfo, ResearchInfo, SideInfo, TrainOption } from '@truce-or-war/protocol';
+import type { AgeInfo, BuildingInfo, CityStatus, DigestMessage, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption } from '@truce-or-war/protocol';
 import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
-import { buildingPrice, buildingSlot, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
+import { buildingPrice, buildingSlot, countBuildings, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
 import { citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
-import { checkTrain, frontTicks, popCap, popUsed, queueKinds, unitPrice } from './systems/production.js';
+import { checkTrain, frontTicks, hasRally, popCap, popUsed, queueBatches, queueKinds, unitPrice } from './systems/production.js';
+import { FX_ONE } from './math/fixed.js';
 import { POLICE_STATION, checkPoliceUpgrade, policeActive, stationOf, upgradePrice } from './systems/police.js';
 import { rebelsOf } from './systems/revolt.js';
 import { stabilityParts } from './systems/stability.js';
-import { TASK_GATHER, assignedWorkers } from './systems/tasks.js';
+import { TASK_GATHER, assignedWorkers, isCitizen } from './systems/tasks.js';
 import type { World } from './world.js';
 
 function cityStatus(w: World, city: number, raw: Int32Array): CityStatus {
@@ -43,12 +44,51 @@ function cityStatus(w: World, city: number, raw: Int32Array): CityStatus {
   };
 }
 
+/** Gather workers (walking or working) per target building handle, in one pass. */
+function gatherCounts(w: World): Map<number, number> {
+  const c = w.cols;
+  const out = new Map<number, number>();
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && c.task[s] === TASK_GATHER) out.set(c.taskTarget[s]!, (out.get(c.taskTarget[s]!) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Per resource: workers assigned and work places, over the side's finished buildings. */
+function jobCounts(w: World, player: number, gathering: ReadonlyMap<number, number>): JobCount[] {
+  const c = w.cols;
+  const workers = new Array<number>(RESOURCE_COUNT).fill(0);
+  const slots = new Array<number>(RESOURCE_COUNT).fill(0);
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (!isBuilding(w, s) || c.owner[s] !== player || (c.mask[s]! & C_COMPLETE) === 0) continue;
+    const jobs = kindOf(w, s).workers;
+    if (!jobs) continue;
+    const r = RESOURCES.indexOf(jobs.resource);
+    workers[r] = workers[r]! + (gathering.get(handleOf(w.entities, s)) ?? 0);
+    slots[r] = slots[r]! + jobs.max;
+  }
+  return workers.map((n, r) => ({ workers: n, slots: slots[r]! }));
+}
+
 function workersAt(w: World, handle: number): number[] {
   const c = w.cols;
   const out: number[] = [];
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] === 1 && c.task[s] === TASK_GATHER && c.taskTarget[s] === handle) out.push(handleOf(w.entities, s));
   }
+  return out;
+}
+
+function finishedBuildings(w: World, player: number, kind: number): number {
+  const c = w.cols;
+  let n = 0;
+  for (let s = 0; s < w.entities.highWater; s++) if (isBuilding(w, s) && c.owner[s] === player && c.kind[s] === kind && (c.mask[s]! & C_COMPLETE) !== 0) n++;
+  return n;
+}
+
+function citizenHandles(w: World, player: number): number[] {
+  const out: number[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) if (isCitizen(w, s) && w.cols.owner[s] === player) out.push(handleOf(w.entities, s));
   return out;
 }
 
@@ -93,10 +133,20 @@ function inspect(w: World, player: number, handle: number, raw: Int32Array): Bui
         return { unit, price: unitPrice(w, player, unit), code: checkTrain(w, player, handle, unit), batch: batchSize(w, player, unit) };
       })
     : [];
-  const cityBuildings = new Map<number, number>();
+  const cityBuildings = new Map<number, { kind: number; count: number; workers: number; slots: number }>();
   if (k.category === 'city') {
+    const gathering = gatherCounts(w);
     for (let s = 0; s < w.entities.highWater; s++) {
-      if (s !== b && isBuilding(w, s) && c.city[s] === handle) cityBuildings.set(c.kind[s]!, (cityBuildings.get(c.kind[s]!) ?? 0) + 1);
+      if (s === b || !isBuilding(w, s) || c.city[s] !== handle) continue;
+      const kind = c.kind[s]!;
+      const row = cityBuildings.get(kind) ?? { kind, count: 0, workers: 0, slots: 0 };
+      row.count++;
+      const jobs = kindOf(w, s).workers;
+      if (jobs && (c.mask[s]! & C_COMPLETE) !== 0) {
+        row.workers += gathering.get(handleOf(w.entities, s)) ?? 0;
+        row.slots += jobs.max;
+      }
+      cityBuildings.set(kind, row);
     }
   }
   return {
@@ -114,10 +164,14 @@ function inspect(w: World, player: number, handle: number, raw: Int32Array): Bui
     queue,
     queueMilli: front === undefined ? 0 : Math.floor((c.qProgress[b]! * 1000) / frontTicks(w, b)),
     trains,
-    cityBuildings: [...cityBuildings.entries()].sort((a, z) => a[0] - z[0]),
+    cityBuildings: [...cityBuildings.values()].sort((a, z) => a.kind - z.kind),
     assimilateSeconds: assimilateSeconds(w, b),
     city: ownCityStatus(w, player, b, raw),
     police: own && c.kind[b] === POLICE_STATION && (c.mask[b]! & C_COMPLETE) !== 0 ? policeInfo(w, player, handle, b) : null,
+    rallyable: own && (k.trains?.length ?? 0) > 0,
+    rally: own && hasRally(w, b)
+      ? { x: c.rallyX[b]!, y: c.rallyY[b]!, target: c.rallyTarget[b]!, fromX: c.tileX[b]! * FX_ONE + ((k.size * FX_ONE) >> 1), fromY: c.tileY[b]! * FX_ONE + ((k.size * FX_ONE) >> 1) }
+      : null,
   };
 }
 
@@ -172,6 +226,7 @@ function sideInfos(w: World, player: number): SideInfo[] {
     nation: w.sides.nation[p]!,
     relation: p === player ? ('self' as const) : atWar(w.sides, player, p) ? ('war' as const) : allied(w.sides, player, p) ? ('alliance' as const) : ('neutral' as const),
     relationScore: p === player ? 0 : relationScore(w.sides, player, p),
+    teammate: sameTeam(w, player, p),
     trading: trading(w.sides, player, p),
     incoming: pendingProposal(w.sides, p, player),
     outgoing: pendingProposal(w.sides, player, p),
@@ -214,6 +269,21 @@ function matchInfo(w: World, player: number): MatchInfo {
   };
 }
 
+/** Every queued production of a side, buildings in slot order, each queue front first. */
+export function productionEntries(w: World, player: number): ProductionEntry[] {
+  const c = w.cols;
+  const out: ProductionEntry[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (!isBuilding(w, s) || c.owner[s] !== player || c.q0[s] === 0) continue;
+    const kinds = queueKinds(w, s);
+    const batches = queueBatches(w, s);
+    const building = handleOf(w.entities, s);
+    const front = Math.floor((c.qProgress[s]! * 1000) / frontTicks(w, s));
+    kinds.forEach((unit, i) => out.push({ unit, batch: batches[i] ?? 1, progressMilli: i === 0 ? front : 0, building }));
+  }
+  return out;
+}
+
 export function buildDigest(w: World, player: number, inspected: number): DigestMessage {
   const raw = rawRates(w);
   const r = Array.from({ length: RESOURCE_COUNT }, (_, i) => i);
@@ -224,14 +294,19 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     stock: r.map((i) => stockOf(w.sides, player, i)),
     rates: r.map((i) => cappedRate(w, raw, player, i)),
     commerce: r.map((i) => w.sides.commerce[player * RESOURCE_COUNT + i]!),
+    jobs: jobCounts(w, player, gatherCounts(w)),
     pop: popUsed(w, player),
     popCap: popCap(w, player),
     idle: idleCitizens(w, player),
     smartCitizens: w.sides.smartCitizens[player] === 1,
     cities: citySlots(w, player).length,
     cityLimit: w.sides.cityLimit[player]!,
+    placed: BUILDING_KINDS.map((_, kind) => countBuildings(w, player, kind)),
+    built: BUILDING_KINDS.map((_, kind) => finishedBuildings(w, player, kind)),
+    citizens: citizenHandles(w, player),
     cityStatus: citySlots(w, player).filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0).map((s) => cityStatus(w, s, raw)),
     build: BUILDING_KINDS.map((_, building) => ({ building, price: buildingPrice(w, player, building) })),
+    production: productionEntries(w, player),
     inspected: inspected === 0 ? null : inspect(w, player, inspected, raw),
     ageInfo: ageInfo(w, player),
     research: researchInfo(w, player),

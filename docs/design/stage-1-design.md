@@ -252,7 +252,7 @@ Only the first item is required to begin coding. The others can wait until the r
 - [ ] **Budget limit:** What should the upper limit be for Stage 1?
 - [x] **Game title:** Truce or War. A trademark check is still required before public launch.
 - [ ] **8 countries:** Recommendation: Türkiye, USA, Russia, China, Germany, England, France and Japan.
-- [ ] **The name Türkiye:** Since the game starts in the Ancient Age, "Turks" may fit better.
+- [x] **The name Türkiye:** The owner chose Türkiye (2026-11-08).
 - [ ] **Two nations in the demo:** Recommendation: Türkiye and England.
 - [ ] **Names of the 12 ages:** Ancient, Classical, Medieval and Gunpowder are enough for the demo; the rest are decided in Stage 2.
 - [ ] **9 undecided rows in the list:** Recommendation: keep Inexhaustible resources, Parallel research, Supply wagon, Nuclear embargo, Score victory and Combining victory conditions. Move Building attrition, Flanking and the Armageddon countdown to later.
