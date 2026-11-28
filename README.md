@@ -44,6 +44,10 @@ pnpm build        # static site in apps/web/dist
 
 The result is a static folder with relative paths, so any static host can serve it.
 
+## Deployment
+
+Releases go out from `main`. When CI passes on `main`, the [Deploy](.github/workflows/deploy.yml) workflow builds the same commit and publishes it to GitHub Pages at <https://fatihunlu.github.io/truce-or-war/>. Day-to-day work merges into `develop`; merging `develop` into `main` is a release. See [decision 0040](docs/decisions/0040-static-deployment.md).
+
 ## How it is built
 
 TypeScript throughout. The simulation runs in a Web Worker at a fixed 20 ticks per second, using only integer and fixed-point math, so the same seed and commands give the same result in every browser.
