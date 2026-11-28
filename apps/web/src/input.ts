@@ -24,7 +24,7 @@ import { FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
 import {
-  ControlGroups, UnitGrid, applyPick, centroid, countByKind, forEachOwnUnit, ownerOf, pickBuilding, pickOther, prune, unitsInRect,
+  ControlGroups, UnitGrid, applyPick, centroid, citizenTarget, countByKind, forEachOwnUnit, ownerOf, pickBuilding, pickOther, prune, unitsInRect,
   type SnapshotView,
 } from './selection.js';
 
@@ -64,6 +64,9 @@ export class InputController {
   private placeQuery = 0;
   private placeCode = '';
   private idleCursor = 0;
+  /** Last cursor position over the canvas (null when outside), for the hover highlight. */
+  private cursor: { x: number; y: number } | null = null;
+  private hoverKey = '';
 
   constructor(private readonly d: InputDeps) {
     this.grid = new UnitGrid(d.map.width, d.map.height, d.capacity);
@@ -75,6 +78,10 @@ export class InputController {
     window.addEventListener('mouseup', (e) => this.onUp(e), { signal });
     c.addEventListener('dblclick', (e) => this.onDoubleClick(e), { signal });
     window.addEventListener('keydown', (e) => this.onKey(e), { signal });
+    c.addEventListener('mouseleave', () => {
+      this.cursor = null;
+      this.updateHover();
+    }, { signal });
   }
 
   dispose(): void {
@@ -184,6 +191,29 @@ export class InputController {
     this.groups.pruneAll(present);
     const byKind = countByKind(snap, this.d.owner, this.selection);
     gameStore.setState({ selection: { count: this.selection.size, byKind } });
+    // The building under a still cursor can change: the camera pans, workers come and go.
+    this.updateHover();
+  }
+
+  /**
+   * Highlights the own building under the cursor when a right click there
+   * would give the selected citizens work (build, repair or gather), with a
+   * hint by the cursor; red when every place is taken.
+   */
+  private updateHover(): void {
+    const at = this.cursor;
+    const p = at && this.placing < 0 && !this.dragging ? this.d.view.pickGround(at.x, at.y) : null;
+    const target = p ? citizenTarget(this.d.snapshot(), this.d.owner, this.selection, p.x, p.z, gameStore.getState().economy?.workPlaces ?? []) : null;
+    const key = target ? `${target.handle}:${target.action}:${target.workers}/${target.slots}` : '';
+    const current = gameStore.getState().hover;
+    if (target && at && (current?.x !== at.x || current.y !== at.y || key !== this.hoverKey)) {
+      gameStore.setState({ hover: { x: at.x, y: at.y, kind: target.kind, action: target.action, workers: target.workers, slots: target.slots } });
+    }
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
+    if (!target) gameStore.setState({ hover: null });
+    this.d.view.setHover(target?.handle ?? 0, target?.action === 'work' ? 'work' : target?.action === 'full' ? 'blocked' : 'help');
+    this.d.canvas.classList.toggle('tow-can-act', target !== null && target.action !== 'full');
   }
 
   private setSelection(next: Set<number>): void {
@@ -253,6 +283,8 @@ export class InputController {
   }
 
   private onMove(e: MouseEvent): void {
+    this.cursor = e.target === this.d.canvas ? { x: e.clientX, y: e.clientY } : null;
+    this.updateHover();
     if (this.placing >= 0) {
       this.updatePlacement(e.clientX, e.clientY);
       return;

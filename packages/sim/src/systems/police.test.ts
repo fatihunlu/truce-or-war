@@ -235,6 +235,16 @@ describe('officers', () => {
   });
 });
 
+describe('city status in the digest', () => {
+  it('carries the tile at the centre of the City Center, so events can point at the city', () => {
+    const { w, station } = setup();
+    const status = buildDigest(w, 0, station).cityStatus;
+    expect(status).toHaveLength(1);
+    // The 3x3 City Center was placed at tile (40, 40): its centre tile is (41, 41).
+    expect([status[0]!.tileX, status[0]!.tileY]).toEqual([41, 41]);
+  });
+});
+
 describe('determinism', () => {
   it('reading the render snapshot and the digest changes no state', () => {
     const { w, station } = setup();

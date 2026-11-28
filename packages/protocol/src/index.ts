@@ -586,6 +586,9 @@ export interface StabilityBreakdown {
 export interface CityStatus {
   readonly handle: number;
   readonly capital: boolean;
+  /** Centre of the City Center, in whole tiles (for jumping the camera to the city). */
+  readonly tileX: number;
+  readonly tileY: number;
   /** Stability, 0-100, and where it is heading. */
   readonly stability: number;
   readonly target: number;
@@ -624,6 +627,13 @@ export interface CityBuildingRow {
 
 /** Workers and work places for one resource over the side's finished buildings. */
 export interface JobCount {
+  readonly workers: number;
+  readonly slots: number;
+}
+
+/** Workers at one of the side's finished buildings that employs them (for the hover highlight). */
+export interface WorkPlace {
+  readonly handle: number;
   readonly workers: number;
   readonly slots: number;
 }
@@ -805,6 +815,8 @@ export interface DigestMessage {
   readonly build: readonly BuildOption[];
   /** Everything in production on the side, for the production strip. */
   readonly production: readonly ProductionEntry[];
+  /** Every finished own building with work places, ascending by handle. */
+  readonly workPlaces: readonly WorkPlace[];
   readonly inspected: BuildingInfo | null;
   readonly ageInfo: AgeInfo;
   readonly research: ResearchInfo;

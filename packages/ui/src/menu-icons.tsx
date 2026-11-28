@@ -101,6 +101,17 @@ const GLYPHS: Record<string, ReactNode> = {
       <path className="tow-ic-b" d="M10 36h28v4H10z" />
     </>
   ),
+  // Three bars: the in-game menu (saves, settings, leaving the match).
+  menu: (
+    <>
+      <rect className="tow-ic-a" x="7" y="10" width="34" height="5" rx="2.5" />
+      <rect className="tow-ic-a" x="7" y="21.5" width="34" height="5" rx="2.5" />
+      <rect className="tow-ic-a" x="7" y="33" width="34" height="5" rx="2.5" />
+      <circle className="tow-ic-c" cx="9.5" cy="12.5" r="2.5" />
+      <circle className="tow-ic-c" cx="9.5" cy="24" r="2.5" />
+      <circle className="tow-ic-c" cx="9.5" cy="35.5" r="2.5" />
+    </>
+  ),
   gear: (
     <>
       <path

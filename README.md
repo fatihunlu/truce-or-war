@@ -41,8 +41,9 @@ New here? Pick **Start guided match** on the main menu. It walks you through the
 | Space | Pause |
 | T / P / O | Tech tree / score / diplomacy |
 | H / X | Stop / send scouts exploring |
+| Backspace | Jump to the latest alert |
 
-The **Idle** button at the end of the resource bar jumps to citizens with nothing to do. Shift-click it to select them all.
+The **Idle** button at the end of the resource bar jumps to citizens with nothing to do. Shift-click it to select them all. Alerts with a red or gold pin (a city in revolt, units under attack) are clickable and take the camera there, and a ring marks the spot on the minimap.
 
 ## Browser support
 

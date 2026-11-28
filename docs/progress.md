@@ -1,6 +1,6 @@
 # Progress
 
-**Current milestone:** M6, demo and launch preparation. Complete and waiting for the owner's gate approval (branch `m6/demo-and-launch`).
+**Current milestone:** M6, demo and launch preparation. Complete and waiting for the owner's gate approval. All M6 work is merged into `develop`: PR #8 (`m6/demo-and-launch`), PR #9 (`m6/static-deploy`) and PR #10 (`m6/repo-presentation`). The repository is public and the game is live at https://fatihunlu.github.io/truce-or-war/ (2026-11-28).
 **M5:** approved by the owner on 2026-11-08 (PR #6 merged into `develop`). The owner will comment on match tempo later.
 **M4:** approved by the owner on 2026-11-08 (PR #5 merged into `develop`).
 **M3:** approved by the owner on 2026-11-08 (PR #4 merged into `develop`).
@@ -42,6 +42,11 @@
 - [x] Pause stops animation (owner request, 2026-11-28): `GameView.setPaused` holds the render animation clock, so walking, work poses, flags, patrols and the rally flag stop; the water ripples on that clock instead of the global shader time; combat sounds stay quiet. The camera still moves. Checked by comparing two paused frames in the browser.
 - [x] Static deployment (owner choice, 2026-11-28; branch `m6/static-deploy`): GitHub Pages through GitHub Actions, released from `main` once CI passes there (decision 0040). The README names the address. Before the first release the owner makes the repository public (or uses a paid plan), sets Settings → Pages → Source to "GitHub Actions", creates `main` from `develop`, and allows `main` next to `develop` in the `github-pages` environment. Done by the owner on 2026-11-28: the repository is public and the game is live at https://fatihunlu.github.io/truce-or-war/.
 - [x] Public repository presentation (owner request, 2026-11-28; branch `m6/repo-presentation`): a friendlier README with a play badge, CI and license badges and a screenshot (`docs/media/`), `SECURITY.md` (private reporting through the Security tab), `CODE_OF_CONDUCT.md` (adapted from the Contributor Covenant 2.1), issue forms for bugs (asking for a replay) and ideas, a pull request template, and a social preview image for the repository settings. Decision 0040 now says that `develop` must stay allowed in the `github-pages` environment.
+- [x] Events with a place (owner request, 2026-11-28; branch `m6/event-locations`, not committed yet): city events point at their City Center (`CityStatus.tileX/tileY`), and a new "under attack" alert fires when own units or buildings lose hit points with a hostile side striking nearby (cosmetic, main thread, one per area every 20 s). Located lines are buttons that move the camera there, Backspace jumps to the latest one, and the minimap shows an expanding ring for each (decision 0041). The feed moved to the top right, off the resource bar. lint, typecheck, test (431), test:determinism, build and test:e2e (15, one new) pass.
+- [x] Reachable building spots (owner request, 2026-11-28; same branch, not committed yet): placement refuses a spot that none of the side's citizens can walk to (`place.unreachable`, the ghost turns red with "Your citizens cannot walk there"), and builders choose a ring tile they can reach instead of the nearest one, which could be across water (decision 0042). Walkable regions are labelled from the nav grid and relabelled only after a footprint changes. 8 AI matches on seed 1, before and after: more sides reach Age 2 (97% against 88%) and Age 3 (75% against 63%), 0.44 ms per tick against 0.41. lint, typecheck, test (435), test:determinism (fixture unchanged), build, test:e2e (15) and test:determinism:browsers (3) pass.
+- [x] Units no longer shove bystanders (owner report, 2026-11-28; same branch, not committed yet): a citizen sent through its own idle citizens pushed them aside. Separation now skips pairs of the same side where one unit is moving and the other stands still, so the walker passes through; two standing units, two moving units and enemies still push each other (`separation.test.ts`, regression test included). The golden hash and the determinism fixture were regenerated on purpose, so replays recorded before this change no longer verify. 8 AI matches on seed 1 finish, and sides reach Age 2 at minute 11.7 instead of 13.1. lint, typecheck, test (438), test:determinism, build, test:e2e (15) and test:determinism:browsers (3) pass.
+- [x] Work highlight (owner request, 2026-11-28; same branch, not committed yet): with citizens selected, the own building under the cursor shows what a right click would do: a tinted plate and a pulsing ring (green: work there, gold: help build or repair, red: every place taken), a pointer cursor, and a hint by the cursor with the building, the action and its workers ("Woodcutter Camp · Right-click: work here · 2/5 workers"). It mirrors the simulation's choice (`taskFor`) and uses the same picking as the right click; the digest now lists `workPlaces` (workers and places per finished work building). Tests: `citizenTarget` in `selection.test.ts`, the digest list in `buildings.test.ts`, and the e2e economy test checks the hint on a new foundation. lint, typecheck, test (443), test:determinism, build, test:e2e (15) and test:determinism:browsers (3) pass.
+- [x] Window and removal buttons (owner request, 2026-11-28; same branch, not committed yet): the tech tree, diplomacy, score and menu windows close with a round × in the corner (gold on hover, `ModalClose` in `packages/ui/src/modal.tsx`) and a gold-ruled header; research in progress is a card with a progress bar and a red "Stop" pill (refunds, as before); the building panel's Demolish and Cancel building are red-toned buttons with a line icon and the consequence underneath (no refund / price back). New line glyphs: `ActionIcon` in `icons.tsx`. Same test ids, plus `close-score`. test (443) and test:e2e (15) pass. Follow-up (owner request, same day): the Menu button shows three bars instead of the gear, which read as a flower at that size; the rally section shows one green line with a flag ("Rally point set") and a compact "Remove flag" pill with a ×, red on hover.
 
 ## M5 plan
 
@@ -96,7 +101,7 @@
 - Enemy buildings are shown only while in sight (no "last seen" memory yet).
 - Flow-field builds cost about 8 ms each and cause single-tick spikes of up to about 18 ms (decision 0009). Average is far below budget.
 - The `gh` CLI is not installed on the development machine, so PRs and CI runs have to be opened and checked by the owner, or `gh` installed.
-- Building placement does not check that builders can reach the spot. Builders give up after a few failed walks, and a foundation can be demolished for a full refund.
+- Placement checks that some citizen of the side can walk to the spot, not that the citizens sent there can (decision 0042). Builders who cannot get there still give up after a few failed walks, and a foundation can be demolished for a full refund.
 - In headless matches no side has won by territory yet: 40% is hard to reach in 30 minutes. Unit tests cover the rule; tune it in M5 with real AI.
 - Safari before 18.4 cannot decode Ogg sounds, so the game is silent there. The packs ship only Ogg.
 - The AI sometimes demolishes a stalled construction site and places it again (seen on seed 1); check this in the M5 match runs.
@@ -145,7 +150,7 @@ All six planned pieces on `m6/demo-and-launch`. Decisions 0034 and 0035 record t
 - Dependency audit: all 151 packages are MIT, Apache-2.0, BSD, ISC, MPL-2.0 or BlueOak-1.0.0, and compatible with the AGPL. The 7 that ship in the game are MIT.
 - Secrets: pattern search of the tree and the history found none, and no key files are tracked.
 - References: "Rise of Nations" appears only in `docs/design/` and `CLAUDE.md`. No personal paths or email in tracked files.
-- Repository: still `private: true`, and nothing was made public.
+- Repository: private at the time of this report. Update 2026-11-28: the owner made it public and the game is deployed to GitHub Pages (decision 0040). The `private: true` in `package.json` stays; it only stops publishing to npm.
 
 ### 3. How to try it
 
@@ -165,7 +170,7 @@ pnpm dev                     # open the printed URL: the main menu
 - [ ] CI passes on the PR.
 - [ ] You approve the demo.
 
-Before going public, these remain yours: legal review, a trademark check of the title, and whether `docs/design/` and `CLAUDE.md` should stay in a public repository, since they name the inspiration.
+These remain yours: legal review, a trademark check of the title, and whether `docs/design/` and `CLAUDE.md` should stay in the repository now that it is public, since they name the inspiration.
 
 ### 5. Usage
 
@@ -173,7 +178,7 @@ Usage on Pro: please add what `/usage` showed for M6 to `docs/budget.md`.
 
 ### 6. Deviations, risks, decisions
 
-- **Static deployment is not done,** at your request. The build already uses relative paths, so any static host will work.
+- **Static deployment is done** (2026-11-28, PR #9): GitHub Pages through GitHub Actions, released from `main` once CI passes there (decision 0040).
 - **Match tempo is untouched,** waiting for your comments: most matches end by score at the limit.
 - **Horses are built from boxes:** the packs have no mounts. They are the weakest-looking models.
 - **Sounds were not heard during development;** they are checked only by the tests that the game keeps running.
@@ -182,7 +187,7 @@ Usage on Pro: please add what `/usage` showed for M6 to `docs/budget.md`.
 
 ### 7. Proposed next step
 
-After approval: your playtest notes on tempo, then deployment. Stage 2 starts from section 10 of the brief.
+After approval: the `v0.1.0` release and your playtest notes on tempo. Stage 2 starts from section 10 of the brief.
 
 ## M5 gate report
 
