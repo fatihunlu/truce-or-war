@@ -13,6 +13,12 @@ export interface NavGrid {
   readonly cost: Uint16Array;
   /** Terrain-only cost, restored when a building footprint is cleared. */
   readonly base: Uint16Array;
+  /**
+   * Connected region per tile (-1 = blocked), derived from `cost` and rebuilt
+   * lazily after a footprint changes; see regionAt(). Never hashed.
+   */
+  readonly regions: Int32Array;
+  regionsStale: boolean;
 }
 
 /** 8 neighbour offsets: E, SE, S, SW, W, NW, N, NE. Even indices are orthogonal. */
@@ -27,11 +33,12 @@ export function buildNavGrid(t: Terrain): NavGrid {
     const tt = TILE_TYPES[t.tiles[i]! & TILE_TYPE_MASK]!;
     cost[i] = tt.passable ? tt.moveCostMilli : 0;
   }
-  return { width: t.width, height: t.height, cost, base: cost.slice() };
+  return { width: t.width, height: t.height, cost, base: cost.slice(), regions: new Int32Array(cost.length), regionsStale: true };
 }
 
 /** Marks a square footprint impassable (blocked = true) or restores its terrain cost. */
 export function setFootprint(g: NavGrid, x0: number, y0: number, size: number, blocked: boolean): void {
+  g.regionsStale = true;
   for (let y = y0; y < y0 + size; y++) {
     for (let x = x0; x < x0 + size; x++) {
       if (x < 0 || y < 0 || x >= g.width || y >= g.height) continue;
@@ -123,4 +130,41 @@ export function lineOfSight(g: NavGrid, x0: number, y0: number, x1: number, y1: 
     if (!passable(g, x, y)) return false;
   }
   return true;
+}
+
+/**
+ * Labels every open tile with its connected region, by 4-neighbour flood fill
+ * in row-major order. Diagonal steps need both orthogonal neighbours open
+ * (stepCost), so 4-connectivity is exactly where a unit can walk.
+ */
+function labelRegions(g: NavGrid): void {
+  const { width, height, cost, regions } = g;
+  regions.fill(-1);
+  const queue = new Int32Array(cost.length);
+  let next = 0;
+  for (let start = 0; start < cost.length; start++) {
+    if (cost[start] === 0 || regions[start] !== -1) continue;
+    regions[start] = next;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+    while (head < tail) {
+      const i = queue[head++]!;
+      const x = i % width;
+      const y = (i - x) / width;
+      if (x + 1 < width && cost[i + 1] !== 0 && regions[i + 1] === -1) { regions[i + 1] = next; queue[tail++] = i + 1; }
+      if (x > 0 && cost[i - 1] !== 0 && regions[i - 1] === -1) { regions[i - 1] = next; queue[tail++] = i - 1; }
+      if (y + 1 < height && cost[i + width] !== 0 && regions[i + width] === -1) { regions[i + width] = next; queue[tail++] = i + width; }
+      if (y > 0 && cost[i - width] !== 0 && regions[i - width] === -1) { regions[i - width] = next; queue[tail++] = i - width; }
+    }
+    next++;
+  }
+  g.regionsStale = false;
+}
+
+/** Connected region of tile (x, y), or -1 when it is blocked or off the map. Tiles in one region reach each other on foot. */
+export function regionAt(g: NavGrid, x: number, y: number): number {
+  if (x < 0 || y < 0 || x >= g.width || y >= g.height) return -1;
+  if (g.regionsStale) labelRegions(g);
+  return g.regions[y * g.width + x]!;
 }

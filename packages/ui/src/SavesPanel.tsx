@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { formatNumber, t } from './i18n/index.js';
-import { gameStore, hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
+import { hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
 import { updateSettings } from './settings.js';
 import { MenuGlyph } from './menu-icons.js';
+import { ModalClose } from './modal.js';
 
 const TICKS_PER_SECOND = 20;
 
@@ -111,9 +112,7 @@ export function SavesPanel() {
     <div className="tow-modal tow-modal-small" data-testid="saves-panel">
       <div className="tow-modal-head">
         <span className="tow-panel-title">{t('save.title')}</span>
-        <button type="button" data-testid="close-saves" onClick={() => gameStore.setState({ modal: null })}>
-          {t('hud.close')}
-        </button>
+        <ModalClose testId="close-saves" />
       </div>
       <div className="tow-subtitle">{t('save.games')}</div>
       <div className="tow-buttons">

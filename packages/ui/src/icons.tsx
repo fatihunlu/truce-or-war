@@ -288,3 +288,38 @@ const UNITS: Record<string, ReactNode> = {
 export function UnitIcon({ id, className }: { id: string; className?: string | undefined }) {
   return <Svg className={className}>{UNITS[id] ?? <circle className="tow-ic-a" cx="24" cy="24" r="14" />}</Svg>;
 }
+
+/** Line glyphs for HUD actions, drawn in the button's text colour (currentColor). */
+const ACTIONS: Record<string, ReactNode> = {
+  close: <path d="M14 14l20 20M34 14L14 34" />,
+  stop: (
+    <>
+      <circle cx="24" cy="24" r="15" />
+      <path d="M18 18l12 12M30 18L18 30" />
+    </>
+  ),
+  demolish: (
+    <>
+      <path d="M8 40h32" />
+      <path d="M12 40l3-9h7l2 4 3-6h6l3 11" />
+      <path d="M27 8l10 10M32 13L20 25" />
+      <path d="M24 6l8 2-2 2" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M14 42V6" />
+      <path d="M14 8h20l-5 7 5 7H14" />
+    </>
+  ),
+  cancelBuild: (
+    <>
+      <path d="M12 20h18a9 9 0 010 18H18" />
+      <path d="M18 13l-7 7 7 7" />
+    </>
+  ),
+};
+
+export function ActionIcon({ id, className }: { id: 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag'; className?: string }) {
+  return <Svg className={className ?? 'tow-icon tow-action-icon'}>{ACTIONS[id]}</Svg>;
+}

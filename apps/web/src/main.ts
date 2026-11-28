@@ -11,7 +11,7 @@
 import { NATIONS, matchFormat } from '@truce-or-war/content';
 import { ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, TICK_MS, extraAttacking, type Command, type InitMessage, type MainToWorker, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
-import { Minimap, RANDOM_NATION, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { AttackWatch, Minimap, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteSave, listSaves, readSave, writeSave } from './saves.js';
 import { BenchRecorder } from './bench.js';
@@ -70,6 +70,23 @@ function strikesInView(snap: Snapshot, corners: readonly { x: number; z: number 
     if (x >= x0 && x <= x1 && z >= z0 && z <= z1) n++;
   }
   return n;
+}
+
+/** Watches the player's units and buildings for attacks (event feed and minimap pings). */
+const attackWatch = new AttackWatch();
+
+/** Feeds one render snapshot to the attack watch; hostile means at war, or a side outside the match list (rebels). */
+function watchAttacks(snap: Snapshot): void {
+  const digest = gameStore.getState().economy;
+  if (!digest) return;
+  const hostile = (owner: number): boolean => {
+    const side = digest.sides.find((x) => x.player === owner);
+    return !side || side.relation === 'war';
+  };
+  const alerts = attackWatch.update(snap.ents, snap.count, digest.player, hostile, performance.now());
+  if (alerts.length === 0) return;
+  hudActions.sound?.('alarm');
+  pushFeed(attackItems(alerts), performance.now());
 }
 
 const STATS_INTERVAL_MS = 250;
@@ -197,6 +214,7 @@ async function start(): Promise<void> {
           prev = cur ?? snap;
           cur = snap;
           curAt = performance.now();
+          watchAttacks(snap);
           tick = msg.tick;
           if (msg.tick > 1) {
             tickMsSum += msg.tickMs;
@@ -311,6 +329,7 @@ async function start(): Promise<void> {
   hudActions.saveGame = () => send({ type: 'requestSave' });
   const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
+  hudActions.focus = (x, z) => view.focusOn(x, z);
   mountUi(uiRoot, minimap);
   let minimapAt = 0;
   let combatSoundAt = 0;

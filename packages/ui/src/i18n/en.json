@@ -111,6 +111,13 @@
   "minimap": {
     "label": "Minimap"
   },
+  "hover": {
+    "work": "Right-click: work here",
+    "build": "Right-click: help build",
+    "repair": "Right-click: repair",
+    "full": "Every place is taken",
+    "workers": "{{count}}/{{max}} workers"
+  },
   "resource": {
     "food": {
       "name": "Food"
@@ -245,6 +252,8 @@
     "demolishHint": "Remove this building (no refund)",
     "cancelBuild": "Cancel building",
     "cancelBuildHint": "Remove the foundation and get its price back",
+    "stopResearch": "Stop",
+    "stopResearchHint": "Stop this research and get its price back",
     "rally": "Rally point",
     "clickToTrain": "Click to add one to the queue.",
     "trainBatchName": "{{name}} ×{{count}}",
@@ -267,6 +276,7 @@
     "farmLimit": "This city has the maximum number of farms",
     "cityLimit": "City limit reached",
     "tooCloseToCity": "Too close to another city",
+    "unreachable": "Your citizens cannot walk there",
     "cannotAfford": "Not enough resources"
   },
   "train": {
@@ -732,7 +742,10 @@
     "researched": "Research complete: {{name}}.",
     "cityLost": "You lost a city.",
     "cityGained": "You gained a city.",
-    "capitalLost": "Your capital has fallen to an enemy."
+    "capitalLost": "Your capital has fallen to an enemy.",
+    "attackBuilding": "Your buildings are under attack!",
+    "attackUnits": "Your units are under attack!",
+    "goTo": "Go there (Backspace: the latest alert)"
   },
   "build": {
     "category": {

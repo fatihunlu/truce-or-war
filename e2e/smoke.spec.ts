@@ -96,7 +96,7 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
   await expect(page.getByTestId('placement-status')).toBeVisible();
 
   // Sweep the cursor around the capital (screen centre) until the Worker says the spot is valid.
-  let placed = false;
+  let placed: { x: number; y: number } | null = null;
   outer: for (const dy of [90, -90, 140, -140]) {
     for (const dx of [-160, 160, -240, 240, 0]) {
       await page.mouse.move(640 + dx, 360 + dy);
@@ -107,14 +107,17 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
       }
       await page.mouse.down();
       await page.mouse.up();
-      placed = true;
+      placed = { x: 640 + dx, y: 360 + dy };
       break outer;
     }
   }
-  expect(placed).toBe(true);
+  expect(placed).not.toBeNull();
   await expect(page.getByTestId('placement-status')).toBeHidden();
   await expect.poll(timber, { timeout: 15_000 }).toBeLessThan(before);
-  await page.locator('#scene').screenshot({ path: info.outputPath('farm.png') });
+  // With the citizens still selected, the new foundation under the cursor offers them work.
+  await page.mouse.move(placed!.x + 1, placed!.y);
+  await expect(page.getByTestId('hover-hint')).toContainText('Right-click: help build', { timeout: 5_000 });
+  await page.screenshot({ path: info.outputPath('farm.png') });
 
   // Select the capital and queue a citizen.
   await page.keyboard.press('Escape');
@@ -168,6 +171,20 @@ test('stability and police: the conquered-city scenario shows a city under press
   await page.getByTestId('build-tab-civic').click();
   await expect(page.getByTestId('build-police_station')).toBeVisible();
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
+});
+
+test('alerts: an attack on the conquered city shows a located event and a minimap ping', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await collectErrors(page);
+  await page.goto('/?scenario=unrest&noai');
+  await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
+  // The enemy soldiers march on the city; their first blows raise an alert there.
+  const located = page.getByTestId('event-feed-located').first();
+  await expect(located).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('minimap-ping').first()).toBeAttached();
+  await located.click();
+  await page.keyboard.press('Backspace');
+  expect(errors).toEqual([]);
 });
 
 test('save and load: a saved match continues from where it was', async ({ page }) => {

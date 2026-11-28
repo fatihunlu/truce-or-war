@@ -11,8 +11,10 @@ import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
 import { SavesPanel } from './SavesPanel.js';
 import { AgeIcon, MenuGlyph, NationFlag } from './menu-icons.js';
-import { BuildingIcon, ResourceIcon } from './icons.js';
+import { ActionIcon, BuildingIcon, ResourceIcon } from './icons.js';
+import { ModalClose } from './modal.js';
 import { TilePrice } from './dock-tip.js';
+import { feedStore, pruneFeed, pushFeed, useFeed, type FeedItem, type Place } from './alerts.js';
 
 const TICKS_PER_SECOND = 20;
 const SCOUT = UNIT_KINDS.findIndex((k) => k.role === 'scout');
@@ -195,9 +197,7 @@ function DiplomacyPanel({ e }: { e: DigestMessage }) {
     <div className="tow-modal tow-modal-small" data-testid="diplomacy">
       <div className="tow-modal-head">
         <span className="tow-panel-title">{t('diplomacy.panelTitle')}</span>
-        <button type="button" data-testid="close-diplomacy" onClick={() => gameStore.setState({ modal: null })}>
-          {t('hud.close')}
-        </button>
+        <ModalClose testId="close-diplomacy" />
       </div>
       {e.sides
         .filter((s) => s.relation !== 'self')
@@ -266,7 +266,7 @@ function MatchPanel({ e }: { e: DigestMessage }) {
           <span>{t('hud.score')}</span>
         </button>
         <button type="button" data-testid="open-saves" onClick={() => gameStore.setState({ modal: 'saves', saveNotice: null })}>
-          <MenuGlyph id="gear" className="tow-icon tow-match-action-icon" />
+          <MenuGlyph id="menu" className="tow-icon tow-match-action-icon" />
           <span>{t('save.open')}</span>
         </button>
       </div>
@@ -394,16 +394,20 @@ function TechTree({ e }: { e: DigestMessage }) {
     <div className="tow-modal" data-testid="tech-tree">
       <div className="tow-modal-head">
         <span className="tow-panel-title">{t('hud.techTree')}</span>
-        <button type="button" data-testid="close-modal" onClick={() => gameStore.setState({ modal: null })}>
-          {t('hud.close')}
-        </button>
+        <ModalClose testId="close-modal" />
       </div>
       {r.library === 0 && <div className="tow-short">{t('research.notLibrary')}</div>}
       {r.current >= 0 && (
-        <div className="tow-row">
-          <span>{t('research.inProgress', { name: t(TECHS[r.current]!.nameKey), percent: percent(r.progressMilli) })}</span>
-          <button type="button" data-testid="cancel-research" onClick={() => hudActions.cancelResearch?.()}>
-            {t('hud.cancel')}
+        <div className="tow-research-card">
+          <div className="tow-research-card-text">
+            <span>{t('research.inProgress', { name: t(TECHS[r.current]!.nameKey), percent: percent(r.progressMilli) })}</span>
+            <div className="tow-bar">
+              <div className="tow-bar-fill" style={{ width: `${r.progressMilli / 10}%` }} />
+            </div>
+          </div>
+          <button type="button" className="tow-stop" data-testid="cancel-research" title={t('hud.stopResearchHint')} onClick={() => hudActions.cancelResearch?.()}>
+            <ActionIcon id="stop" />
+            {t('hud.stopResearch')}
           </button>
         </div>
       )}
@@ -523,9 +527,7 @@ function ScoreView({ e }: { e: DigestMessage }) {
     <div className="tow-modal tow-modal-small" data-testid="score-view">
       <div className="tow-modal-head">
         <span className="tow-panel-title">{t('hud.score')}</span>
-        <button type="button" onClick={() => gameStore.setState({ modal: null })}>
-          {t('hud.close')}
-        </button>
+        <ModalClose testId="close-score" />
       </div>
       <ScoreTable e={e} />
       <div className="tow-hint">{t('score.limitHint', { limit: clock(e.match.timeLimitTicks) })}</div>
@@ -571,71 +573,98 @@ function eventSound(p: DigestMessage, e: DigestMessage): SoundId {
   return 'notice';
 }
 
-interface FeedEntry {
-  readonly id: number;
-  readonly text: string;
-  readonly at: number;
+/** The middle of a city's City Center, in tile units. */
+function cityPlace(c: CityStatus): Place {
+  return { x: c.tileX + 0.5, z: c.tileY + 0.5 };
 }
 
-const FEED_MS = 12000;
+/** Notable events between two digests, each with the place it happened when it has one. */
+export function digestEvents(p: DigestMessage, e: DigestMessage): FeedItem[] {
+  const add: FeedItem[] = [];
+  const info = (text: string, place: Place | null = null): void => void add.push({ text, tone: 'info', place });
+  const danger = (text: string, place: Place | null = null): void => void add.push({ text, tone: 'danger', place });
+  for (const s of e.sides) {
+    const before = p.sides.find((x) => x.player === s.player);
+    if (!before) continue;
+    if (before.relation !== 'war' && s.relation === 'war') danger(t('event.war', { side: sideName(s) }));
+    if (before.relation === 'war' && s.relation === 'neutral') info(t('event.peace', { side: sideName(s) }));
+    if (before.relation !== 'alliance' && s.relation === 'alliance') info(t('event.alliance', { side: sideName(s) }));
+    if (before.relation === 'alliance' && s.relation !== 'alliance') danger(t('event.allianceEnded', { side: sideName(s) }));
+    if (!before.trading && s.trading) info(t('event.trade', { side: sideName(s) }));
+    if (before.trading && !s.trading) info(t('event.tradeEnded', { side: sideName(s) }));
+    if (!before.incoming && s.incoming) info(t(`diplomacy.offer.${s.incoming}`, { side: sideName(s) }));
+    if (s.answer && s.answer.seq !== before.answer?.seq && s.answer.reason !== 'accepted') {
+      info(t('event.answer', { side: sideName(s), offer: t(`diplomacy.kind.${s.answer.proposal}`), reason: t(`diplomacy.reason.${s.answer.reason}`) }));
+    }
+    if (s.age > before.age) info(s.relation === 'self' ? t('event.ageSelf', { age: t(AGES[s.age]!.nameKey) }) : t('event.ageOther', { side: sideName(s), age: t(AGES[s.age]!.nameKey) }));
+  }
+  if (p.research.current >= 0 && e.research.current !== p.research.current && e.research.status[p.research.current] === 'research.done') {
+    info(t('event.researched', { name: t(TECHS[p.research.current]!.nameKey) }));
+  }
+  for (const city of e.cityStatus) {
+    const before = p.cityStatus.find((x) => x.handle === city.handle);
+    if (!before || before.state === city.state) {
+      if (before && !before.policeOnDuty && city.policeOnDuty) info(t('event.policeOnDuty'), cityPlace(city));
+      continue;
+    }
+    (city.state === 'calm' ? info : danger)(t(`event.city.${city.state}`), cityPlace(city));
+  }
+  const gone = p.cityStatus.filter((x) => !e.cityStatus.some((y) => y.handle === x.handle));
+  // A city gone while its revolt was about to end the count was lost to rebels, not to an enemy.
+  const independent = gone.find((x) => x.state === 'revolt' && x.loseSeconds <= 2);
+  if (independent) danger(t('event.cityIndependent'), cityPlace(independent));
+  else if (e.cities < p.cities) danger(t('event.cityLost'), gone[0] ? cityPlace(gone[0]) : null);
+  if (e.cities > p.cities) {
+    const gained = e.cityStatus.find((x) => !p.cityStatus.some((y) => y.handle === x.handle));
+    info(t('event.cityGained'), gained ? cityPlace(gained) : null);
+  }
+  if (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0) {
+    const capital = p.cityStatus.find((x) => x.capital);
+    danger(t('event.capitalLost'), capital ? cityPlace(capital) : null);
+  }
+  return add;
+}
 
-/** Derives notable events from digest changes (cosmetic; the sim emits no text). */
+/** Shows the feed; events with a place are buttons that move the camera there. */
 function EventFeed({ e }: { e: DigestMessage }) {
   const prev = useRef<DigestMessage | null>(null);
-  const [feed, setFeed] = useState<FeedEntry[]>([]);
-  const nextId = useRef(0);
+  const feed = useFeed((s) => s.entries);
+  const stats = useGame((s) => s.settings.showStats || s.forceStats);
   useEffect(() => {
     const p = prev.current;
     prev.current = e;
     if (!p) return;
-    const add: string[] = [];
-    for (const s of e.sides) {
-      const before = p.sides.find((x) => x.player === s.player);
-      if (!before) continue;
-      if (before.relation !== 'war' && s.relation === 'war') add.push(t('event.war', { side: sideName(s) }));
-      if (before.relation === 'war' && s.relation === 'neutral') add.push(t('event.peace', { side: sideName(s) }));
-      if (before.relation !== 'alliance' && s.relation === 'alliance') add.push(t('event.alliance', { side: sideName(s) }));
-      if (before.relation === 'alliance' && s.relation !== 'alliance') add.push(t('event.allianceEnded', { side: sideName(s) }));
-      if (!before.trading && s.trading) add.push(t('event.trade', { side: sideName(s) }));
-      if (before.trading && !s.trading) add.push(t('event.tradeEnded', { side: sideName(s) }));
-      if (!before.incoming && s.incoming) add.push(t(`diplomacy.offer.${s.incoming}`, { side: sideName(s) }));
-      if (s.answer && s.answer.seq !== before.answer?.seq && s.answer.reason !== 'accepted') {
-        add.push(t('event.answer', { side: sideName(s), offer: t(`diplomacy.kind.${s.answer.proposal}`), reason: t(`diplomacy.reason.${s.answer.reason}`) }));
-      }
-      if (s.age > before.age) add.push(s.relation === 'self' ? t('event.ageSelf', { age: t(AGES[s.age]!.nameKey) }) : t('event.ageOther', { side: sideName(s), age: t(AGES[s.age]!.nameKey) }));
-    }
-    if (p.research.current >= 0 && e.research.current !== p.research.current && e.research.status[p.research.current] === 'research.done') {
-      add.push(t('event.researched', { name: t(TECHS[p.research.current]!.nameKey) }));
-    }
-    for (const city of e.cityStatus) {
-      const before = p.cityStatus.find((x) => x.handle === city.handle);
-      if (!before || before.state === city.state) {
-        if (before && !before.policeOnDuty && city.policeOnDuty) add.push(t('event.policeOnDuty'));
-        continue;
-      }
-      add.push(t(`event.city.${city.state}`));
-    }
-    // A city gone while its revolt was about to end the count was lost to rebels, not to an enemy.
-    const independent = p.cityStatus.some((x) => x.state === 'revolt' && x.loseSeconds <= 2 && !e.cityStatus.some((y) => y.handle === x.handle));
-    if (independent) add.push(t('event.cityIndependent'));
-    else if (e.cities < p.cities) add.push(t('event.cityLost'));
-    if (e.cities > p.cities) add.push(t('event.cityGained'));
-    if (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0) add.push(t('event.capitalLost'));
+    const add = digestEvents(p, e);
     if (add.length === 0) return;
     hudActions.sound?.(eventSound(p, e));
-    const now = performance.now();
-    setFeed((f) => [...f.filter((x) => now - x.at < FEED_MS), ...add.map((text) => ({ id: nextId.current++, text, at: now }))].slice(-6));
+    pushFeed(add, performance.now());
   }, [e]);
   useEffect(() => {
-    const id = setInterval(() => setFeed((f) => f.filter((x) => performance.now() - x.at < FEED_MS)), 1000);
+    const id = setInterval(() => pruneFeed(performance.now()), 500);
     return () => clearInterval(id);
   }, []);
   if (feed.length === 0) return null;
   return (
-    <div className="tow-panel tow-feed" data-testid="event-feed">
-      {feed.map((f) => (
-        <div key={f.id}>{f.text}</div>
-      ))}
+    <div className={`tow-panel tow-feed${stats ? ' is-below-stats' : ''}`} data-testid="event-feed">
+      {feed.map((f) =>
+        f.place ? (
+          <button
+            key={f.id}
+            type="button"
+            className={`tow-feed-item is-located is-${f.tone}`}
+            title={t('event.goTo')}
+            data-testid="event-feed-located"
+            onClick={() => hudActions.focus?.(f.place!.x, f.place!.z)}
+          >
+            <span className="tow-feed-pin" aria-hidden="true" />
+            {f.text}
+          </button>
+        ) : (
+          <div key={f.id} className={`tow-feed-item is-${f.tone}`}>
+            {f.text}
+          </div>
+        ),
+      )}
     </div>
   );
 }
@@ -654,6 +683,13 @@ export function WarHud() {
       if (ev.code === 'Pause' || (ev.code === 'Space' && target?.tagName !== 'BUTTON')) {
         ev.preventDefault();
         hudActions.togglePause?.();
+        return;
+      }
+      if (ev.code === 'Backspace') {
+        // Jump to the newest event with a place, even after its line has faded.
+        const place = feedStore.getState().lastPlace;
+        if (place) hudActions.focus?.(place.x, place.z);
+        ev.preventDefault();
         return;
       }
       const current = gameStore.getState().modal;

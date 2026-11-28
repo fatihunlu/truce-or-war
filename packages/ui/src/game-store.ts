@@ -61,6 +61,19 @@ export interface GameUiState {
   readonly attackMove: boolean;
   /** Open tab of the build bar. */
   readonly buildTab: BuildingCategory;
+  /** The own building under the cursor that the selected citizens can act on, and where the cursor is. */
+  readonly hover: HoverHint | null;
+}
+
+/** What a right click on the hovered building would do: work there, help build, repair, or nothing (full). */
+export interface HoverHint {
+  readonly x: number;
+  readonly y: number;
+  /** Building kind (content BUILDING_KINDS index). */
+  readonly kind: number;
+  readonly action: 'work' | 'build' | 'repair' | 'full';
+  readonly workers: number;
+  readonly slots: number;
 }
 
 export const gameStore = createStore<GameUiState>(() => ({
@@ -80,6 +93,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   fatal: null,
   attackMove: false,
   buildTab: 'economy',
+  hover: null,
 }));
 
 export function useGame<T>(selector: (s: GameUiState) => T): T {
@@ -123,6 +137,8 @@ export interface HudActions {
   deleteSave?: (id: string) => void;
   refreshSaves?: () => void;
   selectUnits?: (handles: readonly number[]) => void;
+  /** Moves the camera to a point in tile units (event feed, last alert). */
+  focus?: (x: number, z: number) => void;
   downloadReplay?: () => void;
   playAgain?: () => void;
 }

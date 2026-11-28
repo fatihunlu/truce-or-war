@@ -1055,13 +1055,116 @@ input.tow-slider::-moz-range-thumb {
   background: rgb(232 197 71 / 35%);
 }
 
+/* Top right, clear of the match panel and the resource bar; below the stats overlay when it shows. */
 .tow-feed {
   top: 8px;
-  left: 270px;
-  max-width: 340px;
+  right: 8px;
+  width: 320px;
   padding: 6px 10px;
   font-size: 12px;
   pointer-events: none;
+}
+
+.tow-feed.is-below-stats {
+  top: 176px;
+}
+
+.tow-feed-item {
+  display: block;
+  padding: 1px 0;
+}
+
+.tow-feed-item.is-danger {
+  color: #f2b3ab;
+}
+
+/* Events with a place: click to move the camera there. */
+.tow-panel button.tow-feed-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 1px 0;
+  padding: 2px 6px 2px 4px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tow-panel button.tow-feed-item:hover,
+.tow-panel button.tow-feed-item:focus-visible {
+  background: rgb(255 255 255 / 8%);
+  border-color: rgb(232 200 114 / 45%);
+}
+
+.tow-feed-pin {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e8c872;
+  box-shadow: 0 0 0 2px rgb(232 200 114 / 25%);
+}
+
+.tow-feed-item.is-danger .tow-feed-pin {
+  background: rgb(216 70 59);
+  box-shadow: 0 0 0 2px rgb(216 70 59 / 30%);
+}
+
+/* Minimap pings: rings that grow and fade where an event with a place happened. */
+.tow-minimap-pings {
+  position: absolute;
+  inset: 4px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tow-minimap-ping {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.tow-minimap-ping::before,
+.tow-minimap-ping::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #e8c872;
+  border-radius: 50%;
+  opacity: 0;
+  animation: tow-ping 1.3s ease-out 3;
+}
+
+.tow-minimap-ping::after {
+  animation-delay: 0.4s;
+}
+
+.tow-minimap-ping.is-danger::before,
+.tow-minimap-ping.is-danger::after {
+  border-color: rgb(240 84 70);
+}
+
+@keyframes tow-ping {
+  0% { transform: scale(0.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tow-minimap-ping::before {
+    animation: none;
+    opacity: 1;
+    transform: scale(0.45);
+  }
+  .tow-minimap-ping::after {
+    display: none;
+  }
 }
 
 .tow-modal {
@@ -2241,4 +2344,228 @@ svg.tow-flag.tow-flag-xs {
   font-size: 16px;
   font-weight: 700;
   color: #f3e7c9;
+}
+
+/* Hover hint: what a right click on the building under the cursor would do */
+.tow-hover-hint {
+  position: fixed;
+  z-index: 30;
+  padding: 6px 10px;
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+  border-left: 3px solid #5fd16b;
+}
+
+.tow-hover-hint.is-build,
+.tow-hover-hint.is-repair {
+  border-left-color: #f2c14e;
+}
+
+.tow-hover-hint.is-full {
+  border-left-color: #e0523f;
+}
+
+.tow-hover-hint-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.tow-hover-hint-name svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tow-hover-hint-action {
+  color: #b9f0bf;
+}
+
+.tow-hover-hint.is-build .tow-hover-hint-action,
+.tow-hover-hint.is-repair .tow-hover-hint-action {
+  color: #f6dc95;
+}
+
+.tow-hover-hint.is-full .tow-hover-hint-action {
+  color: #f2b3ab;
+}
+
+.tow-hover-hint-count {
+  color: rgb(232 237 242 / 75%);
+}
+
+/* The game canvas shows a pointer while a right click would put citizens to work */
+canvas.tow-can-act {
+  cursor: pointer;
+}
+
+/* Action glyphs (line icons in the button's text colour) */
+svg.tow-action-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Window header: title on the left, a round × in the corner */
+.tow-modal-head {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgb(232 200 114 / 18%);
+}
+
+.tow-modal-head .tow-panel-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f1e3bd;
+}
+
+.tow-modal button.tow-modal-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  color: #cfd6de;
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 16%);
+  transition: background 120ms, color 120ms, border-color 120ms;
+}
+
+.tow-modal button.tow-modal-close:hover,
+.tow-modal button.tow-modal-close:focus-visible {
+  color: #1a1408;
+  background: #e8c872;
+  border-color: #e8c872;
+}
+
+/* Research in progress: name, progress and a stop button */
+.tow-research-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgb(142 229 154 / 7%);
+  border: 1px solid rgb(142 229 154 / 25%);
+}
+
+.tow-research-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tow-research-card .tow-bar {
+  margin: 5px 0 0;
+}
+
+.tow-modal button.tow-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 8px;
+  border-radius: 999px;
+  color: #f2b3ab;
+  background: rgb(216 70 59 / 12%);
+  border: 1px solid rgb(216 70 59 / 45%);
+  font-weight: 600;
+  transition: background 120ms, color 120ms;
+}
+
+.tow-modal button.tow-stop:hover,
+.tow-modal button.tow-stop:focus-visible {
+  color: #fff;
+  background: rgb(216 70 59 / 70%);
+}
+
+/* Demolish / cancel building: a clear, red-toned action with its consequence spelled out */
+.tow-panel button.tow-remove {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  text-align: left;
+  color: #f2b3ab;
+  background: linear-gradient(180deg, rgb(216 70 59 / 16%) 0%, rgb(216 70 59 / 8%) 100%);
+  border: 1px solid rgb(216 70 59 / 45%);
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+
+.tow-panel button.tow-remove:hover:not(:disabled),
+.tow-panel button.tow-remove:focus-visible {
+  color: #fff;
+  background: linear-gradient(180deg, rgb(216 70 59 / 62%) 0%, rgb(216 70 59 / 45%) 100%);
+  border-color: rgb(240 110 98);
+}
+
+.tow-panel button.tow-remove svg.tow-action-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.tow-remove-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.tow-remove-name {
+  font-weight: 700;
+}
+
+.tow-remove-hint {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+/* Rally point: one status line with a flag, then a compact button to take the flag down */
+.tow-rally-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 6px;
+  color: #8ee59a;
+  font-weight: 600;
+}
+
+.tow-rally-status svg.tow-action-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.tow-panel button.tow-rally-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #d8dee5;
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  transition: background 120ms, color 120ms, border-color 120ms;
+}
+
+.tow-panel button.tow-rally-clear svg.tow-action-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.tow-panel button.tow-rally-clear:hover:not(:disabled),
+.tow-panel button.tow-rally-clear:focus-visible {
+  color: #fff;
+  background: rgb(216 70 59 / 55%);
+  border-color: rgb(240 110 98);
 }
