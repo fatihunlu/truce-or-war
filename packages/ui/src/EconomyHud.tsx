@@ -47,7 +47,30 @@ function ResourceBar({ e }: { e: DigestMessage }) {
         <span className="tow-resource-name">{t('hud.cities')}</span>
         <span className="tow-resource-stock">{t('hud.citiesValue', { count: formatNumber(e.cities), limit: formatNumber(e.cityLimit) })}</span>
       </div>
+      <IdleButton e={e} />
     </div>
+  );
+}
+
+/** Idle citizens, at the end of the resource bar: click for the next one (the camera follows), Shift-click for all. */
+function IdleButton({ e }: { e: DigestMessage }) {
+  const n = e.idle.length;
+  return (
+    <button
+      type="button"
+      className={n > 0 ? 'tow-idle tow-idle-some' : 'tow-idle'}
+      data-testid="idle-citizens"
+      disabled={n === 0}
+      title={t('hud.idleHint')}
+      aria-label={t('hud.idleCitizens', { count: n, value: formatNumber(n) })}
+      onClick={(ev) => hudActions.selectIdle?.(ev.shiftKey)}
+    >
+      <span className="tow-idle-icon">
+        <UnitIcon id="citizen" className="tow-icon" />
+        <span className="tow-idle-count">{formatNumber(n)}</span>
+      </span>
+      <span className="tow-resource-name">{t('hud.idle')}</span>
+    </button>
   );
 }
 
@@ -82,23 +105,6 @@ function ProductionStrip({ e }: { e: DigestMessage }) {
   );
 }
 
-function IdlePanel({ e }: { e: DigestMessage }) {
-  const n = e.idle.length;
-  return (
-    <div className="tow-panel tow-idle">
-      <button
-        type="button"
-        data-testid="idle-citizens"
-        disabled={n === 0}
-        title={t('hud.idleHint')}
-        onClick={(ev) => hudActions.selectIdle?.(ev.shiftKey)}
-      >
-        {t('hud.idleCitizens', { count: n, value: formatNumber(n) })}
-      </button>
-    </div>
-  );
-}
-
 function PlacementStatus() {
   const placing = useGame((s) => s.placing);
   if (!placing) return null;
@@ -122,7 +128,6 @@ export function EconomyHud() {
     <>
       <ResourceBar e={e} />
       <ProductionStrip e={e} />
-      <IdlePanel e={e} />
       {citizensSelected && <BuildBar e={e} />}
       {e.inspected && <BuildingDock b={e.inspected} e={e} />}
       <PlacementStatus />

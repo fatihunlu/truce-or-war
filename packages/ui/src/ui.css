@@ -190,13 +190,76 @@
   opacity: 1;
 }
 
-.tow-idle {
-  left: 10px;
-  bottom: 226px;
-  padding: 6px 8px;
+/* Idle citizens: the last cell of the resource bar, a button that lights up while anyone is idle. */
+.tow-panel button.tow-idle {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 58px;
+  margin: -2px -6px -2px 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border-left-color: rgb(255 255 255 / 18%);
+  text-align: center;
+  line-height: 1.25;
+}
+
+.tow-idle-icon {
+  position: relative;
+  display: block;
+}
+
+.tow-idle-icon .tow-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.tow-idle-count {
+  position: absolute;
+  right: -10px;
+  top: -4px;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tow-panel button.tow-idle.tow-idle-some {
+  border-color: rgb(232 185 74 / 75%);
+  background: linear-gradient(180deg, rgb(232 200 114 / 22%) 0%, rgb(232 200 114 / 8%) 100%);
+  animation: tow-idle-pulse 1.6s ease-in-out infinite;
+}
+
+.tow-panel button.tow-idle.tow-idle-some:hover {
+  background: linear-gradient(180deg, rgb(232 200 114 / 34%) 0%, rgb(232 200 114 / 14%) 100%);
+}
+
+.tow-idle-some .tow-idle-count {
+  background: #e8b94a;
+  color: #1d1708;
+}
+
+.tow-idle-some .tow-resource-name {
+  color: #f2d78a;
+  opacity: 1;
+}
+
+@keyframes tow-idle-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(232 185 74 / 0%); }
+  50% { box-shadow: 0 0 0 3px rgb(232 185 74 / 28%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tow-panel button.tow-idle.tow-idle-some {
+    animation: none;
+  }
 }
 
 .tow-panel button {
@@ -313,7 +376,7 @@
   top: 8px;
   left: 8px;
   width: 262px;
-  /* Never reaches the idle button and minimap in the bottom-left corner. */
+  /* Never reaches the minimap in the bottom-left corner. */
   max-height: calc(100vh - 300px);
   overflow-y: auto;
   padding: 8px 10px 10px;
@@ -594,68 +657,70 @@ svg.tow-menu-guided-icon {
   box-shadow: 0 1px 0 rgb(255 255 255 / 25%) inset, 0 2px 6px rgb(0 0 0 / 45%);
 }
 
-/* Difficulty cards */
+/* Difficulty: a segmented rank control in the side-row frame, the chosen level's hint below. */
 .tow-levels {
+  padding: 6px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 4%);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+
+.tow-levels-track {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 6px;
 }
 
 .tow-menu button.tow-level {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 12px 10px 10px;
-  text-align: center;
-  border-radius: 8px;
-  background: rgb(255 255 255 / 5%);
-  border: 1px solid rgb(255 255 255 / 14%);
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgb(241 236 224 / 70%);
 }
 
 .tow-menu button.tow-level:hover {
-  background: rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 7%);
+  border-color: rgb(232 200 114 / 35%);
+  color: #f1ece0;
+}
+
+.tow-menu button.tow-level.tow-level-on {
+  background: linear-gradient(180deg, rgb(232 200 114 / 18%) 0%, rgb(232 200 114 / 8%) 100%);
+  border-color: #e8b94a;
+  box-shadow: 0 0 0 1px rgb(232 185 74 / 35%), 0 4px 12px rgb(0 0 0 / 30%);
+  color: #f1ece0;
 }
 
 svg.tow-level-icon {
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.tow-rank-off {
+  fill: rgb(241 236 224 / 22%);
+}
+
+.tow-level:not(.tow-level-on) .tow-ic-c {
+  fill: rgb(232 185 74 / 60%);
 }
 
 .tow-level-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
 }
 
 .tow-level-hint {
-  font-size: 11px;
-  line-height: 1.3;
-  color: rgb(241 236 224 / 62%);
+  margin: 8px 6px 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgb(241 236 224 / 65%);
 }
-
-.tow-menu button.tow-level.tow-level-on {
-  box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
-}
-
-.tow-menu button.tow-level-easy.tow-level-on {
-  background: rgb(142 229 154 / 14%);
-  border-color: #8ee59a;
-}
-
-.tow-menu button.tow-level-normal.tow-level-on {
-  background: rgb(232 200 114 / 14%);
-  border-color: #e8b94a;
-}
-
-.tow-menu button.tow-level-hard.tow-level-on {
-  background: rgb(232 103 94 / 14%);
-  border-color: #e8675e;
-}
-
-.tow-level-easy .tow-ic-a { fill: #8ee59a; }
-.tow-level-easy .tow-ic-l { stroke: #2d5a35; }
-.tow-level-hard .tow-ic-c { fill: #e8675e; }
-.tow-level-hard .tow-ic-a { fill: #f5c27a; }
 
 .tow-menu-footer {
   text-align: center;

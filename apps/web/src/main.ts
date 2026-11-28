@@ -285,7 +285,10 @@ async function start(): Promise<void> {
   hudActions.mainMenu = () => location.assign(location.pathname);
   wireSaves();
   let manualPause = false;
-  const applyPause = (): void => send({ type: 'pause', paused: manualPause || document.hidden });
+  const applyPause = (): void => {
+    send({ type: 'pause', paused: manualPause || document.hidden });
+    view.setPaused(manualPause);
+  };
   hudActions.togglePause = () => {
     manualPause = !manualPause;
     gameStore.setState({ paused: manualPause });
@@ -345,7 +348,7 @@ async function start(): Promise<void> {
     view.setRally(inspected && inspected.handle === input.selectedBuilding ? inspected.rally : null);
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
     drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
-    if (now - combatSoundAt >= COMBAT_SOUND_MS) {
+    if (!manualPause && now - combatSoundAt >= COMBAT_SOUND_MS) {
       combatSoundAt = now;
       const hits = strikesInView(cur!, view.viewCorners());
       if (hits > 0) sounds.play((['hit1', 'hit2', 'hit3'] as const)[Math.floor(now) % 3]!, Math.min(0.7, 0.2 + hits * 0.05));

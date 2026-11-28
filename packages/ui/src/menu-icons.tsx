@@ -59,31 +59,18 @@ export function RandomFlag({ className }: { className?: string | undefined }) {
   );
 }
 
-const DIFFICULTY: Record<string, ReactNode> = {
-  easy: (
-    <>
-      <path className="tow-ic-a" d="M10 38C10 20 22 10 40 10c0 18-10 30-28 30z" />
-      <path className="tow-ic-l" d="M12 38c6-10 14-18 24-24" />
-    </>
-  ),
-  normal: (
-    <>
-      <path className="tow-ic-a" d="M23 6h2v34h-2z" />
-      <path className="tow-ic-a" d="M8 12h32v3H8z" />
-      <path className="tow-ic-b" d="M6 28l6-13 6 13c-4 3-8 3-12 0zM30 28l6-13 6 13c-4 3-8 3-12 0z" />
-      <path className="tow-ic-c" d="M14 40h20v3H14z" />
-    </>
-  ),
-  hard: (
-    <>
-      <path className="tow-ic-c" d="M24 4c4 8 12 12 12 24a12 12 0 0 1-24 0c0-6 3-9 5-13 1 4 3 6 5 7-1-7 0-13 2-18z" />
-      <path className="tow-ic-a" d="M24 22c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 1-5 3-7 0 2 1 3 2 4 0-3 0-5 1-8z" />
-    </>
-  ),
-};
+/** Chevron tops, bottom first: a difficulty shows as many lit rank chevrons as its level. */
+const CHEVRON_Y = [36, 25, 14];
 
-export function DifficultyIcon({ id, className }: { id: string; className?: string | undefined }) {
-  return <Glyph className={className}>{DIFFICULTY[id] ?? <circle className="tow-ic-a" cx="24" cy="24" r="12" />}</Glyph>;
+/** A rank badge of three chevrons with `level` of them lit, from the bottom up. */
+export function DifficultyIcon({ level, className }: { level: number; className?: string | undefined }) {
+  return (
+    <Glyph className={className}>
+      {CHEVRON_Y.map((y, i) => (
+        <path key={i} className={i < level ? 'tow-ic-c' : 'tow-rank-off'} d={`M8 ${y + 6}L24 ${y - 3}l16 9v6l-16-9-16 9z`} />
+      ))}
+    </Glyph>
+  );
 }
 
 const GLYPHS: Record<string, ReactNode> = {
