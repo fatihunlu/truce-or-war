@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in the game doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! The more we know, the faster we can fix it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+      placeholder: My citizens stopped gathering timber after I moved the Woodcutter Camp's rally flag…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: The steps that lead to the problem, as far as you remember them.
+      placeholder: |
+        1. Start a 1 v 1 as England on Normal
+        2. Build a Woodcutter Camp
+        3. …
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      description: For example "Chrome 150 on Windows 11" or "Safari 26 on macOS".
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Graphics backend
+      description: With **Show performance stats** on in the settings, the stats box at the top right shows it under "Backend".
+      options:
+        - WebGPU
+        - WebGL2
+        - I don't know
+  - type: textarea
+    id: replay
+    attributes:
+      label: Replay, screenshots or console errors
+      description: |
+        A replay is the most useful thing you can send: turn on **Show performance stats** in the settings, then use **Download replay** in the stats box during the match, and drag the file here. Screenshots and errors from the browser console (F12) help too.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?

@@ -1,0 +1,25 @@
+name: Idea or feedback
+description: Suggest a feature, a balance change, or tell us how the game feels.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We'd love to hear it! Playtest impressions are just as welcome as feature ideas.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea or feedback?
+      placeholder: Matches feel slow in the first five minutes because…
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it make the game better?
+      description: What problem does it solve, or what moment would it improve?
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Sketches, examples from other games, screenshots…
