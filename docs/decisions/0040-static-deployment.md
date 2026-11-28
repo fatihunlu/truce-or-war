@@ -23,7 +23,7 @@ Stage 1 has no game server (brief, section 4), and M6 lists a static deployment 
 
 - Pages on the free GitHub plan needs a **public** repository; a private one needs GitHub Pro or higher. The site itself is public either way. Making the repository public stays the owner's decision after legal review.
 - `workflow_run` workflows start only from the default branch, so `deploy.yml` must be present on `develop`.
-- The `github-pages` environment allows the default branch by default; `main` must be added under Settings → Environments → github-pages → Deployment branches.
+- Under Settings → Environments → github-pages → Deployment branches, **both** `develop` and `main` must be allowed. A `workflow_run` deployment runs in the context of the default branch, so the environment checks `develop` even though the commit it builds comes from `main`; `main` is needed for starting the workflow by hand from `main`.
 - Pages sets a short fixed cache time (about 10 minutes) and no custom headers. A new release reaches players within minutes; returning players revalidate files more often than needed.
 - Saves live in IndexedDB, which belongs to the site's origin. Moving to a custom domain later leaves earlier saves behind, so the domain should be chosen before a public announcement.
 - `determinism.html`, the cross-browser test page, is published with the game. It is harmless and shows nothing to players unless opened directly.

@@ -40,7 +40,8 @@
 - [x] Difficulty picker (owner request, 2026-11-28): the three difficulty cards became a segmented control in the side-row frame, gold when chosen like the Match cards, with rank chevrons (one, two or three lit) instead of leaf, scales and flame; the chosen level's hint shows once below. Same test ids.
 - [x] Idle citizens button (owner request, 2026-11-28): moved from above the minimap to the end of the resource bar, with a citizen icon and a count badge; it glows and pulses gold while anyone is idle (no pulse under reduced motion). Click cycles through idle citizens and centres the camera; Shift-click selects all. Same test id.
 - [x] Pause stops animation (owner request, 2026-11-28): `GameView.setPaused` holds the render animation clock, so walking, work poses, flags, patrols and the rally flag stop; the water ripples on that clock instead of the global shader time; combat sounds stay quiet. The camera still moves. Checked by comparing two paused frames in the browser.
-- [x] Static deployment (owner choice, 2026-11-28; branch `m6/static-deploy`): GitHub Pages through GitHub Actions, released from `main` once CI passes there (decision 0040). The README names the address. Before the first release the owner makes the repository public (or uses a paid plan), sets Settings → Pages → Source to "GitHub Actions", creates `main` from `develop`, and allows `main` in the `github-pages` environment.
+- [x] Static deployment (owner choice, 2026-11-28; branch `m6/static-deploy`): GitHub Pages through GitHub Actions, released from `main` once CI passes there (decision 0040). The README names the address. Before the first release the owner makes the repository public (or uses a paid plan), sets Settings → Pages → Source to "GitHub Actions", creates `main` from `develop`, and allows `main` next to `develop` in the `github-pages` environment. Done by the owner on 2026-11-28: the repository is public and the game is live at https://fatihunlu.github.io/truce-or-war/.
+- [x] Public repository presentation (owner request, 2026-11-28; branch `m6/repo-presentation`): a friendlier README with a play badge, CI and license badges and a screenshot (`docs/media/`), `SECURITY.md` (private reporting through the Security tab), `CODE_OF_CONDUCT.md` (adapted from the Contributor Covenant 2.1), issue forms for bugs (asking for a replay) and ideas, a pull request template, and a social preview image for the repository settings. Decision 0040 now says that `develop` must stay allowed in the `github-pages` environment.
 
 ## M5 plan
 
@@ -84,7 +85,7 @@
 - An "Advance to the ..." button now sits in the match panel. One click advances the age; its tooltip lists what is still missing.
 - The opponents attacked before the owner could train an army. They now each fight every other side, not three against the player, and they declare war one after another at minutes 10, 14 and 18. Waves come every 3 minutes (decision 0026).
 
-**Next step:** the owner verifies the M6 gate (below) and makes the first release to GitHub Pages (decision 0040).
+**Next step:** the owner verifies the M6 gate (below) and publishes the `v0.1.0` release.
 
 ## Known issues
 

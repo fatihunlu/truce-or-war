@@ -1,6 +1,8 @@
 # Contributing
 
-Thanks for your interest in Truce or War. By contributing you agree that your work is licensed under the [AGPL-3.0-only](LICENSE).
+Thanks for your interest in Truce or War! Bug reports, playtest feedback and ideas are as welcome as code: [open an issue](https://github.com/fatihunlu/truce-or-war/issues/new/choose) and tell us what you think. Please follow our [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+By contributing you agree that your work is licensed under the [AGPL-3.0-only](LICENSE).
 
 ## Setup
 
