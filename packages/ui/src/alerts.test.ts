@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, type CityStatus, type DigestMessage } from '@truce-or-war/protocol';
+import { AttackWatch, FEED_MAX, FEED_MS, PING_MS, attackItems, feedStore, pruneFeed, pushFeed } from './alerts.js';
+import { digestEvents } from './WarHud.js';
+
+interface Ent {
+  handle: number;
+  owner: number;
+  x: number;
+  z: number;
+  hp?: number;
+  attacking?: boolean;
+  building?: boolean;
+}
+
+function snapshot(ents: readonly Ent[]): Int32Array {
+  const out = new Int32Array(ents.length * ENT_STRIDE);
+  ents.forEach((e, i) => {
+    const o = i * ENT_STRIDE;
+    out[o] = e.handle;
+    out[o + 1] = e.x * FX_ONE;
+    out[o + 2] = e.z * FX_ONE;
+    out[o + 3] = packMeta(e.owner, 0, e.building ? META_FLAG_BUILDING : 0);
+    out[o + 4] = packExtra(e.hp ?? 1000, 0, e.attacking ?? false);
+  });
+  return out;
+}
+
+const atWar = (owner: number): boolean => owner === 1;
+
+function watch(w: AttackWatch, ents: readonly Ent[], now: number) {
+  return w.update(snapshot(ents), ents.length, 0, atWar, now);
+}
+
+describe('attack watch', () => {
+  it('reports an own unit losing hit points next to a hostile striker', () => {
+    const w = new AttackWatch();
+    expect(watch(w, [{ handle: 1, owner: 0, x: 10, z: 10 }, { handle: 2, owner: 1, x: 12, z: 10, attacking: true }], 0)).toEqual([]);
+    const alerts = watch(w, [{ handle: 1, owner: 0, x: 10, z: 10, hp: 800 }, { handle: 2, owner: 1, x: 12, z: 10, attacking: true }], 50);
+    expect(alerts).toEqual([{ x: 10, z: 10, building: false }]);
+  });
+
+  it('ignores damage with no hostile striker near (attrition, a neutral side, far away)', () => {
+    const w = new AttackWatch();
+    const quiet = (hp: number, other: Ent) => watch(w, [{ handle: 1, owner: 0, x: 10, z: 10, hp }, other], hp);
+    quiet(1000, { handle: 2, owner: 2, x: 11, z: 10, attacking: true });
+    expect(quiet(900, { handle: 2, owner: 2, x: 11, z: 10, attacking: true })).toEqual([]);
+    expect(quiet(800, { handle: 3, owner: 1, x: 40, z: 10, attacking: true })).toEqual([]);
+    expect(quiet(700, { handle: 4, owner: 1, x: 11, z: 10, attacking: false })).toEqual([]);
+  });
+
+  it('gives one alert per area per cooldown and puts buildings first', () => {
+    const w = new AttackWatch({ radius: 12, areaRadius: 16, cooldownMs: 20000 });
+    const scene = (hp: number): Ent[] => [
+      { handle: 1, owner: 0, x: 10, z: 10, hp },
+      { handle: 5, owner: 0, x: 12, z: 11, hp, building: true },
+      { handle: 2, owner: 1, x: 11, z: 10, attacking: true },
+    ];
+    watch(w, scene(1000), 0);
+    expect(watch(w, scene(900), 50)).toEqual([{ x: 12, z: 11, building: true }]);
+    expect(watch(w, scene(800), 10000)).toEqual([]);
+    expect(watch(w, scene(700), 20100)).toHaveLength(1);
+  });
+
+  it('alerts again at once for a different area', () => {
+    const w = new AttackWatch();
+    const scene = (hp: number): Ent[] => [
+      { handle: 1, owner: 0, x: 10, z: 10, hp },
+      { handle: 2, owner: 1, x: 11, z: 10, attacking: true },
+      { handle: 3, owner: 0, x: 80, z: 80, hp: hp === 800 ? 800 : 1000 },
+      { handle: 4, owner: 1, x: 81, z: 80, attacking: true },
+    ];
+    watch(w, scene(1000), 0);
+    expect(watch(w, scene(900), 50)).toHaveLength(1);
+    expect(watch(w, scene(800), 100)).toEqual([{ x: 80, z: 80, building: false }]);
+  });
+
+  it('turns alerts into danger lines with their place', () => {
+    const [item] = attackItems([{ x: 3, z: 4, building: true }]);
+    expect(item).toMatchObject({ tone: 'danger', place: { x: 3, z: 4 } });
+    expect(item!.text).not.toBe('event.attackBuilding');
+  });
+});
+
+describe('event feed', () => {
+  beforeEach(() => feedStore.setState({ entries: [], pings: [], lastPlace: null }));
+
+  it('pings the minimap only for events with a place and remembers the newest place', () => {
+    pushFeed([{ text: 'a', tone: 'info', place: null }, { text: 'b', tone: 'danger', place: { x: 5, z: 6 } }], 0);
+    const s = feedStore.getState();
+    expect(s.entries.map((e) => e.text)).toEqual(['a', 'b']);
+    expect(s.pings).toMatchObject([{ x: 5, z: 6, tone: 'danger' }]);
+    expect(s.lastPlace).toEqual({ x: 5, z: 6 });
+    pushFeed([{ text: 'c', tone: 'info', place: null }], 1);
+    expect(feedStore.getState().lastPlace).toEqual({ x: 5, z: 6 });
+  });
+
+  it('keeps the newest lines and lets entries and pings expire', () => {
+    pushFeed(Array.from({ length: FEED_MAX + 2 }, (_, i) => ({ text: String(i), tone: 'info' as const, place: { x: i, z: i } })), 0);
+    expect(feedStore.getState().entries).toHaveLength(FEED_MAX);
+    expect(feedStore.getState().entries[0]!.text).toBe('2');
+    pruneFeed(PING_MS);
+    expect(feedStore.getState().pings).toHaveLength(0);
+    expect(feedStore.getState().entries).toHaveLength(FEED_MAX);
+    pruneFeed(FEED_MS);
+    expect(feedStore.getState().entries).toHaveLength(0);
+    expect(feedStore.getState().lastPlace).toEqual({ x: FEED_MAX + 1, z: FEED_MAX + 1 });
+  });
+});
+
+describe('city events point at the city', () => {
+  const city = (handle: number, state: CityStatus['state'], tileX: number, extra: Partial<CityStatus> = {}): CityStatus =>
+    ({ handle, capital: false, tileX, tileY: 20, stability: 50, target: 50, state, loseSeconds: 0, rebels: 0, policeTier: 0, policeOnDuty: false, ...extra }) as CityStatus;
+  const digest = (cities: CityStatus[], capitalLostSeconds = 0): DigestMessage =>
+    ({ sides: [], research: { current: -1, status: [] }, cityStatus: cities, cities: cities.length, match: { capitalLostSeconds } }) as unknown as DigestMessage;
+
+  it('a revolt is a danger event at the City Center', () => {
+    const [ev] = digestEvents(digest([city(1, 'calm', 30)]), digest([city(1, 'revolt', 30)]));
+    expect(ev).toMatchObject({ tone: 'danger', place: { x: 30.5, z: 20.5 } });
+  });
+
+  it('a lost city, a gained city and a fallen capital point where they were', () => {
+    const lost = digestEvents(digest([city(1, 'calm', 30), city(2, 'calm', 60)]), digest([city(1, 'calm', 30)]));
+    expect(lost).toMatchObject([{ tone: 'danger', place: { x: 60.5, z: 20.5 } }]);
+    const gained = digestEvents(digest([city(1, 'calm', 30)]), digest([city(1, 'calm', 30), city(3, 'calm', 90)]));
+    expect(gained).toMatchObject([{ tone: 'info', place: { x: 90.5, z: 20.5 } }]);
+    const fallen = digestEvents(digest([city(1, 'calm', 30, { capital: true }), city(2, 'calm', 60)]), digest([city(2, 'calm', 60)], 90));
+    expect(fallen.map((e) => e.place)).toEqual([{ x: 30.5, z: 20.5 }, { x: 30.5, z: 20.5 }]);
+  });
+
+  it('a city lost to its own revolt is reported as independent, at the city', () => {
+    const before = digest([city(1, 'revolt', 30, { loseSeconds: 1 }), city(2, 'calm', 60)]);
+    const ev = digestEvents(before, digest([city(2, 'calm', 60)]));
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ tone: 'danger', place: { x: 30.5, z: 20.5 } });
+  });
+});

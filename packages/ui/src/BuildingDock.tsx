@@ -6,7 +6,7 @@ import { BUILDING_KINDS, UNIT_KINDS, resourceNameKey } from '@truce-or-war/conte
 import type { BuildingInfo, CityStatus, DigestMessage, PoliceInfo, StabilityBreakdown, TrainOption } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions } from './game-store.js';
-import { BuildingIcon, UnitIcon } from './icons.js';
+import { ActionIcon, BuildingIcon, UnitIcon } from './icons.js';
 import { unitDescriptionKey, unitFacts } from './build-facts.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip } from './dock-tip.js';
 
@@ -231,12 +231,16 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
             <div className="tow-rally" data-testid="rally">
               <div className="tow-dock-label">{t('hud.rally')}</div>
               {b.rally ? (
-                <div className="tow-row">
-                  <span className="tow-ok">{b.rally.target !== 0 ? t('hud.rallyWork') : t('hud.rallySet')}</span>
-                  <button type="button" className="tow-action" data-testid="clear-rally" onClick={() => hudActions.clearRally?.()}>
+                <>
+                  <div className="tow-rally-status">
+                    <ActionIcon id="flag" />
+                    <span>{b.rally.target !== 0 ? t('hud.rallyWork') : t('hud.rallySet')}</span>
+                  </div>
+                  <button type="button" className="tow-rally-clear" data-testid="clear-rally" onClick={() => hudActions.clearRally?.()}>
+                    <ActionIcon id="close" />
                     {t('hud.clearRally')}
                   </button>
-                </div>
+                </>
               ) : null}
               <div className="tow-hint">{t('hud.rallyHint')}</div>
             </div>
@@ -247,8 +251,12 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
             </button>
           )}
           {!(k.category === 'city' && b.complete) && (
-            <button type="button" className="tow-action tow-danger" data-testid="demolish" title={b.complete ? t('hud.demolishHint') : t('hud.cancelBuildHint')} onClick={() => hudActions.demolish?.(b.handle)}>
-              {b.complete ? t('hud.demolish') : t('hud.cancelBuild')}
+            <button type="button" className="tow-remove" data-testid="demolish" onClick={() => hudActions.demolish?.(b.handle)}>
+              <ActionIcon id={b.complete ? 'demolish' : 'cancelBuild'} />
+              <span className="tow-remove-text">
+                <span className="tow-remove-name">{b.complete ? t('hud.demolish') : t('hud.cancelBuild')}</span>
+                <span className="tow-remove-hint">{b.complete ? t('hud.demolishHint') : t('hud.cancelBuildHint')}</span>
+              </span>
             </button>
           )}
         </div>

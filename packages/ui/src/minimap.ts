@@ -22,7 +22,7 @@ export class Minimap {
   private readonly image: ImageData;
   private handlers: MinimapHandlers | null = null;
 
-  constructor(private readonly width: number, private readonly height: number, tiles: Uint8Array) {
+  constructor(readonly width: number, readonly height: number, tiles: Uint8Array) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
     this.canvas.height = height;

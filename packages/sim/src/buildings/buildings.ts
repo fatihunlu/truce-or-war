@@ -7,7 +7,7 @@ import { BUILDING_KINDS, STABILITY, type BuildingKind } from '@truce-or-war/cont
 import { C_BUILDING, C_COMPLETE, C_OWNED, C_POSITION, clearSlot } from '../ecs/columns.js';
 import { allocSlot, freeSlot, handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, FX_SHIFT, floorDiv, type Fx } from '../math/fixed.js';
-import { passable, setFootprint } from '../nav/grid.js';
+import { passable, regionAt, setFootprint } from '../nav/grid.js';
 import { refreshFlows, releaseNav } from '../nav/orders.js';
 import { terracedCost } from '../sides.js';
 import { recomputeTerritory } from '../systems/territory.js';
@@ -130,9 +130,21 @@ export function distanceToFootprint(w: World, slot: number, x: Fx, y: Fx): Fx {
 
 /**
  * The passable tile on the ring around a footprint closest to (x, y), or -1.
- * Tiles in `taken` are skipped. Ties break by tile index, so the choice is deterministic.
+ * Tiles in `taken` are skipped. Tiles that can be walked to from (x, y) come
+ * first, so a builder never heads for the far side of a river it cannot cross.
+ * Ties break by tile index, so the choice is deterministic.
  */
 export function approachTile(w: World, slot: number, x: Fx, y: Fx, taken?: ReadonlySet<number>): number {
+  const region = regionAt(w.nav.grid, x >> FX_SHIFT, y >> FX_SHIFT);
+  if (region >= 0) {
+    const t = nearestRingTile(w, slot, x, y, taken, region);
+    if (t >= 0) return t;
+  }
+  return nearestRingTile(w, slot, x, y, taken, -1);
+}
+
+/** approachTile() limited to one region (-1 = any). */
+function nearestRingTile(w: World, slot: number, x: Fx, y: Fx, taken: ReadonlySet<number> | undefined, region: number): number {
   const c = w.cols;
   const size = kindOf(w, slot).size;
   const x0 = c.tileX[slot]! - 1;
@@ -146,6 +158,7 @@ export function approachTile(w: World, slot: number, x: Fx, y: Fx, taken?: Reado
     for (let tx = x0; tx <= x0 + size + 1; tx++) {
       const ring = tx === x0 || ty === y0 || tx === x0 + size + 1 || ty === y0 + size + 1;
       if (!ring || !passable(g, tx, ty)) continue;
+      if (region >= 0 && regionAt(g, tx, ty) !== region) continue;
       const i = ty * g.width + tx;
       if (taken?.has(i)) continue;
       const d = (tx - ux) * (tx - ux) + (ty - uy) * (ty - uy);

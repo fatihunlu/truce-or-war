@@ -82,6 +82,10 @@ export function separationSystem(w: World): void {
           const pinS = isPinned(c, s);
           const pinO = isPinned(c, o);
           if (pinS && pinO) continue;
+          // A unit on its way passes through its own side's units that stand
+          // still, so an order never shoves bystanders aside (owner's report,
+          // 2026-11-28). Enemies still push each other, so lines hold.
+          if (((c.mask[s]! ^ c.mask[o]!) & C_MOVING) !== 0 && c.owner[s] === c.owner[o]) continue;
           const share = pinS || pinO ? 1000 : 2000;
           const push = floorDiv((SEP - dist) * STRENGTH, share);
           const px = floorDiv(dx * push, dist);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { UNIT_KINDS } from '@truce-or-war/content';
-import { ENT_STRIDE, FX_ONE, META_FLAG_WORKING, META_WORK_SHIFT, WORK_INSIDE, packMeta } from '@truce-or-war/protocol';
-import { ControlGroups, UnitGrid, applyPick, centroid, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
+import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
+import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_INSIDE, packExtra, packMeta } from '@truce-or-war/protocol';
+import { ControlGroups, UnitGrid, applyPick, centroid, citizenTarget, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
 
 /** Units as [handle, owner, kind, x, z] in tile units. */
 function snap(units: [number, number, number, number, number][]): SnapshotView {
@@ -100,5 +100,48 @@ describe('selection updates', () => {
     const c = centroid(S, 0, new Set([101, 103]))!;
     expect(c.x).toBeCloseTo(20.5, 3);
     expect(centroid(S, 0, new Set([999]))).toBeNull();
+  });
+});
+
+describe('hovering an own building with citizens selected', () => {
+  const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
+  const SOLDIER = UNIT_KINDS.findIndex((k) => k.role !== 'citizen' && k.role !== 'police');
+  const CAMP = BUILDING_KINDS.findIndex((k) => k.id === 'woodcutter_camp');
+  const BARRACKS = BUILDING_KINDS.findIndex((k) => k.id === 'barracks');
+
+  /** A citizen (1), a soldier (2), and buildings [handle, owner, kind, x, z, flags, hp per mille]. */
+  function scene(buildings: [number, number, number, number, number, number, number][]): SnapshotView {
+    const rows: number[][] = [
+      [1, 5 * FX_ONE, 5 * FX_ONE, packMeta(0, CITIZEN, 0), packExtra(1000, 0, false)],
+      [2, 6 * FX_ONE, 5 * FX_ONE, packMeta(0, SOLDIER, 0), packExtra(1000, 0, false)],
+      ...buildings.map(([h, owner, kind, x, z, flags, hp]) => [h, x * FX_ONE, z * FX_ONE, packMeta(owner, kind, META_FLAG_BUILDING | flags), packExtra(hp, 0, false)]),
+    ];
+    const ents = new Int32Array(rows.length * ENT_STRIDE);
+    rows.forEach((r, i) => ents.set(r, i * ENT_STRIDE));
+    return { ents, count: rows.length };
+  }
+  const camp = (flags = 0, hp = 1000, owner = 0) => scene([[50, owner, CAMP, 20, 20, flags, hp]]);
+  const places = (workers: number) => [{ handle: 50, workers, slots: 5 }];
+
+  it('offers work while the building has a free place, and says when it is full', () => {
+    expect(citizenTarget(camp(), 0, new Set([1]), 20, 20, places(2))).toMatchObject({ handle: 50, kind: CAMP, action: 'work', workers: 2, slots: 5 });
+    expect(citizenTarget(camp(), 0, new Set([1]), 20, 20, places(5))).toMatchObject({ action: 'full', workers: 5 });
+  });
+
+  it('offers building on a foundation and repair on a damaged building, like the simulation', () => {
+    expect(citizenTarget(camp(META_FLAG_CONSTRUCTING, 300), 0, new Set([1]), 20, 20, [])).toMatchObject({ action: 'build' });
+    expect(citizenTarget(camp(0, 600), 0, new Set([1]), 20, 20, places(5))).toMatchObject({ action: 'repair' });
+  });
+
+  it('stays quiet without citizens, off the building, on a building with no work, or on a foreign one', () => {
+    expect(citizenTarget(camp(), 0, new Set([2]), 20, 20, places(0))).toBeNull();
+    expect(citizenTarget(camp(), 0, new Set(), 20, 20, places(0))).toBeNull();
+    expect(citizenTarget(camp(), 0, new Set([1]), 25, 25, places(0))).toBeNull();
+    expect(citizenTarget(scene([[60, 0, BARRACKS, 20, 20, 0, 1000]]), 0, new Set([1]), 20, 20, [])).toBeNull();
+    expect(citizenTarget(camp(0, 1000, 1), 0, new Set([1]), 20, 20, places(0))).toBeNull();
+  });
+
+  it('a mixed selection still offers work to its citizens', () => {
+    expect(citizenTarget(camp(), 0, new Set([1, 2]), 20, 20, places(0))).toMatchObject({ action: 'work' });
   });
 });

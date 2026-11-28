@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import {
-  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, metaInside, metaKind, metaOwner,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraHpMilli, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
 
 export interface SnapshotView {
@@ -239,4 +239,57 @@ export function ownerOf(snap: SnapshotView, handle: number): number {
     if (snap.ents[o + ENT_HANDLE] === handle) return metaOwner(snap.ents[o + ENT_META]!);
   }
   return -1;
+}
+
+/** What a right click on an own building would make the selected citizens do. */
+export type CitizenAction = 'work' | 'build' | 'repair' | 'full';
+
+export interface CitizenTarget {
+  readonly handle: number;
+  /** Building kind (content BUILDING_KINDS index). */
+  readonly kind: number;
+  readonly action: CitizenAction;
+  /** Workers and work places, for 'work' and 'full' (0 otherwise). */
+  readonly workers: number;
+  readonly slots: number;
+}
+
+/** Work places as the digest reports them. */
+export interface WorkPlaceView {
+  readonly handle: number;
+  readonly workers: number;
+  readonly slots: number;
+}
+
+/**
+ * The own building under a ground point and what right-clicking it would make
+ * the selection's citizens do, mirroring the simulation's task choice
+ * (taskFor): build an unfinished one, repair a damaged one, else work there
+ * while it has a free place. Null when no citizen is selected or the building
+ * gives them nothing to do. Uses the same picking as the right click.
+ */
+export function citizenTarget(
+  snap: SnapshotView, owner: number, selection: ReadonlySet<number>, x: number, z: number, workPlaces: readonly WorkPlaceView[],
+): CitizenTarget | null {
+  if (selection.size === 0) return null;
+  let citizens = false;
+  forEachOwnUnit(snap, owner, (h, kind) => {
+    if (!citizens && selection.has(h) && UNIT_KINDS[kind]?.role === 'citizen') citizens = true;
+  });
+  if (!citizens) return null;
+  const handle = pickBuilding(snap, owner, x, z);
+  if (handle === 0) return null;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    if (snap.ents[o + ENT_HANDLE] !== handle) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    const kind = metaKind(meta);
+    const flags = meta >>> META_FLAG_SHIFT;
+    if ((flags & META_FLAG_CONSTRUCTING) !== 0) return { handle, kind, action: 'build', workers: 0, slots: 0 };
+    if (extraHpMilli(snap.ents[o + ENT_EXTRA]!) < 1000) return { handle, kind, action: 'repair', workers: 0, slots: 0 };
+    const place = workPlaces.find((p) => p.handle === handle);
+    if (!place) return null;
+    return { handle, kind, action: place.workers < place.slots ? 'work' : 'full', workers: place.workers, slots: place.slots };
+  }
+  return null;
 }

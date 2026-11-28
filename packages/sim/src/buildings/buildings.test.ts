@@ -15,6 +15,7 @@ import { NO_OWNER, createWorld, spawnUnit, type World } from '../world.js';
 import { buildingKindIndex, buildingPrice, countBuildings, removeBuilding, spawnBuilding } from './buildings.js';
 import { capitalSlot, citySlots } from './cities.js';
 import { checkPlacement } from './placement.js';
+import { buildDigest } from '../digest.js';
 
 const CITY = buildingKindIndex('city_center');
 const FARM = buildingKindIndex('farm');
@@ -110,6 +111,85 @@ describe('placement rules', () => {
     expect(buildingPrice(w, 0, FARM)[TIMBER]).toBe(p0 + Math.floor((p0 * BUILDING_KINDS[FARM]!.terraceMilli) / 1000));
     w.sides.stock[TIMBER] = 0;
     expect(checkPlacement(w, 0, FARM, 27, 20).code).toBe('place.cannotAfford');
+  });
+});
+
+/** Blocks the square outline from (x0, y0) to (x1, y1), like a ring of water, leaving a closed pocket inside. */
+function wall(w: World, x0: number, y0: number, x1: number, y1: number): void {
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) if (x === x0 || y === y0 || x === x1 || y === y1) w.nav.grid.cost[y * W + x] = 0;
+  }
+  w.nav.grid.regionsStale = true;
+}
+
+describe('reachable placement', () => {
+  it('refuses a spot no citizen can walk to, and accepts it once one stands inside', () => {
+    const { w } = base();
+    rich(w);
+    citizen(w, 22, 17);
+    wall(w, 23, 23, 29, 29);
+    expect(checkPlacement(w, 0, FARM, 25, 25).code).toBe('place.unreachable');
+    expect(checkPlacement(w, 0, FARM, 24, 19).code).toBe('ok');
+    citizen(w, 27, 27);
+    expect(checkPlacement(w, 0, FARM, 25, 25).code).toBe('ok');
+  });
+
+  it('with no citizens out, measures from the City Centers', () => {
+    const { w } = base();
+    rich(w);
+    wall(w, 23, 23, 29, 29);
+    expect(checkPlacement(w, 0, FARM, 25, 25).code).toBe('place.unreachable');
+    expect(checkPlacement(w, 0, FARM, 24, 19).code).toBe('ok');
+  });
+
+  it('a building closing the only gap splits the region behind it', () => {
+    const { w } = base();
+    rich(w);
+    citizen(w, 22, 17);
+    // A pocket whose wall has a 2-tile gap at (26..27, 23).
+    wall(w, 23, 23, 29, 29);
+    w.nav.grid.cost[23 * W + 26] = 1000;
+    w.nav.grid.cost[23 * W + 27] = 1000;
+    w.nav.grid.regionsStale = true;
+    expect(checkPlacement(w, 0, FARM, 25, 26).code).toBe('ok');
+    spawnBuilding(w, 0, FARM, 26, 22, { complete: true });
+    expect(checkPlacement(w, 0, FARM, 25, 26).code).toBe('place.unreachable');
+  });
+
+  it('builders head for a ring tile they can walk to, not the nearest one', () => {
+    const { w } = base();
+    rich(w);
+    // The farm at (27, 20) covers x 27-28, y 20-21. Once it stands, its east ring column
+    // (x = 29, y 19-22) is a closed pocket: a wall at x = 30, caps at (29, 18) and (29, 23),
+    // and blocked ring tiles at (28, 19) and (28, 22).
+    const block = (x: number, y: number): void => void (w.nav.grid.cost[y * W + x] = 0);
+    for (let y = 18; y <= 23; y++) block(30, y);
+    block(29, 18);
+    block(29, 23);
+    block(28, 19);
+    block(28, 22);
+    w.nav.grid.regionsStale = true;
+    // East of the wall the pocket is nearest, but only the west side can be walked to.
+    const a = citizen(w, 31, 20);
+    submitCommand(w, 0, { kind: 'build', building: FARM, tileX: 27, tileY: 20, units: [a] });
+    stepN(w, 3);
+    const spot = w.cols.workSpot[slotOf(a)]! - 1;
+    expect(spot % W).toBeLessThan(29);
+    stepN(w, BUILDING_KINDS[FARM]!.buildTicks + 20 * 20);
+    expect(w.cols.mask[findBuilding(w, FARM, 27)]! & C_COMPLETE).toBe(C_COMPLETE);
+  });
+});
+
+describe('work places in the digest', () => {
+  it('lists finished buildings that employ workers, with the workers sent there', () => {
+    const { w } = base();
+    const farm = spawnBuilding(w, 0, FARM, 24, 20, { complete: true });
+    spawnBuilding(w, 0, FARM, 27, 20, { complete: false });
+    const a = citizen(w, 25, 25);
+    submitCommand(w, 0, { kind: 'work', units: [a], target: farm });
+    stepN(w, 3);
+    const places = buildDigest(w, 0, 0).workPlaces;
+    expect(places).toEqual([{ handle: farm, workers: 1, slots: BUILDING_KINDS[FARM]!.workers!.max }]);
   });
 });
 

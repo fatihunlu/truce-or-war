@@ -11,8 +11,9 @@ import './ui.css';
 export { t, formatNumber } from './i18n/index.js';
 import { t } from './i18n/index.js';
 export { debugActions, debugStore, type BenchResult, type BackendId, type DebugActions, type DebugState } from './store.js';
-export { RANDOM_NATION, gameStore, hudActions, type GameUiState, type DragRect, type HudActions, type SaveSummary } from './game-store.js';
+export { RANDOM_NATION, gameStore, hudActions, type GameUiState, type DragRect, type HoverHint, type HudActions, type SaveSummary } from './game-store.js';
 export { Minimap, type MinimapHandlers } from './minimap.js';
+export { AttackWatch, attackItems, pushFeed, type AttackAlert } from './alerts.js';
 export { initSettings, updateSettings } from './settings.js';
 export type { GameSettings, SoundId } from './game-store.js';
 

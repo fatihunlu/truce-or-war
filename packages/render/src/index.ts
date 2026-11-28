@@ -7,7 +7,8 @@ import { createRally } from './rally.js';
 import { createCapitalFlags } from './flags.js';
 import { CameraController } from './camera.js';
 import { SKY_COLOR } from './palette.js';
-import { createBuildings } from './buildings.js';
+import { createBuildings, type HoverTone } from './buildings.js';
+export type { HoverTone } from './buildings.js';
 import { createGhost } from './ghost.js';
 import { createTerrain } from './terrain.js';
 import { createUnits } from './units.js';
@@ -33,6 +34,8 @@ export interface GameView {
   setGhost(kind: number, tileX: number, tileY: number, valid: boolean): void;
   /** The selected building's rally flag (from the digest), or null to hide it. */
   setRally(rally: RallyInfo | null): void;
+  /** Highlights the building under the cursor that the selection can act on (0 = none). */
+  setHover(handle: number, tone: HoverTone): void;
   /** Nation index per side (from the digest); capitals fly their owner's flag. */
   setNations(nations: readonly number[]): void;
   /** Ground point (tile units) under a client-space pixel, or null if the ray misses the map. */
@@ -129,6 +132,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     setTerritory: (owners) => terrain.setTerritory(owners),
     setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
     setRally: (info) => rally.set(info),
+    setHover: (handle, tone) => buildings.setHover(handle, tone),
     setNations: (nations) => capitalFlags.setNations(nations),
     pickGround(clientX, clientY) {
       const r = canvas.getBoundingClientRect();

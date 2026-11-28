@@ -9,7 +9,8 @@ import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraHpMilli, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
   metaKind, metaOwner,
 } from '@truce-or-war/protocol';
-import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Model, Models } from './models.js';
@@ -35,9 +36,16 @@ const MAX_LISTED = 1024;
 /** A fallen city centre is drawn this much lower. */
 const FALLEN_SCALE = 0.45;
 
+/** How a hovered building answers the selection: green to work there, gold to build or repair, red when full. */
+export type HoverTone = 'work' | 'help' | 'blocked';
+
+const HOVER_COLORS: Readonly<Record<HoverTone, number>> = { work: 0x5fd16b, help: 0xf2c14e, blocked: 0xe0523f };
+
 export interface Buildings {
   /** Returns the number of buildings drawn. */
   update(cur: Int32Array, count: number, selected: number, time: number): number;
+  /** Highlights one building under the cursor (0 = none). */
+  setHover(handle: number, tone: HoverTone): void;
 }
 
 /** Levels the ground under a footprint centred on (x, z); called for every building seen, repeats are cheap. */
@@ -70,6 +78,22 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
   ring.count = 0;
   ring.frustumCulled = false;
   parent.add(ring);
+
+  // Hover highlight: a tinted plate under the footprint and a pulsing ring around it.
+  const hoverTint = uniform(new Color(HOVER_COLORS.work));
+  const hoverPlateMat = new MeshBasicNodeMaterial({ transparent: true, opacity: 0.32, depthWrite: false });
+  hoverPlateMat.colorNode = hoverTint;
+  const hoverRingMat = new MeshBasicNodeMaterial({ transparent: true, opacity: 0.95, depthWrite: false });
+  hoverRingMat.colorNode = hoverTint;
+  const hoverPlate = new Mesh(new BoxGeometry(1, 0.05, 1).translate(0, 0.025, 0), hoverPlateMat);
+  const hoverRing = new Mesh(new RingGeometry(0.43, 0.5, 48).rotateX(-Math.PI / 2), hoverRingMat);
+  for (const m of [hoverPlate, hoverRing]) {
+    m.visible = false;
+    m.renderOrder = 9;
+    m.frustumCulled = false;
+    parent.add(m);
+  }
+  let hovered = 0;
 
   // Modular police props: tier 1 barricades, tier 2 adds walls, tier 3 adds watch posts.
   const propMat = new MeshLambertNodeMaterial({ color: 0x9a9488, flatShading: true });
@@ -196,7 +220,12 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
   };
 
   return {
+    setHover(handle, tone) {
+      hovered = handle;
+      hoverTint.value.setHex(HOVER_COLORS[tone]);
+    },
     update(cur, count, selected, time) {
+      let hoverShown = false;
       used.fill(0);
       barricadeCount = 0;
       wallCount = 0;
@@ -274,6 +303,15 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
           write(ring.instanceMatrix.array as Float32Array, 0, k.size + 0.6, 1, k.size + 0.6, x, y + 0.06, z);
           ring.count = 1;
         }
+        if (h === hovered) {
+          const pulse = 1 + 0.06 * Math.sin(time * 6);
+          hoverPlate.position.set(x, y + 0.02, z);
+          hoverPlate.scale.set(k.size + 0.3, 1, k.size + 0.3);
+          hoverRing.position.set(x, y + 0.08, z);
+          hoverRing.scale.setScalar((k.size + 1.1) * pulse);
+          hoverRingMat.opacity = 0.75 + 0.2 * Math.sin(time * 6);
+          hoverShown = true;
+        }
         if (!constructing && (hp < 1000 || h === selected)) bars.add(x, y + height + (k.category === 'city' ? 1.6 : 0.5), z, Math.min(2.4, k.size * 0.8), hp);
         drawn++;
       }
@@ -315,6 +353,8 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
       }
       if (patrolTint) patrolTint.instanceColor!.needsUpdate = true;
       ring.instanceMatrix.needsUpdate = true;
+      hoverPlate.visible = hoverShown;
+      hoverRing.visible = hoverShown;
       bars.commit();
       return drawn;
     },
