@@ -67,22 +67,25 @@ function NewGame({ format }: { format: string }) {
       </div>
 
       <div className="tow-menu-label">{t('menu.difficulty')}</div>
-      <div className="tow-levels" role="radiogroup" aria-label={t('menu.difficulty')}>
-        {LEVELS.map((d) => (
-          <button
-            key={d}
-            type="button"
-            role="radio"
-            aria-checked={d === difficulty}
-            className={d === difficulty ? `tow-level tow-level-on tow-level-${d}` : `tow-level tow-level-${d}`}
-            data-testid={`menu-difficulty-${d}`}
-            onClick={() => setDifficulty(d)}
-          >
-            <DifficultyIcon id={d} className="tow-icon tow-level-icon" />
-            <span className="tow-level-name">{t(DIFFICULTIES[d].nameKey)}</span>
-            <span className="tow-level-hint">{t(`menu.difficultyHint.${d}`)}</span>
-          </button>
-        ))}
+      <div className="tow-levels" data-testid="menu-difficulty">
+        <div className="tow-levels-track" role="radiogroup" aria-label={t('menu.difficulty')}>
+          {LEVELS.map((d, i) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={d === difficulty}
+              className={d === difficulty ? 'tow-level tow-level-on' : 'tow-level'}
+              data-testid={`menu-difficulty-${d}`}
+              title={t(`menu.difficultyHint.${d}`)}
+              onClick={() => setDifficulty(d)}
+            >
+              <DifficultyIcon level={i + 1} className="tow-icon tow-level-icon" />
+              <span className="tow-level-name">{t(DIFFICULTIES[d].nameKey)}</span>
+            </button>
+          ))}
+        </div>
+        <p className="tow-level-hint">{t(`menu.difficultyHint.${difficulty}`)}</p>
       </div>
 
       <button

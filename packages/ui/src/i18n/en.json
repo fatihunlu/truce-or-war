@@ -199,6 +199,7 @@
     "populationValue": "{{used}} / {{cap}}",
     "cities": "Cities",
     "citiesValue": "{{count}} / {{limit}}",
+    "idle": "Idle",
     "idleCitizens_one": "{{value}} idle citizen",
     "idleCitizens_other": "{{value}} idle citizens",
     "idleHint": "Click: next idle citizen. Shift-click: all idle citizens.",

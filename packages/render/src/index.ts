@@ -45,6 +45,8 @@ export interface GameView {
   setFog(fog: Uint8Array): void;
   resize(): void;
   setEdgePan(on: boolean): void;
+  /** Stops (or restarts) the cosmetic animation clock: walking, work poses, flags, patrols and water. */
+  setPaused(on: boolean): void;
   dispose(): void;
 }
 
@@ -90,6 +92,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   /** Animation clock in seconds (cosmetic). */
   let time = 0;
+  let paused = false;
   const ray = new Raycaster();
   const ndc = new Vector2();
   const tmp = new Vector3();
@@ -107,10 +110,14 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     setEdgePan(on) {
       cam.edgePan = on;
     },
+    setPaused(on) {
+      paused = on;
+    },
     frame(dt, prev, cur, alpha, selected, selectedBuilding) {
       cam.update(dt);
-      terrain.update(cam.camera, dt);
-      time += dt;
+      // The animation clock stands still while paused; the camera keeps moving.
+      if (!paused) time += dt;
+      terrain.update(cam.camera, dt, time);
       const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
       buildings.update(cur.ents, cur.count, selectedBuilding, time);
       capitalFlags.update(cur.ents, cur.count, time);

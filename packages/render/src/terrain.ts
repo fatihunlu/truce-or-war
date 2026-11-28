@@ -21,7 +21,7 @@ import {
   LinearMipmapLinearFilter, Matrix4, Mesh, MeshLambertNodeMaterial, MeshPhongNodeMaterial, type Node, Quaternion, RGBAFormat, RepeatWrapping,
   UnsignedByteType, Vector3,
 } from 'three/webgpu';
-import { color, dot, float, max, mix, normalWorld, positionWorld, smoothstep, texture, time, vec2, vec3 } from 'three/tsl';
+import { color, dot, float, max, mix, normalWorld, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { Models } from './models.js';
 import { fbm, hash2, ridged, smoothstep as smooth, tileableNoise } from './noise.js';
 import { TEAM_COLORS } from './palette.js';
@@ -498,8 +498,8 @@ export interface Terrain {
   setFog(fog: Uint8Array): void;
   /** Levels the ground under a building footprint centred on (x, z) with half-edge `half`. Repeat calls are free. */
   flatten(x: number, z: number, half: number): void;
-  /** Picks scenery detail by distance from the camera, and lowers it if frames stay slow. Call once per frame with its length in seconds. */
-  update(camera: Camera, dt: number): void;
+  /** Picks scenery detail by distance from the camera, and lowers it if frames stay slow. Call once per frame with its length in seconds and the animation clock. */
+  update(camera: Camera, dt: number, time: number): void;
 }
 
 export function createTerrain(
@@ -637,11 +637,12 @@ export function createTerrain(
     }
   }
 
-  /* Water: quads over the lakes only, so dry land pays nothing for it. */
+  /* Water: quads over the lakes only, so dry land pays nothing for it. It ripples on the view's animation clock, which stops while the game is paused. */
+  const waterTime = uniform(0);
   const waterGeo = lakeQuads(lakeMask, width, height);
   if (waterGeo) {
     const lake = ex.b;
-    const drift = time.mul(0.012);
+    const drift = waterTime.mul(0.012);
     const ripple = texture(noiseTex, xz.div(9).add(vec2(drift, drift.mul(0.6)))).g.add(texture(noiseTex, xz.div(13).sub(vec2(drift.mul(0.7), drift))).b).sub(1).mul(1.6);
     const depth = smoothstep(0.55, 0.95, wt.a);
     const foam = float(1).sub(smoothstep(0.5, 0.66, lake)).mul(ripple.mul(0.3).add(0.45));
@@ -862,7 +863,8 @@ export function createTerrain(
       }
       refresh(x0, z0, x1, z1);
     },
-    update(camera, dt) {
+    update(camera, dt, time) {
+      waterTime.value = time;
       // Adaptive detail: after a warm-up, sustained slow frames shorten the detailed-scenery distance step by step.
       running += dt;
       if (running > ADAPT_WARMUP_S) {

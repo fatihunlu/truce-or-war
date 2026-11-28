@@ -69,11 +69,11 @@ describe('terrain', () => {
     const meshes = t.group.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh);
     // Detailed scenery uses the model colours; the far trees do not.
     const near = () => meshes.filter((m) => m.visible && (m.material as { vertexColors?: boolean }).vertexColors === true).length;
-    t.update(camera, 1 / 60);
+    t.update(camera, 1 / 60, 0);
     expect(near()).toBeGreaterThan(0);
-    for (let i = 0; i < 60; i++) t.update(camera, 1 / 60);
+    for (let i = 0; i < 60; i++) t.update(camera, 1 / 60, 0);
     expect(near()).toBeGreaterThan(0);
-    for (let i = 0; i < 400; i++) t.update(camera, 0.1);
+    for (let i = 0; i < 400; i++) t.update(camera, 0.1, 0);
     expect(near()).toBe(0);
     expect(meshes.some((m) => m.visible)).toBe(true);
   });
