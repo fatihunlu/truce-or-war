@@ -1,7 +1,7 @@
 /**
  * Match setup helpers shared by the Worker, the headless runner and tests.
  */
-import { BUILDING_KINDS, ECONOMY, RESOURCES, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, ECONOMY, POLICE, RESOURCES, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
 import { rngInt, rngRange } from './math/rng.js';
@@ -11,11 +11,12 @@ import { checkPlacement } from './buildings/placement.js';
 import { captureCity } from './systems/capture.js';
 import { MILLI, RELATION_WAR, setRelation } from './sides.js';
 import { unitSpeed } from './units/stats.js';
-import { C_CAPITAL } from './ecs/columns.js';
+import { C_BUILDING, C_CAPITAL } from './ecs/columns.js';
 import { handleOf, slotOf } from './ecs/entities.js';
 import { recomputeTerritory } from './systems/territory.js';
 import { spawnUnit, type World } from './world.js';
 import { commandExplore, commandMove } from './systems/combat.js';
+import { applyEffects } from './systems/research.js';
 
 /** Speed of a unit kind in Q16.16 tiles per tick. */
 export function kindSpeed(kind: number): Fx {
@@ -155,6 +156,42 @@ export function setupUnrestScenario(w: World): number {
   const foes = spawnGroup(w, 1, unitKindIndex('spearman'), cx + towardX * 22, cy + towardY * 22, 10);
   if (foes.length > 0) commandMove(w, foes, w.cols.posX[city]!, w.cols.posY[city]!, true, false);
   return handleOf(w.entities, city) === handle ? city : -1;
+}
+
+/** Buildings the watch showcase puts around each capital, nearest first, as (kind id, tiles from the capital's centre). */
+const WATCH_TOWN: readonly (readonly [string, number, number])[] = [
+  ['police_station', 3, 3], ['market', -5, 3], ['library', 4, -5], ['barracks', -5, -5], ['farm', 0, 6],
+];
+
+/**
+ * The city watch showcase (decision 0053): side p starts in age p (mod the
+ * ages there are), with a finished top-tier Guardhouse and a few buildings
+ * around its capital, so every age's guards and Guardhouse can be seen.
+ */
+export function setupWatchScenario(w: World): void {
+  const CITY = buildingKindIndex('city_center');
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a <= p % AGES.length; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    const home = w.terrain.starts[p];
+    if (!home) continue;
+    let city = 0;
+    for (let s = 0; s < w.entities.highWater; s++) {
+      if (w.entities.alive[s] === 1 && w.cols.kind[s] === CITY && w.cols.owner[s] === p && (w.cols.mask[s]! & C_BUILDING) !== 0) city = handleOf(w.entities, s);
+    }
+    for (const [id, dx, dy] of WATCH_TOWN) {
+      const kind = buildingKindIndex(id);
+      const size = BUILDING_KINDS[kind]!.size;
+      // The spot asked for, or the nearest free one around it.
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [2, 0], [0, 2], [-2, 0], [0, -2], [2, 2]] as const) {
+        const tx = home.x + dx + ox - Math.floor(size / 2);
+        const ty = home.y + dy + oy - Math.floor(size / 2);
+        if (checkPlacement(w, p, kind, tx, ty).code !== 'ok') continue;
+        const h = spawnBuilding(w, p, kind, tx, ty, { complete: true, city });
+        if (id === 'police_station' && h !== 0) w.cols.policeLevel[slotOf(h)] = POLICE.tiers.length - 1;
+        break;
+      }
+    }
+  }
 }
 
 /** Stock for the guided first match, so every lesson can be afforded straight away. */

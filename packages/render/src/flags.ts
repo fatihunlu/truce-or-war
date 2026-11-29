@@ -1,8 +1,8 @@
 /**
- * Capital flags: every capital city centre flies its owner's nation flag on a
- * tall pole beside the building. The cloth is a textured plane that ripples.
- * Cosmetic only; the flag follows the current owner, so a conquered capital
- * flies the conqueror's colours.
+ * City flags: every finished city centre flies its owner's nation flag on a
+ * pole beside the building, tall at a capital and smaller at other cities.
+ * The cloth is a textured plane that ripples. Cosmetic only; the flag follows
+ * the current owner, so a conquered city flies the conqueror's colours.
  */
 import { BUILDING_KINDS, FLAG_HEIGHT, FLAG_WIDTH, NATIONS, starPoints, type FlagLayer } from '@truce-or-war/content';
 import {
@@ -13,7 +13,9 @@ import {
 } from 'three/webgpu';
 import type { Heightfield } from './terrain.js';
 
-const MAX_FLAGS = 16;
+const MAX_FLAGS = 64;
+/** Size of a flag at a city that is not a capital, against a capital's. */
+const TOWN_SCALE = 0.6;
 const POLE_HEIGHT = 3.4;
 const CLOTH_W = 1.2;
 const CLOTH_H = 0.8;
@@ -93,7 +95,7 @@ interface FlagObject {
   readonly group: Group;
   readonly cloth: Mesh;
   nation: number;
-  /** Per-flag phase so capitals do not ripple in step. */
+  /** Per-flag phase so flags do not ripple in step. */
   phase: number;
 }
 
@@ -140,7 +142,7 @@ export function createCapitalFlags(parent: Group, hf: Heightfield): CapitalFlags
         if (cur[o + ENT_HANDLE] === 0) continue;
         const meta = cur[o + ENT_META]!;
         const flags = meta >>> META_FLAG_SHIFT;
-        if ((flags & META_FLAG_BUILDING) === 0 || (flags & META_FLAG_CAPITAL) === 0 || (flags & META_FLAG_CONSTRUCTING) !== 0) continue;
+        if ((flags & META_FLAG_BUILDING) === 0 || (flags & META_FLAG_CONSTRUCTING) !== 0) continue;
         const k = BUILDING_KINDS[metaKind(meta)];
         if (!k || k.category !== 'city') continue;
         const nation = nations[metaOwner(meta)] ?? 0;
@@ -149,6 +151,7 @@ export function createCapitalFlags(parent: Group, hf: Heightfield): CapitalFlags
         const x = cur[o + ENT_X]! * inv + half - OFFSET;
         const z = cur[o + ENT_Y]! * inv + half - OFFSET;
         f.group.position.set(x, hf.sample(x, z), z);
+        f.group.scale.setScalar((flags & META_FLAG_CAPITAL) !== 0 ? 1 : TOWN_SCALE);
         f.group.visible = true;
         if (f.nation !== nation) {
           f.nation = nation;

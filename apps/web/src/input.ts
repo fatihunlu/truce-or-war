@@ -24,7 +24,7 @@ import { FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
 import {
-  ControlGroups, UnitGrid, applyPick, centroid, citizenTarget, countByKind, forEachOwnUnit, ownerOf, pickBuilding, pickOther, prune, unitsInRect,
+  ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, forEachOwnUnit, ownerOf, pickBuilding, pickOther, prune, unitsInRect,
   type SnapshotView,
 } from './selection.js';
 
@@ -178,8 +178,12 @@ export class InputController {
   }
 
   /** True when the side `p` is at war with us, per the latest digest. */
+  /** At war with that side; rebels (a side outside the match list) are always hostile. */
   private atWarWith(p: number): boolean {
-    return gameStore.getState().economy?.sides.find((s) => s.player === p)?.relation === 'war';
+    const e = gameStore.getState().economy;
+    if (!e || p < 0) return false;
+    const side = e.sides.find((s) => s.player === p);
+    return side ? side.relation === 'war' : p !== this.d.owner;
   }
 
   /** Called on every new snapshot: drops dead units and refreshes the UI digest. */
@@ -196,24 +200,34 @@ export class InputController {
   }
 
   /**
-   * Highlights the own building under the cursor when a right click there
-   * would give the selected citizens work (build, repair or gather), with a
-   * hint by the cursor; red when every place is taken.
+   * What a right click under the cursor would do, shown before the click:
+   * over an own building, the work the selected citizens would take (build,
+   * repair or gather; red when every place is taken); over an enemy of a side
+   * at war, with soldiers selected, an attack (a sword cursor and the
+   * target's name).
    */
   private updateHover(): void {
     const at = this.cursor;
     const p = at && this.placing < 0 && !this.dragging ? this.d.view.pickGround(at.x, at.y) : null;
-    const target = p ? citizenTarget(this.d.snapshot(), this.d.owner, this.selection, p.x, p.z, gameStore.getState().economy?.workPlaces ?? []) : null;
-    const key = target ? `${target.handle}:${target.action}:${target.workers}/${target.slots}` : '';
+    const snap = this.d.snapshot();
+    const target = p ? citizenTarget(snap, this.d.owner, this.selection, p.x, p.z, gameStore.getState().economy?.workPlaces ?? []) : null;
+    const enemy = p && !target && this.selection.size > 0 ? attackTarget(snap, this.d.owner, this.selection, p.x, p.z, PICK_RADIUS_TILES, (side) => this.atWarWith(side)) : null;
+    const key = target ? `${target.handle}:${target.action}:${target.workers}/${target.slots}` : enemy ? `attack:${enemy.handle}` : '';
     const current = gameStore.getState().hover;
-    if (target && at && (current?.x !== at.x || current.y !== at.y || key !== this.hoverKey)) {
-      gameStore.setState({ hover: { x: at.x, y: at.y, kind: target.kind, action: target.action, workers: target.workers, slots: target.slots } });
+    if ((target || enemy) && at && (current?.x !== at.x || current.y !== at.y || key !== this.hoverKey)) {
+      gameStore.setState({
+        hover: target
+          ? { x: at.x, y: at.y, kind: target.kind, action: target.action, workers: target.workers, slots: target.slots }
+          : { x: at.x, y: at.y, kind: enemy!.kind, action: 'attack', unit: !enemy!.building, workers: 0, slots: 0 },
+      });
     }
     if (key === this.hoverKey) return;
     this.hoverKey = key;
-    if (!target) gameStore.setState({ hover: null });
-    this.d.view.setHover(target?.handle ?? 0, target?.action === 'work' ? 'work' : target?.action === 'full' ? 'blocked' : 'help');
+    if (!target && !enemy) gameStore.setState({ hover: null });
+    if (enemy?.building) this.d.view.setHover(enemy.handle, 'blocked');
+    else this.d.view.setHover(target?.handle ?? 0, target?.action === 'work' ? 'work' : target?.action === 'full' ? 'blocked' : 'help');
     this.d.canvas.classList.toggle('tow-can-act', target !== null && target.action !== 'full');
+    this.d.canvas.classList.toggle('tow-can-attack', enemy !== null);
   }
 
   private setSelection(next: Set<number>): void {

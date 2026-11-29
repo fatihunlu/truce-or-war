@@ -92,6 +92,72 @@ export const MAP_GEN: MapGenConfig = {
   maxAttempts: 8,
 };
 
+/**
+ * The rock face behind every mine site (decision 0046). The simulation turns
+ * its core into mountain tiles, so nothing is built on it and no unit walks
+ * over it; the renderer raises the mound over the same spot. Lengths are in
+ * tenths of a tile: the mound's centre sits `offset` behind the site, away
+ * from the nearest start, with half-extents `along` the face, `front` toward
+ * the site and `back` away from it. Tiles inside `blockPercent` of that oval
+ * are blocked; the tiles next to the site always stay open for the Mine.
+ */
+export const CRAG = {
+  offsetTenths: 34,
+  alongTenths: 50,
+  frontTenths: 26,
+  backTenths: 38,
+  blockPercent: 75,
+  /** Search radius around the site, in tiles. */
+  reachTiles: 7,
+} as const;
+
+const CRAG_DIRECTIONS: readonly (readonly [number, number])[] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+
+/**
+ * Which way a mine site's crag faces: one of eight directions (x and y in
+ * -1..1), away from the nearest start; ties go to the earlier start. Without
+ * starts the site index picks one. Integer only, shared by sim and render.
+ */
+export function cragDirection(siteX: number, siteY: number, siteIndex: number, starts: readonly { readonly x: number; readonly y: number }[]): readonly [number, number] {
+  let best = -1;
+  let dx = 0;
+  let dy = 0;
+  for (const s of starts) {
+    const ex = siteX - s.x;
+    const ey = siteY - s.y;
+    const d = ex * ex + ey * ey;
+    if (d > 0 && (best < 0 || d < best)) {
+      best = d;
+      dx = ex;
+      dy = ey;
+    }
+  }
+  if (best < 0) return CRAG_DIRECTIONS[siteIndex % CRAG_DIRECTIONS.length]!;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  // Within about 26.6 degrees of an axis: that axis; otherwise the diagonal.
+  if (ax > 2 * ay) return [Math.sign(dx), 0];
+  if (ay > 2 * ax) return [0, Math.sign(dy)];
+  return [Math.sign(dx), Math.sign(dy)];
+}
+
+/**
+ * Whether the tile at (px, py) from a mine site (in tiles) is part of its
+ * crag's blocked core, for crag direction (ax, ay). Integer only.
+ */
+export function inCragCore(px: number, py: number, ax: number, ay: number): boolean {
+  if (Math.max(Math.abs(px), Math.abs(py)) <= 1) return false;
+  // Along the direction (v) and across it (u), in tenths of a tile; a diagonal is shortened by 1/sqrt(2).
+  const scale = ax !== 0 && ay !== 0 ? 707 : 1000;
+  const v = Math.trunc(((px * ax + py * ay) * scale) / 100);
+  const u = Math.trunc(((py * ax - px * ay) * scale) / 100);
+  const dv = v - CRAG.offsetTenths;
+  const f = dv < 0 ? CRAG.frontTenths : CRAG.backTenths;
+  const a = CRAG.alongTenths;
+  // (u / a)^2 + (dv / f)^2 <= (blockPercent / 100)^2, without division.
+  return u * u * f * f * 10000 + dv * dv * a * a * 10000 <= CRAG.blockPercent * CRAG.blockPercent * a * a * f * f;
+}
+
 /** Movement and pathfinding tuning. */
 export interface MovementConfig {
   /** Groups of at least this many units share a flow field instead of running A* each. */

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
-import { useGame } from './game-store.js';
+import { hudActions, useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
 import { useFeed } from './alerts.js';
-import { ResourceIcon } from './icons.js';
+import { ActionIcon, ResourceIcon, UnitIcon, type ActionIconId } from './icons.js';
 import { EconomyHud } from './EconomyHud.js';
 import { WarHud } from './WarHud.js';
 import { TutorialPanel } from './TutorialPanel.js';
@@ -22,19 +22,58 @@ function SelectionBox() {
   );
 }
 
+const SCOUT = UNIT_KINDS.findIndex((k) => k.role === 'scout');
+
+/** One order in the unit command card: an icon tile with its name and shortcut. */
+function CommandTile({ id, icon, label, hint, shortcut, active, onClick }: { id: string; icon: ActionIconId; label: string; hint: string; shortcut?: string; active?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={active ? 'tow-tile tow-cmd-tile tow-active' : 'tow-tile tow-cmd-tile'} data-testid={id} title={hint} aria-pressed={active} onClick={onClick}>
+      {shortcut && <span className="tow-tile-key">{shortcut}</span>}
+      <ActionIcon id={icon} className="tow-icon tow-action-icon tow-cmd-icon" />
+      <span className="tow-tile-name">{label}</span>
+    </button>
+  );
+}
+
+/** Orders for the selected units: attack-move, stop and, with scouts, explore. */
+function CommandCard() {
+  const sel = useGame((s) => s.selection);
+  const attackMove = useGame((s) => s.attackMove);
+  if (sel.count === 0) return null;
+  const scouts = sel.byKind.some(([k]) => k === SCOUT);
+  return (
+    <div className="tow-cmd-card" data-testid="command-palette">
+      <div className="tow-dock-label">{t('cmd.title')}</div>
+      <div className="tow-tiles">
+        <CommandTile id="cmd-attack-move" icon="attackMove" label={t('cmd.attackMove')} hint={t('cmd.attackMoveHint')} active={attackMove} onClick={() => hudActions.attackMoveMode?.()} />
+        <CommandTile id="cmd-stop" icon="stop" label={t('cmd.stop')} hint={t('cmd.stopHint')} shortcut="H" onClick={() => hudActions.stop?.()} />
+        {scouts && <CommandTile id="cmd-explore" icon="explore" label={t('cmd.explore')} hint={t('cmd.exploreHint')} shortcut="X" onClick={() => hudActions.explore?.()} />}
+      </div>
+      <div className="tow-hint tow-cmd-hint">{t('cmd.queueHint')}</div>
+    </div>
+  );
+}
+
+/** The selected units by kind, with their orders beside them. */
 function SelectionPanel() {
   const sel = useGame((s) => s.selection);
   return (
-    <div className="tow-panel tow-selection" data-testid="selection-panel">
-      <div className="tow-selection-title" data-testid="selection-count">
-        {sel.count === 0 ? t('selection.none') : t('selection.count', { count: sel.count, value: formatNumber(sel.count) })}
-      </div>
-      {sel.byKind.map(([kind, n]) => (
-        <div key={kind} className="tow-selection-row">
-          <span>{t(UNIT_KINDS[kind]?.nameKey ?? 'unit.unknown.name')}</span>
-          <span>{formatNumber(n)}</span>
+    <div className={sel.count > 0 ? 'tow-panel tow-selection tow-selection-some' : 'tow-panel tow-selection'} data-testid="selection-panel">
+      <div className="tow-selection-units">
+        <div className="tow-selection-title" data-testid="selection-count">
+          {sel.count === 0 ? t('selection.none') : t('selection.count', { count: sel.count, value: formatNumber(sel.count) })}
         </div>
-      ))}
+        {sel.byKind.map(([kind, n]) => (
+          <div key={kind} className="tow-selection-row">
+            <span className="tow-selection-kind">
+              <UnitIcon id={UNIT_KINDS[kind]?.id ?? ''} className="tow-icon tow-selection-icon" />
+              {t(UNIT_KINDS[kind]?.nameKey ?? 'unit.unknown.name')}
+            </span>
+            <span className="tow-selection-n">{formatNumber(n)}</span>
+          </div>
+        ))}
+      </div>
+      <CommandCard />
     </div>
   );
 }
@@ -78,6 +117,18 @@ function MinimapPings({ width, height }: { width: number; height: number }) {
 function HoverHintTag() {
   const hover = useGame((s) => s.hover);
   if (!hover) return null;
+  if (hover.action === 'attack') {
+    const target = hover.unit ? UNIT_KINDS[hover.kind] : BUILDING_KINDS[hover.kind];
+    return (
+      <div className="tow-panel tow-hover-hint is-attack" style={{ left: hover.x + 22, top: hover.y + 16 }} data-testid="hover-hint" role="status">
+        <div className="tow-hover-hint-name">
+          <ActionIcon id="attack" className="tow-icon tow-action-icon" />
+          {target ? t(target.nameKey) : ''}
+        </div>
+        <div className="tow-hover-hint-action">{t('hover.attack')}</div>
+      </div>
+    );
+  }
   const k = BUILDING_KINDS[hover.kind];
   if (!k) return null;
   const counted = hover.action === 'work' || hover.action === 'full';

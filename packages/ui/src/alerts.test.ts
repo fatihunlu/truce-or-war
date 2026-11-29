@@ -112,7 +112,7 @@ describe('city events point at the city', () => {
   const city = (handle: number, state: CityStatus['state'], tileX: number, extra: Partial<CityStatus> = {}): CityStatus =>
     ({ handle, capital: false, tileX, tileY: 20, stability: 50, target: 50, state, loseSeconds: 0, rebels: 0, policeTier: 0, policeOnDuty: false, ...extra }) as CityStatus;
   const digest = (cities: CityStatus[], capitalLostSeconds = 0): DigestMessage =>
-    ({ sides: [], research: { current: -1, status: [] }, cityStatus: cities, cities: cities.length, match: { capitalLostSeconds } }) as unknown as DigestMessage;
+    ({ sides: [], research: { active: [], status: [] }, cityStatus: cities, cities: cities.length, match: { capitalLostSeconds } }) as unknown as DigestMessage;
 
   it('a revolt is a danger event at the City Center', () => {
     const [ev] = digestEvents(digest([city(1, 'calm', 30)]), digest([city(1, 'revolt', 30)]));
@@ -126,6 +126,16 @@ describe('city events point at the city', () => {
     expect(gained).toMatchObject([{ tone: 'info', place: { x: 90.5, z: 20.5 } }]);
     const fallen = digestEvents(digest([city(1, 'calm', 30, { capital: true }), city(2, 'calm', 60)]), digest([city(2, 'calm', 60)], 90));
     expect(fallen.map((e) => e.place)).toEqual([{ x: 30.5, z: 20.5 }, { x: 30.5, z: 20.5 }]);
+  });
+
+  it('a City Center foundation is not a city: placing or losing one is no event', () => {
+    // `cities` counts foundations too; cityStatus holds finished cities only.
+    const one = digest([city(1, 'calm', 30)]);
+    const withFoundation = { ...one, cities: 2 } as DigestMessage;
+    expect(digestEvents(one, withFoundation)).toEqual([]);
+    expect(digestEvents(withFoundation, one)).toEqual([]);
+    // Once it is finished, it is gained.
+    expect(digestEvents(withFoundation, digest([city(1, 'calm', 30), city(4, 'calm', 70)]))).toMatchObject([{ tone: 'info', place: { x: 70.5, z: 20.5 } }]);
   });
 
   it('a city lost to its own revolt is reported as independent, at the city', () => {

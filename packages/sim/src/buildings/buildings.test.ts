@@ -51,7 +51,7 @@ function findBuilding(w: World, kind: number, tileX: number): number {
 }
 
 describe('placement rules', () => {
-  it('accepts a farm inside own territory and the economic radius', () => {
+  it('accepts a farm inside own territory, near its city', () => {
     const { w, capital } = base();
     const r = checkPlacement(w, 0, FARM, 24, 20);
     expect(r.code).toBe('ok');
@@ -79,13 +79,14 @@ describe('placement rules', () => {
     expect(checkPlacement(w, 0, MINE, 15, 24).code).toBe('ok');
   });
 
-  it('requires the economic radius, one market per city and the farm limit', () => {
+  it('builds anywhere on own land, counted to the nearest city; one market per city and the farm limit (decision 0052)', () => {
     const { w } = base();
     rich(w);
     w.sides.borderBonus[0] = 8;
     recomputeTerritory(w);
-    // Footprint centre about 15.5 tiles out: inside the enlarged border, beyond the 12-tile radius.
-    expect(checkPlacement(w, 0, FARM, 35, 20).code).toBe('place.outsideEconomicRadius');
+    // Footprint centre about 15.5 tiles out: far from the centre but inside the enlarged border (regression: "too far from a city").
+    expect(checkPlacement(w, 0, FARM, 35, 20).code).toBe('ok');
+    expect(checkPlacement(w, 0, FARM, 35, 20).city).toBe(handleOf(w.entities, capitalSlot(w, 0)));
     const city = handleOf(w.entities, capitalSlot(w, 0));
     spawnBuilding(w, 0, MARKET, 24, 24, { complete: true, city });
     expect(checkPlacement(w, 0, MARKET, 14, 24).code).toBe('place.perCityLimit');

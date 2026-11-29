@@ -11,7 +11,7 @@
  * 5. validateMap() re-checks everything; a failing attempt is regenerated
  *    from the next value of the map stream.
  */
-import { TILE, TILE_MINE_SITE, TILE_TYPE_MASK, type MapGenConfig } from '@truce-or-war/content';
+import { CRAG, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection, inCragCore, type MapGenConfig } from '@truce-or-war/content';
 import { rngRange, rngU32, type Rng } from '../math/rng.js';
 import { ANGLE_FULL, fxCos, fxSin } from '../math/trig.js';
 import { FX_SHIFT } from '../math/fixed.js';
@@ -131,6 +131,40 @@ function ringPoint(rng: Rng, cx: number, cy: number, rMin: number, rMax: number)
   return { x: cx + ((fxCos(a) * d) >> FX_SHIFT), y: cy + ((fxSin(a) * d) >> FX_SHIFT) };
 }
 
+/**
+ * Raises the rock face behind each mine site (decision 0046): its core
+ * becomes mountain, which nothing crosses or builds on. Start clearings and
+ * lakes stay as they are, and so do mine sites and the tiles next to them.
+ */
+function raiseCrags(t: Terrain, cfg: MapGenConfig, sites: readonly number[]): void {
+  const clear2 = cfg.startClearRadius * cfg.startClearRadius;
+  // Room for every Mine: no crag covers the tiles next to any site, its own or a neighbour's.
+  const room = new Uint8Array(t.tiles.length);
+  for (let i = 0; i < t.tiles.length; i++) {
+    if ((t.tiles[i]! & TILE_MINE_SITE) === 0) continue;
+    const sx = i % t.width;
+    const sy = Math.trunc(i / t.width);
+    for (let y = sy - 1; y <= sy + 1; y++) for (let x = sx - 1; x <= sx + 1; x++) if (inBounds(t, x, y)) room[y * t.width + x] = 1;
+  }
+  for (const site of sites) {
+    const sx = site % t.width;
+    const sy = Math.trunc(site / t.width);
+    const [ax, ay] = cragDirection(sx, sy, site, t.starts);
+    forEachInRadius(t, sx, sy, CRAG.reachTiles, (i, x, y) => {
+      const b = t.tiles[i]!;
+      if (room[i] === 1 || (b & TILE_TYPE_MASK) === TILE.lake || !inCragCore(x - sx, y - sy, ax, ay)) return;
+      for (const s of t.starts) if ((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) <= clear2) return;
+      t.tiles[i] = TILE.mountain;
+    });
+  }
+}
+
+function mineSites(t: Terrain): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < t.tiles.length; i++) if ((t.tiles[i]! & TILE_MINE_SITE) !== 0) out.push(i);
+  return out;
+}
+
 function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): void {
   // Clearing: open ground, no mine sites.
   forEachInRadius(t, s.x, s.y, cfg.startClearRadius, (i) => {
@@ -143,7 +177,7 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
   });
 
   // Mine sites: exactly minesPerStart within the resource radius, all within
-  // mineRingMax of the start so they lie inside the economic radius.
+  // mineRingMax of the start so they lie well inside the home borders.
   const mines: number[] = [];
   const ringMax2 = cfg.mineRingMax * cfg.mineRingMax;
   forEachInRadius(t, s.x, s.y, cfg.resourceRadius, (i, _x, _y, d2) => {
@@ -168,6 +202,8 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
     t.tiles[c] = TILE.hills | TILE_MINE_SITE;
     mines.push(c);
   }
+  // The crags take room in the home area, so they rise before the forest and the levelling below.
+  raiseCrags(t, cfg, mines);
 
   // Forest: between forestMin and forestMax tiles, outside the clearing.
   const forest: [number, number][] = [];
@@ -240,6 +276,8 @@ export function generateMap(cfg: MapGenConfig, rng: Rng): GeneratedMap {
     const terrain: Terrain = { width: cfg.width, height: cfg.height, tiles: baseTiles(cfg, noiseSeed), starts: pickStarts(cfg, rng) };
     placeNaturalMines(terrain, cfg, noiseSeed);
     for (const s of terrain.starts) normaliseStart(terrain, cfg, rng, s);
+    // Every site, also those outside the home areas; a later start may have cleared part of an earlier one's crag.
+    raiseCrags(terrain, cfg, mineSites(terrain));
     connectStarts(terrain);
     const report = validateMap(terrain, cfg);
     last = { terrain, report, attempt };

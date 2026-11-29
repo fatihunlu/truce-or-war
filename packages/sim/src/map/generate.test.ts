@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_GEN, TILE, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
+import { CRAG, MAP_GEN, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection, inCragCore } from '@truce-or-war/content';
 import { createRng } from '../math/rng.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { createWorld } from '../world.js';
 import { generateMap } from './generate.js';
 import { floodPassable, forEachInRadius, isPassableByte } from './terrain.js';
 import { validateMap } from './validate.js';
+
+/** Whether (x, y) lies in the crag core of a mine site near it. */
+function inSomeCrag(t: { width: number; height: number; tiles: Uint8Array; starts: readonly { x: number; y: number }[] }, x: number, y: number): boolean {
+  const r = CRAG.reachTiles;
+  for (let sy = Math.max(0, y - r); sy <= Math.min(t.height - 1, y + r); sy++) {
+    for (let sx = Math.max(0, x - r); sx <= Math.min(t.width - 1, x + r); sx++) {
+      const site = sy * t.width + sx;
+      if ((t.tiles[site]! & TILE_MINE_SITE) === 0) continue;
+      const [ax, ay] = cragDirection(sx, sy, site, t.starts);
+      if (inCragCore(x - sx, y - sy, ax, ay)) return true;
+    }
+  }
+  return false;
+}
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
 
@@ -25,13 +39,42 @@ describe('map generation', () => {
     expect(tileHash(a.tiles)).not.toBe(tileHash(c.tiles));
   });
 
+  it('raises a rock face behind every mine site that nothing crosses, and keeps the tiles around each site open for its Mine', () => {
+    for (const seed of SEEDS.slice(0, 10)) {
+      const t = generateMap(MAP_GEN, createRng(seed)).terrain;
+      const sites: number[] = [];
+      for (let i = 0; i < t.tiles.length; i++) if ((t.tiles[i]! & TILE_MINE_SITE) !== 0) sites.push(i);
+      const nearSite = (x: number, y: number): boolean => sites.some((i) => Math.max(Math.abs((i % t.width) - x), Math.abs(Math.trunc(i / t.width) - y)) <= 1);
+      let core = 0;
+      let mountain = 0;
+      for (const site of sites) {
+        const sx = site % t.width;
+        const sy = Math.trunc(site / t.width);
+        // A 2x2 Mine over the site has room: some 2x2 square holding the site is all passable.
+        const open = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < t.width && y < t.height && isPassableByte(t.tiles[y * t.width + x]!);
+        const fits = [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([ox, oy]) => open(sx + ox!, sy + oy!) && open(sx + ox! + 1, sy + oy!) && open(sx + ox!, sy + oy! + 1) && open(sx + ox! + 1, sy + oy! + 1));
+        expect(fits).toBe(true);
+        const [ax, ay] = cragDirection(sx, sy, site, t.starts);
+        forEachInRadius(t, sx, sy, CRAG.reachTiles, (i, x, y) => {
+          if (!inCragCore(x - sx, y - sy, ax, ay) || (t.tiles[i]! & TILE_TYPE_MASK) === TILE.lake || nearSite(x, y)) return;
+          if (t.starts.some((st) => (x - st.x) ** 2 + (y - st.y) ** 2 <= MAP_GEN.startClearRadius ** 2)) return;
+          core++;
+          if ((t.tiles[i]! & TILE_TYPE_MASK) === TILE.mountain) mountain++;
+        });
+      }
+      // Only corridors carved between starts may cut through a crag.
+      expect(core).toBeGreaterThan(0);
+      expect(mountain / core).toBeGreaterThan(0.97);
+    }
+  });
+
   it('matches the recorded golden map', () => {
     // Update deliberately when generation or MAP_GEN values change.
     const { terrain, attempt } = generateMap(MAP_GEN, createRng(2026));
     expect({ hash: tileHash(terrain.tiles), starts: terrain.starts, attempt }).toMatchInlineSnapshot(`
       {
         "attempt": 1,
-        "hash": 2531816037,
+        "hash": 3482272608,
         "starts": [
           {
             "x": 54,
@@ -102,9 +145,10 @@ describe('four fair starts (generated-map checks)', () => {
     const reach = floodPassable(terrain, terrain.starts[0]!.x, terrain.starts[0]!.y);
     for (const s of terrain.starts) {
       forEachInRadius(terrain, s.x, s.y, MAP_GEN.startClearRadius, (i) => expect(terrain.tiles[i]).toBe(TILE.open));
-      forEachInRadius(terrain, s.x, s.y, MAP_GEN.resourceRadius, (i) => {
+      forEachInRadius(terrain, s.x, s.y, MAP_GEN.resourceRadius, (i, x, y) => {
         if (terrain.tiles[i]! & TILE_MINE_SITE) expect(reach[i]).toBe(1);
-        expect(isPassableByte(terrain.tiles[i]!)).toBe(true);
+        // The only obstacles in a home area are the rock faces behind its mine sites.
+        if (!isPassableByte(terrain.tiles[i]!)) expect(inSomeCrag(terrain, x, y)).toBe(true);
       });
     }
   });

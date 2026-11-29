@@ -19,6 +19,19 @@ export interface SaveSummary {
   readonly tick: number;
 }
 
+/** The match a page reload or the menu's Continue picks up (the newest resume save). */
+export interface ResumeSummary {
+  readonly id: string;
+  /** When it was saved, in milliseconds since the epoch. */
+  readonly savedAt: number;
+  /** Game time of the save, in ticks. */
+  readonly tick: number;
+  /** The player's nation (content NATIONS index). */
+  readonly nation: number;
+  /** The guided first match. */
+  readonly tutorial: boolean;
+}
+
 /** Player settings; see settings.ts. */
 export interface GameSettings {
   readonly smartCitizens: boolean;
@@ -28,7 +41,7 @@ export interface GameSettings {
   readonly volume: number;
 }
 
-export type SoundId = 'click' | 'order' | 'build' | 'hit1' | 'hit2' | 'hit3' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
+export type SoundId = 'click' | 'order' | 'build' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
 
 /** Throttled UI digest written by the app; React reads it. */
 export interface GameUiState {
@@ -44,6 +57,8 @@ export interface GameUiState {
   readonly modal: 'tech' | 'score' | 'diplomacy' | 'saves' | null;
   /** Saved games, newest first. */
   readonly saves: readonly SaveSummary[];
+  /** The match the menu offers to continue, if any. */
+  readonly resume: ResumeSummary | null;
   /** Result of the last save action: a save.* code. */
   readonly saveNotice: string | null;
   readonly settings: GameSettings;
@@ -57,6 +72,8 @@ export interface GameUiState {
   readonly fatal: string | null;
   /** The guided first match is showing its steps. */
   readonly tutorial: boolean;
+  /** The guided match's current step (index into TUTORIAL_STEPS). */
+  readonly tutorialStep: number;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
   /** Open tab of the build bar. */
@@ -69,9 +86,12 @@ export interface GameUiState {
 export interface HoverHint {
   readonly x: number;
   readonly y: number;
-  /** Building kind (content BUILDING_KINDS index). */
+  /** Content kind index: BUILDING_KINDS, or UNIT_KINDS when `unit` is set. */
   readonly kind: number;
-  readonly action: 'work' | 'build' | 'repair' | 'full';
+  /** Over an enemy of a side at war, with soldiers selected: a right click attacks it. */
+  readonly action: 'work' | 'build' | 'repair' | 'full' | 'attack';
+  /** The hovered thing is a unit (attack only). */
+  readonly unit?: boolean;
   readonly workers: number;
   readonly slots: number;
 }
@@ -83,12 +103,14 @@ export const gameStore = createStore<GameUiState>(() => ({
   placing: null,
   modal: null,
   saves: [],
+  resume: null,
   saveNotice: null,
   // Smart citizens start off (owner's choice, 2026-11-10): citizens wait for orders or a rally point.
   settings: { smartCitizens: false, edgePan: true, showStats: false, volume: 60 },
   forceStats: false,
   paused: false,
   tutorial: false,
+  tutorialStep: 0,
   loading: false,
   fatal: null,
   attackMove: false,
@@ -113,7 +135,8 @@ export interface HudActions {
   clearRally?: () => void;
   setSmartCitizens?: (enabled: boolean) => void;
   research?: (tech: number) => void;
-  cancelResearch?: () => void;
+  /** Stops the research at this Library and refunds it. */
+  cancelResearch?: (library: number) => void;
   advanceAge?: () => void;
   cancelAdvance?: () => void;
   declareWar?: (side: number) => void;
@@ -131,6 +154,13 @@ export interface HudActions {
   /** `opponents`: nation id per other side in side order, or RANDOM_NATION. */
   startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[]) => void;
   startTutorial?: () => void;
+  /** Upgrades (decisions 0050, 0051): a soldier kind's next level at the selected building, and the selected tower's path. */
+  upgradeUnit?: (unit: number) => void;
+  cancelUnitUpgrade?: (unit: number) => void;
+  upgradeBuilding?: (path: number) => void;
+  cancelBuildingUpgrade?: () => void;
+  /** Continues the match the menu offers (GameUiState.resume). */
+  continueGame?: () => void;
   mainMenu?: () => void;
   togglePause?: () => void;
   loadGame?: (id: string) => void;

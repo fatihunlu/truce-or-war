@@ -16,6 +16,9 @@ const MAX_OPEN_SITES = 2;
 /** Builders sent per building (default 2). */
 const BUILDERS: Readonly<Record<string, number>> = { city_center: 4 };
 
+/** Workers one Farm takes. */
+const FARM_WORKERS = BUILDING_KINDS.find((k) => k.id === 'farm')!.workers!.max;
+
 /** Opening: [building id, how many in total]. Earlier entries come first. */
 const OPENING: readonly (readonly [string, number])[] = [
   ['farm', 2], ['woodcutter_camp', 1], ['farm', 3], ['woodcutter_camp', 2], ['farm', 4], ['farm', 5], ['farm', 6],
@@ -99,7 +102,7 @@ function choices(c: Ctx): Choice[] {
   const out: Choice[] = [];
   const count = (id: string): number => countBuildings(w, p, B(id));
   const age = w.sides.age[p]!;
-  const hasSpareHands = idleCitizens(w, p).length > 0 || count('farm') * 2 < popCap(w, p);
+  const hasSpareHands = idleCitizens(w, p).length > 0 || count('farm') * FARM_WORKERS < popCap(w, p);
 
   for (const [id, resource] of WORK_PLACES) {
     if (!hasSpareHands || !wantsSlots(c, resource)) continue;
@@ -116,6 +119,8 @@ function choices(c: Ctx): Choice[] {
     if (inCity(c, city, B('police_station')) === 0) out.push({ kind: B('police_station'), city, score: calm ? (count('police_station') === 0 ? 61 : 30) : 90 });
     if (inCity(c, city, B('market')) === 0) out.push({ kind: B('market'), city, score: 40 });
     if (inCity(c, city, B('university')) === 0) out.push({ kind: B('university'), city, score: 32 });
+    // Each Library researches one tech at a time, so every city gets one (decision 0044).
+    if (inCity(c, city, B('library')) === 0) out.push({ kind: B('library'), city, score: count('library') === 0 ? 55 : 36 });
   }
 
   if (count('barracks') === 0) out.push({ kind: B('barracks'), city: home, score: warFooting ? 95 : 60 });

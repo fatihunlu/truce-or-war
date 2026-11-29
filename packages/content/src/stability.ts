@@ -28,6 +28,8 @@ export interface StabilityConfig {
   readonly starvationPenalty: number;
   readonly starvationFoodBelow: number;
   readonly starvationIncomeBelow: number;
+  /** Starving costs stability only after this many seconds in a row: a short dip (Food spent before the first farms yield) does not. */
+  readonly starvationGraceSeconds: number;
   /** Pressure per enemy soldier within `enemyRadiusTiles` of the city centre, up to the cap. */
   readonly perEnemySoldier: number;
   readonly enemyPressureCap: number;
@@ -54,6 +56,7 @@ export const STABILITY: StabilityConfig = {
   starvationPenalty: 20,
   starvationFoodBelow: 10,
   starvationIncomeBelow: 40,
+  starvationGraceSeconds: 60,
   perEnemySoldier: 2,
   enemyPressureCap: 20,
   enemyRadiusTiles: 12,

@@ -168,8 +168,8 @@ export function ageIndex(id: string): number {
 
 /** Research settings. */
 export const RESEARCH = {
-  /** Only this building kind can research. */
+  /** Only this building kind can research; each finished one runs one tech at a time (decision 0044). */
   building: 'library',
-  /** Techs a side may research at once (Stage 1: one). */
-  parallel: 1,
+  /** Most techs a side may research at once, whatever its Libraries (bounds the side state). */
+  slots: 16,
 } as const;

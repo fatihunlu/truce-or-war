@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 import { TUTORIAL_STEPS, citizensToSelect } from './tutorial.js';
@@ -22,16 +22,19 @@ function useHighlight(target: string | undefined): void {
   }, [target]);
 }
 
+/** The step is kept in the store, so a reload puts the guide back where it was (decision 0043). */
+const next = (): void => gameStore.setState((s) => ({ tutorialStep: s.tutorialStep + 1 }));
+
 export function TutorialPanel() {
   const e = useGame((s) => s.economy);
   const selected = useGame((s) => s.selection.count);
-  const [index, setIndex] = useState(0);
+  const index = useGame((s) => s.tutorialStep);
   const step = TUTORIAL_STEPS[index];
   const finished = step?.done && e ? step.done({ e, selected }) : false;
   useEffect(() => {
     if (finished) {
       hudActions.sound?.('notice');
-      setIndex((i) => i + 1);
+      next();
     }
   }, [finished]);
   useHighlight(step?.target);
@@ -49,12 +52,12 @@ export function TutorialPanel() {
           </button>
         )}
         {!step.done && !last && (
-          <button type="button" data-testid="tutorial-next" onClick={() => setIndex(index + 1)}>
+          <button type="button" data-testid="tutorial-next" onClick={next}>
             {t('tutorial.next')}
           </button>
         )}
         {step.done && (
-          <button type="button" data-testid="tutorial-skip" onClick={() => setIndex(index + 1)}>
+          <button type="button" data-testid="tutorial-skip" onClick={next}>
             {t('tutorial.skip')}
           </button>
         )}

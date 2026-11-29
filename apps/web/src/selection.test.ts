@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_INSIDE, packExtra, packMeta } from '@truce-or-war/protocol';
-import { ControlGroups, UnitGrid, applyPick, centroid, citizenTarget, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
+import { ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
 
 /** Units as [handle, owner, kind, x, z] in tile units. */
 function snap(units: [number, number, number, number, number][]): SnapshotView {
@@ -66,6 +66,26 @@ describe('box selection', () => {
   it('selects own units inside the rectangle in any drag direction', () => {
     expect(unitsInRect(S, 0, { x0: 120, y0: 120, x1: 90, y1: 90 }, toScreen)).toEqual([101, 102]);
     expect(unitsInRect(S, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([101, 102, 103]);
+  });
+
+  it('a box with soldiers selects only the soldiers; without them it selects the citizens', () => {
+    const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
+    const SPEAR = UNIT_KINDS.findIndex((k) => k.id === 'spearman');
+    const SCOUT = UNIT_KINDS.findIndex((k) => k.role === 'scout');
+    const mixed = snap([
+      [1, 0, CITIZEN, 5.5, 5.5],
+      [2, 0, SPEAR, 6.5, 5.5],
+      [3, 0, CITIZEN, 7.5, 5.5],
+      [4, 0, SPEAR, 8.5, 5.5],
+      [5, 0, SCOUT, 9.5, 5.5],
+    ]);
+    const all = { x0: 0, y0: 0, x1: 640, y1: 640 };
+    expect(unitsInRect(mixed, 0, all, toScreen)).toEqual([2, 4]);
+    expect(unitsInRect(mixed, 0, { x0: 50, y0: 50, x1: 60, y1: 60 }, toScreen)).toEqual([1]);
+    expect(unitsInRect(mixed, 0, { x0: 70, y0: 50, x1: 100, y1: 60 }, toScreen)).toEqual([4]);
+    expect(unitsInRect(mixed, 0, { x0: 90, y0: 50, x1: 100, y1: 60 }, toScreen)).toEqual([5]);
+    // Select-same-type still picks citizens when asked for them.
+    expect(unitsInRect(mixed, 0, all, toScreen, CITIZEN)).toEqual([1, 3]);
   });
 
   it('filters by kind for double-click select-same-type', () => {
@@ -143,5 +163,31 @@ describe('hovering an own building with citizens selected', () => {
 
   it('a mixed selection still offers work to its citizens', () => {
     expect(citizenTarget(camp(), 0, new Set([1, 2]), 20, 20, places(0))).toMatchObject({ action: 'work' });
+  });
+});
+
+describe('hovering an enemy with soldiers selected', () => {
+  const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
+  const SPEAR = UNIT_KINDS.findIndex((k) => k.id === 'spearman');
+  const TOWER = BUILDING_KINDS.findIndex((k) => k.id === 'tower');
+  const ents = new Int32Array(6 * ENT_STRIDE);
+  const at = (x: number) => Math.round(x * FX_ONE);
+  ents.set([1, at(5.5), at(5.5), packMeta(0, SPEAR, 0)], 0);
+  ents.set([2, at(6.5), at(5.5), packMeta(0, CITIZEN, 0)], ENT_STRIDE);
+  ents.set([3, at(10.5), at(10.5), packMeta(1, SPEAR, 0)], 2 * ENT_STRIDE);
+  ents.set([4, at(20), at(20), packMeta(1, TOWER, META_FLAG_BUILDING), packExtra(1000, 0, false)], 3 * ENT_STRIDE);
+  ents.set([5, at(30.5), at(30.5), packMeta(2, SPEAR, 0)], 4 * ENT_STRIDE);
+  const s = { ents, count: 5 };
+  const war = (side: number) => side === 1;
+
+  it('offers an attack on an enemy unit or building of a side at war', () => {
+    expect(attackTarget(s, 0, new Set([1]), 10.6, 10.4, 0.8, war)).toEqual({ handle: 3, kind: SPEAR, building: false });
+    expect(attackTarget(s, 0, new Set([1, 2]), 20.2, 19.8, 0.8, war)).toEqual({ handle: 4, kind: TOWER, building: true });
+  });
+
+  it('stays quiet with only citizens, off any enemy, or over a side not at war', () => {
+    expect(attackTarget(s, 0, new Set([2]), 10.6, 10.4, 0.8, war)).toBeNull();
+    expect(attackTarget(s, 0, new Set([1]), 40, 40, 0.8, war)).toBeNull();
+    expect(attackTarget(s, 0, new Set([1]), 30.5, 30.5, 0.8, war)).toBeNull();
   });
 });

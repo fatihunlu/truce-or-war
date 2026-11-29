@@ -13,6 +13,7 @@ import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
 import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 import { POLICE, STABILITY } from './stability.js';
+import { BUILDING_UPGRADES, UNIT_UPGRADES } from './upgrades.js';
 import { DIFFICULTIES, DIPLOMACY } from './diplomacy.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
@@ -64,7 +65,6 @@ export const NationSchema = z.object({
 });
 
 export const CombatSchema = z.object({
-  ageUpgradeMilli: nonNegInt.max(1000),
   acquireEveryTicks: posInt.max(100),
   gridCellTiles: posInt.max(64),
   maxWaypoints: posInt.max(8),
@@ -118,7 +118,6 @@ export const EconomySchema = z
     startingCityLimit: posInt.max(32),
     farmsPerCity: posInt.max(255),
     minCityDistance: posInt,
-    economicRadius: posInt.max(32),
     queueLength: posInt.max(5),
     smartIdleTicks: posInt,
     smartSearchTiles: posInt.max(64),
@@ -242,7 +241,7 @@ function validateResearch(): void {
       throw new Error(`content: age "${a.id}" cannot be reached with the techs of earlier ages`);
     }
   });
-  if (RESEARCH.parallel !== 1) throw new Error('content: Stage 1 allows one research at a time');
+  if (!Number.isInteger(RESEARCH.slots) || RESEARCH.slots < 1 || RESEARCH.slots > 255) throw new Error('content: research slots must be 1-255');
   if (!BUILDING_KINDS.some((b) => b.id === RESEARCH.building)) throw new Error(`content: research building "${RESEARCH.building}" is missing`);
 }
 
@@ -255,7 +254,39 @@ function uniqueIds(list: readonly { id: string }[], what: string): void {
 }
 
 /** Validates every content table; throws a descriptive error on the first problem. */
+/** Upgrade data: known kinds, one level per age at most, sane values. */
+function validateUpgrades(): void {
+  const level = z.object({ hp: nonNegInt, attack: nonNegInt, armor: nonNegInt.max(50), cost: CostSchema, ticks: posInt.max(65535) });
+  for (const [id, levels] of Object.entries(UNIT_UPGRADES)) {
+    const k = UNIT_KINDS.find((u) => u.id === id);
+    if (!k || k.role !== 'military') throw new Error(`content: upgrades for unknown or non-military unit "${id}"`);
+    z.array(level).min(1).max(AGES.length).parse(levels);
+  }
+  const buildingLevel = z.object({
+    cost: CostSchema, ticks: posInt.max(65535), damage: z.number().int().min(-1000).max(1000), rangeTiles: z.number().int().min(-8).max(8),
+    attackTicks: z.number().int().min(-1000).max(1000), hp: nonNegInt, splashTenths: nonNegInt.max(80), splashMilli: nonNegInt.max(1000),
+    bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt).optional(),
+  });
+  for (const [id, paths] of Object.entries(BUILDING_UPGRADES)) {
+    const b = BUILDING_KINDS.find((x) => x.id === id);
+    if (!b?.attack) throw new Error(`content: upgrade paths for "${id}", which is not a building that attacks`);
+    if (paths.length < 1 || paths.length > 7) throw new Error(`content: building "${id}" needs 1-7 upgrade paths`);
+    uniqueIds(paths, `upgrade path of ${id}`);
+    for (const p of paths) {
+      z.array(buildingLevel).min(1).max(AGES.length).parse(p.levels);
+      let ticks = b.attack.attackTicks;
+      let range = b.attack.rangeTiles;
+      for (const l of p.levels) {
+        ticks += l.attackTicks;
+        range += l.rangeTiles;
+        if (ticks < 1 || range < 1) throw new Error(`content: path "${p.id}" of "${id}" leaves no attack`);
+      }
+    }
+  }
+}
+
 export function validateContent(): void {
+  validateUpgrades();
   z.array(UnitKindSchema).min(1).max(255).parse(UNIT_KINDS);
   uniqueIds(UNIT_KINDS, 'unit kind');
   z.array(TileTypeSchema).length(Object.keys(TILE).length).parse(TILE_TYPES);
@@ -347,5 +378,6 @@ export function contentTranslationKeys(): string[] {
     ...NATIONS.map((n) => n.nameKey),
     ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
     ...MATCH_FORMATS.flatMap((f) => [f.nameKey, f.descKey]),
+    ...Object.values(BUILDING_UPGRADES).flatMap((paths) => paths.flatMap((p) => [p.nameKey, p.descKey])),
   ];
 }

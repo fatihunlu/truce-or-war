@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGES, BATCH, COMBAT, NATIONS, RESOURCE_COUNT, UNIT_KINDS, nationIndex, techIndex, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BATCH, NATIONS, RESOURCE_COUNT, UNIT_KINDS, nationIndex, techIndex, unitKindIndex } from '@truce-or-war/content';
 import { C_CAPITAL, C_UNIT } from '../ecs/columns.js';
 import { slotOf } from '../ecs/entities.js';
 import { submitCommand } from '../commands.js';
@@ -73,6 +73,20 @@ describe('military production', () => {
     expect(checkTrain(w, 0, stable, LIGHT)).toBe('ok');
     expect(checkTrain(w, 0, barracks, MUSKET)).toBe('ok');
     expect(checkTrain(w, 0, barracks, LIGHT)).toBe('train.notTrainable'); // cavalry come from the stable
+  });
+
+  it('the Fort trains every soldier of the Barracks and the Stable, by the same age rules', () => {
+    const { w } = base();
+    const fort = spawnBuilding(w, 0, buildingKindIndex('fort'), 30, 30, { complete: true });
+    expect(checkTrain(w, 0, fort, SPEAR)).toBe('ok');
+    expect(checkTrain(w, 0, fort, ARCHER)).toBe('ok');
+    expect(checkTrain(w, 0, fort, LIGHT)).toBe('train.age');
+    w.sides.age[0] = AGES.length - 1;
+    for (const unit of [SPEAR, ARCHER, LIGHT, MUSKET, unitKindIndex('swordsman'), unitKindIndex('heavy_cavalry')]) expect(checkTrain(w, 0, fort, unit)).toBe('ok');
+    expect(checkTrain(w, 0, fort, unitKindIndex('citizen'))).toBe('train.notTrainable');
+    submitCommand(w, 0, { kind: 'train', units: [], building: fort, unit: SPEAR, count: 1 });
+    stepN(w, 3);
+    expect(queueBatches(w, slotOf(fort))).toHaveLength(1);
   });
 
   it('yields soldiers per production by nation and age, as separate entities', () => {
@@ -149,17 +163,14 @@ describe('military production', () => {
 });
 
 describe('unit upgrades', () => {
-  it('raises soldiers with age, keeping full units full', () => {
+  it('entering an age no longer raises soldiers by itself: levels are bought (decision 0050)', () => {
     const { w } = base();
-    const h = spawnUnit(w, { kind: SPEAR, owner: 0, x: fxFromInt(30), y: fxFromInt(30), speed: unitSpeed(w, 0, SPEAR) });
-    const s = slotOf(h);
+    spawnUnit(w, { kind: SPEAR, owner: 0, x: fxFromInt(30), y: fxFromInt(30), speed: unitSpeed(w, 0, SPEAR) });
     const hp0 = unitMaxHp(w, 0, SPEAR);
-    expect(w.cols.hp[s]).toBe(hp0);
     const atk0 = unitAttack(w, 0, SPEAR);
     applyEffects(w, 0, [], () => (w.sides.age[0] = 1)); // as entering an age does
-    expect(unitMaxHp(w, 0, SPEAR)).toBe(hp0 + Math.floor((UNIT_KINDS[SPEAR]!.hp * COMBAT.ageUpgradeMilli) / 1000));
-    expect(w.cols.hp[s]).toBe(unitMaxHp(w, 0, SPEAR));
-    expect(unitAttack(w, 0, SPEAR)).toBeGreaterThanOrEqual(atk0);
+    expect(unitMaxHp(w, 0, SPEAR)).toBe(hp0);
+    expect(unitAttack(w, 0, SPEAR)).toBe(atk0);
   });
 
   it('applies research stat modifiers to existing units when the tech completes', () => {

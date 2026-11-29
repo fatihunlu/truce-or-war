@@ -200,7 +200,8 @@ test('save and load: a saved match continues from where it was', async ({ page }
   await expect(row).toHaveCount(1);
   const load = page.locator('[data-testid^="load-manual-"]');
   await load.click();
-  await page.waitForURL(/load=/);
+  // The load URL turns into a resume URL once the first resume save is stored.
+  await page.waitForURL(/load=|resume=/);
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   const [minutes, seconds] = (await page.getByTestId('clock').textContent())!.split(':').map(Number);
   expect(minutes! * 60 + seconds!).toBeGreaterThanOrEqual(2);
@@ -302,4 +303,50 @@ test('failures: no model file falls back to plain shapes, a broken start shows a
 test('a save that no longer exists returns to the menu with the reason', async ({ page }) => {
   await page.goto('/?load=gone');
   await expect(page.getByTestId('save-notice')).toContainText('no longer exists', { timeout: 10_000 });
+});
+
+/** Seconds on the HUD clock. */
+async function clockSeconds(page: Page): Promise<number> {
+  const [minutes, seconds] = (await page.getByTestId('clock').textContent())!.split(':').map(Number);
+  return minutes! * 60 + seconds!;
+}
+
+/** Waits until the match has run past its first regular resume save (every 10 seconds). */
+async function pastResumeSave(page: Page): Promise<void> {
+  await expect.poll(() => clockSeconds(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(12);
+}
+
+test('reload: the match goes on where it was, and the menu offers to continue it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await page.getByTestId('menu-start').click();
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.waitForURL(/\?resume=/);
+  await pastResumeSave(page);
+  await page.reload();
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  expect(page.url()).toMatch(/\?resume=/);
+  expect(await clockSeconds(page)).toBeGreaterThanOrEqual(10);
+  await expect(page.getByTestId('debug-overlay')).toBeHidden();
+
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('main-menu').click();
+  await page.getByTestId('confirm-main-menu').click();
+  await expect(page.getByTestId('menu-continue')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('menu-continue-start').click();
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  expect(await clockSeconds(page)).toBeGreaterThanOrEqual(10);
+});
+
+test('reload: the guided match comes back at the same step', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await page.getByTestId('menu-tutorial').click();
+  await expect(page.getByTestId('tutorial-step-welcome')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tutorial-next').click();
+  await expect(page.getByTestId('tutorial-step-selectCitizens')).toBeVisible();
+  await pastResumeSave(page);
+  await page.reload();
+  await expect(page.getByTestId('tutorial-step-selectCitizens')).toBeVisible({ timeout: 20_000 });
+  expect(await clockSeconds(page)).toBeGreaterThanOrEqual(10);
 });

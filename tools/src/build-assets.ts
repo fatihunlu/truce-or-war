@@ -10,7 +10,7 @@
  */
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { GALLERY_MODELS, SOUNDS, type Part, type Recipe } from './asset-recipes.js';
 
@@ -145,9 +145,15 @@ function sample(img: Image, u: number, v: number): Vec3 {
   return [img.rgb[i]! / 255, img.rgb[i + 1]! / 255, img.rgb[i + 2]! / 255];
 }
 
-const cache = new Map<string, Triangle[]>();
+interface Glb {
+  readonly tris: Triangle[];
+  /** World position of every named node in the pose, before the part's own placement. */
+  readonly joints: ReadonlyMap<string, Vec3>;
+}
 
-function readGlb(file: string, pose: string | undefined): Triangle[] {
+const cache = new Map<string, Glb>();
+
+export function readGlb(file: string, pose: string | undefined): Glb {
   const key = `${file}|${pose ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -231,8 +237,13 @@ function readGlb(file: string, pose: string | undefined): Triangle[] {
       }
     }
   });
-  cache.set(key, out);
-  return out;
+  const joints = new Map<string, Vec3>();
+  (j.nodes as any[]).forEach((node, ni) => {
+    if (typeof node.name === 'string' && world[ni]) joints.set(node.name as string, [world[ni]![12]!, world[ni]![13]!, world[ni]![14]!]);
+  });
+  const glb = { tris: out, joints };
+  cache.set(key, glb);
+  return glb;
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -315,18 +326,26 @@ class Packs {
   }
 }
 
-interface Baked { body: number[]; team: number[] }
+interface Baked { body: number[]; team: number[]; pivot: Vec3 | null }
 
-function placePart(part: Part, packs: Packs, out: Baked): void {
-  const tris = 'box' in part
-    ? boxTriangles(part.box[0], part.box[1], part.box[2], hex(part.color))
-    : 'disc' in part
-      ? discTriangles(part.disc, hex(part.color))
-      : readGlb(packs.file(part.glb), part.pose);
+/** Where a point of a part lands: scaled, turned by `ry` degrees, moved by `p`. */
+function placePoint(part: { s?: number; ry?: number; p?: readonly [number, number, number] }, x0: number, y0: number, z0: number): Vec3 {
   const s = part.s ?? 1;
   const a = ((part.ry ?? 0) * Math.PI) / 180;
   const ca = Math.cos(a), sa = Math.sin(a);
   const [px, py, pz] = part.p ?? [0, 0, 0];
+  const x = x0 * s, y = y0 * s, z = z0 * s;
+  return [x * ca + z * sa + px, y + py, -x * sa + z * ca + pz];
+}
+
+function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
+  let tris = 'box' in part
+    ? boxTriangles(part.box[0], part.box[1], part.box[2], hex(part.color))
+    : 'disc' in part
+      ? discTriangles(part.disc, hex(part.color))
+      : readGlb(packs.file(part.glb), part.pose).tris;
+  // A rigged part keeps only the triangles its joints move (decision 0053).
+  if ('glb' in part && part.joints) tris = tris.filter((t) => t.joint !== null && part.joints!.includes(t.joint));
   for (const t of tris) {
     let team = part.team === true;
     if (part.team === 'roof') team = isBlueRoof(t.color);
@@ -334,15 +353,25 @@ function placePart(part: Part, packs: Packs, out: Baked): void {
     const list = team ? out.team : out.body;
     const color = team ? grey(t.color) : toLinear(t.color);
     for (let i = 0; i < 9; i += 3) {
-      const x = t.v[i]! * s, y = t.v[i + 1]! * s, z = t.v[i + 2]! * s;
-      list.push(x * ca + z * sa + px, y + py, -x * sa + z * ca + pz, ...color);
+      const [x, y, z] = placePoint(part, t.v[i]!, t.v[i + 1]!, t.v[i + 2]!);
+      list.push(x - origin[0], y - origin[1], z - origin[2], ...color);
     }
   }
 }
 
+/** A rigged part turns about its joint: the joint becomes the model's origin, and the manifest keeps where it was. */
+function pivotOf(recipe: Recipe, packs: Packs): Vec3 | null {
+  const pv = recipe.pivot;
+  if (!pv) return null;
+  const at = readGlb(packs.file(pv.glb), pv.pose).joints.get(pv.joint);
+  if (!at) throw new Error(`${recipe.id}: no joint "${pv.joint}" in ${pv.glb}`);
+  return placePoint(pv, at[0], at[1], at[2]);
+}
+
 function bake(recipe: Recipe, packs: Packs): Baked {
-  const out: Baked = { body: [], team: [] };
-  for (const part of recipe.parts) placePart(part, packs, out);
+  const pivot = pivotOf(recipe, packs);
+  const out: Baked = { body: [], team: [], pivot };
+  for (const part of recipe.parts) placePart(part, packs, out, pivot ?? [0, 0, 0]);
   return out;
 }
 
@@ -354,7 +383,7 @@ function main(): void {
   const i = argv.indexOf('--from');
   const from = i >= 0 ? resolve(argv[i + 1]!) : join(repo, 'assets/incoming/extracted');
   const packs = new Packs(from);
-  const manifest: Record<string, { height: number; body: [number, number]; team: [number, number] }> = {};
+  const manifest: Record<string, { height: number; body: [number, number]; team: [number, number]; pivot?: Vec3 }> = {};
   const chunks: Float32Array[] = [];
   let offset = 0;
   let triangles = 0;
@@ -370,6 +399,7 @@ function main(): void {
     let height = 0;
     for (const list of [baked.body, baked.team]) for (let v = 1; v < list.length; v += 6) height = Math.max(height, list[v]!);
     manifest[recipe.id] = { height: Math.round(height * 100) / 100, body: section(baked.body), team: section(baked.team) };
+    if (baked.pivot) manifest[recipe.id]!.pivot = baked.pivot.map((v) => Math.round(v * 1e4) / 1e4) as Vec3;
     triangles += (baked.body.length + baked.team.length) / 18;
   }
   const outDir = join(repo, 'assets/game');
@@ -389,4 +419,5 @@ function main(): void {
   console.log(`models: ${GALLERY_MODELS.length}, triangles: ${triangles}, size: ${(bytes.length / 1048576).toFixed(2)} MB`);
 }
 
-main();
+// Run as a script; imported (for checks), only the readers are used.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();

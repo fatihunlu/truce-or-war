@@ -14,7 +14,7 @@ import { createWorld, spawnUnit, type World } from '../world.js';
 import { captureCity } from './capture.js';
 import { rawRates } from './economy.js';
 import { queueKinds } from './production.js';
-import { stabilityParts } from './stability.js';
+import { hungerSecondsLeft, stabilityParts, starving } from './stability.js';
 import { recomputeTerritory } from './territory.js';
 
 const CITY = buildingKindIndex('city_center');
@@ -128,13 +128,29 @@ describe('stability movement', () => {
   });
 
   it('is lowered by starvation only when both stock and income are short', () => {
-    const { w, slot } = setup();
-    expect(stabilityParts(w, slot).starvation).toBe(0);
+    const { w } = setup();
     w.sides.stock[FOOD] = 0;
-    expect(stabilityParts(w, slot).starvation).toBe(STABILITY.starvationPenalty);
+    expect(starving(w, 0)).toBe(true);
     const raw = new Int32Array(2 * RESOURCE_COUNT);
     raw[RESOURCES.indexOf('food')] = STABILITY.starvationIncomeBelow;
-    expect(stabilityParts(w, slot, raw).starvation).toBe(0);
+    expect(starving(w, 0, raw)).toBe(false);
+  });
+
+  it('forgives a short dip: starving costs stability only after the grace time, and stops when fed (regression: unrest in the first minute)', () => {
+    const { w, slot } = setup();
+    const before = w.cols.stability[slot]!;
+    w.sides.stock[FOOD] = 0;
+    stepN(w, (STABILITY.starvationGraceSeconds - 5) * 20);
+    expect(stabilityParts(w, slot).starvation).toBe(0);
+    expect(hungerSecondsLeft(w, 0)).toBeGreaterThan(0);
+    expect(w.cols.stability[slot]).toBeGreaterThanOrEqual(Math.min(before, STABILITY.base));
+    stepN(w, 10 * 20);
+    expect(hungerSecondsLeft(w, 0)).toBe(0);
+    expect(stabilityParts(w, slot).starvation).toBe(STABILITY.starvationPenalty);
+    w.sides.stock[FOOD] = 500 * 1000;
+    stepN(w, 21);
+    expect(hungerSecondsLeft(w, 0)).toBe(-1);
+    expect(stabilityParts(w, slot).starvation).toBe(0);
   });
 
   it('is lowered by enemy soldiers nearby, capped, and by war nearby', () => {

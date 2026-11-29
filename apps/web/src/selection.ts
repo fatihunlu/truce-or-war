@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraHpMilli, metaInside, metaKind, metaOwner,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraHpMilli, extraRemembered, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
 
 export interface SnapshotView {
@@ -101,15 +101,23 @@ function normalise(r: Rect): Rect {
 }
 
 /** Own units whose screen position falls inside the rectangle (client pixels). */
+/**
+ * Own units inside a screen rectangle, or only those of `kind` (select same
+ * type). A box with soldiers in it selects only the soldiers, so citizens
+ * working nearby do not join an army in a hurried fight.
+ */
 export function unitsInRect(snap: SnapshotView, owner: number, rect: Rect, toScreen: ToScreen, kind = -1): number[] {
   const r = normalise(rect);
-  const out: number[] = [];
+  const all: number[] = [];
+  const soldiers: number[] = [];
   forEachOwnUnit(snap, owner, (h, k, x, z) => {
     if (kind >= 0 && k !== kind) return;
     const p = toScreen(x, z);
-    if (p.inFront && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1) out.push(h);
+    if (!p.inFront || p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) return;
+    all.push(h);
+    if (UNIT_KINDS[k]?.role === 'military') soldiers.push(h);
   }, true);
-  return out;
+  return soldiers.length > 0 ? soldiers : all;
 }
 
 /** Applies a pick to the current selection: replace, or toggle/add with Shift. */
@@ -186,6 +194,8 @@ export function pickBuilding(snap: SnapshotView, owner: number, x: number, z: nu
     const meta = snap.ents[o + ENT_META]!;
     if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) === 0) continue;
     if (owner >= 0 && metaOwner(meta) !== owner) continue;
+    // A building remembered under fog is only a picture: a right click there is a move.
+    if (extraRemembered(snap.ents[o + ENT_EXTRA]!)) continue;
     const k = BUILDING_KINDS[metaKind(meta)];
     if (!k) continue;
     const half = k.size / 2;
@@ -223,7 +233,7 @@ export function pickOther(snap: SnapshotView, owner: number, x: number, z: numbe
     const h = snap.ents[o + ENT_HANDLE]!;
     if (h === 0) continue;
     const meta = snap.ents[o + ENT_META]!;
-    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) === 0) continue;
+    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) === 0 || extraRemembered(snap.ents[o + ENT_EXTRA]!)) continue;
     const k = BUILDING_KINDS[metaKind(meta)];
     if (!k) continue;
     const half = k.size / 2;
@@ -239,6 +249,37 @@ export function ownerOf(snap: SnapshotView, handle: number): number {
     if (snap.ents[o + ENT_HANDLE] === handle) return metaOwner(snap.ents[o + ENT_META]!);
   }
   return -1;
+}
+
+/** An enemy the selected soldiers would attack with a right click. */
+export interface AttackTarget {
+  readonly handle: number;
+  /** Content kind index: UNIT_KINDS for a unit, BUILDING_KINDS for a building. */
+  readonly kind: number;
+  readonly building: boolean;
+}
+
+/**
+ * The enemy under (x, z) that a right click would attack: a unit within
+ * `radius` tiles, else a building there (as pickOther), of a side `hostile` says is at war.
+ * Only when the selection holds soldiers (or anyone who can fight). Buildings
+ * remembered under fog are not targets.
+ */
+export function attackTarget(snap: SnapshotView, owner: number, selection: ReadonlySet<number>, x: number, z: number, radius: number, hostile: (side: number) => boolean): AttackTarget | null {
+  let fighters = false;
+  forEachOwnUnit(snap, owner, (h, k) => {
+    if (!fighters && selection.has(h) && (UNIT_KINDS[k]?.attack ?? 0) > 0 && UNIT_KINDS[k]?.role !== 'citizen') fighters = true;
+  });
+  if (!fighters) return null;
+  const h = pickOther(snap, owner, x, z, radius);
+  if (h === 0) return null;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    if (snap.ents[o + ENT_HANDLE] !== h) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    return hostile(metaOwner(meta)) ? { handle: h, kind: metaKind(meta), building: ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 } : null;
+  }
+  return null;
 }
 
 /** What a right click on an own building would make the selected citizens do. */

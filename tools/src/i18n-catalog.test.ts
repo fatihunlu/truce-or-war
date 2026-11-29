@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AGES, TECHS, UNIT_CLASSES, VICTORY_REASONS, contentTranslationKeys } from '@truce-or-war/content';
-import { ADVANCE_CODES, RESEARCH_CODES, TRAIN_CODES } from '@truce-or-war/sim';
+import { ADVANCE_CODES, RESEARCH_CODES, TRAIN_CODES, UPGRADE_CODES } from '@truce-or-war/sim';
 import en from '../../packages/ui/src/i18n/en.json';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -55,7 +55,7 @@ describe('English catalog', () => {
   it('contains the keys built at run time: sim codes, effects, unit classes, stats and victory reasons', () => {
     const effects = [...TECHS.flatMap((x) => x.effects), ...AGES.flatMap((a) => a.effects)].map((e) => `effect.${e.kind}`);
     const keys = [
-      ...[...RESEARCH_CODES, ...ADVANCE_CODES, ...TRAIN_CODES].filter((c) => c !== 'ok'),
+      ...[...RESEARCH_CODES, ...ADVANCE_CODES, ...TRAIN_CODES, ...UPGRADE_CODES].filter((c) => c !== 'ok'),
       ...effects,
       ...[...UNIT_CLASSES, 'all'].map((c) => `unitClass.${c}`),
       ...['hp', 'attack', 'speed'].map((s) => `stat.${s}`),
