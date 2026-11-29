@@ -1,23 +1,27 @@
 /**
  * Research and age advancement.
  *
- * - A side researches one tech at a time, at a finished Library it owns.
- *   The price is paid when research starts; cancelling refunds it. If that
- *   Library is lost, the research is cancelled and refunded.
+ * - Each finished Library a side owns researches one tech at a time, so a
+ *   side with more cities (one Library each) researches in parallel
+ *   (decision 0044). Two Libraries never research the same tech. The price
+ *   is paid when research starts; cancelling refunds it. If a Library is
+ *   lost, its research is cancelled and refunded.
  * - Age advancement is a side-level timer. Entering an age needs a number
  *   of completed techs, spread over enough fields, with some from the age
  *   just before, plus the age's price.
  * - Effects are typed content data, applied once on completion.
  */
 import { AGES, BUILDING_KINDS, RESEARCH, RESOURCES, RESOURCE_COUNT, TECHS, type TechEffect } from '@truce-or-war/content';
-import { C_BUILDING, C_UNIT } from '../ecs/columns.js';
+import { C_BUILDING, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
+import { handleOf } from '../ecs/entities.js';
 import { unitMaxHp, unitSpeed } from '../units/stats.js';
-import { buildingSlot, isComplete, maxHp } from '../buildings/buildings.js';
+import { buildingSlot, isBuilding, isComplete, maxHp } from '../buildings/buildings.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
 import type { World } from '../world.js';
 import { recomputeTerritory } from './territory.js';
 
 const LIBRARY = BUILDING_KINDS.findIndex((b) => b.id === RESEARCH.building);
+const SLOTS = RESEARCH.slots;
 const TECH_AGE = TECHS.map((t) => AGES.findIndex((a) => a.id === t.age));
 const TECH_REQUIRES = TECHS.map((t) => t.requires.map((r) => TECHS.findIndex((x) => x.id === r)));
 const TECH_PRICE = TECHS.map((t) => terracedCost(t.cost, 0, 0));
@@ -40,13 +44,64 @@ export function ageOf(w: World, player: number): number {
 }
 
 export const RESEARCH_CODES = [
-  'ok', 'research.notLibrary', 'research.busy', 'research.done', 'research.age', 'research.requires', 'research.cannotAfford',
+  'ok', 'research.notLibrary', 'research.busy', 'research.done', 'research.age', 'research.requires', 'research.cannotAfford', 'research.underway',
 ] as const;
 export type ResearchCode = (typeof RESEARCH_CODES)[number];
+
+/** One tech being researched: its slot, tech index, ticks of progress and the Library's handle. */
+export interface ActiveResearch {
+  readonly slot: number;
+  readonly tech: number;
+  readonly progress: number;
+  readonly library: number;
+}
+
+/** The side's research in progress, by slot. */
+export function activeResearch(w: World, player: number): ActiveResearch[] {
+  const s = w.sides;
+  const out: ActiveResearch[] = [];
+  for (let i = 0; i < SLOTS; i++) {
+    const at = player * SLOTS + i;
+    if (s.research[at] !== 0) out.push({ slot: i, tech: s.research[at]! - 1, progress: s.researchProgress[at]!, library: s.researchAt[at]! });
+  }
+  return out;
+}
+
+function slotOfTech(w: World, player: number, tech: number): number {
+  for (let i = 0; i < SLOTS; i++) if (w.sides.research[player * SLOTS + i] === tech + 1) return i;
+  return -1;
+}
+
+function slotOfLibrary(w: World, player: number, library: number): number {
+  for (let i = 0; i < SLOTS; i++) if (w.sides.research[player * SLOTS + i] !== 0 && w.sides.researchAt[player * SLOTS + i] === library) return i;
+  return -1;
+}
+
+function freeSlot(w: World, player: number): number {
+  for (let i = 0; i < SLOTS; i++) if (w.sides.research[player * SLOTS + i] === 0) return i;
+  return -1;
+}
+
+/** The side's finished Libraries, as handles in slot order. */
+export function libraries(w: World, player: number): number[] {
+  const c = w.cols;
+  const out: number[] = [];
+  for (let b = 0; b < w.entities.highWater; b++) {
+    if (isBuilding(w, b) && c.owner[b] === player && c.kind[b] === LIBRARY && (c.mask[b]! & C_COMPLETE) !== 0) out.push(handleOf(w.entities, b));
+  }
+  return out;
+}
+
+/** The first of the side's finished Libraries with nothing to research (lowest slot), or 0. */
+export function idleLibrary(w: World, player: number): number {
+  if (freeSlot(w, player) < 0) return 0;
+  return libraries(w, player).find((h) => slotOfLibrary(w, player, h) < 0) ?? 0;
+}
 
 /** Whether a tech is available to the side, ignoring the Library, the slot and price. */
 function techCode(w: World, player: number, tech: number): ResearchCode {
   if (hasTech(w, player, tech)) return 'research.done';
+  if (slotOfTech(w, player, tech) >= 0) return 'research.underway';
   if (TECH_AGE[tech]! > ageOf(w, player)) return 'research.age';
   for (const r of TECH_REQUIRES[tech]!) if (!hasTech(w, player, r)) return 'research.requires';
   return 'ok';
@@ -59,16 +114,20 @@ export function checkResearch(w: World, player: number, building: number, tech: 
   if (b < 0 || w.cols.owner[b] !== player || w.cols.kind[b] !== LIBRARY || !isComplete(w, b)) return 'research.notLibrary';
   const code = techCode(w, player, tech);
   if (code !== 'ok') return code;
-  if (w.sides.research[player] !== 0) return 'research.busy';
+  if (slotOfLibrary(w, player, building) >= 0 || freeSlot(w, player) < 0) return 'research.busy';
   if (!canAfford(w.sides, player, TECH_PRICE[tech]!)) return 'research.cannotAfford';
   return 'ok';
 }
 
-/** Status of every tech for the side (for the tech tree), ignoring the Library. */
-export function techStatus(w: World, player: number, tech: number): ResearchCode {
+/**
+ * Status of a tech for the side (tech tree, AI). 'ok' means it can start now
+ * at an idle Library. Pass `idle` (see idleLibrary) when checking many techs,
+ * so the Libraries are scanned once.
+ */
+export function techStatus(w: World, player: number, tech: number, idle = idleLibrary(w, player)): ResearchCode {
   const code = techCode(w, player, tech);
   if (code !== 'ok') return code;
-  if (w.sides.research[player] !== 0) return 'research.busy';
+  if (idle === 0) return libraries(w, player).length > 0 ? 'research.busy' : 'research.notLibrary';
   if (!canAfford(w.sides, player, TECH_PRICE[tech]!)) return 'research.cannotAfford';
   return 'ok';
 }
@@ -76,23 +135,28 @@ export function techStatus(w: World, player: number, tech: number): ResearchCode
 export function startResearch(w: World, player: number, building: number, tech: number): boolean {
   if (checkResearch(w, player, building, tech) !== 'ok') return false;
   pay(w.sides, player, TECH_PRICE[tech]!);
-  w.sides.research[player] = tech + 1;
-  w.sides.researchProgress[player] = 0;
-  w.sides.researchAt[player] = building;
+  const at = player * SLOTS + freeSlot(w, player);
+  w.sides.research[at] = tech + 1;
+  w.sides.researchProgress[at] = 0;
+  w.sides.researchAt[at] = building;
   return true;
 }
 
-export function cancelResearch(w: World, player: number): void {
-  const current = w.sides.research[player]!;
-  if (current === 0) return;
-  refund(w.sides, player, TECH_PRICE[current - 1]!);
-  clearResearch(w, player);
+/** Cancels and refunds the research at a Library (building 0: every research of the side). */
+export function cancelResearch(w: World, player: number, building: number): void {
+  for (let i = 0; i < SLOTS; i++) {
+    const at = player * SLOTS + i;
+    const current = w.sides.research[at]!;
+    if (current === 0 || (building !== 0 && w.sides.researchAt[at] !== building)) continue;
+    refund(w.sides, player, TECH_PRICE[current - 1]!);
+    clearSlot(w, at);
+  }
 }
 
-function clearResearch(w: World, player: number): void {
-  w.sides.research[player] = 0;
-  w.sides.researchProgress[player] = 0;
-  w.sides.researchAt[player] = 0;
+function clearSlot(w: World, at: number): void {
+  w.sides.research[at] = 0;
+  w.sides.researchProgress[at] = 0;
+  w.sides.researchAt[at] = 0;
 }
 
 export const ADVANCE_CODES = ['ok', 'age.final', 'age.busy', 'age.needTechs', 'age.needFields', 'age.needPrevious', 'age.cannotAfford'] as const;
@@ -218,18 +282,20 @@ export function applyEffects(w: World, player: number, effects: readonly TechEff
 export function researchSystem(w: World): void {
   const s = w.sides;
   for (let p = 0; p < w.playerCount; p++) {
-    const current = s.research[p]!;
-    if (current !== 0) {
-      const b = buildingSlot(w, s.researchAt[p]!);
+    for (let i = 0; i < SLOTS; i++) {
+      const at = p * SLOTS + i;
+      const current = s.research[at]!;
+      if (current === 0) continue;
+      const b = buildingSlot(w, s.researchAt[at]!);
       if (b < 0 || w.cols.owner[b] !== p || w.cols.kind[b] !== LIBRARY) {
-        cancelResearch(w, p);
-      } else {
-        s.researchProgress[p] = s.researchProgress[p]! + 1;
-        const tech = current - 1;
-        if (s.researchProgress[p]! >= TECHS[tech]!.ticks) {
-          clearResearch(w, p);
-          applyEffects(w, p, TECHS[tech]!.effects, () => (s.techs[p * TECHS.length + tech] = 1));
-        }
+        cancelResearch(w, p, s.researchAt[at]!);
+        continue;
+      }
+      s.researchProgress[at] = s.researchProgress[at]! + 1;
+      const tech = current - 1;
+      if (s.researchProgress[at]! >= TECHS[tech]!.ticks) {
+        clearSlot(w, at);
+        applyEffects(w, p, TECHS[tech]!.effects, () => (s.techs[p * TECHS.length + tech] = 1));
       }
     }
     if (s.advancing[p] !== 0) {

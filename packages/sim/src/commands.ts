@@ -20,6 +20,7 @@ import { breakAlliance, cancelTrade, declareWar, propose, respondProposal } from
 import { assignWork, clearTask } from './systems/tasks.js';
 import { cancelTrain, setRally, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
+import { cancelBuildingUpgrade, cancelUnitUpgrade, startBuildingUpgrade, startUnitUpgrade } from './systems/upgrades.js';
 import { upgradePolice } from './systems/police.js';
 import type { World } from './world.js';
 
@@ -181,7 +182,7 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       startResearch(w, player, cmd.building, cmd.tech);
       return;
     case 'cancelResearch':
-      cancelResearch(w, player);
+      cancelResearch(w, player, cmd.building);
       return;
     case 'advanceAge':
       startAdvance(w, player);
@@ -192,12 +193,24 @@ function applyCommand(w: World, player: number, cmd: Command): void {
     case 'upgradePolice':
       upgradePolice(w, player, cmd.building);
       return;
+    case 'upgradeUnit':
+      startUnitUpgrade(w, player, cmd.building, cmd.unit);
+      return;
+    case 'cancelUnitUpgrade':
+      cancelUnitUpgrade(w, player, cmd.unit);
+      return;
+    case 'upgradeBuilding':
+      startBuildingUpgrade(w, player, cmd.building, cmd.path);
+      return;
+    case 'cancelBuildingUpgrade':
+      cancelBuildingUpgrade(w, player, cmd.building);
+      return;
   }
 }
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23, upgradeUnit: 24, cancelUnitUpgrade: 25, upgradeBuilding: 26, cancelBuildingUpgrade: 27 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -210,7 +223,10 @@ export function encodeCommand(cmd: Command, out: number[]): void {
   else if (cmd.kind === 'setRally') out.push(cmd.building, cmd.x, cmd.y, cmd.target);
   else if (cmd.kind === 'setSmartCitizens') out.push(cmd.enabled ? 1 : 0);
   else if (cmd.kind === 'research') out.push(cmd.building, cmd.tech);
-  else if (cmd.kind === 'upgradePolice') out.push(cmd.building);
+  else if (cmd.kind === 'upgradePolice' || cmd.kind === 'cancelResearch' || cmd.kind === 'cancelBuildingUpgrade') out.push(cmd.building);
+  else if (cmd.kind === 'upgradeUnit') out.push(cmd.building, cmd.unit);
+  else if (cmd.kind === 'cancelUnitUpgrade') out.push(cmd.unit);
+  else if (cmd.kind === 'upgradeBuilding') out.push(cmd.building, cmd.path);
   else if (cmd.kind === 'propose') out.push(cmd.target, PROPOSALS.indexOf(cmd.proposal));
   else if (cmd.kind === 'respondProposal') out.push(cmd.target, cmd.accept ? 1 : 0, cmd.reason ? ANSWER_REASONS.indexOf(cmd.reason) + 1 : 0);
   else if (cmd.kind === 'breakAlliance' || cmd.kind === 'cancelTrade') out.push(cmd.target);
@@ -248,7 +264,11 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.breakAlliance) return [{ kind: 'breakAlliance', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.cancelTrade) return [{ kind: 'cancelTrade', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.upgradePolice) return [{ kind: 'upgradePolice', units, building: data[p]! }, p + 1];
-  if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units }, p];
+  if (code === KIND_CODES.cancelResearch) return [{ kind: 'cancelResearch', units, building: data[p]! }, p + 1];
+  if (code === KIND_CODES.upgradeUnit) return [{ kind: 'upgradeUnit', units, building: data[p]!, unit: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.cancelUnitUpgrade) return [{ kind: 'cancelUnitUpgrade', units, unit: data[p]! }, p + 1];
+  if (code === KIND_CODES.upgradeBuilding) return [{ kind: 'upgradeBuilding', units, building: data[p]!, path: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.cancelBuildingUpgrade) return [{ kind: 'cancelBuildingUpgrade', units, building: data[p]! }, p + 1];
   if (code === KIND_CODES.advanceAge) return [{ kind: 'advanceAge', units }, p];
   if (code === KIND_CODES.cancelAdvance) return [{ kind: 'cancelAdvance', units }, p];
   throw new RangeError(`unknown command code ${code}`);

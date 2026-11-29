@@ -10,7 +10,7 @@ import { buildingKindIndex, maxHp, spawnBuilding } from '../buildings/buildings.
 import { createWorld, despawn, spawnUnit, type World } from '../world.js';
 import { fxFromInt } from '../math/fixed.js';
 import { rawRates } from './economy.js';
-import { ageOf, checkAdvance, checkResearch, hasTech, techPrice } from './research.js';
+import { activeResearch, ageOf, checkAdvance, checkResearch, hasTech, idleLibrary, techPrice, techStatus } from './research.js';
 import { unitStatBonus } from '../units/stats.js';
 import { recomputeTerritory } from './territory.js';
 
@@ -64,22 +64,70 @@ describe('research', () => {
     expect(checkResearch(w, 0, library, T('charters'))).toBe('ok');
   });
 
-  it('researches one tech at a time, charges its price and completes it after its time', () => {
+  it('researches one tech at a time per Library, charges its price and completes it after its time', () => {
     const { w, library } = base();
     const food = resourceIndex('food');
     const before = w.sides.stock[food]!;
     submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('census') });
     submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('drill') });
     stepN(w, 3);
-    expect(w.sides.research[0]).toBe(T('census') + 1);
+    expect(activeResearch(w, 0).map((r) => r.tech)).toEqual([T('census')]);
     expect(w.sides.stock[food]!).toBe(before - techPrice(T('census'))[food]! * MILLI);
     expect(checkResearch(w, 0, library, T('drill'))).toBe('research.busy');
     stepN(w, TECHS[T('census')]!.ticks - 2);
     expect(hasTech(w, 0, T('census'))).toBe(false);
     stepN(w, 1);
     expect(hasTech(w, 0, T('census'))).toBe(true);
-    expect(w.sides.research[0]).toBe(0);
+    expect(activeResearch(w, 0)).toEqual([]);
     expect(checkResearch(w, 0, library, T('census'))).toBe('research.done');
+  });
+
+  it('researches in parallel, one tech per Library: each city adds one', () => {
+    const { w, library } = base();
+    const town = spawnBuilding(w, 0, CITY, 44, 44, { complete: true });
+    const second = spawnBuilding(w, 0, LIBRARY, 40, 44, { complete: true, city: town });
+    expect(idleLibrary(w, 0)).toBe(library);
+    submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('census') });
+    stepN(w, 3);
+    // The first Library is busy; the next tech goes to the second, and the same tech is not taken twice.
+    expect(idleLibrary(w, 0)).toBe(second);
+    expect(checkResearch(w, 0, library, T('drill'))).toBe('research.busy');
+    expect(checkResearch(w, 0, second, T('census'))).toBe('research.underway');
+    expect(techStatus(w, 0, T('drill'))).toBe('ok');
+    submitCommand(w, 0, { kind: 'research', units: [], building: second, tech: T('drill') });
+    stepN(w, 3);
+    expect(activeResearch(w, 0).map((r) => [r.tech, r.library])).toEqual([[T('census'), library], [T('drill'), second]]);
+    // Every Library busy: nothing else can start.
+    expect(idleLibrary(w, 0)).toBe(0);
+    expect(techStatus(w, 0, T('bowcraft'))).toBe('research.busy');
+    expect(techStatus(w, 0, T('census'))).toBe('research.underway');
+    // Cancelling at one Library leaves the other running.
+    submitCommand(w, 0, { kind: 'cancelResearch', units: [], building: second });
+    stepN(w, 3);
+    expect(activeResearch(w, 0).map((r) => r.tech)).toEqual([T('census')]);
+    stepN(w, TECHS[T('census')]!.ticks);
+    expect(hasTech(w, 0, T('census'))).toBe(true);
+    expect(activeResearch(w, 0)).toEqual([]);
+  });
+
+  it('a lost Library cancels and refunds only its own research', () => {
+    const { w, library } = base();
+    const town = spawnBuilding(w, 0, CITY, 44, 44, { complete: true });
+    const second = spawnBuilding(w, 0, LIBRARY, 40, 44, { complete: true, city: town });
+    const before = Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT));
+    submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('census') });
+    submitCommand(w, 0, { kind: 'research', units: [], building: second, tech: T('drill') });
+    stepN(w, 10);
+    despawn(w, second);
+    stepN(w, 1);
+    expect(activeResearch(w, 0).map((r) => r.tech)).toEqual([T('census')]);
+    const census = techPrice(T('census'));
+    expect(Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT))).toEqual(before.map((v, r) => v - census[r]! * MILLI));
+    // Captured: the research stops for the old owner and is refunded.
+    w.cols.owner[slotOf(library)] = 1;
+    stepN(w, 1);
+    expect(activeResearch(w, 0)).toEqual([]);
+    expect(Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT))).toEqual(before);
   });
 
   it('refuses research it cannot afford', () => {
@@ -93,16 +141,16 @@ describe('research', () => {
     const before = Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT));
     submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('census') });
     stepN(w, 50);
-    submitCommand(w, 0, { kind: 'cancelResearch', units: [] });
+    submitCommand(w, 0, { kind: 'cancelResearch', units: [], building: library });
     stepN(w, 3);
-    expect(w.sides.research[0]).toBe(0);
+    expect(activeResearch(w, 0)).toEqual([]);
     expect(Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT))).toEqual(before);
 
     submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('census') });
     stepN(w, 50);
     despawn(w, library);
     stepN(w, 1);
-    expect(w.sides.research[0]).toBe(0);
+    expect(activeResearch(w, 0)).toEqual([]);
     expect(hasTech(w, 0, T('census'))).toBe(false);
     expect(Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT))).toEqual(before);
   });
@@ -132,9 +180,12 @@ describe('research', () => {
   it('raises gathering rates by its bonus', () => {
     const { w, library, capital } = base();
     w.sides.smartCitizens[0] = 0;
-    const farm = spawnBuilding(w, 0, FARM, 24, 24, { complete: true, city: capital });
-    const workers = [0, 1].map((i) => spawnUnit(w, { kind: unitKindIndex('citizen'), owner: 0, x: fxFromInt(23 + i), y: fxFromInt(27), speed: 8192 }));
-    submitCommand(w, 0, { kind: 'work', units: workers, target: farm });
+    // Two farms, so the bonus is checked on more than one worker.
+    const farms = [24, 28].map((x) => spawnBuilding(w, 0, FARM, x, 24, { complete: true, city: capital }));
+    farms.forEach((farm, i) => {
+      const unit = spawnUnit(w, { kind: unitKindIndex('citizen'), owner: 0, x: fxFromInt(23 + 4 * i), y: fxFromInt(27), speed: 8192 });
+      submitCommand(w, 0, { kind: 'work', units: [unit], target: farm });
+    });
     stepN(w, 200);
     const food = resourceIndex('food');
     const rate = 2 * BUILDING_KINDS[FARM]!.workers!.ratePerMin;

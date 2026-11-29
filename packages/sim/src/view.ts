@@ -5,8 +5,10 @@
  */
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, packExtra, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withUpgrade,
 } from '@truce-or-war/protocol';
+import { fxLength } from './math/isqrt.js';
+import { buildingAttack, buildingLevel, buildingPath, unitLevel } from './systems/upgrades.js';
 import { buildingSlot, distanceToFootprint, isComplete, kindOf, maxHp } from './buildings/buildings.js';
 import { FX_ONE } from './math/fixed.js';
 import { fxAtan2 } from './math/trig.js';
@@ -43,15 +45,39 @@ function workFlags(w: World, s: number): number {
 /** Ticks after a hit during which a unit or building shows as striking. */
 const STRIKE_TICKS = 6;
 
-/** Facing toward the target (1/256 turns) while a hit has just landed, else -1. Cosmetic only. */
-function striking(w: World, s: number): number {
+/** Combat as the renderer draws it. Cosmetic only. */
+interface Combat {
+  /** Holding a target in reach (standing, not chasing); facing points at it. */
+  engaged: boolean;
+  /** A hit has just landed (the first STRIKE_TICKS ticks of the cooldown). */
+  striking: boolean;
+  /** Facing toward the target, 1/256 turns. */
+  facing: number;
+  /** Distance to the target, in quarter tiles. */
+  quarterTiles: number;
+}
+
+const combat: Combat = { engaged: false, striking: false, facing: 0, quarterTiles: 0 };
+
+function combatView(w: World, s: number): Combat {
   const c = w.cols;
   const t = c.target[s]!;
-  if (t === 0 || !isAlive(w.entities, t)) return -1;
-  const ticks = (c.mask[s]! & C_BUILDING) !== 0 ? BUILDING_KINDS[c.kind[s]!]?.attack?.attackTicks : UNIT_KINDS[c.kind[s]!]?.attackTicks;
-  if (!ticks || c.cooldown[s]! + STRIKE_TICKS < ticks) return -1;
+  combat.engaged = false;
+  combat.striking = false;
+  if (t === 0 || !isAlive(w.entities, t)) return combat;
+  const building = (c.mask[s]! & C_BUILDING) !== 0;
+  const ticks = building ? buildingAttack(w, s)?.attackTicks : UNIT_KINDS[c.kind[s]!]?.attackTicks;
+  if (!ticks) return combat;
+  // A unit chasing its target is moving; one that stands with a target is fighting it.
+  combat.engaged = building || (c.mask[s]! & C_MOVING) === 0;
+  combat.striking = c.cooldown[s]! + STRIKE_TICKS >= ticks;
+  if (!combat.engaged && !combat.striking) return combat;
   const ts = slotOf(t);
-  return (fxAtan2(c.posY[ts]! - c.posY[s]!, c.posX[ts]! - c.posX[s]!) >> 4) & 0xff;
+  const dx = c.posX[ts]! - c.posX[s]!;
+  const dy = c.posY[ts]! - c.posY[s]!;
+  combat.facing = (fxAtan2(dy, dx) >> 4) & 0xff;
+  combat.quarterTiles = (fxLength(dx, dy) * 4) >> FX_SHIFT;
+  return combat;
 }
 
 /** Fills `out` (capacity * ENT_STRIDE ints) and returns the slot count written. Viewer -1 sees everything. */
@@ -74,8 +100,8 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     out[o + ENT_X] = c.posX[s]!;
     out[o + ENT_Y] = c.posY[s]!;
     let flags = (mask & C_MOVING) !== 0 ? META_FLAG_MOVING : workFlags(w, s);
-    const strike = striking(w, s);
-    if (strike >= 0) flags = (flags & ~(0xff << META_FACING_SHIFT)) | (strike << META_FACING_SHIFT);
+    const fight = combatView(w, s);
+    if (fight.engaged || fight.striking) flags = (flags & ~(0xff << META_FACING_SHIFT)) | (fight.facing << META_FACING_SHIFT);
     if ((mask & C_BUILDING) !== 0) {
       flags |= META_FLAG_BUILDING;
       if ((mask & C_COMPLETE) === 0) flags |= META_FLAG_CONSTRUCTING;
@@ -94,7 +120,13 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
         if (station >= 0) tier = c.policeLevel[station]! + 1;
       }
     }
-    out[o + ENT_EXTRA] = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), w.sides.age[owner] ?? 0, strike >= 0, tier, onDuty);
+    // Units show their kind's upgrade level (decision 0050); buildings their path and level (decision 0051).
+    // Buildings and officers take their side's age look (decision 0053).
+    const byAge = (mask & C_BUILDING) !== 0 || UNIT_KINDS[c.kind[s]!]?.role === 'police';
+    const look = byAge ? (w.sides.age[owner] ?? 0) : owner < w.playerCount ? unitLevel(w, owner, c.kind[s]!) : 0;
+    let extra = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), look, fight.striking, tier, onDuty);
+    if ((mask & C_BUILDING) !== 0 && c.upPath[s] !== 0) extra = withUpgrade(extra, buildingPath(w, s), buildingLevel(w, s));
+    out[o + ENT_EXTRA] = withCombat(extra, fight.engaged || fight.striking, fight.quarterTiles);
   }
   return highWater;
 }

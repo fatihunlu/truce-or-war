@@ -14,7 +14,7 @@
  *   hills, ore rocks on mine sites; instanced per chunk, with a cheap tree
  *   shape for distant chunks.
  */
-import { TILE, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
+import { CRAG, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection } from '@truce-or-war/content';
 import { FOG_EXPLORED, FOG_VISIBLE } from '@truce-or-war/protocol';
 import {
   BufferAttribute, BufferGeometry, type Camera, Color, ConeGeometry, DataTexture, DodecahedronGeometry, Group, InstancedMesh, LinearFilter,
@@ -123,42 +123,24 @@ export interface Crag {
   readonly site: number;
 }
 
-/** How far the mound's centre sits behind the site, and its half-extents: along the face, toward the site (steep), away (gentle). */
-const CRAG_OFFSET = 3.4;
-const CRAG_ALONG = 5;
-const CRAG_FRONT = 2.6;
-const CRAG_BACK = 3.8;
+/** The mound's shape comes from content CRAG (tenths of a tile), so it stands over the tiles the simulation blocks. */
+const CRAG_OFFSET = CRAG.offsetTenths / 10;
+const CRAG_ALONG = CRAG.alongTenths / 10;
+const CRAG_FRONT = CRAG.frontTenths / 10;
+const CRAG_BACK = CRAG.backTenths / 10;
 const CRAG_REACH = 6;
 
-/** One crag per mine-site tile, facing the nearest start (or a seeded direction without starts). */
+/** One crag per mine-site tile, facing away from the nearest start (content cragDirection, as the simulation does). */
 export function mineCrags(tiles: Uint8Array, width: number, height: number, starts: readonly { x: number; y: number }[], seed: number): Crag[] {
   const out: Crag[] = [];
   for (let i = 0; i < width * height; i++) {
     if ((tiles[i]! & TILE_MINE_SITE) === 0) continue;
+    const [dx, dz] = cragDirection(i % width, Math.floor(i / width), i, starts);
+    const len = Math.hypot(dx, dz);
+    const ax = dx / len;
+    const az = dz / len;
     const sx = (i % width) + 0.5;
     const sz = Math.floor(i / width) + 0.5;
-    let best = Infinity;
-    let ax = 0;
-    let az = 0;
-    for (const s of starts) {
-      const dx = sx - (s.x + 0.5);
-      const dz = sz - (s.y + 0.5);
-      const d = dx * dx + dz * dz;
-      if (d < best && d > 0) {
-        best = d;
-        ax = dx;
-        az = dz;
-      }
-    }
-    const len = Math.hypot(ax, az);
-    if (len < 1e-6) {
-      const a = hash2(i, 5, seed) * Math.PI * 2;
-      ax = Math.cos(a);
-      az = Math.sin(a);
-    } else {
-      ax /= len;
-      az /= len;
-    }
     out.push({ x: sx + ax * CRAG_OFFSET, z: sz + az * CRAG_OFFSET, ax, az, height: 3.1 + hash2(i, 6, seed) * 1.1, site: i });
   }
   return out;

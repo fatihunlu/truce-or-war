@@ -15,6 +15,7 @@ import type { AiOptions, Ctx, Memory } from './context.js';
 import { citizensManager, laborManager, scoutManager } from './economy.js';
 import { armyManager, intruder, trainManager } from './military.js';
 import { researchManager } from './research.js';
+import { upgradeManager } from './upgrades.js';
 
 export const DEFAULT_AI: AiOptions = {
   enemies: [0],
@@ -87,6 +88,7 @@ export class AiPlayer {
     laborManager(c);
     policeManager(c);
     researchManager(c);
+    upgradeManager(c);
     trainManager(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
     diplomacyManager(c);
     armyManager(c);

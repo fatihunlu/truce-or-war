@@ -9,6 +9,8 @@ export interface Model {
   readonly height: number;
   readonly body: BufferGeometry;
   readonly team: BufferGeometry | null;
+  /** Rigged parts: where the part's joint sits in the whole model (its geometry is around the joint). */
+  readonly pivot: readonly [number, number, number] | null;
 }
 
 export type Models = ReadonlyMap<string, Model>;
@@ -18,6 +20,7 @@ interface ManifestEntry {
   /** [first float, vertex count] of interleaved x y z r g b data. */
   readonly body: readonly [number, number];
   readonly team: readonly [number, number];
+  readonly pivot?: readonly [number, number, number];
 }
 
 function geometry(data: Float32Array, [start, count]: readonly [number, number]): BufferGeometry | null {
@@ -52,7 +55,7 @@ export async function loadModels(base: string): Promise<Models> {
   const out = new Map<string, Model>();
   for (const [id, e] of Object.entries(manifest)) {
     const body = geometry(data, e.body);
-    if (body) out.set(id, { height: e.height, body, team: geometry(data, e.team) });
+    if (body) out.set(id, { height: e.height, body, team: geometry(data, e.team), pivot: e.pivot ?? null });
   }
   return out;
 }

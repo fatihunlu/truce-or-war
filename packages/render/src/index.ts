@@ -5,13 +5,17 @@ import { Color, DirectionalLight, Group, HemisphereLight, Raycaster, Scene, Vect
 import type { InitMessage, RallyInfo } from '@truce-or-war/protocol';
 import { createRally } from './rally.js';
 import { createCapitalFlags } from './flags.js';
-import { CameraController } from './camera.js';
+import { createCombatFx, type CombatEvent } from './combat.js';
+import { CameraController, type CameraState } from './camera.js';
 import { SKY_COLOR } from './palette.js';
 import { createBuildings, type HoverTone } from './buildings.js';
 export type { HoverTone } from './buildings.js';
+export type { CameraState } from './camera.js';
+export type { CombatEvent, CombatSound } from './combat.js';
 import { createGhost } from './ghost.js';
 import { createTerrain } from './terrain.js';
 import { createUnits } from './units.js';
+import { createWatch } from './watch.js';
 
 export type Backend = 'webgpu' | 'webgl2';
 
@@ -45,6 +49,11 @@ export interface GameView {
   /** Ground points under the four canvas corners (for the minimap view outline). */
   viewCorners(): { x: number; z: number }[];
   focusOn(x: number, z: number): void;
+  /** Sounds of the fighting drawn since the last call (strikes, shots, hits, falls), with where they happened. */
+  combatEvents(): CombatEvent[];
+  /** Camera focus (tile units) and distance. */
+  cameraState(): CameraState;
+  setCameraState(state: CameraState): void;
   setFog(fog: Uint8Array): void;
   resize(): void;
   setEdgePan(on: boolean): void;
@@ -83,8 +92,11 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
 
   const unitGroup = new Group();
   scene.add(unitGroup);
-  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null);
-  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half));
+  const combat = createCombatFx(unitGroup, terrain.heightfield);
+  // The city watch: Guardhouse rounds and officers on duty, one rig (decision 0053).
+  const watch = createWatch(unitGroup, terrain.heightfield, opts.models ?? null, { width, height, tiles: init.tiles });
+  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch);
+  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch);
   const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null);
   const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
   const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
@@ -121,8 +133,12 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       // The animation clock stands still while paused; the camera keeps moving.
       if (!paused) time += dt;
       terrain.update(cam.camera, dt, time);
+      combat.observe(cur.ents, cur.count, time);
+      watch.begin();
       const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
+      combat.update(time);
       buildings.update(cur.ents, cur.count, selectedBuilding, time);
+      watch.commit();
       capitalFlags.update(cur.ents, cur.count, time);
       rally.update(time);
       renderer.render(scene, cam.camera);
@@ -172,6 +188,9 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       return corners;
     },
     focusOn: (x, z) => cam.focusOn(x, z),
+    combatEvents: () => combat.takeEvents(),
+    cameraState: () => cam.state(),
+    setCameraState: (state) => cam.setState(state),
     resize,
     dispose() {
       cam.dispose();

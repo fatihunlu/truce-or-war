@@ -44,7 +44,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   { id: 'income', target: 'resource-bar', done: (c) => rate(c.e, 'food') > 0 && rate(c.e, 'timber') > 0 },
   { id: 'train', done: (c) => c.e.pop > STARTING_POPULATION },
   { id: 'library', target: 'build-library', citizens: true, done: (c) => placed(c.e, 'library') },
-  { id: 'research', target: 'open-tech-tree', done: (c) => built(c.e, 'library') && c.e.research.current >= 0 },
+  { id: 'research', target: 'open-tech-tree', done: (c) => built(c.e, 'library') && c.e.research.active.length > 0 },
   { id: 'stability', target: 'city-list' },
   { id: 'culture', target: 'build-culture_center', citizens: true, done: (c) => placed(c.e, 'culture_center') },
   { id: 'artists', done: (c) => rate(c.e, 'culture') > 0 },

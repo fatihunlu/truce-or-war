@@ -20,9 +20,12 @@ function ResourceBar({ e }: { e: DigestMessage }) {
         const atLimit = e.rates[i]! > 0 && e.rates[i]! >= e.commerce[i]!;
         const jobs = e.jobs[i];
         const name = t(resourceNameKey(r));
-        const hints = [jobs && jobs.slots > 0 ? t('hud.jobsHint', { resource: name }) : '', atLimit ? t('hud.atLimit', { limit: formatNumber(e.commerce[i]!) }) : ''].filter(Boolean);
+        // Starving: Food runs short, and the cities lose calm when the time is up.
+        const hungry = r === 'food' && e.hungerSeconds >= 0;
+        const hunger = hungry ? (e.hungerSeconds > 0 ? t('hud.hunger', { seconds: formatNumber(e.hungerSeconds) }) : t('hud.starving')) : '';
+        const hints = [hunger, jobs && jobs.slots > 0 ? t(jobs.perCity ? 'hud.jobsHintCities' : 'hud.jobsHint', { resource: name }) : '', atLimit ? t('hud.atLimit', { limit: formatNumber(e.commerce[i]!) }) : ''].filter(Boolean);
         return (
-          <div key={r} className="tow-resource" title={hints.length > 0 ? hints.join('\n') : undefined}>
+          <div key={r} className={hungry ? 'tow-resource tow-hungry' : 'tow-resource'} data-testid={hungry ? 'food-hunger' : undefined} title={hints.length > 0 ? hints.join('\n') : undefined}>
             <span className="tow-resource-head">
               <ResourceIcon id={r} className="tow-icon tow-resource-icon" />
               <span className="tow-resource-name">{name}</span>

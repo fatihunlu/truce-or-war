@@ -114,6 +114,33 @@
   padding: 8px 12px;
 }
 
+/* With units selected: the units, then their orders under them (the build bar takes the space to the right) */
+.tow-selection.tow-selection-some {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tow-selection-units {
+  min-width: 150px;
+}
+
+.tow-selection-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+svg.tow-icon.tow-selection-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.tow-selection-n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .tow-selection-title {
   font-weight: 600;
   margin-bottom: 2px;
@@ -649,6 +676,10 @@ svg.tow-menu-guided-icon {
   font-size: 14px;
 }
 
+.tow-menu-continue {
+  border-color: rgb(232 200 114 / 45%);
+}
+
 .tow-flag {
   width: 54px;
   height: 36px;
@@ -1040,17 +1071,6 @@ input.tow-slider::-moz-range-thumb {
   margin-top: 4px;
 }
 
-.tow-commands {
-  left: 230px;
-  bottom: 120px;
-  padding: 6px 8px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  max-width: 420px;
-  flex-wrap: wrap;
-}
-
 .tow-panel button.tow-active {
   background: rgb(232 197 71 / 35%);
 }
@@ -1428,8 +1448,8 @@ input.tow-slider::-moz-range-thumb {
 .tow-short .tow-ic-b { fill: #a85b53; }
 
 .tow-tip {
-  position: absolute;
-  bottom: calc(100% + 10px);
+  position: fixed;
+  z-index: 40;
   padding: 10px 12px 9px;
   border-radius: 8px;
   background: rgb(14 17 22 / 96%);
@@ -2467,6 +2487,7 @@ svg.tow-action-icon {
   margin: 5px 0 0;
 }
 
+.tow-panel button.tow-stop,
 .tow-modal button.tow-stop {
   display: inline-flex;
   align-items: center;
@@ -2480,6 +2501,8 @@ svg.tow-action-icon {
   transition: background 120ms, color 120ms;
 }
 
+.tow-panel button.tow-stop:hover,
+.tow-panel button.tow-stop:focus-visible,
 .tow-modal button.tow-stop:hover,
 .tow-modal button.tow-stop:focus-visible {
   color: #fff;
@@ -2568,4 +2591,404 @@ svg.tow-action-icon {
   color: #fff;
   background: rgb(216 70 59 / 55%);
   border-color: rgb(240 110 98);
+}
+
+/* ------------------------------------------------------- unit orders */
+.tow-cmd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
+.tow-panel button.tow-tile.tow-cmd-tile {
+  width: 70px;
+  padding: 7px 2px 4px;
+  color: #e8edf2;
+}
+
+.tow-panel button.tow-tile.tow-cmd-tile:hover,
+.tow-panel button.tow-tile.tow-cmd-tile:focus-visible {
+  border-color: rgb(232 200 114 / 70%);
+  color: #fff;
+}
+
+.tow-panel button.tow-tile.tow-cmd-tile.tow-active {
+  border-color: rgb(232 197 71 / 90%);
+  background: linear-gradient(180deg, rgb(232 197 71 / 40%) 0%, rgb(232 197 71 / 16%) 100%);
+}
+
+svg.tow-action-icon.tow-cmd-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.tow-tile-key {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-width: 14px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 16%);
+  color: #f1ece0;
+}
+
+.tow-cmd-hint {
+  max-width: 240px;
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------- attacking: the cursor and the hint */
+canvas.tow-can-attack {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 48 48' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='%23200c08' stroke-width='9'><path d='M10 10l24 24M38 10L14 34M28 38l10-10M10 28l10 10'/></g><g stroke='%23ff6b5a' stroke-width='4.5'><path d='M10 10l24 24M38 10L14 34'/></g><g stroke='%23f3d27a' stroke-width='4.5'><path d='M28 38l10-10M10 28l10 10'/></g></svg>") 16 16, crosshair;
+}
+
+.tow-hover-hint.is-attack {
+  border-left-color: #e0523f;
+}
+
+.tow-hover-hint.is-attack .tow-hover-hint-action {
+  color: #ffb3a8;
+}
+
+.tow-hover-hint.is-attack svg.tow-action-icon {
+  width: 14px;
+  height: 14px;
+  color: #ff8a7a;
+}
+
+/* ------------------------------------------------------- ages of other sides */
+.tow-tag.tow-age-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px 0 3px;
+  color: #f1ece0;
+  background: rgb(232 200 114 / 20%);
+  box-shadow: inset 0 0 0 1px rgb(232 200 114 / 35%);
+}
+
+.tow-tag.tow-age-tag.tow-age-classical { background: rgb(142 196 229 / 20%); box-shadow: inset 0 0 0 1px rgb(142 196 229 / 40%); }
+.tow-tag.tow-age-tag.tow-age-medieval { background: rgb(170 150 210 / 22%); box-shadow: inset 0 0 0 1px rgb(170 150 210 / 45%); }
+.tow-tag.tow-age-tag.tow-age-gunpowder { background: rgb(232 130 90 / 22%); box-shadow: inset 0 0 0 1px rgb(232 130 90 / 45%); }
+
+svg.tow-icon.tow-age-tag-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* ------------------------------------------------------- diplomacy actions */
+.tow-panel button.tow-dip-action,
+.tow-modal button.tow-dip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 9px;
+}
+
+.tow-modal button.tow-dip-action svg.tow-action-icon,
+.tow-panel button.tow-dip-action svg.tow-action-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.tow-modal button.tow-dip-good:not(:disabled),
+.tow-panel button.tow-dip-good:not(:disabled) {
+  border-color: rgb(142 229 154 / 45%);
+}
+
+.tow-modal button.tow-dip-good:not(:disabled):hover,
+.tow-panel button.tow-dip-good:not(:disabled):hover {
+  background: rgb(95 209 107 / 28%);
+}
+
+.tow-modal button.tow-dip-danger:not(:disabled),
+.tow-panel button.tow-dip-danger:not(:disabled) {
+  color: #f2b3ab;
+  border-color: rgb(216 70 59 / 55%);
+}
+
+.tow-modal button.tow-dip-danger:not(:disabled):hover,
+.tow-panel button.tow-dip-danger:not(:disabled):hover,
+.tow-modal button.tow-dip-confirm {
+  color: #fff;
+  background: rgb(216 70 59 / 65%);
+}
+
+/* ------------------------------------------------------- hunger */
+.tow-resource.tow-hungry .tow-resource-stock {
+  color: #ff8a7a;
+  animation: tow-hunger 1.2s ease-in-out infinite;
+}
+
+@keyframes tow-hunger {
+  50% { opacity: 0.45; }
+}
+
+/* ------------------------------------------------------- score */
+.tow-modal.tow-modal-score {
+  width: min(860px, 96vw);
+}
+
+.tow-score th {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(241 236 224 / 70%);
+  border-bottom: 1px solid rgb(255 255 255 / 12%);
+  cursor: help;
+}
+
+.tow-score-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+svg.tow-icon.tow-score-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.tow-score td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 6%);
+  vertical-align: middle;
+}
+
+.tow-score th.tow-score-rank,
+.tow-score td.tow-score-rank {
+  width: 28px;
+  text-align: center;
+  color: rgb(241 236 224 / 60%);
+  cursor: default;
+}
+
+svg.tow-icon.tow-score-leader {
+  width: 18px;
+  height: 18px;
+  margin: 0 auto;
+}
+
+.tow-score th.tow-score-side,
+.tow-score td.tow-score-side {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tow-score-you {
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgb(232 185 74 / 85%);
+  color: #1a1408;
+  vertical-align: 1px;
+}
+
+.tow-score-cell {
+  min-width: 78px;
+}
+
+.tow-score-value {
+  display: block;
+  font-weight: 600;
+}
+
+.tow-score-bar {
+  display: block;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 8%);
+  overflow: hidden;
+}
+
+.tow-score-bar > span {
+  display: block;
+  height: 100%;
+  margin-left: auto;
+  background: rgb(142 196 229 / 75%);
+}
+
+.tow-score-bar.tow-score-bar-total > span {
+  background: linear-gradient(90deg, #c9962e, #e8c25c);
+}
+
+.tow-score td.tow-score-total .tow-score-value {
+  font-size: 15px;
+  color: #f2d78a;
+}
+
+.tow-score-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.tow-score-points {
+  display: block;
+  font-size: 10px;
+  color: rgb(241 236 224 / 55%);
+}
+
+.tow-score tr.tow-self td {
+  background: rgb(232 185 74 / 9%);
+}
+
+/* ------------------------------------------------------- upgrades (decisions 0050, 0051) */
+.tow-train-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tow-panel button.tow-upgrade-chip {
+  position: relative;
+  overflow: hidden;
+  width: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 5px;
+  color: rgb(241 236 224 / 55%);
+  background: rgb(255 255 255 / 5%);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+
+.tow-panel button.tow-upgrade-chip.is-ready {
+  color: #1a1408;
+  background: linear-gradient(180deg, #e8c25c 0%, #c9962e 100%);
+  border-color: #f2d78a;
+}
+
+.tow-panel button.tow-upgrade-chip.is-ready:hover {
+  background: linear-gradient(180deg, #f2d172 0%, #d6a43c 100%);
+}
+
+.tow-panel button.tow-upgrade-chip.is-working {
+  color: #f6dc95;
+  border-color: rgb(232 197 71 / 60%);
+}
+
+.tow-panel button.tow-upgrade-chip.is-top {
+  color: #b9f0bf;
+  border-color: rgb(95 209 107 / 40%);
+}
+
+.tow-upgrade-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgb(232 197 71 / 30%);
+  pointer-events: none;
+}
+
+.tow-panel button.tow-upgrade-chip > :not(.tow-upgrade-fill) {
+  position: relative;
+}
+
+svg.tow-action-icon.tow-upgrade-icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 6;
+}
+
+.tow-upgrade-now {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.tow-upgrade-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(241 236 224 / 60%);
+  margin-top: 4px;
+}
+
+.tow-upgrade-gains {
+  margin: 2px 0 6px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tow-upgrade-gains li {
+  padding: 1px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b9f0bf;
+  background: rgb(95 209 107 / 16%);
+  box-shadow: inset 0 0 0 1px rgb(95 209 107 / 35%);
+}
+
+.tow-dock-upgrades {
+  min-width: 170px;
+}
+
+.tow-upgrade-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.tow-upgrade-path svg.tow-action-icon {
+  width: 18px;
+  height: 18px;
+  color: #f2d78a;
+}
+
+.tow-upgrade-pips {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+
+.tow-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 14%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 25%);
+}
+
+.tow-pip.tow-pip-on {
+  background: #e8c25c;
+  box-shadow: 0 0 4px rgb(232 194 92 / 70%);
+}
+
+.tow-upgrade-choose {
+  max-width: 200px;
+}
+
+.tow-panel button.tow-tile.tow-path-tile {
+  width: 78px;
+  color: #e8edf2;
+}
+
+.tow-upgrade-working {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
 }

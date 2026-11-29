@@ -10,9 +10,17 @@ import { pricedResources, type Fact } from './build-facts.js';
 
 export const TIP_WIDTH = 288;
 
+/** Where a tooltip sits on screen: fixed, so a dock that scrolls never clips it. */
+export interface TipAt {
+  /** Viewport left edge, px. */
+  readonly x: number;
+  /** Distance from the viewport bottom to the tooltip's bottom edge, px. */
+  readonly bottom: number;
+}
+
 export interface DockTip<K> {
   readonly host: React.RefObject<HTMLDivElement | null>;
-  readonly tip: { readonly key: K; readonly x: number } | null;
+  readonly tip: ({ readonly key: K } & TipAt) | null;
   show(key: K, el: HTMLElement): void;
   hide(): void;
 }
@@ -20,7 +28,7 @@ export interface DockTip<K> {
 /** Tracks which tile is hovered or focused and where its tooltip should sit inside the dock. */
 export function useDockTip<K>(): DockTip<K> {
   const host = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ key: K; x: number } | null>(null);
+  const [tip, setTip] = useState<({ key: K } & TipAt) | null>(null);
   return {
     host,
     tip,
@@ -29,9 +37,11 @@ export function useDockTip<K>(): DockTip<K> {
       if (!h) return;
       const hostRect = h.getBoundingClientRect();
       const r = el.getBoundingClientRect();
-      const centre = r.left + r.width / 2 - hostRect.left;
-      const x = Math.max(0, Math.min(centre - TIP_WIDTH / 2, hostRect.width - TIP_WIDTH));
-      setTip({ key, x });
+      // Centred over the tile, kept inside the dock's width, just above the dock.
+      const dock = h.closest('.tow-dock')?.getBoundingClientRect() ?? hostRect;
+      const centre = r.left + r.width / 2;
+      const x = Math.max(dock.left, Math.min(centre - TIP_WIDTH / 2, dock.right - TIP_WIDTH));
+      setTip({ key, x, bottom: window.innerHeight - dock.top + 10 });
     },
     hide() {
       setTip(null);
@@ -55,9 +65,9 @@ export function factText(f: Fact): string {
   return t(f.key, params);
 }
 
-export function TipFrame({ x, children, testId }: { x: number; children: ReactNode; testId: string }) {
+export function TipFrame({ at, children, testId }: { at: TipAt; children: ReactNode; testId: string }) {
   return (
-    <div className="tow-tip" style={{ left: x, width: TIP_WIDTH }} role="tooltip" data-testid={testId}>
+    <div className="tow-tip" style={{ left: at.x, bottom: at.bottom, width: TIP_WIDTH }} role="tooltip" data-testid={testId}>
       {children}
     </div>
   );

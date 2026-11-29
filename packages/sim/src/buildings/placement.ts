@@ -1,6 +1,6 @@
 /**
  * Building placement rules. Returns a stable code instead of text; the UI
- * localizes it. City rules (economic radius, per-city and city limits) are
+ * localizes it. City rules (belonging to a city, per-city and city limits) are
  * checked here too, through cities.ts.
  */
 import { BUILDING_KINDS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, UNIT_KINDS } from '@truce-or-war/content';
@@ -22,7 +22,7 @@ export type PlacementCode =
   | 'place.notOwnTerritory'
   | 'place.noForest'
   | 'place.noMineSite'
-  | 'place.outsideEconomicRadius'
+  | 'place.noCity'
   | 'place.perCityLimit'
   | 'place.farmLimit'
   | 'place.cityLimit'

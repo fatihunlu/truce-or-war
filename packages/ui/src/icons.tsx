@@ -318,8 +318,97 @@ const ACTIONS: Record<string, ReactNode> = {
       <path d="M18 13l-7 7 7 7" />
     </>
   ),
+  // A sword with an arrowhead: march there, fighting on the way.
+  attackMove: (
+    <>
+      <path d="M9 39L31 17" />
+      <path d="M23 13h12v12" />
+      <path d="M10 28l10 10M8 40l4-4" />
+    </>
+  ),
+  // Two crossed swords.
+  attack: (
+    <>
+      <path d="M10 10l24 24M38 10L14 34" />
+      <path d="M28 38l10-10M10 28l10 10" />
+      <path d="M36 36l4 4M12 36l-4 4" />
+    </>
+  ),
+  // A compass rose.
+  explore: (
+    <>
+      <circle cx="24" cy="24" r="16" />
+      <path d="M24 12l5 12-5 12-5-12z" />
+    </>
+  ),
+  // A white flag on a pole.
+  peace: (
+    <>
+      <path d="M13 42V6" />
+      <path d="M13 9c5-3 9 2 14 0s7-2 9-1v14c-2-1-4-1-9 1s-9-3-14 0" />
+    </>
+  ),
+  // Two linked rings.
+  alliance: (
+    <>
+      <circle cx="18" cy="24" r="9" />
+      <circle cx="30" cy="24" r="9" />
+    </>
+  ),
+  // The rings pulled apart, with a crack.
+  breakAlliance: (
+    <>
+      <path d="M20 16a9 9 0 100 16" />
+      <path d="M28 16a9 9 0 110 16" />
+      <path d="M24 10v6M24 32v6M21 24h6" />
+    </>
+  ),
+  // Goods going both ways.
+  trade: (
+    <>
+      <path d="M8 17h28l-7-7" />
+      <path d="M40 31H12l7 7" />
+    </>
+  ),
+  cancelTrade: (
+    <>
+      <path d="M8 17h28l-7-7" />
+      <path d="M40 31H12l7 7" />
+      <path d="M10 40L38 8" />
+    </>
+  ),
+  accept: <path d="M10 25l9 9 19-19" />,
+  // Two chevrons up: a level up.
+  upgrade: (
+    <>
+      <path d="M13 24l11-11 11 11" />
+      <path d="M13 36l11-11 11 11" />
+    </>
+  ),
+  // A drawn bow with its arrow.
+  archery: (
+    <>
+      <path d="M15 7c15 6 15 28 0 34" />
+      <path d="M15 7v34" />
+      <path d="M9 24h29" />
+      <path d="M32 18l6 6-6 6" />
+    </>
+  ),
+  // A round shot with a burning fuse.
+  bombard: (
+    <>
+      <circle cx="21" cy="29" r="12" />
+      <path d="M29 20l5-6" />
+      <path d="M37 7l1 3M41 12l-3 1M36 12l-1 1" />
+    </>
+  ),
+  decline: <path d="M14 14l20 20M34 14L14 34" />,
 };
 
-export function ActionIcon({ id, className }: { id: 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag'; className?: string }) {
+export type ActionIconId =
+  | 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag' | 'attackMove' | 'attack' | 'explore' | 'peace' | 'alliance' | 'breakAlliance' | 'trade' | 'cancelTrade' | 'accept' | 'decline'
+  | 'upgrade' | 'archery' | 'bombard';
+
+export function ActionIcon({ id, className }: { id: ActionIconId; className?: string }) {
   return <Svg className={className ?? 'tow-icon tow-action-icon'}>{ACTIONS[id]}</Svg>;
 }

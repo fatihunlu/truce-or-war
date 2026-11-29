@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_FORMAT, DIFFICULTIES, MATCH_FORMATS, NATIONS, matchFormat, type DifficultyId, type MatchFormat } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { RANDOM_NATION, gameStore, hudActions, useGame } from './game-store.js';
-import { SavesList, SettingsSection } from './SavesPanel.js';
+import { SavesList, SettingsSection, matchTime, savedDate } from './SavesPanel.js';
 import { DifficultyIcon, FormatIcon, MenuGlyph } from './menu-icons.js';
 import { NationPicker } from './NationPicker.js';
 
@@ -100,6 +100,26 @@ function NewGame({ format }: { format: string }) {
   );
 }
 
+/** The match a reload or a trip to the menu left behind (decision 0043). */
+function ContinueCard() {
+  const resume = useGame((s) => s.resume);
+  if (!resume) return null;
+  const nation = NATIONS[resume.nation] ?? NATIONS[0]!;
+  const vars = { nation: t(nation.nameKey), time: matchTime(resume.tick), date: savedDate(resume.savedAt) };
+  return (
+    <section className="tow-menu-card tow-menu-guided tow-menu-continue" data-testid="menu-continue">
+      <MenuGlyph id="play" className="tow-icon tow-menu-guided-icon" />
+      <div className="tow-menu-guided-text">
+        <h2 className="tow-menu-h2">{t('menu.continueTitle')}</h2>
+        <p>{resume.tutorial ? t('menu.continueTutorial', vars) : t('menu.continueHint', vars)}</p>
+      </div>
+      <button type="button" className="tow-menu-start tow-menu-primary" data-testid="menu-continue-start" onClick={() => hudActions.continueGame?.()}>
+        {t('menu.continue')}
+      </button>
+    </section>
+  );
+}
+
 function FormatCard({ format, onChange }: { format: string; onChange: (id: string) => void }) {
   const current = MATCH_FORMATS.find((f) => f.id === format) ?? MATCH_FORMATS[0]!;
   return (
@@ -169,6 +189,7 @@ export function MainMenu() {
 
         <div className="tow-menu-grid">
           <div className="tow-menu-main">
+            <ContinueCard />
             <section className="tow-menu-card tow-menu-guided">
               <MenuGlyph id="compass" className="tow-icon tow-menu-guided-icon" />
               <div className="tow-menu-guided-text">

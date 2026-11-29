@@ -344,7 +344,7 @@ describe('alliance effects', () => {
     const w = withCity();
     w.sides.stock[resourceIndex('timber')] = 500 * MILLI;
     ally(w, 0, 1);
-    expect(checkPlacement(w, 0, buildingKindIndex('barracks'), 48, 40).code).toBe('place.outsideEconomicRadius');
+    expect(checkPlacement(w, 0, buildingKindIndex('barracks'), 48, 40).code).toBe('place.noCity');
   });
 });
 

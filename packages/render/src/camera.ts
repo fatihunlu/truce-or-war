@@ -9,6 +9,12 @@ const MIN_DIST = 18;
 const MAX_DIST = 230;
 const EDGE_PX = 14;
 
+export interface CameraState {
+  readonly x: number;
+  readonly z: number;
+  readonly dist: number;
+}
+
 export class CameraController {
   readonly camera = new PerspectiveCamera(40, 1, 0.5, 1200);
   private focusX: number;
@@ -71,6 +77,16 @@ export class CameraController {
     this.focusX = Math.min(this.mapW, Math.max(0, x));
     this.focusZ = Math.min(this.mapH, Math.max(0, z));
     this.apply();
+  }
+
+  /** Focus in tile units and distance, to put the view back after a reload. */
+  state(): CameraState {
+    return { x: this.focusX, z: this.focusZ, dist: this.dist };
+  }
+
+  setState(s: CameraState): void {
+    this.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, Number.isFinite(s.dist) ? s.dist : this.dist));
+    this.focusOn(Number.isFinite(s.x) ? s.x : this.focusX, Number.isFinite(s.z) ? s.z : this.focusZ);
   }
 
   dispose(): void {

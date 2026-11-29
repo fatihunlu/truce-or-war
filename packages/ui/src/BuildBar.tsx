@@ -8,13 +8,13 @@ import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 import { BuildingIcon } from './icons.js';
 import { BUILD_CATEGORIES, buildingFacts, descriptionKey, kindsInCategory } from './build-facts.js';
-import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, affordable, useDockTip } from './dock-tip.js';
+import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, affordable, useDockTip, type TipAt } from './dock-tip.js';
 
-function BuildTip({ option, stock, x }: { option: BuildOption; stock: readonly number[]; x: number }) {
+function BuildTip({ option, stock, at }: { option: BuildOption; stock: readonly number[]; at: TipAt }) {
   const k = BUILDING_KINDS[option.building]!;
   const ok = affordable(stock, option.price);
   return (
-    <TipFrame x={x} testId="build-tooltip">
+    <TipFrame at={at} testId="build-tooltip">
       <TipHead icon={<BuildingIcon id={k.id} className="tow-icon tow-tip-icon" />} name={t(k.nameKey)} kicker={t(`build.category.${k.category}`)} />
       <div className="tow-tip-desc">{t(descriptionKey(k))}</div>
       <TipCost price={option.price} stock={stock} />
@@ -80,7 +80,7 @@ export function BuildBar({ e }: { e: DigestMessage }) {
           );
         })}
       </div>
-      {dock.tip && options.has(dock.tip.key) && <BuildTip option={options.get(dock.tip.key)!} stock={e.stock} x={dock.tip.x} />}
+      {dock.tip && options.has(dock.tip.key) && <BuildTip option={options.get(dock.tip.key)!} stock={e.stock} at={dock.tip} />}
     </div>
   );
 }
