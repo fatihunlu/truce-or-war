@@ -126,10 +126,11 @@ export interface ResearchCommand {
   readonly tech: number;
 }
 
-/** Cancels the side's current research and refunds it. */
+/** Cancels the research at an own Library and refunds it (building 0: all of the side's research). */
 export interface CancelResearchCommand {
   readonly kind: 'cancelResearch';
   readonly units: readonly number[];
+  readonly building: number;
 }
 
 /** Starts advancing the side to the next age. */
@@ -147,6 +148,38 @@ export interface CancelAdvanceCommand {
 /** Starts upgrading an own Police Station to its next tier. */
 export interface UpgradePoliceCommand {
   readonly kind: 'upgradePolice';
+  readonly units: readonly number[];
+  readonly building: number;
+}
+
+/** Starts the side's next level of a unit kind at an own building that trains it (decision 0050). */
+export interface UpgradeUnitCommand {
+  readonly kind: 'upgradeUnit';
+  readonly units: readonly number[];
+  readonly building: number;
+  /** Unit kind (content UNIT_KINDS index). */
+  readonly unit: number;
+}
+
+/** Cancels the level of a unit kind in progress and refunds it. */
+export interface CancelUnitUpgradeCommand {
+  readonly kind: 'cancelUnitUpgrade';
+  readonly units: readonly number[];
+  readonly unit: number;
+}
+
+/** Starts the next level of an upgrade path on an own building (decision 0051); the first level picks the path for good. */
+export interface UpgradeBuildingCommand {
+  readonly kind: 'upgradeBuilding';
+  readonly units: readonly number[];
+  readonly building: number;
+  /** Path index among the building kind's paths (content BUILDING_UPGRADES). */
+  readonly path: number;
+}
+
+/** Cancels the building's level in progress and refunds it. */
+export interface CancelBuildingUpgradeCommand {
+  readonly kind: 'cancelBuildingUpgrade';
   readonly units: readonly number[];
   readonly building: number;
 }
@@ -219,7 +252,11 @@ export type Command =
   | ProposeCommand
   | RespondProposalCommand
   | BreakAllianceCommand
-  | CancelTradeCommand;
+  | CancelTradeCommand
+  | UpgradeUnitCommand
+  | CancelUnitUpgradeCommand
+  | UpgradeBuildingCommand
+  | CancelBuildingUpgradeCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -234,6 +271,9 @@ export interface ScheduledCommand {
  *   [handle, x, y, meta, extra]   handle 0 = empty slot or hidden by fog
  *   meta = owner | kind << 8 | flags << 16
  *   extra = hit points per mille | owner's age << 10 | attacking << 13 | police tier << 14 | police on duty << 16
+ *           | engaged << 17 | target distance in quarter tiles << 18 (6 bits) | remembered << 24
+ *           | upgrade path + 1 << 25 (3 bits) | upgrade level << 28 (3 bits)   (buildings with paths)
+ *   For units the age field holds the unit kind's upgrade level instead (their look).
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
@@ -277,6 +317,61 @@ export function extraAge(extra: number): number {
 /** True during the moment a unit or building strikes (attack animation; facing points at the target). */
 export function extraAttacking(extra: number): boolean {
   return (extra & EXTRA_ATTACK_BIT) !== 0;
+}
+
+const EXTRA_ENGAGED_BIT = 1 << 17;
+const EXTRA_DIST_SHIFT = 18;
+const EXTRA_DIST_MASK = 0x3f;
+const EXTRA_REMEMBERED_BIT = 1 << 24;
+
+/**
+ * Adds combat view data to an extra word: `engaged` while the unit or
+ * building holds a target in reach (facing points at it), and the distance to
+ * it in whole quarter tiles (up to 63, 15.75 tiles). Cosmetic only.
+ */
+export function withCombat(extra: number, engaged: boolean, quarterTiles: number): number {
+  if (!engaged) return extra;
+  const q = Math.min(EXTRA_DIST_MASK, Math.max(0, quarterTiles | 0));
+  return extra | EXTRA_ENGAGED_BIT | (q << EXTRA_DIST_SHIFT);
+}
+
+/** Holding a target in reach, between strikes too. */
+export function extraEngaged(extra: number): boolean {
+  return (extra & EXTRA_ENGAGED_BIT) !== 0;
+}
+
+/** Distance to the target in tiles while engaged (0 otherwise). */
+export function extraTargetDistance(extra: number): number {
+  return ((extra >>> EXTRA_DIST_SHIFT) & EXTRA_DIST_MASK) / 4;
+}
+
+/**
+ * A building out of sight, drawn as the player last saw it (fog memory,
+ * decision 0047): no strike or combat state, and it cannot be picked.
+ */
+export function rememberedExtra(extra: number): number {
+  return (extra & ~(EXTRA_ATTACK_BIT | EXTRA_ENGAGED_BIT | (EXTRA_DIST_MASK << EXTRA_DIST_SHIFT))) | EXTRA_REMEMBERED_BIT;
+}
+
+export function extraRemembered(extra: number): boolean {
+  return (extra & EXTRA_REMEMBERED_BIT) !== 0;
+}
+
+const EXTRA_PATH_SHIFT = 25;
+const EXTRA_LEVEL_SHIFT = 28;
+
+/** Adds a building's upgrade path (index, -1 for none) and level (decision 0051), for its look. */
+export function withUpgrade(extra: number, path: number, level: number): number {
+  return extra | (((path + 1) & 7) << EXTRA_PATH_SHIFT) | ((level & 7) << EXTRA_LEVEL_SHIFT);
+}
+
+/** A building's upgrade path index, -1 before its first level. */
+export function extraPath(extra: number): number {
+  return ((extra >>> EXTRA_PATH_SHIFT) & 7) - 1;
+}
+
+export function extraLevel(extra: number): number {
+  return (extra >>> EXTRA_LEVEL_SHIFT) & 7;
 }
 export const META_OWNER_MASK = 0xff;
 export const META_KIND_SHIFT = 8;
@@ -389,7 +484,23 @@ export interface LoadFailedMessage {
   readonly code: string;
 }
 
-export type WorkerToMain = InitMessage | SnapshotMessage | FogMessage | ReplayMessage | TerritoryMessage | DigestMessage | PlacementMessage | SaveDataMessage | LoadFailedMessage;
+/** The Worker stored a resume save of this match (see StartMessage.resumeId). */
+export interface ResumeSavedMessage {
+  readonly type: 'resumeSaved';
+  readonly tick: number;
+}
+
+export type WorkerToMain =
+  | InitMessage
+  | SnapshotMessage
+  | FogMessage
+  | ReplayMessage
+  | TerritoryMessage
+  | DigestMessage
+  | PlacementMessage
+  | SaveDataMessage
+  | LoadFailedMessage
+  | ResumeSavedMessage;
 
 /* ------------------------------- main -> Worker ------------------------------ */
 
@@ -407,7 +518,7 @@ export interface StartMessage {
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
-  readonly scenario?: 'unrest' | 'tutorial';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch';
   /** The opponents' difficulty; omitted = Normal. */
   readonly difficulty?: 'easy' | 'normal' | 'hard';
   /** Save automatically every two minutes (off while benchmarking). */
@@ -418,6 +529,8 @@ export interface StartMessage {
   readonly teams?: readonly number[];
   /** Nation per side by side index (see MatchSetup.nations); omitted = the opponents' nations come from the seed. */
   readonly nations?: readonly number[];
+  /** Keep a resume save of this match under this id, so a page reload continues it (omitted for tests and benchmarks). */
+  readonly resumeId?: string;
 }
 
 export interface CommandMessage {
@@ -442,6 +555,28 @@ export interface LoadMessage {
   readonly type: 'load';
   readonly save: SaveGame;
   readonly revealMap: boolean;
+  /** As StartMessage.resumeId. */
+  readonly resumeId?: string;
+  /** The view stored with the resume save, kept until the main thread sends a newer one. */
+  readonly view?: ResumeView;
+}
+
+/**
+ * Presentation state stored beside a resume save: not simulation state, only
+ * what puts the player back where they were looking.
+ */
+export interface ResumeView {
+  /** Camera focus in tile units and distance in world units. */
+  readonly camera: { readonly x: number; readonly z: number; readonly dist: number };
+  /** Step of the guided match, or -1 when its panel is not shown. */
+  readonly tutorialStep: number;
+}
+
+/** The latest view for the resume save; with `flush` the Worker stores a resume save now (the page is being hidden or closed). */
+export interface ResumeViewMessage {
+  readonly type: 'resumeView';
+  readonly view: ResumeView;
+  readonly flush: boolean;
 }
 
 export interface RequestSaveMessage {
@@ -452,6 +587,7 @@ export type MainToWorker =
   | StartMessage
   | LoadMessage
   | RequestSaveMessage
+  | ResumeViewMessage
   | CommandMessage
   | ReturnBufferMessage
   | PauseMessage
@@ -472,7 +608,7 @@ export interface MatchSetup {
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
-  readonly scenario?: 'unrest' | 'tutorial';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch';
   /** Difficulty per side, by side index; missing sides are Normal. */
   readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
   /** Team id per side: teammates start allied and stay so. Missing = every side for itself. */
@@ -538,6 +674,17 @@ export interface SaveGame {
   readonly ai: readonly AiSave[];
   /** The replay log so far. */
   readonly replay: { readonly commands: readonly ReplayCommand[]; readonly checkpoints: readonly ReplayCheckpoint[] };
+  /** What the human player last saw under fog (decision 0047); not simulation state. */
+  readonly sight?: SightMemory;
+}
+
+/** The player's fog memory: last owner seen per tile, remembered buildings, and the fog it was taken under. */
+export interface SightMemory {
+  /** Per tile: 254 never seen, 255 nobody, else the side last seen owning it. */
+  readonly owners: Uint8Array;
+  /** Remembered buildings, 6 ints each: snapshot slot, then the render record (handle, x, y, meta, extra). */
+  readonly buildings: Int32Array;
+  readonly fog: Uint8Array;
 }
 
 export interface RequestReplayMessage {
@@ -559,9 +706,66 @@ export interface TerritoryMessage {
   readonly owners: Uint8Array;
 }
 
+/** A unit kind's upgrade levels for the side (decision 0050). */
+export interface UnitUpgradeInfo {
+  readonly level: number;
+  readonly levels: number;
+  /** Totals now, with levels and research. */
+  readonly hp: number;
+  readonly attack: number;
+  readonly armor: number;
+  /** The next level: what it adds, its price, time and the age it needs, and 'ok' or an upgrade.* code; null at the top. */
+  readonly next: {
+    readonly level: number;
+    readonly hp: number;
+    readonly attack: number;
+    readonly armor: number;
+    readonly price: readonly number[];
+    readonly ticks: number;
+    readonly age: number;
+    readonly code: string;
+  } | null;
+  /** A level is being worked out (here or at another building), 0..1000. */
+  readonly upgrading: boolean;
+  readonly here: boolean;
+  readonly progressMilli: number;
+}
+
+/** One level of a building's upgrade path, as offered. */
+export interface BuildingLevelInfo {
+  readonly level: number;
+  readonly age: number;
+  readonly damage: number;
+  readonly rangeTiles: number;
+  readonly attackTicks: number;
+  readonly hp: number;
+  readonly splashTenths: number;
+  readonly splashMilli: number;
+  readonly price: readonly number[];
+  readonly ticks: number;
+}
+
+/** A building's upgrade paths (decision 0051). */
+export interface BuildingUpgradeInfo {
+  /** Path taken (index), or -1 before the first level. */
+  readonly path: number;
+  readonly level: number;
+  /** Each path the building can still take (all before the first level, then only its own), with its next level and 'ok' or a code. */
+  readonly options: readonly { readonly path: number; readonly levels: number; readonly next: BuildingLevelInfo | null; readonly code: string }[];
+  readonly upgrading: boolean;
+  readonly progressMilli: number;
+  /** The attack now. */
+  readonly damage: number;
+  readonly attackTicks: number;
+  readonly rangeTiles: number;
+  readonly splashTenths: number;
+}
+
 export interface TrainOption {
   /** Unit kind index. */
   readonly unit: number;
+  /** The kind's upgrade levels (military kinds), or null. */
+  readonly upgrade: UnitUpgradeInfo | null;
   /** Current terraced price, whole units per resource (content RESOURCES order). */
   readonly price: readonly number[];
   /** 'ok' or a train.* code. */
@@ -625,10 +829,12 @@ export interface CityBuildingRow {
   readonly slots: number;
 }
 
-/** Workers and work places for one resource over the side's finished buildings. */
+/** Workers for one resource, and the work places the side's finished cities allow (see `perCity`). */
 export interface JobCount {
   readonly workers: number;
   readonly slots: number;
+  /** The places come from per-city limits (Farms, Academy), built or not; otherwise they are the places built (camps, mines). */
+  readonly perCity: boolean;
 }
 
 /** Workers at one of the side's finished buildings that employs them (for the hover highlight). */
@@ -666,6 +872,8 @@ export interface BuildingInfo {
   readonly city: CityStatus | null;
   /** Police Station only. */
   readonly police: PoliceInfo | null;
+  /** Own finished buildings with upgrade paths (towers). */
+  readonly upgrades: BuildingUpgradeInfo | null;
   /** Whether this (own, training) building takes a rally point. */
   readonly rallyable: boolean;
   /** Its rally point and the building's centre, Q16.16 tiles; null when none is set. */
@@ -682,12 +890,22 @@ export interface RallyInfo {
 }
 
 /** Research and age status for the tech tree. */
-export interface ResearchInfo {
-  /** Tech in progress (content TECHS index) or -1. */
-  readonly current: number;
+/** One tech in progress at one Library. */
+export interface ActiveResearchInfo {
+  /** Content TECHS index. */
+  readonly tech: number;
   readonly progressMilli: number;
-  /** A finished own Library to research at (0 = none). */
+  /** The Library researching it. */
   readonly library: number;
+}
+
+export interface ResearchInfo {
+  /** Techs in progress, one per busy Library (decision 0044). */
+  readonly active: readonly ActiveResearchInfo[];
+  /** A finished own Library with nothing to research, for the next tech (0 = none). */
+  readonly library: number;
+  /** The side's finished Libraries: how many techs it can research at once. */
+  readonly libraries: number;
   /** Per tech: 'ok' or a research.* code. */
   readonly status: readonly string[];
 }
@@ -805,6 +1023,8 @@ export interface DigestMessage {
   readonly smartCitizens: boolean;
   readonly cities: number;
   readonly cityLimit: number;
+  /** Starving (short of Food and Food income): seconds before the cities lose calm, 0 once they do; -1 when fed. */
+  readonly hungerSeconds: number;
   /** Own buildings per kind (content BUILDING_KINDS order): placed includes unfinished ones. */
   readonly placed: readonly number[];
   readonly built: readonly number[];

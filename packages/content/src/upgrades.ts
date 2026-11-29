@@ -1,0 +1,112 @@
+/**
+ * Upgrades bought with resources and time. Our own values.
+ *
+ * Soldiers (decision 0050): each trainable military unit kind has one level
+ * per age from the age it is first trained in. Level n needs the side to have
+ * reached the unit's age plus n - 1, takes a while at a building that trains
+ * the unit, and raises every unit of that kind, existing ones included. This
+ * replaces the free bonus each age used to give.
+ *
+ * Buildings (decision 0051): a building kind may offer upgrade paths. A
+ * building picks one path with its first level and keeps to it; one level
+ * per age (level n needs age n - 1). Paths are data, so new kinds of tower
+ * only add entries here.
+ */
+import type { Cost } from './economy.js';
+import { AGES } from './research.js';
+import { UNIT_KINDS, type TargetClass } from './units.js';
+
+/** What one level of a unit kind adds (to the kind's base values). */
+export interface UnitUpgradeLevel {
+  readonly hp: number;
+  readonly attack: number;
+  /** Taken off every hit the unit receives (a hit always does at least 1). */
+  readonly armor: number;
+  readonly cost: Cost;
+  readonly ticks: number;
+}
+
+const ageIndex = (id: string): number => AGES.findIndex((a) => a.id === id);
+const roundTo = (v: number, step: number): number => Math.max(step, Math.round(v / step) * step);
+
+/**
+ * Levels for one unit kind, from its base values: about 15% more hit points
+ * and 12% more attack each, one armor, at a price of a few units' worth plus
+ * Wealth, and longer for later levels.
+ */
+function unitLevels(kind: (typeof UNIT_KINDS)[number]): UnitUpgradeLevel[] {
+  const count = AGES.length - ageIndex(kind.age);
+  return Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const cost: Record<string, number> = {};
+    for (const [r, v] of Object.entries(kind.cost)) cost[r] = roundTo((v ?? 0) * (3 + 2 * n), 10);
+    cost['wealth'] = (cost['wealth'] ?? 0) + 40 * n;
+    return { hp: roundTo(kind.hp * 0.15, 5), attack: Math.max(1, Math.round(kind.attack * 0.12)), armor: 1, cost, ticks: 500 + 200 * n };
+  });
+}
+
+/** Levels per unit kind id, for every military kind a building trains. */
+export const UNIT_UPGRADES: Readonly<Record<string, readonly UnitUpgradeLevel[]>> = Object.fromEntries(
+  UNIT_KINDS.filter((k) => k.role === 'military' && k.id !== 'rebel').map((k) => [k.id, unitLevels(k)]),
+);
+
+/** What one level of a building path adds to the building's attack and hit points. */
+export interface BuildingUpgradeLevel {
+  readonly cost: Cost;
+  readonly ticks: number;
+  /** Added to damage per hit. */
+  readonly damage: number;
+  /** Added to reach, in tiles. */
+  readonly rangeTiles: number;
+  /** Added to the ticks between hits (negative = faster). */
+  readonly attackTicks: number;
+  /** Added to hit points. */
+  readonly hp: number;
+  /** Hits also strike enemy units within this radius of the target (tenths of a tile; the largest level counts). */
+  readonly splashTenths: number;
+  /** ... for this share of the damage, per mille (the largest level counts). */
+  readonly splashMilli: number;
+  /** Replaces the building's damage multiplier against these classes (the last level that sets one counts). */
+  readonly bonus?: Partial<Record<TargetClass, number>>;
+}
+
+export interface BuildingUpgradePath {
+  readonly id: string;
+  readonly nameKey: string;
+  readonly descKey: string;
+  readonly levels: readonly BuildingUpgradeLevel[];
+}
+
+const ARCHERY: BuildingUpgradePath = {
+  id: 'archery',
+  nameKey: 'upgrade.path.archery.name',
+  descKey: 'upgrade.path.archery.desc',
+  levels: [
+    { cost: { timber: 120, wealth: 60 }, ticks: 600, damage: 3, rangeTiles: 1, attackTicks: -3, hp: 150, splashTenths: 0, splashMilli: 0 },
+    { cost: { timber: 180, metal: 60, wealth: 90 }, ticks: 800, damage: 3, rangeTiles: 1, attackTicks: -3, hp: 200, splashTenths: 0, splashMilli: 0 },
+    { cost: { timber: 240, metal: 100, wealth: 140 }, ticks: 1000, damage: 4, rangeTiles: 0, attackTicks: -3, hp: 250, splashTenths: 0, splashMilli: 0 },
+    { cost: { timber: 300, metal: 150, wealth: 200 }, ticks: 1200, damage: 5, rangeTiles: 1, attackTicks: -3, hp: 300, splashTenths: 0, splashMilli: 0 },
+  ],
+};
+
+const BOMBARD: BuildingUpgradePath = {
+  id: 'bombard',
+  nameKey: 'upgrade.path.bombard.name',
+  descKey: 'upgrade.path.bombard.desc',
+  levels: [
+    { cost: { timber: 80, metal: 120, wealth: 60 }, ticks: 600, damage: 10, rangeTiles: 0, attackTicks: 18, hp: 150, splashTenths: 12, splashMilli: 500, bonus: { building: 800 } },
+    { cost: { timber: 100, metal: 180, wealth: 90 }, ticks: 800, damage: 6, rangeTiles: 0, attackTicks: 0, hp: 200, splashTenths: 15, splashMilli: 550 },
+    { cost: { timber: 140, metal: 240, wealth: 140 }, ticks: 1000, damage: 8, rangeTiles: 0, attackTicks: 0, hp: 250, splashTenths: 18, splashMilli: 600, bonus: { building: 1200 } },
+    { cost: { timber: 180, metal: 300, wealth: 200 }, ticks: 1200, damage: 10, rangeTiles: 1, attackTicks: 0, hp: 300, splashTenths: 20, splashMilli: 650 },
+  ],
+};
+
+/** Upgrade paths per building kind id. A building takes one path only. */
+export const BUILDING_UPGRADES: Readonly<Record<string, readonly BuildingUpgradePath[]>> = {
+  tower: [ARCHERY, BOMBARD],
+};
+
+/** The age index a level needs: a unit's own age plus the level less one (`baseAge` 0 for buildings). */
+export function upgradeAge(baseAge: number, level: number): number {
+  return baseAge + level - 1;
+}

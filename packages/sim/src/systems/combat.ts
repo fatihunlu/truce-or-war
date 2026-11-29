@@ -22,7 +22,8 @@ import { tileOfFx } from '../nav/grid.js';
 import { NAV_DIRECT, NAV_FLOW, NAV_PATH, orderMove, releaseNav } from '../nav/orders.js';
 import { distanceToFootprint, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
-import { unitAttack } from '../units/stats.js';
+import { unitArmor, unitAttack } from '../units/stats.js';
+import { buildingAttack, type EffectiveAttack } from './upgrades.js';
 import { despawn, type World } from '../world.js';
 import { isExplored, isVisible } from './fog.js';
 import { isSheltered } from './tasks.js';
@@ -308,9 +309,11 @@ function priceOf(cost: Cost): number {
  * fell; the killer is credited with its price (score).
  */
 export function dealDamage(w: World, killer: number, attack: number, bonus: Partial<Record<TargetClass, number>>, t: number): boolean {
-  const dmg = floorDiv(attack * bonusAgainst(bonus, targetClass(w, t)), 1000);
-  if (dmg <= 0) return false;
   const c = w.cols;
+  let dmg = floorDiv(attack * bonusAgainst(bonus, targetClass(w, t)), 1000);
+  if (dmg <= 0) return false;
+  // Armor from upgrades (decision 0050) takes some off; a hit always does at least 1.
+  if ((c.mask[t]! & C_UNIT) !== 0) dmg = Math.max(1, dmg - unitArmor(w, c.owner[t]!, c.kind[t]!));
   c.hp[t] = c.hp[t]! - dmg;
   if (c.hp[t]! > 0) return false;
   if (killer >= 0 && killer < w.playerCount) {
@@ -459,9 +462,37 @@ function unitCombat(w: World, g: Grid, s: number): void {
   }
 }
 
+/** A bombard's blast (decision 0051): enemy units around the target take a share of the damage. */
+function splash(w: World, g: Grid, owner: number, damage: number, atk: EffectiveAttack, t: number): void {
+  if (atk.splashTenths <= 0 || atk.splashMilli <= 0) return;
+  const c = w.cols;
+  const x = c.posX[t]!;
+  const y = c.posY[t]!;
+  const radius = floorDiv(atk.splashTenths * FX_ONE, 10);
+  const r2 = radius * radius;
+  const cell = COMBAT.gridCellTiles;
+  const reach = Math.floor(radius / FX_ONE / cell) + 1;
+  const cx = Math.floor(tileOfFx(x) / cell);
+  const cy = Math.floor(tileOfFx(y) / cell);
+  const share = floorDiv(damage * atk.splashMilli, 1000);
+  if (share <= 0) return;
+  const hit: number[] = [];
+  for (let gy = Math.max(0, cy - reach); gy <= Math.min(g.cellsH - 1, cy + reach); gy++) {
+    for (let gx = Math.max(0, cx - reach); gx <= Math.min(g.cellsW - 1, cx + reach); gx++) {
+      for (let s = g.head[gy * g.cellsW + gx]!; s !== -1; s = g.next[s]!) {
+        if (s === t || w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0 || isSheltered(w, s) || !atWar(w.sides, owner, c.owner[s]!)) continue;
+        if (dist2(x, y, c.posX[s]!, c.posY[s]!) <= r2) hit.push(s);
+      }
+    }
+  }
+  // Ascending slots, so the order never depends on the grid's layout.
+  hit.sort((a, b) => a - b);
+  for (const s of hit) dealDamage(w, owner, share, atk.bonus, s);
+}
+
 function buildingCombat(w: World, g: Grid, s: number): void {
   const c = w.cols;
-  const atk = BUILDING_KINDS[c.kind[s]!]?.attack;
+  const atk = buildingAttack(w, s);
   if (!atk || (c.mask[s]! & C_COMPLETE) === 0 || c.hp[s]! <= 0) return;
   if (c.cooldown[s]! > 0) c.cooldown[s] = c.cooldown[s]! - 1;
   const owner = c.owner[s]!;
@@ -484,6 +515,8 @@ function buildingCombat(w: World, g: Grid, s: number): void {
   }
   if (c.cooldown[s] === 0) {
     c.cooldown[s] = atk.attackTicks;
+    // The blast lands around the target before the hit, which may remove it.
+    splash(w, g, owner, atk.damage, atk, t);
     if (dealDamage(w, owner, atk.damage, atk.bonus, t)) c.target[s] = 0;
   }
 }

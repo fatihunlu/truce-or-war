@@ -30,8 +30,8 @@
   },
   "unit": {
     "officer": {
-      "name": "Police Officer",
-      "desc": "Keeps the peace in its city and patrols its streets."
+      "name": "City Guard",
+      "desc": "Keeps the peace in its city: stands watch at its posts and walks its streets."
     },
     "rebel": {
       "name": "Rebel",
@@ -116,7 +116,8 @@
     "build": "Right-click: help build",
     "repair": "Right-click: repair",
     "full": "Every place is taken",
-    "workers": "{{count}}/{{max}} workers"
+    "workers": "{{count}}/{{max}} workers",
+    "attack": "Right-click: attack"
   },
   "resource": {
     "food": {
@@ -145,7 +146,7 @@
     },
     "farm": {
       "name": "Farm",
-      "desc": "Grows Food on two tiles beside your city. Up to two farmers work its furrows."
+      "desc": "Grows Food on two tiles beside your city. One farmer works its furrows."
     },
     "woodcutter_camp": {
       "name": "Woodcutter Camp",
@@ -156,7 +157,7 @@
       "desc": "Digs Metal out of a rock face. It must stand on a mine site."
     },
     "university": {
-      "name": "University",
+      "name": "Academy",
       "desc": "Scholars inside produce Knowledge for research. One per city."
     },
     "market": {
@@ -165,19 +166,19 @@
     },
     "fort": {
       "name": "Fort",
-      "desc": "A strong point that claims land, shoots at enemies and anchors a frontier. It can stand outside your cities."
+      "desc": "A strong point that claims land, shoots at enemies and trains every soldier of the Barracks and the Stable at the frontier. It can stand outside your cities."
     },
     "library": {
       "name": "Library",
-      "desc": "Opens the tech tree, where you choose what to research. One per city."
+      "desc": "Opens the tech tree, where you choose what to research. Each Library researches one tech at a time, so more cities research more at once. One per city."
     },
     "culture_center": {
       "name": "Culture Center",
       "desc": "Artists inside raise Culture, which keeps your cities calm. One per city."
     },
     "police_station": {
-      "name": "Police Station",
-      "desc": "Officers patrol the city and hold its stability up. It can be upgraded in tiers. One per city."
+      "name": "Guardhouse",
+      "desc": "Home of the city watch: its guards keep watch around the city and hold its stability up. It can be upgraded in tiers. One per city."
     },
     "barracks": {
       "name": "Barracks",
@@ -197,9 +198,7 @@
     "resume": "Resume",
     "paused": "Paused",
     "pauseKey": "Pause or resume (Space)",
-    "workersInsideHint": "Workers go inside this building. Each square is one place.",
-    "selectWorkers": "Select workers",
-    "selectWorkersHint": "Selects the workers inside, so you can send them elsewhere",
+    "workersInsideHint": "Workers go inside this building. Each square is one place: select citizens and right-click the building to send them in.",
     "rate": "{{value}}/min",
     "atLimit": "At commerce limit ({{limit}}/min)",
     "population": "Population",
@@ -223,6 +222,7 @@
     "workersResource": "{{count}} / {{max}} {{resource}}",
     "jobs": "{{count}}/{{max}} workers",
     "jobsHint": "Citizens working on {{resource}}, out of the places in your finished buildings",
+    "jobsHintCities": "Citizens working on {{resource}}, out of the places your finished cities allow. Build more to fill them, or found a city for more.",
     "rallyHint": "Right-click the map to set where new units go. Right-click a farm, camp or mine to send new citizens to work there; right-click this building to remove the flag.",
     "rallySet": "Rally point set",
     "rallyWork": "New citizens go to work",
@@ -261,7 +261,10 @@
     "production": "In production",
     "productionHint": "Everything your buildings are training right now.",
     "productionItem": "{{count}} × {{name}} in production at {{buildings}} building(s)",
-    "productionCount": "×{{count}}"
+    "productionCount": "×{{count}}",
+    "sideAge": "In the {{age}}",
+    "hunger": "Food is running out: your cities lose calm in {{seconds}} s unless Food comes in. Build or staff farms, or train fewer citizens.",
+    "starving": "Your people are starving: every city loses calm until Food comes in."
   },
   "place": {
     "ok": "Can build here",
@@ -271,13 +274,13 @@
     "notOwnTerritory": "Must be inside your borders",
     "noForest": "Needs forest nearby",
     "noMineSite": "Must cover a mine site",
-    "outsideEconomicRadius": "Too far from a city",
     "perCityLimit": "Only one per city",
     "farmLimit": "This city has the maximum number of farms",
     "cityLimit": "City limit reached",
     "tooCloseToCity": "Too close to another city",
     "unreachable": "Your citizens cannot walk there",
-    "cannotAfford": "Not enough resources"
+    "cannotAfford": "Not enough resources",
+    "noCity": "Not inside your borders: it must belong to one of your cities"
   },
   "train": {
     "ok": "Ready",
@@ -289,16 +292,20 @@
   },
   "age": {
     "ancient": {
-      "name": "Ancient Age"
+      "name": "Ancient Age",
+      "short": "Ancient"
     },
     "classical": {
-      "name": "Classical Age"
+      "name": "Classical Age",
+      "short": "Classical"
     },
     "medieval": {
-      "name": "Medieval Age"
+      "name": "Medieval Age",
+      "short": "Medieval"
     },
     "gunpowder": {
-      "name": "Gunpowder Age"
+      "name": "Gunpowder Age",
+      "short": "Gunpowder"
     },
     "ok": "Ready to advance",
     "final": "Final age reached",
@@ -326,7 +333,10 @@
     },
     "ok": "Ready",
     "notLibrary": "Needs a Library",
-    "busy": "Already researching",
+    "busy": "Every Library is researching. Each city's Library researches one tech at a time.",
+    "underway": "Being researched",
+    "slots": "{{busy}} of {{total}} Libraries researching",
+    "slotsHint": "Each Library researches one tech at a time. A city holds one Library, so found more cities to research more at once.",
     "done": "Researched",
     "age": "Needs a later age",
     "requires": "Needs earlier research",
@@ -503,15 +513,19 @@
     "stability": "Every city has a stability value: see the bars in the highlighted list. Calm cities work normally. Unrest slows them down, and in Revolt rebels appear. Conquest, hunger and war lower it.",
     "culture": "Culture calms a city. Select citizens and build a Culture Center.",
     "artists": "Culture comes only from artists: the citizens who work inside the Culture Center. When it is finished, its builders go in and start working. You can click it to see who is inside.",
-    "police": "A Police Station raises stability and gives the city officers. Select citizens and build one, then wait for it to finish.",
-    "policeDuty": "You never command officers. They patrol in peace, and fight on their own when rebels or enemies come. Click the station to upgrade it: each tier adds officers, stability and visible defences.",
+    "police": "A Guardhouse raises stability and gives the city its watch. Select citizens and build one, then wait for it to finish.",
+    "policeDuty": "You never command the guards. In peace they keep watch at posts around the city, and they fight on their own when rebels or enemies come. Click the Guardhouse to upgrade it: each tier adds guards, stability and visible defences.",
     "diplomacy": "Other nations start Neutral, and nobody can attack without declaring war. Open Diplomacy and propose trade to a neighbour. A pact pays both of you Wealth, and builds the trust an alliance needs.",
     "finish": "You know the basics. In a normal match opponents may choose war from minute 10, so train soldiers at a Barracks too. Win by holding an enemy capital, holding 40% of the land, or having the top score at 30 minutes."
   },
   "menu": {
     "firstTime": "First time here?",
-    "firstTimeHint": "A short guided match teaches economy, research, culture, police and diplomacy.",
+    "firstTimeHint": "A short guided match teaches economy, research, culture, the city watch and diplomacy.",
     "tutorial": "Start guided match",
+    "continueTitle": "Continue your match",
+    "continueHint": "{{nation}} at {{time}}, saved {{date}}.",
+    "continueTutorial": "Guided match as {{nation}} at {{time}}, saved {{date}}.",
+    "continue": "Continue",
     "tagline": "Build a nation. Keep its cities calm. Decide who to trust.",
     "newGame": "New game",
     "nation": "Nation",
@@ -648,12 +662,13 @@
   },
   "cmd": {
     "attackMove": "Attack-move",
-    "attackMoveHint": "Then click the ground: move there, fighting enemies on the way (or Ctrl + right click)",
+    "attackMoveHint": "Attack-move: then click the ground to march there, fighting every enemy on the way (or Ctrl + right click)",
     "stop": "Stop",
     "stopHint": "Stop all orders (H)",
     "explore": "Explore",
     "exploreHint": "Scouts explore unexplored land on their own (X)",
-    "queueHint": "Shift + right click: add a waypoint"
+    "queueHint": "Shift + right click adds a waypoint",
+    "title": "Orders"
   },
   "score": {
     "side": "Side",
@@ -663,7 +678,16 @@
     "military": "Military",
     "age": "Age",
     "total": "Total",
-    "limitHint": "At {{limit}} the highest score wins."
+    "limitHint": "At {{limit}} the highest score wins.",
+    "you": "You",
+    "points": "{{value}} pts",
+    "economyHint": "Economy: 1 point per {{per}} resources gathered (Culture not included)",
+    "cultureHint": "Culture: 1 point per {{per}} Culture gathered",
+    "territoryHint": "Territory: 1 point per {{per}} tiles of land held now",
+    "militaryHint": "Military: 1 point per {{per}} of enemy units and buildings destroyed, by their price",
+    "ageHint": "Age: the age reached; {{points}} points for each age after the first",
+    "totalHint": "Total of all parts. When time runs out, the highest total wins.",
+    "rank": "#"
   },
   "end": {
     "victory": "Victory",
@@ -699,7 +723,7 @@
       "base": "Base",
       "culture": "Artists",
       "research": "Research",
-      "police": "Police",
+      "police": "City watch",
       "conquest": "Recent conquest",
       "starvation": "Starvation",
       "enemies": "Enemy soldiers nearby",
@@ -708,16 +732,16 @@
     }
   },
   "police": {
-    "title": "Police",
+    "title": "City Watch",
     "tier": "Tier",
     "tierValue": "{{tier}} of {{max}}",
-    "officers": "Officers",
+    "officers": "Guards",
     "officersLost": "{{count}} ({{lost}} returning)",
-    "onDuty": "Officers are on duty. They act on their own.",
-    "patrolling": "Officers patrol the city. They respond to revolts and attacks on their own.",
+    "onDuty": "The watch is called out. The guards act on their own.",
+    "patrolling": "The guards keep watch around the city. They answer revolts and attacks on their own.",
     "upgrade": "Upgrade to tier {{tier}}",
     "upgrading": "Upgrading: {{percent}}",
-    "notStation": "Not a Police Station",
+    "notStation": "Not a Guardhouse",
     "maxTier": "Top tier reached",
     "busy": "Already upgrading",
     "cannotAfford": "Not enough resources"
@@ -735,7 +759,7 @@
     "tradeEnded": "The trade pact with {{side}} has ended.",
     "answer": "{{side}} on your {{offer}} offer: {{reason}}.",
     "cityIndependent": "A city broke away after an unresolved revolt.",
-    "policeOnDuty": "Police officers are on duty in a city.",
+    "policeOnDuty": "The city watch is called out in a city.",
     "war": "{{side}} is now at war with you.",
     "ageSelf": "You entered the {{age}}.",
     "ageOther": "{{side}} entered the {{age}}.",
@@ -745,7 +769,8 @@
     "capitalLost": "Your capital has fallen to an enemy.",
     "attackBuilding": "Your buildings are under attack!",
     "attackUnits": "Your units are under attack!",
-    "goTo": "Go there (Backspace: the latest alert)"
+    "goTo": "Go there (Backspace: the latest alert)",
+    "hunger": "Food is running out. Your cities lose calm in {{seconds}} s unless Food comes in."
   },
   "build": {
     "category": {
@@ -769,7 +794,7 @@
       "attack": "{{damage}} damage every {{seconds}} s, range {{range}} tiles",
       "forest": "Needs {{trees}} forest tiles within {{radius}} tiles",
       "mineSite": "Must cover a mine site",
-      "inCity": "Inside a city’s economic radius",
+      "inCity": "Inside your borders, counted to the nearest city",
       "anywhere": "Can stand outside your cities",
       "onePerCity": "One per city",
       "perCity": "Up to {{count}} per city"
@@ -780,7 +805,7 @@
     "citizen": "Civilian",
     "scout": "Scout",
     "military": "Soldier",
-    "police": "Police"
+    "police": "City watch"
   },
   "target": {
     "infantry": "infantry",
@@ -805,6 +830,52 @@
     "teams2v2": {
       "name": "2 v 2",
       "desc": "You and an allied side against two allies. Teams stay allied for the whole match."
+    }
+  },
+  "upgrade": {
+    "title": "Upgrades",
+    "kicker": "Upgrade",
+    "chip": "Lv {{level}}/{{levels}}",
+    "chipMax": "Lv {{level}} · top",
+    "unitTitle": "{{name}}: level {{level}}",
+    "unitHint": "Each age brings one level for this unit. It is worked out here, takes a while, and raises every {{name}} you have, the ones in the field too.",
+    "now": "Now",
+    "gains": "Level {{level}} gives",
+    "hp": "HP +{{value}}",
+    "attack": "Attack +{{value}}",
+    "armor": "Def +{{value}}",
+    "stats": "{{hp}} HP · {{attack}} attack · {{armor}} def",
+    "needAge": "Needs the {{age}}",
+    "time": "Takes {{seconds}} s",
+    "clickToUpgrade": "Click to upgrade",
+    "upgrading": "Upgrading: {{percent}}. Click to stop and get the price back.",
+    "upgradingElsewhere": "Being upgraded at another building: {{percent}}",
+    "top": "Every level is done.",
+    "choosePath": "Choose a path. The tower keeps to it, one level per age.",
+    "levelOf": "Level {{level}} of {{levels}}",
+    "damage": "Damage +{{value}}",
+    "range": "Range +{{value}}",
+    "every": "Shoots every {{seconds}} s (was {{was}} s)",
+    "splash": "Blast of {{radius}} tiles: {{percent}} of the damage to every enemy around the target",
+    "towerStats": "{{damage}} damage · range {{range}} · every {{seconds}} s",
+    "towerSplash": "blast {{radius}} tiles",
+    "stop": "Stop",
+    "notHere": "This building cannot work out that upgrade",
+    "none": "No upgrade here",
+    "max": "Every level is done",
+    "age": "Needs a later age",
+    "busy": "Already upgrading",
+    "otherPath": "This tower took the other path",
+    "cannotAfford": "Not enough resources",
+    "path": {
+      "archery": {
+        "name": "Archery",
+        "desc": "Archers on the tower: more damage, faster and further shots. Best against single targets."
+      },
+      "bombard": {
+        "name": "Bombard",
+        "desc": "A gun on the tower: slower, but every shot bursts and hurts the enemies around its target, and it breaks buildings."
+      }
     }
   }
 }

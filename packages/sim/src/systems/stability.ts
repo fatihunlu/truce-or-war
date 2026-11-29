@@ -64,15 +64,14 @@ function hostilesNear(w: World, city: number): { soldiers: number; war: boolean 
   return { soldiers, war };
 }
 
-export function stabilityParts(w: World, city: number, raw: Int32Array = rawRates(w)): StabilityParts {
+export function stabilityParts(w: World, city: number): StabilityParts {
   const c = w.cols;
   const owner = c.owner[city]!;
   const culture = floorDiv(artists(w, city) * STABILITY.perArtist * cityOutputMilli(w, city), 1000);
   const research = w.sides.stabilityBonus[owner]!;
   const police = policeBonus(w, c.city[city]!);
   const conquest = Math.ceil((STABILITY.conquestPenalty * c.conquest[city]!) / STABILITY.conquestTicks);
-  const starving = stockOf(w.sides, owner, FOOD) < STABILITY.starvationFoodBelow && cappedRate(w, raw, owner, FOOD) < STABILITY.starvationIncomeBelow;
-  const starvation = starving ? STABILITY.starvationPenalty : 0;
+  const starvation = w.sides.hungrySeconds[owner]! >= STABILITY.starvationGraceSeconds ? STABILITY.starvationPenalty : 0;
   const near = hostilesNear(w, city);
   const enemies = Math.min(STABILITY.enemyPressureCap, near.soldiers * STABILITY.perEnemySoldier);
   const war = near.war ? STABILITY.warNearPenalty : 0;
@@ -81,13 +80,27 @@ export function stabilityParts(w: World, city: number, raw: Int32Array = rawRate
   return { base: STABILITY.base, culture, research, police, conquest, starvation, enemies, war, revolt, target: Math.min(100, Math.max(0, sum)) };
 }
 
+/** Short of Food and of Food income right now. */
+export function starving(w: World, player: number, raw: Int32Array = rawRates(w)): boolean {
+  return stockOf(w.sides, player, FOOD) < STABILITY.starvationFoodBelow && cappedRate(w, raw, player, FOOD) < STABILITY.starvationIncomeBelow;
+}
+
+/** Seconds left before starving costs the side's cities stability: -1 when not starving, 0 once it does. */
+export function hungerSecondsLeft(w: World, player: number): number {
+  const s = w.sides.hungrySeconds[player]!;
+  return s === 0 ? -1 : Math.max(0, STABILITY.starvationGraceSeconds - s);
+}
+
 export function stabilitySystem(w: World): void {
   if (w.tick % TICK_RATE !== 0) return;
   const c = w.cols;
   const raw = rawRates(w);
+  for (let p = 0; p < w.playerCount; p++) {
+    w.sides.hungrySeconds[p] = starving(w, p, raw) ? Math.min(0xffff, w.sides.hungrySeconds[p]! + 1) : 0;
+  }
   for (let s = 0; s < w.entities.highWater; s++) {
     if (!isCityCentre(w, s) || (c.mask[s]! & C_COMPLETE) === 0 || c.owner[s]! >= w.playerCount) continue;
-    const target = stabilityParts(w, s, raw).target;
+    const target = stabilityParts(w, s).target;
     const v = c.stability[s]!;
     c.stability[s] = v < target ? Math.min(target, v + STABILITY.stepPerSecond) : Math.max(target, v - STABILITY.stepPerSecond);
     c.conquest[s] = Math.max(0, c.conquest[s]! - TICK_RATE);

@@ -6,7 +6,7 @@
 import { BUILDING_KINDS, ECONOMY, STABILITY, stabilityState } from '@truce-or-war/content';
 import { C_CAPITAL, C_COMPLETE } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
-import { FX_ONE, type Fx } from '../math/fixed.js';
+import { FX_ONE, FX_SHIFT, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
 import { isBuilding, kindOf } from './buildings.js';
 import type { PlacementResult } from './placement.js';
@@ -51,22 +51,29 @@ function distSq(ax: Fx, ay: Fx, bx: Fx, by: Fx): number {
 }
 
 /**
- * The finished own city whose economic radius covers (x, y), nearest first
- * (ties to the lower slot), or -1.
+ * The finished own city a building at (x, y) belongs to (decision 0052): the
+ * nearest one (ties to the lower slot), when (x, y) is the side's own land
+ * or lies within that city's border reach (its territory radius with the
+ * side's border bonus, as on allied land). -1 when there is none.
  */
 export function cityCovering(w: World, player: number, x: Fx, y: Fx): number {
-  const r = ECONOMY.economicRadius * FX_ONE;
   let best = -1;
   let bestD = 0;
   for (const s of citySlots(w, player)) {
     if ((w.cols.mask[s]! & C_COMPLETE) === 0) continue;
     const d = distSq(w.cols.posX[s]!, w.cols.posY[s]!, x, y);
-    if (d <= r * r && (best < 0 || d < bestD)) {
+    if (best < 0 || d < bestD) {
       best = s;
       bestD = d;
     }
   }
-  return best;
+  if (best < 0) return -1;
+  const tx = x >> FX_SHIFT;
+  const ty = y >> FX_SHIFT;
+  const inside = tx >= 0 && ty >= 0 && tx < w.map.width && ty < w.map.height;
+  if (inside && w.territory[ty * w.map.width + tx] === player) return best;
+  const reach = ((BUILDING_KINDS[w.cols.kind[best]!]?.territoryRadius ?? 0) + w.sides.borderBonus[player]!) * FX_ONE;
+  return bestD <= reach * reach ? best : -1;
 }
 
 function countInCity(w: World, city: Handle, kind: number): number {
@@ -93,7 +100,7 @@ export function cityRulesFor(w: World, player: number, kind: number, tx: number,
   }
 
   const citySlot = cityCovering(w, player, cx, cy);
-  if (k.needsEconomicRadius && citySlot < 0) return { code: 'place.outsideEconomicRadius', city: 0 };
+  if (k.needsEconomicRadius && citySlot < 0) return { code: 'place.noCity', city: 0 };
   const city = citySlot >= 0 ? handleOf(w.entities, citySlot) : 0;
   if (city !== 0) {
     if (k.perCity > 0 && countInCity(w, city, kind) >= k.perCity) return { code: 'place.perCityLimit', city: 0 };

@@ -14,7 +14,7 @@ export { writeRenderSnapshot } from './view.js';
 export { createMatch, matchNations, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
 export { scriptedOrders } from './scripted.js';
 export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf, terracedCost, type Sides } from './sides.js';
-export { setupBases, setupUnrestScenario } from './scenario.js';
+export { setupBases, setupUnrestScenario, setupWatchScenario } from './scenario.js';
 export * from './buildings/buildings.js';
 export { checkPlacement, type PlacementCode, type PlacementResult } from './buildings/placement.js';
 export { capitalSlot, citySlots, cityCovering, cityOutputMilli, isAssimilating, isCityCentre } from './buildings/cities.js';
@@ -25,10 +25,14 @@ export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/eco
 export { TRAIN_CODES, checkTrain, popCap, popUsed, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
 export {
-  ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, startAdvance, startResearch, techPrice, techStatus,
+  activeResearch, ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, idleLibrary, libraries, startAdvance, startResearch, techPrice, techStatus,
   ADVANCE_CODES, RESEARCH_CODES, type AdvanceCode, type ResearchCode,
 } from './systems/research.js';
-export { batchSize, batchTicks, unitAge, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
+export { batchSize, batchTicks, unitAge, unitArmor, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
+export {
+  UPGRADE_CODES, buildingAttack, buildingLevel, buildingLevelPrice, buildingPath, buildingPaths, cancelBuildingUpgrade, cancelUnitUpgrade, checkBuildingUpgrade, checkUnitUpgrade,
+  startBuildingUpgrade, startUnitUpgrade, unitLevel, unitLevelCount, unitLevelPrice, unitUpgradeInProgress, type EffectiveAttack, type UpgradeCode,
+} from './systems/upgrades.js';
 export { ORDER_IDLE, ORDER_MOVE, ORDER_ATTACK, ORDER_ATTACK_MOVE, ORDER_EXPLORE, isHostileTo } from './systems/combat.js';
 export { captureCity } from './systems/capture.js';
 export { stabilityParts, type StabilityParts } from './systems/stability.js';

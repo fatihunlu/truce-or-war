@@ -7,9 +7,15 @@ import { ModalClose } from './modal.js';
 
 const TICKS_PER_SECOND = 20;
 
-function matchTime(tick: number): string {
+/** Game time of a save, as the HUD clock shows it. */
+export function matchTime(tick: number): string {
   const s = Math.floor(tick / TICKS_PER_SECOND);
   return t('hud.clockValue', { minutes: formatNumber(Math.floor(s / 60)), seconds: String(s % 60).padStart(2, '0') });
+}
+
+/** When a save was made, in the browser's short date and time format. */
+export function savedDate(savedAt: number): string {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(savedAt);
 }
 
 function SaveRow({ save }: { save: SaveSummary }) {
@@ -19,7 +25,7 @@ function SaveRow({ save }: { save: SaveSummary }) {
       <span className="tow-save-text">
         <span className="tow-save-name">{save.auto ? t('save.autosave') : t('save.manual')}</span>
         <span className="tow-hint">
-          {t('save.detail', { time: matchTime(save.tick), date: new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(save.savedAt) })}
+          {t('save.detail', { time: matchTime(save.tick), date: savedDate(save.savedAt) })}
         </span>
       </span>
       <span className="tow-save-buttons">

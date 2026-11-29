@@ -115,16 +115,6 @@ export function takeBuilders(c: Ctx, n: number): number[] {
   return out;
 }
 
-/** First finished own building of a kind, or -1. */
-export function ownBuilding(c: Ctx, kind: number): number {
-  const { w, p } = c;
-  const cols = w.cols;
-  for (let s = 0; s < w.entities.highWater; s++) {
-    if (w.entities.alive[s] === 1 && (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) === (C_BUILDING | C_COMPLETE) && cols.owner[s] === p && cols.kind[s] === kind) return s;
-  }
-  return -1;
-}
-
 /** Own soldiers with no orders, as handles. */
 export function idleSoldiers(c: Ctx, order0: number): number[] {
   const { w, p } = c;

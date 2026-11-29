@@ -3,8 +3,17 @@
  * view outline. One canvas pixel per tile, scaled by CSS. Pointer input is
  * reported in tile coordinates through callbacks the app provides.
  */
-import { MINE_SITE_COLOR, TEAM_COLORS, TILE_COLORS, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
-import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FOG_EXPLORED, FOG_VISIBLE, FX_SHIFT, metaInside, metaOwner } from '@truce-or-war/protocol';
+import { BUILDING_KINDS, MINE_SITE_COLOR, TEAM_COLORS, TILE_COLORS, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
+import {
+  ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FOG_EXPLORED, FOG_VISIBLE, FX_SHIFT, META_FLAG_BUILDING, META_FLAG_SHIFT, metaInside, metaKind, metaOwner,
+} from '@truce-or-war/protocol';
+
+/** Share of the owner's colour over land it holds, and on its border tiles. */
+const LAND_TINT = 0.28;
+const BORDER_TINT = 0.85;
+/** Pixels per side of a city centre's mark, and of anything else. */
+const CITY_MARK = 4;
+const MARK = 2;
 
 export interface MinimapHandlers {
   /** Primary button pressed or dragged: move the camera there. */
@@ -57,32 +66,60 @@ export class Minimap {
     else if (e.buttons & 1) this.handlers?.look(x, z);
   }
 
-  /** Redraws everything. `corners` outline the camera view in tile units. */
-  draw(fog: Uint8Array | null, ents: Int32Array, count: number, corners: readonly { x: number; z: number }[]): void {
+  /**
+   * Redraws everything. `territory` is the owner per tile as the player knows
+   * it (255 = nobody), so borders seen once stay as they were last seen;
+   * `ents` holds remembered buildings too. `corners` outline the camera view
+   * in tile units.
+   */
+  draw(fog: Uint8Array | null, ents: Int32Array, count: number, corners: readonly { x: number; z: number }[], territory: Uint8Array | null = null): void {
     const px = this.image.data;
-    for (let i = 0; i < this.width * this.height; i++) {
+    const w = this.width;
+    for (let i = 0; i < w * this.height; i++) {
       const f = fog ? fog[i]! : FOG_VISIBLE;
       const k = f === FOG_VISIBLE ? 1 : f === FOG_EXPLORED ? 0.5 : 0.06;
-      px[i * 4] = this.base[i * 3]! * k;
-      px[i * 4 + 1] = this.base[i * 3 + 1]! * k;
-      px[i * 4 + 2] = this.base[i * 3 + 2]! * k;
+      let r = this.base[i * 3]!;
+      let g = this.base[i * 3 + 1]!;
+      let b = this.base[i * 3 + 2]!;
+      const owner = territory ? territory[i]! : 255;
+      if (owner < 254) {
+        const x = i % w;
+        const edge = (x > 0 && territory![i - 1] !== owner) || (x < w - 1 && territory![i + 1] !== owner) || (i >= w && territory![i - w] !== owner) || (i + w < territory!.length && territory![i + w] !== owner);
+        const t = edge ? BORDER_TINT : LAND_TINT;
+        const [tr, tg, tb] = rgb(TEAM_COLORS[owner % TEAM_COLORS.length]!);
+        r += (tr - r) * t;
+        g += (tg - g) * t;
+        b += (tb - b) * t;
+      }
+      // Borders stay readable under fog: they are what the player remembers.
+      const kk = owner < 254 ? Math.max(k, 0.62) : k;
+      px[i * 4] = r * kk;
+      px[i * 4 + 1] = g * kk;
+      px[i * 4 + 2] = b * kk;
       px[i * 4 + 3] = 255;
     }
     for (let s = 0; s < count; s++) {
       const o = s * ENT_STRIDE;
-      if (ents[o + ENT_HANDLE] === 0 || metaInside(ents[o + ENT_META]!)) continue;
-      const x = ents[o + ENT_X]! >> FX_SHIFT;
-      const z = ents[o + ENT_Y]! >> FX_SHIFT;
-      const [r, g, b] = rgb(TEAM_COLORS[metaOwner(ents[o + ENT_META]!) % TEAM_COLORS.length]!);
-      for (let dz = 0; dz < 2; dz++) {
-        for (let dx = 0; dx < 2; dx++) {
+      const meta = ents[o + ENT_META]!;
+      if (ents[o + ENT_HANDLE] === 0 || metaInside(meta)) continue;
+      const building = ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0;
+      const city = building && BUILDING_KINDS[metaKind(meta)]?.category === 'city';
+      const size = city ? CITY_MARK : MARK;
+      const x = (ents[o + ENT_X]! >> FX_SHIFT) - (size >> 1) + 1;
+      const z = (ents[o + ENT_Y]! >> FX_SHIFT) - (size >> 1) + 1;
+      const [r, g, b] = rgb(TEAM_COLORS[metaOwner(meta) % TEAM_COLORS.length]!);
+      // A city is a block of its owner's colour with a dark rim, so it can be found again.
+      for (let dz = -1; dz <= size; dz++) {
+        for (let dx = -1; dx <= size; dx++) {
+          const rim = dx < 0 || dz < 0 || dx === size || dz === size;
+          if (rim && !city) continue;
           const xx = x + dx;
           const zz = z + dz;
-          if (xx >= this.width || zz >= this.height) continue;
+          if (xx < 0 || zz < 0 || xx >= this.width || zz >= this.height) continue;
           const p = (zz * this.width + xx) * 4;
-          px[p] = r;
-          px[p + 1] = g;
-          px[p + 2] = b;
+          px[p] = rim ? 20 : r;
+          px[p + 1] = rim ? 18 : g;
+          px[p + 2] = rim ? 14 : b;
         }
       }
     }

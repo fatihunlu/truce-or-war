@@ -5,7 +5,7 @@
  * snapshots cover new fields automatically. The table order is the hash
  * order: append only. Each field holds `width` values per side.
  */
-import { ECONOMY, RESOURCES, RESOURCE_COUNT, TECHS, type Cost } from '@truce-or-war/content';
+import { ECONOMY, RESEARCH, RESOURCES, UNIT_KINDS, RESOURCE_COUNT, TECHS, type Cost } from '@truce-or-war/content';
 
 /** Resource stocks are kept in milli units so per-tick income can be fractional. */
 export const MILLI = 1000;
@@ -26,16 +26,22 @@ export const SIDE_FIELDS = {
   borderBonus: { array: Uint8Array, width: 1 },
   /** Income remainder per resource (milli-units x ticks-per-minute), so no fraction is lost. */
   carry: { array: Int32Array, width: RESOURCE_COUNT },
+  /** Soldier upgrades (decision 0050), per unit kind: levels done, ticks left on the one in progress, and the building working it out. */
+  unitLevel: { array: Uint8Array, width: UNIT_KINDS.length },
+  unitUpTimer: { array: Uint16Array, width: UNIT_KINDS.length },
+  unitUpAt: { array: Int32Array, width: UNIT_KINDS.length },
+  /** Seconds in a row the side has been starving (short of Food and of Food income). */
+  hungrySeconds: { array: Uint16Array, width: 1 },
   /** Current age index. */
   age: { array: Uint8Array, width: 1 },
   /** 1 per completed tech, by tech index. */
   techs: { array: Uint8Array, width: TECHS.length },
-  /** Tech in progress (tech index + 1; 0 = none). */
-  research: { array: Uint8Array, width: 1 },
-  /** Ticks of progress on the current tech. */
-  researchProgress: { array: Uint16Array, width: 1 },
-  /** Handle of the Library doing the current research. */
-  researchAt: { array: Int32Array, width: 1 },
+  /** Techs in progress, one per slot (tech index + 1; 0 = free slot). Each runs at its own Library (decision 0044). */
+  research: { array: Uint8Array, width: RESEARCH.slots },
+  /** Ticks of progress per slot. */
+  researchProgress: { array: Uint16Array, width: RESEARCH.slots },
+  /** Handle of the Library doing each slot's research. */
+  researchAt: { array: Int32Array, width: RESEARCH.slots },
   /** 1 while advancing to the next age. */
   advancing: { array: Uint8Array, width: 1 },
   /** Ticks of progress on the age advance. */

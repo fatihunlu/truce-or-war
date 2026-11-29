@@ -8,14 +8,17 @@ import {
   OctahedronGeometry, RingGeometry, type BufferGeometry, type Group,
 } from 'three/webgpu';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
-  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraHpMilli, metaFacing, metaInside, metaKind, metaOwner, metaWork,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_MOVING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraEngaged, extraHpMilli, metaFacing, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
+import { MAX_CORPSES, type CombatFx, type Motion } from './combat.js';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Models } from './models.js';
 import type { Heightfield } from './terrain.js';
+import { GUARD_HEIGHT, type Watch } from './watch.js';
+import { dutyPose, newPose } from './watch-beat.js';
 
 /** Geometry per content kind index (order matches UNIT_KINDS). Base sits at y = 0. */
 function kindGeometries(): BufferGeometry[] {
@@ -121,7 +124,14 @@ function workPose(work: number, time: number, phase: number, out: Pose): Pose {
   return out;
 }
 
-export function createUnits(parent: Group, capacity: number, hf: Heightfield, models: Models | null): Units {
+/** A fallen unit topples over this fast, rests, then sinks into the ground (seconds). */
+const FALL_S = 0.45;
+const SINK_AFTER_S = 3.4;
+const SINK_RATE = 0.4;
+
+export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield, models: Models | null, fx: CombatFx, watch: Watch | null = null): Units {
+  // Room for the fallen as well as the living.
+  const capacity = unitCapacity + MAX_CORPSES;
   const material = new MeshLambertNodeMaterial({ flatShading: true });
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
   const meshes = kindGeometries().map((g, k): KindMeshes => {
@@ -154,6 +164,9 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield, mo
   crests.setColorAt(0, new Color(AGE_CREST[0]));
   const crestColors = AGE_CREST.map((hex) => new Color(hex));
   const military = UNIT_KINDS.map((k) => k.role === 'military');
+  // Officers on duty are drawn by the city watch's rig, in their side's age look (decision 0053).
+  const guard = UNIT_KINDS.map((k) => watch !== null && k.role === 'police');
+  const guardPose = newPose();
   const bars = createHealthBars(parent, capacity);
 
   const heading = new Float32Array(capacity);
@@ -161,6 +174,33 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield, mo
   const used = new Int32Array(meshes.length);
   const inv = 1 / FX_ONE;
   const pose: Pose = { tilt: 0, bob: 0, side: 0, turn: 0 };
+  const motion: Motion = { tilt: 0, bob: 0, turn: 0, lunge: 0 };
+  const fallen = new Color();
+
+  /** Writes one instance of kind `k`: Ry(yaw) * Rx(tilt), scaled, at (x, y, z). Returns its slot. */
+  const place = (k: number, x: number, y: number, z: number, yaw: number, tilt: number, scale: number, col: Color): number => {
+    const part = meshes[k]!;
+    const s = Math.sin(yaw);
+    const co = Math.cos(yaw);
+    const st = Math.sin(tilt);
+    const ct = Math.cos(tilt);
+    const slot = used[k]!++;
+    const e = part.body.instanceMatrix.array as Float32Array;
+    const m = slot * 16;
+    // Column-major: lean toward the facing direction.
+    e[m] = co * scale; e[m + 1] = 0; e[m + 2] = -s * scale; e[m + 3] = 0;
+    e[m + 4] = s * st * scale; e[m + 5] = ct * scale; e[m + 6] = co * st * scale; e[m + 7] = 0;
+    e[m + 8] = s * ct * scale; e[m + 9] = -st * scale; e[m + 10] = co * ct * scale; e[m + 11] = 0;
+    e[m + 12] = x; e[m + 13] = y; e[m + 14] = z; e[m + 15] = 1;
+    if (part.team) (part.team.instanceMatrix.array as Float32Array).set(e.subarray(m, m + 16), m);
+    if (part.tint) {
+      const ca = part.tint.instanceColor!.array as Float32Array;
+      ca[slot * 3] = col.r;
+      ca[slot * 3 + 1] = col.g;
+      ca[slot * 3 + 2] = col.b;
+    }
+    return slot;
+  };
   // Farms seen this frame (centres) and the farmers at each, sorted by handle so each keeps its furrow.
   const farmX: number[] = [];
   const farmZ: number[] = [];
@@ -281,30 +321,35 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield, mo
           z -= Math.sin(hd) * p.side;
         }
         const extra = cur[o + ENT_EXTRA]!;
-        if (extraAttacking(extra)) {
-          // Strike: face the target and lunge forward briefly.
-          heading[i] = Math.PI / 2 - metaFacing(meta);
-          const lunge = Math.sin(time * 18 + (h % 13)) * 0.5 + 0.5;
-          tilt = 0.35 * lunge;
-          x += Math.sin(heading[i]!) * 0.15 * lunge;
-          z += Math.cos(heading[i]!) * 0.15 * lunge;
+        // Fighting: face the target, and take the fighting pose (combat.ts) over any work pose.
+        if (extraAttacking(extra) || extraEngaged(extra)) heading[i] = Math.PI / 2 - metaFacing(meta);
+        const fighting = fx.motion(h, k, extra, time, motion);
+        if (fighting) {
+          tilt = motion.tilt;
+          bob += motion.bob;
+          turn = motion.turn;
+          x += Math.sin(heading[i]!) * motion.lunge;
+          z += Math.cos(heading[i]!) * motion.lunge;
         }
         const age = extraAge(extra);
         const scale = (military[k] ? 1 + age * AGE_SCALE : 1) * UNIT_SCALE;
-        const s = Math.sin(heading[i]! + turn);
-        const co = Math.cos(heading[i]! + turn);
-        const st = Math.sin(tilt);
-        const ct = Math.cos(tilt);
-        const slot = used[k]!++;
+        if (guard[k]) {
+          // An officer on duty: walks while it moves, leans and thrusts as it fights.
+          const moving = ((meta >>> META_FLAG_SHIFT) & META_FLAG_MOVING) !== 0;
+          const gy = hf.sample(x, z);
+          const pose = dutyPose(moving, time, h, fighting ? motion.tilt : 0, fighting ? motion.lunge : 0, guardPose);
+          watch!.draw(age, x, gy, z, heading[i]! + turn, UNIT_SCALE, metaOwner(meta), pose);
+          const gTop = gy + GUARD_HEIGHT * UNIT_SCALE;
+          const ghp = extraHpMilli(extra);
+          if (ghp < 1000 || selected.has(h)) bars.add(x, gTop + 0.3, z, 0.8, ghp);
+          drawn++;
+          continue;
+        }
+        const y = hf.sample(x, z) + bob + lift;
+        const col = colors[metaOwner(meta) % colors.length]!;
+        const slot = place(k, x, y, z, heading[i]! + turn, tilt, scale, col);
         const e = mesh.instanceMatrix.array as Float32Array;
         const m = slot * 16;
-        // Rotation Ry(heading) * Rx(tilt), column-major: lean toward the facing direction.
-        e[m] = co * scale; e[m + 1] = 0; e[m + 2] = -s * scale; e[m + 3] = 0;
-        e[m + 4] = s * st * scale; e[m + 5] = ct * scale; e[m + 6] = co * st * scale; e[m + 7] = 0;
-        e[m + 8] = s * ct * scale; e[m + 9] = -st * scale; e[m + 10] = co * ct * scale; e[m + 11] = 0;
-        const y = hf.sample(x, z) + bob + lift;
-        e[m + 12] = x; e[m + 13] = y; e[m + 14] = z; e[m + 15] = 1;
-        if (part.team) (part.team.instanceMatrix.array as Float32Array).set(e.subarray(m, m + 16), m);
         const top = y + part.height * scale;
         if (military[k] && age > 0) {
           const ce = crests.instanceMatrix.array as Float32Array;
@@ -326,14 +371,23 @@ export function createUnits(parent: Group, capacity: number, hf: Heightfield, mo
           re[r] = RING_SCALE; re[r + 5] = 1; re[r + 10] = RING_SCALE;
           re[r + 12] = x; re[r + 13] = y + 0.06; re[r + 14] = z; re[r + 15] = 1;
         }
-        const col = colors[metaOwner(meta) % colors.length]!;
-        if (part.tint) {
-          const ca = part.tint.instanceColor!.array as Float32Array;
-          ca[slot * 3] = col.r;
-          ca[slot * 3 + 1] = col.g;
-          ca[slot * 3 + 2] = col.b;
-        }
         drawn++;
+      }
+      // The fallen: topple, lie still, then sink away.
+      for (const c of fx.corpses) {
+        if (!meshes[c.kind] || used[c.kind]! >= capacity) continue;
+        const since = time - c.at;
+        const k = Math.min(1, since / FALL_S);
+        const tilt = c.side * 1.42 * k * k;
+        const sink = since > SINK_AFTER_S ? (since - SINK_AFTER_S) * SINK_RATE : 0;
+        if (guard[c.kind]) {
+          dutyPose(false, 0, 0, 0, 0, guardPose).fall = tilt;
+          watch!.draw(c.age, c.x, hf.sample(c.x, c.z) + 0.04 - sink, c.z, c.heading, UNIT_SCALE, c.owner, guardPose);
+          continue;
+        }
+        const scale = (military[c.kind] ? 1 + c.age * AGE_SCALE : 1) * UNIT_SCALE;
+        fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55);
+        place(c.kind, c.x, hf.sample(c.x, c.z) + 0.04 - sink, c.z, c.heading, tilt, scale, fallen);
       }
       meshes.forEach((p, k) => {
         for (const m of [p.body, p.team]) {

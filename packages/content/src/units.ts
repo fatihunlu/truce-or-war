@@ -102,8 +102,6 @@ export const FOG_INTERVAL_TICKS = 4;
 
 /** Combat settings. */
 export interface CombatConfig {
-  /** Each age a side has reached adds this to its units' hit points and attack, per mille. */
-  readonly ageUpgradeMilli: number;
   /** Idle soldiers look for enemies this often (ticks), staggered by slot. */
   readonly acquireEveryTicks: number;
   /** Spatial grid cell edge in tiles, for target searches. */
@@ -125,7 +123,6 @@ export interface CombatConfig {
 }
 
 export const COMBAT: CombatConfig = {
-  ageUpgradeMilli: 80,
   acquireEveryTicks: 8,
   gridCellTiles: 8,
   maxWaypoints: 4,

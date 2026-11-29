@@ -102,17 +102,40 @@ describe('workers inside buildings', () => {
   it('counts workers and work places per resource and per city building kind', () => {
     const { w, farm, capital } = farmWithWorkers(1);
     spawnBuilding(w, 0, FARM, 28, 20, { complete: true, city: capital });
-    spawnBuilding(w, 0, FARM, 28, 24, { complete: false, city: capital }); // unfinished: no places yet
+    spawnBuilding(w, 0, FARM, 28, 24, { complete: false, city: capital }); // unfinished: no places in the city row yet
     const slots = BUILDING_KINDS[FARM]!.workers!.max;
     const d = buildDigest(w, 0, capital);
-    expect(d.jobs[FOOD]).toEqual({ workers: 1, slots: 2 * slots });
-    expect(d.jobs[WEALTH]).toEqual({ workers: 0, slots: 0 });
+    expect(d.jobs[WEALTH]).toEqual({ workers: 0, slots: 0, perCity: false });
     expect(d.inspected!.cityBuildings.find((r) => r.kind === FARM)).toEqual({ kind: FARM, count: 3, workers: 1, slots: 2 * slots });
-    expect(buildDigest(w, 1, 0).jobs[FOOD]).toEqual({ workers: 0, slots: 0 });
+    expect(buildDigest(w, 1, 0).jobs[FOOD]).toEqual({ workers: 0, slots: 0, perCity: true });
     expect(farm).toBeGreaterThan(0);
   });
 
-  it('shelters workers in the University too', () => {
+  it('the resource bar counts the places the finished cities allow, not the cities a side could found', () => {
+    const { w } = farmWithWorkers(1);
+    const perFarm = BUILDING_KINDS[FARM]!.workers!.max;
+    const academy = BUILDING_KINDS[buildingKindIndex('university')]!.workers!.max;
+    const city = (): number => w.sides.farmsPerCity[0]! * perFarm;
+    expect(perFarm).toBe(1);
+    // One city: every farm it may hold, built or not.
+    expect(buildDigest(w, 0, 0).jobs[FOOD]).toEqual({ workers: 1, slots: city(), perCity: true });
+    expect(buildDigest(w, 0, 0).jobs[resourceIndex('knowledge')]).toEqual({ workers: 0, slots: academy, perCity: true });
+    // A City Center foundation is not a city yet.
+    const second = spawnBuilding(w, 0, CITY, 44, 44, { complete: false });
+    expect(buildDigest(w, 0, 0).jobs[FOOD]!.slots).toBe(city());
+    removeBuilding(w, second);
+    spawnBuilding(w, 0, CITY, 44, 44, { complete: true });
+    expect(buildDigest(w, 0, 0).jobs[FOOD]!.slots).toBe(2 * city());
+    // Farms per city from research raise it.
+    w.sides.farmsPerCity[0] = w.sides.farmsPerCity[0]! + 1;
+    expect(buildDigest(w, 0, 0).jobs[FOOD]!.slots).toBe(2 * city());
+    // Camps have no limit per city: the places built count.
+    const camp = BUILDING_KINDS[buildingKindIndex('woodcutter_camp')]!.workers!.max;
+    spawnBuilding(w, 0, buildingKindIndex('woodcutter_camp'), 10, 40, { complete: true });
+    expect(buildDigest(w, 0, 0).jobs[resourceIndex('timber')]).toEqual({ workers: 0, slots: camp, perCity: false });
+  });
+
+  it('shelters workers in the Academy (content id university) too', () => {
     expect(BUILDING_KINDS[buildingKindIndex('university')]!.workersInside).toBe(true);
     expect(BUILDING_KINDS[FARM]!.workersInside).toBeUndefined();
   });
@@ -145,11 +168,11 @@ describe('culture', () => {
 
 describe('gathering', () => {
   it('produces each worker rate per minute exactly', () => {
-    const { w } = farmWithWorkers(2);
+    const { max, ratePerMin } = BUILDING_KINDS[FARM]!.workers!;
+    const { w } = farmWithWorkers(max);
     const before = w.sides.stock[FOOD]!;
     stepN(w, MIN);
-    const rate = BUILDING_KINDS[FARM]!.workers!.ratePerMin;
-    expect(w.sides.stock[FOOD]! - before).toBe(2 * rate * MILLI);
+    expect(w.sides.stock[FOOD]! - before).toBe(max * ratePerMin * MILLI);
   });
 
   it('refuses workers beyond the slots', () => {

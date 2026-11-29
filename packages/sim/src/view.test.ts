@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, metaKind, metaOwner } from '@truce-or-war/protocol';
+import { ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, extraAttacking, extraEngaged, extraTargetDistance, metaFacing, metaKind, metaOwner } from '@truce-or-war/protocol';
 import { slotOf } from './ecs/entities.js';
 import { fxFromInt } from './math/fixed.js';
 import { passable } from './nav/grid.js';
@@ -7,7 +7,9 @@ import { spawnStartingUnits } from './scenario.js';
 import { stepN } from './step.js';
 import { writeRenderSnapshot } from './view.js';
 import { createWorld, spawnUnit } from './world.js';
-import { MAP_GEN } from '@truce-or-war/content';
+import { MAP_GEN, unitKindIndex } from '@truce-or-war/content';
+import { RELATION_WAR, setRelation } from './sides.js';
+import { submitCommand } from './commands.js';
 
 describe('render snapshot', () => {
   it('includes own units and hides enemy units outside the viewer fog', () => {
@@ -26,6 +28,30 @@ describe('render snapshot', () => {
     expect(metaKind(out[at(mine) + ENT_META]!)).toBe(1);
     expect(out[at(near) + ENT_HANDLE]).toBe(near);
     expect(out[at(far) + ENT_HANDLE]).toBe(0);
+  });
+
+  it('shows a fighter engaged with its target between blows, facing it, with the distance (cosmetic)', () => {
+    const w = createWorld({ seed: 1, map: { width: 64, height: 64 }, playerCount: 2 });
+    setRelation(w.sides, 0, 1, RELATION_WAR);
+    const archer = spawnUnit(w, { kind: unitKindIndex('archer'), owner: 0, x: fxFromInt(10), y: fxFromInt(10), speed: 0 });
+    const target = spawnUnit(w, { kind: unitKindIndex('citizen'), owner: 1, x: fxFromInt(14), y: fxFromInt(10), speed: 0 });
+    submitCommand(w, 0, { kind: 'attack', units: [archer], target });
+    const out = new Int32Array(w.entities.capacity * ENT_STRIDE);
+    let struck = false;
+    let between = false;
+    for (let t = 0; t < 80; t++) {
+      stepN(w, 1);
+      writeRenderSnapshot(w, 0, out);
+      const o = slotOf(archer) * ENT_STRIDE;
+      const extra = out[o + ENT_EXTRA]!;
+      if (!extraEngaged(extra)) continue;
+      // Facing +x (toward the target) and about 4 tiles away.
+      expect(metaFacing(out[o + ENT_META]!)).toBeCloseTo(0, 1);
+      expect(extraTargetDistance(extra)).toBeCloseTo(4, 0);
+      if (extraAttacking(extra)) struck = true;
+      else between = true;
+    }
+    expect(struck && between).toBe(true);
   });
 });
 

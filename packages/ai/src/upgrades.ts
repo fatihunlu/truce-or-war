@@ -1,0 +1,54 @@
+/**
+ * Upgrades manager (decisions 0050, 0051): when the side has resources to
+ * spare, a level for the soldier kind it fields most, and levels for its
+ * towers. Never while saving for the next age; one order per think.
+ */
+import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
+import {
+  C_BUILDING, C_COMPLETE, C_UNIT, buildingLevelPrice, buildingPath, buildingPaths, checkBuildingUpgrade, checkUnitUpgrade, handleOf, stockOf, unitLevel, unitLevelPrice,
+} from '@truce-or-war/sim';
+import type { Ctx } from './context.js';
+
+/** Only spend when every resource of the price is held this many times over (per mille). */
+const SPARE_MILLI = 1800;
+/** A kind needs this many soldiers in the field before it is worth a level. */
+const MIN_SOLDIERS = 4;
+
+function spare(c: Ctx, price: readonly number[]): boolean {
+  return price.every((v, r) => stockOf(c.w.sides, c.p, r) * 1000 >= v * SPARE_MILLI);
+}
+
+export function upgradeManager(c: Ctx): void {
+  const { w, p, out } = c;
+  if (c.saving) return;
+  const cols = w.cols;
+  const fielded = new Array<number>(UNIT_KINDS.length).fill(0);
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && (cols.mask[s]! & C_UNIT) !== 0 && cols.owner[s] === p) fielded[cols.kind[s]!] = (fielded[cols.kind[s]!] ?? 0) + 1;
+  }
+  // Soldiers: the most fielded kind first.
+  const kinds = UNIT_KINDS.map((_, k) => k).filter((k) => fielded[k]! >= MIN_SOLDIERS).sort((a, b) => fielded[b]! - fielded[a]! || a - b);
+  for (const k of kinds) {
+    const price = unitLevelPrice(k, unitLevel(w, p, k) + 1);
+    if (!price || !spare(c, price)) continue;
+    for (let s = 0; s < w.entities.highWater; s++) {
+      if (w.entities.alive[s] !== 1 || (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) !== (C_BUILDING | C_COMPLETE) || cols.owner[s] !== p) continue;
+      const h = handleOf(w.entities, s);
+      if (checkUnitUpgrade(w, p, h, k) !== 'ok') continue;
+      out.push({ kind: 'upgradeUnit', units: [], building: h, unit: k });
+      return;
+    }
+  }
+  // Towers: keep to the path taken; a new tower alternates paths by slot, so defences mix.
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) !== (C_BUILDING | C_COMPLETE) || cols.owner[s] !== p) continue;
+    const paths = buildingPaths(cols.kind[s]!);
+    if (paths.length === 0 || !BUILDING_KINDS[cols.kind[s]!]?.attack) continue;
+    const path = buildingPath(w, s) >= 0 ? buildingPath(w, s) : s % paths.length;
+    const price = buildingLevelPrice(cols.kind[s]!, path, cols.upTier[s]! + 1);
+    const h = handleOf(w.entities, s);
+    if (!price || !spare(c, price) || checkBuildingUpgrade(w, p, h, path) !== 'ok') continue;
+    out.push({ kind: 'upgradeBuilding', units: [], building: h, path });
+    return;
+  }
+}

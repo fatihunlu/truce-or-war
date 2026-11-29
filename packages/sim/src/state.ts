@@ -17,7 +17,7 @@ import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
 /** 7: rally points on training buildings. */
-export const SNAPSHOT_VERSION = 7;
+export const SNAPSHOT_VERSION = 10;
 
 type Sink = (v: number) => void;
 

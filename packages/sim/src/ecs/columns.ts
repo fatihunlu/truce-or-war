@@ -86,6 +86,10 @@ export const COLUMN_DEFS = {
   revolt: Uint16Array,
   /** City centre: ticks its current event (revolt or attack) stays active. */
   cityEvent: Uint16Array,
+  /** A building with upgrade paths (decision 0051): its path + 1 (0 = none yet), levels done, ticks left on the one in progress. */
+  upPath: Uint8Array,
+  upTier: Uint8Array,
+  upTimer: Uint16Array,
   /** Police Station: upgrades finished (0-2), ticks left on the one in progress. */
   policeLevel: Uint8Array,
   policeTimer: Uint16Array,

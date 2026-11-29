@@ -3,7 +3,7 @@
  * tiles citizens walk to. Buildings share entity slots with units; the
  * C_BUILDING bit says `kind` indexes BUILDING_KINDS.
  */
-import { BUILDING_KINDS, STABILITY, type BuildingKind } from '@truce-or-war/content';
+import { BUILDING_KINDS, BUILDING_UPGRADES, STABILITY, type BuildingKind } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_OWNED, C_POSITION, clearSlot } from '../ecs/columns.js';
 import { allocSlot, freeSlot, handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, FX_SHIFT, floorDiv, type Fx } from '../math/fixed.js';
@@ -173,7 +173,11 @@ function nearestRingTile(w: World, slot: number, x: Fx, y: Fx, taken: ReadonlySe
 
 /** A building's full hit points: its kind's value plus the owner's research bonus. */
 export function maxHp(w: World, slot: number): number {
-  const base = kindOf(w, slot).hp;
+  const k = kindOf(w, slot);
+  // Upgrade levels on its path add hit points (decision 0051).
+  let base = k.hp;
+  const path = BUILDING_UPGRADES[k.id]?.[w.cols.upPath[slot]! - 1];
+  if (path) for (let i = 0; i < w.cols.upTier[slot]!; i++) base += path.levels[i]!.hp;
   return base + floorDiv(base * w.sides.buildingHp[w.cols.owner[slot]!]!, 1000);
 }
 

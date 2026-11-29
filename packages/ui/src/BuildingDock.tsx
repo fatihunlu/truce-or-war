@@ -8,7 +8,8 @@ import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions } from './game-store.js';
 import { ActionIcon, BuildingIcon, UnitIcon } from './icons.js';
 import { unitDescriptionKey, unitFacts } from './build-facts.js';
-import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip } from './dock-tip.js';
+import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
+import { BuildingUpgrades, UnitUpgradeChip, UnitUpgradeTip } from './UpgradeUi.js';
 
 /** Translation key for a sim result code such as 'place.blocked' or 'train.popCap'. */
 function codeKey(code: string): string {
@@ -66,11 +67,11 @@ function PoliceSection({ p, e }: { p: PoliceInfo; e: DigestMessage }) {
   );
 }
 
-function TrainTip({ o, stock, x }: { o: TrainOption; stock: readonly number[]; x: number }) {
+function TrainTip({ o, stock, at }: { o: TrainOption; stock: readonly number[]; at: TipAt }) {
   const u = UNIT_KINDS[o.unit]!;
   const ok = o.code === 'ok';
   return (
-    <TipFrame x={x} testId="train-tooltip">
+    <TipFrame at={at} testId="train-tooltip">
       <TipHead
         icon={<UnitIcon id={u.id} className="tow-icon tow-tip-icon" />}
         name={o.batch > 1 ? t('hud.trainBatchName', { name: t(u.nameKey), count: formatNumber(o.batch) }) : t(u.nameKey)}
@@ -85,8 +86,10 @@ function TrainTip({ o, stock, x }: { o: TrainOption; stock: readonly number[]; x
 }
 
 function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
+  // Tooltip keys: the unit kind for its training tile, minus one minus the kind for its upgrade chip.
   const dock = useDockTip<number>();
   const byUnit = new Map(b.trains.map((o) => [o.unit, o]));
+  const upgradeOf = dock.tip && dock.tip.key < 0 ? byUnit.get(-1 - dock.tip.key) : undefined;
   return (
     <div className="tow-dock-col tow-dock-train" ref={dock.host} onMouseLeave={dock.hide}>
       <div className="tow-dock-label">{t('hud.train')}</div>
@@ -95,25 +98,27 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           const u = UNIT_KINDS[o.unit]!;
           const ok = o.code === 'ok';
           return (
-            <button
-              key={o.unit}
-              type="button"
-              className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
-              data-testid={`train-${u.id}`}
-              aria-disabled={!ok}
-              aria-label={t(u.nameKey)}
-              onClick={() => {
-                if (ok) hudActions.train?.(o.unit);
-              }}
-              onMouseEnter={(ev) => dock.show(o.unit, ev.currentTarget)}
-              onFocus={(ev) => dock.show(o.unit, ev.currentTarget)}
-              onBlur={dock.hide}
-            >
-              {o.batch > 1 && <span className="tow-tile-badge">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
-              <UnitIcon id={u.id} className="tow-icon tow-tile-icon" />
-              <span className="tow-tile-name">{t(u.nameKey)}</span>
-              <TilePrice price={o.price} stock={e.stock} />
-            </button>
+            <div key={o.unit} className="tow-train-slot">
+              <button
+                type="button"
+                className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
+                data-testid={`train-${u.id}`}
+                aria-disabled={!ok}
+                aria-label={t(u.nameKey)}
+                onClick={() => {
+                  if (ok) hudActions.train?.(o.unit);
+                }}
+                onMouseEnter={(ev) => dock.show(o.unit, ev.currentTarget)}
+                onFocus={(ev) => dock.show(o.unit, ev.currentTarget)}
+                onBlur={dock.hide}
+              >
+                {o.batch > 1 && <span className="tow-tile-badge">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
+                <UnitIcon id={u.id} className="tow-icon tow-tile-icon" />
+                <span className="tow-tile-name">{t(u.nameKey)}</span>
+                <TilePrice price={o.price} stock={e.stock} />
+              </button>
+              {o.upgrade && <UnitUpgradeChip o={o} onShow={(el) => dock.show(-1 - o.unit, el)} onHide={dock.hide} />}
+            </div>
           );
         })}
       </div>
@@ -131,7 +136,8 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           </div>
         </>
       )}
-      {dock.tip && byUnit.has(dock.tip.key) && <TrainTip o={byUnit.get(dock.tip.key)!} stock={e.stock} x={dock.tip.x} />}
+      {dock.tip && byUnit.has(dock.tip.key) && <TrainTip o={byUnit.get(dock.tip.key)!} stock={e.stock} at={dock.tip} />}
+      {dock.tip && upgradeOf?.upgrade && <UnitUpgradeTip o={upgradeOf} stock={e.stock} at={dock.tip} />}
     </div>
   );
 }
@@ -191,9 +197,6 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
                 <span key={i} className={i < b.workers ? 'tow-slot tow-slot-full' : 'tow-slot'} />
               ))}
             </div>
-            <button type="button" className="tow-action" data-testid="select-workers" disabled={b.workerHandles.length === 0} title={t('hud.selectWorkersHint')} onClick={() => hudActions.selectUnits?.(b.workerHandles)}>
-              {t('hud.selectWorkers')}
-            </button>
           </>
         )}
         {b.city && <StabilitySection city={b.city} />}
@@ -224,6 +227,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       )}
 
       {showTrain && <TrainSection b={b} e={e} />}
+      {own && b.upgrades && <BuildingUpgrades b={b} e={e} />}
 
       {own && (
         <div className="tow-dock-col tow-dock-actions">

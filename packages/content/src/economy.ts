@@ -50,7 +50,7 @@ export interface BuildingKind {
   readonly sightTiles: number;
   /** Each existing building of this kind raises the price by this much (per mille of base). */
   readonly terraceMilli: number;
-  /** Must stand inside an own city's economic radius. */
+  /** Belongs to a city: must stand on own land (or within an own city's border reach on allied land); counts toward the nearest city (decision 0052). */
   readonly needsEconomicRadius: boolean;
   /** At most this many per city (0 = no per-city limit). */
   readonly perCity: number;
@@ -87,7 +87,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
     id: 'farm', nameKey: 'building.farm.name', category: 'economy', size: 2,
     cost: { timber: 40 }, buildTicks: 300, hp: 400, sightTiles: 4, terraceMilli: 60,
-    needsEconomicRadius: true, perCity: 0, workers: { max: 2, resource: 'food', ratePerMin: 36 },
+    needsEconomicRadius: true, perCity: 0, workers: { max: 1, resource: 'food', ratePerMin: 72 },
   },
   {
     id: 'woodcutter_camp', nameKey: 'building.woodcutter_camp.name', category: 'economy', size: 2,
@@ -116,6 +116,8 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2500, sightTiles: 10, terraceMilli: 200,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 8,
     attack: { damage: 14, attackTicks: 30, rangeTiles: 8, bonus: { building: 0 } },
+    // A frontier base: everything the Barracks and the Stable train.
+    trains: ['spearman', 'archer', 'swordsman', 'musketeer', 'light_cavalry', 'heavy_cavalry'],
   },
   {
     id: 'library', nameKey: 'building.library.name', category: 'civic', size: 3,
@@ -161,8 +163,6 @@ export interface EconomyConfig {
   readonly farmsPerCity: number;
   /** City centres may not stand closer than this to another city centre (tiles, centre to centre). */
   readonly minCityDistance: number;
-  /** Economic radius around a city centre, in tiles. */
-  readonly economicRadius: number;
   /** Production queue length per building. */
   readonly queueLength: number;
   /** Idle citizens look for work after this many ticks (smart citizens). */
@@ -185,7 +185,6 @@ export const ECONOMY: EconomyConfig = {
   startingCityLimit: 2,
   farmsPerCity: 6,
   minCityDistance: 12,
-  economicRadius: 12,
   queueLength: 5,
   smartIdleTicks: 60,
   smartSearchTiles: 14,

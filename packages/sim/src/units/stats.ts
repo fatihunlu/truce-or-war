@@ -1,9 +1,9 @@
 /**
- * Effective unit stats: content values plus the owner's age upgrade and
- * completed research. Derived on use from hashed side state, so no extra
+ * Effective unit stats: content values plus the owner's levels for the kind
+ * (bought upgrades, decision 0050) and completed research. Derived on use from hashed side state, so no extra
  * per-unit state is needed (current hit points are stored in `hp`).
  */
-import { AGES, BATCH, BUILDING_KINDS, COMBAT, NATIONS, TECHS, UNIT_KINDS, type UnitClass, type UnitStat } from '@truce-or-war/content';
+import { AGES, BATCH, BUILDING_KINDS, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, type UnitClass, type UnitStat } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { floorDiv, fxFromRatio, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
@@ -31,8 +31,7 @@ export function unitStatBonus(w: World, player: number, unitClass: UnitClass, st
 function bonusMilli(w: World, player: number, kind: number, stat: UnitStat): number {
   const k = UNIT_KINDS[kind];
   if (!k?.unitClass) return 0;
-  const age = stat === 'speed' ? 0 : w.sides.age[player]! * COMBAT.ageUpgradeMilli;
-  return age + unitStatBonus(w, player, k.unitClass, stat);
+  return unitStatBonus(w, player, k.unitClass, stat);
 }
 
 function scaled(base: number, milli: number): number {
@@ -44,11 +43,26 @@ const INFANTRY = UNIT_KINDS.map((k, i) => ({ k, age: UNIT_AGE[i]! }))
   .filter(({ k }) => k.role === 'military' && k.unitClass === 'infantry' && BUILDING_KINDS.some((b) => b.trains?.includes(k.id)))
   .sort((a, b) => a.age - b.age);
 
-/** A kind's base hit points or attack; officers derive theirs from the best infantry of the owner's age. */
+const LEVELS = UNIT_KINDS.map((k) => UNIT_UPGRADES[k.id] ?? []);
+
+/** What the side's levels of a unit kind add to one stat. */
+function levelSum(w: World, player: number, kind: number, stat: 'hp' | 'attack' | 'armor'): number {
+  const n = w.sides.unitLevel[player * UNIT_KINDS.length + kind]!;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += LEVELS[kind]![i]![stat];
+  return sum;
+}
+
+/** Armor of a unit: taken off each hit it receives. */
+export function unitArmor(w: World, player: number, kind: number): number {
+  return levelSum(w, player, kind, 'armor');
+}
+
+/** A kind's base hit points or attack, with its levels; officers derive theirs from the best infantry of the owner's age. */
 function baseStat(w: World, player: number, kind: number, stat: 'hp' | 'attack'): number {
   const k = UNIT_KINDS[kind];
   if (!k) return stat === 'hp' ? 1 : 0;
-  if (k.matchInfantryMilli === undefined) return k[stat];
+  if (k.matchInfantryMilli === undefined) return k[stat] + levelSum(w, player, kind, stat);
   const age = w.sides.age[player]!;
   let best = k[stat];
   for (const inf of INFANTRY) if (inf.age <= age) best = floorDiv(inf.k[stat] * k.matchInfantryMilli, 1000);
