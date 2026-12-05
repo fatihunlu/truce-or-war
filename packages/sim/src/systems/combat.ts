@@ -14,12 +14,13 @@
  * All distances are integer: Q16.16 differences squared stay below 2^53 on
  * maps up to 256 tiles.
  */
-import { BUILDING_KINDS, COMBAT, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
+import { BUILDING_KINDS, COMBAT, FORMATIONS, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
 import { FX_ONE, floorDiv, fxFromInt, type Fx } from '../math/fixed.js';
-import { tileOfFx } from '../nav/grid.js';
-import { NAV_DIRECT, NAV_FLOW, NAV_PATH, orderMove, releaseNav } from '../nav/orders.js';
+import { tileCenter as tileCenterFx, tileOfFx } from '../nav/grid.js';
+import { NAV_DIRECT, NAV_FLOW, NAV_PATH, goalTile, orderMove, orderSpots, releaseNav } from '../nav/orders.js';
+import { DEFAULT_FACING, planFormation } from '../nav/formation.js';
 import { distanceToFootprint, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
 import { unitArmor, unitAttack } from '../units/stats.js';
@@ -116,6 +117,7 @@ export function clearOrders(w: World, slot: number): void {
   c.wpCount[slot] = 0;
   c.wpMode[slot] = 0;
   c.repath[slot] = 0;
+  c.face[slot] = 0;
 }
 
 function pushWaypoint(w: World, slot: number, x: Fx, y: Fx, attackMove: boolean): void {
@@ -132,27 +134,91 @@ function busy(w: World, slot: number): boolean {
   return w.cols.order[slot] !== ORDER_IDLE || w.cols.wpCount[slot]! > 0;
 }
 
+/** Where a unit's orders end: its last queued waypoint, its move destination, or where it stands. */
+function ordersEnd(w: World, s: number): [Fx, Fx] {
+  const c = w.cols;
+  const n = c.wpCount[s]!;
+  if (n > 0) return [c[WP_X[n - 1]!][s]!, c[WP_Y[n - 1]!][s]!];
+  if (c.order[s] === ORDER_MOVE || c.order[s] === ORDER_ATTACK_MOVE) return [c.destX[s]!, c.destY[s]!];
+  return [c.posX[s]!, c.posY[s]!];
+}
+
 /**
  * Move or attack-move. With `queue`, busy units append a waypoint and idle
- * ones start now. Units starting together share one group move.
+ * ones start now. A group lines up in `formation` (index into FORMATIONS,
+ * decision 0063): each unit gets its own spot, which is its destination and
+ * waypoint, so it returns there after a fight. A lone unit goes to the point.
  */
-export function commandMove(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove: boolean, queue: boolean): void {
+export function commandMove(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove: boolean, queue: boolean, formation = 0): void {
   const c = w.cols;
-  const now: number[] = [];
-  for (const s of slots) {
-    if (queue && busy(w, s)) {
-      pushWaypoint(w, s, x, y, attackMove);
-      continue;
+  const n = slots.length;
+  const destX = new Array<Fx>(n).fill(x);
+  const destY = new Array<Fx>(n).fill(y);
+  const goal = n >= 2 ? goalTile(w, x, y) : -1;
+  let face = 0;
+  if (goal >= 0) {
+    const width = w.map.width;
+    const goalX = goal % width;
+    const goalY = (goal - goalX) / width;
+    // Centred on the point, or on the open tile chosen instead of a blocked one.
+    const exact = goal === tileOfFx(y) * width + tileOfFx(x);
+    const fromX: Fx[] = [];
+    const fromY: Fx[] = [];
+    for (const s of slots) {
+      const [fx, fy] = queue && busy(w, s) ? ordersEnd(w, s) : [c.posX[s]!, c.posY[s]!];
+      fromX.push(fx);
+      fromY.push(fy);
     }
-    clearOrders(w, s);
-    now.push(s);
+    const held = slots.find((s) => c.face[s] !== 0);
+    const fallback = held === undefined ? DEFAULT_FACING : c.face[held]! - 1;
+    const f = FORMATIONS[formation] ?? FORMATIONS[0]!;
+    const plan = planFormation(w, slots, fromX, fromY, f, exact ? x : tileCenterFx(goalX), exact ? y : tileCenterFx(goalY), goalX, goalY, fallback);
+    plan.x.forEach((v, i) => (destX[i] = v));
+    plan.y.forEach((v, i) => (destY[i] = v));
+    face = plan.facing + 1;
   }
-  for (const s of now) {
-    c.order[s] = attackMove ? ORDER_ATTACK_MOVE : ORDER_MOVE;
-    c.destX[s] = x;
-    c.destY[s] = y;
+  const now: number[] = [];
+  const nowX: Fx[] = [];
+  const nowY: Fx[] = [];
+  slots.forEach((s, i) => {
+    if (queue && busy(w, s)) {
+      pushWaypoint(w, s, destX[i]!, destY[i]!, attackMove);
+    } else {
+      clearOrders(w, s);
+      c.order[s] = attackMove ? ORDER_ATTACK_MOVE : ORDER_MOVE;
+      c.destX[s] = destX[i]!;
+      c.destY[s] = destY[i]!;
+      now.push(s);
+      nowX.push(destX[i]!);
+      nowY.push(destY[i]!);
+    }
+    c.face[s] = face;
+  });
+  if (goal >= 0) orderSpots(w, now, nowX, nowY, goal);
+  else orderMove(w, now, x, y);
+}
+
+/**
+ * Re-forms the soldiers among `slots` in another formation (decision 0063).
+ * The group heads for the middle of where its orders end: a marching group
+ * re-forms on the way to its goal (queued waypoints give way to the last
+ * one), a standing group where it stands, keeping its facing.
+ */
+export function commandFormation(w: World, slots: readonly number[], formation: number): void {
+  const c = w.cols;
+  const soldiers = slots.filter((s) => UNIT_KINDS[c.kind[s]!]?.role === 'military');
+  if (soldiers.length < 2 || !FORMATIONS[formation]) return;
+  let sumX = 0;
+  let sumY = 0;
+  let attackMove = false;
+  for (const s of soldiers) {
+    const [ex, ey] = ordersEnd(w, s);
+    sumX += ex;
+    sumY += ey;
+    const n = c.wpCount[s]!;
+    if (n > 0 ? ((c.wpMode[s]! >> (n - 1)) & 1) === 1 : c.order[s] === ORDER_ATTACK_MOVE) attackMove = true;
   }
-  orderMove(w, now, x, y);
+  commandMove(w, soldiers, floorDiv(sumX, soldiers.length), floorDiv(sumY, soldiers.length), attackMove, false, formation);
 }
 
 /** Puts a unit into explore mode (scouts). */

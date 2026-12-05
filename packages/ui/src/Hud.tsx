@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, FORMATIONS, UNIT_KINDS } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions, useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
@@ -35,19 +35,62 @@ function CommandTile({ id, icon, label, hint, shortcut, active, onClick }: { id:
   );
 }
 
+const FORMATION_ICONS: Readonly<Record<string, ActionIconId>> = { standard: 'formationStandard', line: 'formationLine', column: 'formationColumn' };
+
+/**
+ * The formation picker (decision 0063): one segment per formation, the
+ * chosen one lit. Choosing one also re-forms the selected soldiers.
+ */
+function FormationPicker() {
+  const formation = useGame((s) => s.formation);
+  const current = FORMATIONS[formation] ?? FORMATIONS[0]!;
+  return (
+    <div className="tow-formation" data-testid="formation-picker">
+      <div className="tow-formation-head">
+        <span className="tow-dock-label">{t('formation.title')}</span>
+        <span className="tow-formation-current" data-testid="formation-current">{t(current.nameKey)}</span>
+      </div>
+      <div className="tow-formation-seg" role="radiogroup" aria-label={t('formation.title')}>
+        {FORMATIONS.map((f, i) => (
+          <button
+            key={f.id}
+            type="button"
+            role="radio"
+            aria-checked={i === formation}
+            className={i === formation ? 'tow-formation-btn tow-active' : 'tow-formation-btn'}
+            data-testid={`formation-${f.id}`}
+            title={`${t(f.hintKey)}
+${t('formation.applyHint')}`}
+            onClick={() => hudActions.setFormation?.(i)}
+          >
+            <ActionIcon id={FORMATION_ICONS[f.id] ?? 'formationStandard'} className="tow-icon tow-action-icon tow-formation-icon" />
+            <span className="tow-formation-name">{t(f.nameKey)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Orders for the selected units: attack-move, stop and, with scouts, explore. */
 function CommandCard() {
   const sel = useGame((s) => s.selection);
   const attackMove = useGame((s) => s.attackMove);
   if (sel.count === 0) return null;
   const scouts = sel.byKind.some(([k]) => k === SCOUT);
+  const soldiers = sel.byKind.some(([k]) => UNIT_KINDS[k]?.role === 'military');
   return (
     <div className="tow-cmd-card" data-testid="command-palette">
-      <div className="tow-dock-label">{t('cmd.title')}</div>
-      <div className="tow-tiles">
-        <CommandTile id="cmd-attack-move" icon="attackMove" label={t('cmd.attackMove')} hint={t('cmd.attackMoveHint')} active={attackMove} onClick={() => hudActions.attackMoveMode?.()} />
-        <CommandTile id="cmd-stop" icon="stop" label={t('cmd.stop')} hint={t('cmd.stopHint')} shortcut="H" onClick={() => hudActions.stop?.()} />
-        {scouts && <CommandTile id="cmd-explore" icon="explore" label={t('cmd.explore')} hint={t('cmd.exploreHint')} shortcut="X" onClick={() => hudActions.explore?.()} />}
+      <div className="tow-cmd-row">
+        <div className="tow-cmd-group">
+          <div className="tow-dock-label">{t('cmd.title')}</div>
+          <div className="tow-tiles">
+            <CommandTile id="cmd-attack-move" icon="attackMove" label={t('cmd.attackMove')} hint={t('cmd.attackMoveHint')} active={attackMove} onClick={() => hudActions.attackMoveMode?.()} />
+            <CommandTile id="cmd-stop" icon="stop" label={t('cmd.stop')} hint={t('cmd.stopHint')} shortcut="H" onClick={() => hudActions.stop?.()} />
+            {scouts && <CommandTile id="cmd-explore" icon="explore" label={t('cmd.explore')} hint={t('cmd.exploreHint')} shortcut="X" onClick={() => hudActions.explore?.()} />}
+          </div>
+        </div>
+        {soldiers && <FormationPicker />}
       </div>
       <div className="tow-hint tow-cmd-hint">{t('cmd.queueHint')}</div>
     </div>

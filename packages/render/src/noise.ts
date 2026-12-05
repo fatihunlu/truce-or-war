@@ -96,3 +96,29 @@ export function smoothstep(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
 }
+
+/** Separable box blur with clamped edges, `passes` times. */
+export function blur(src: Float32Array, w: number, h: number, r: number, passes: number): Float32Array {
+  let a = Float32Array.from(src);
+  let b = new Float32Array(a.length);
+  const span = 2 * r + 1;
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let k = -r; k <= r; k++) s += a[y * w + Math.min(w - 1, Math.max(0, x + k))]!;
+        b[y * w + x] = s / span;
+      }
+    }
+    [a, b] = [b, a];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let k = -r; k <= r; k++) s += a[Math.min(h - 1, Math.max(0, y + k)) * w + x]!;
+        b[y * w + x] = s / span;
+      }
+    }
+    [a, b] = [b, a];
+  }
+  return a;
+}

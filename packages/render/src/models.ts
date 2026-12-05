@@ -11,6 +11,10 @@ export interface Model {
   readonly team: BufferGeometry | null;
   /** Rigged parts: where the part's joint sits in the whole model (its geometry is around the joint). */
   readonly pivot: readonly [number, number, number] | null;
+  /** Chimney mouths, where smoke rises (smoke.ts). */
+  readonly smoke: readonly (readonly [number, number, number])[];
+  /** Where a moving part sits (a tower's gun), or null. */
+  readonly mount: readonly [number, number, number] | null;
 }
 
 export type Models = ReadonlyMap<string, Model>;
@@ -21,6 +25,8 @@ interface ManifestEntry {
   readonly body: readonly [number, number];
   readonly team: readonly [number, number];
   readonly pivot?: readonly [number, number, number];
+  readonly smoke?: readonly (readonly [number, number, number])[];
+  readonly mount?: readonly [number, number, number];
 }
 
 function geometry(data: Float32Array, [start, count]: readonly [number, number]): BufferGeometry | null {
@@ -55,7 +61,7 @@ export async function loadModels(base: string): Promise<Models> {
   const out = new Map<string, Model>();
   for (const [id, e] of Object.entries(manifest)) {
     const body = geometry(data, e.body);
-    if (body) out.set(id, { height: e.height, body, team: geometry(data, e.team), pivot: e.pivot ?? null });
+    if (body) out.set(id, { height: e.height, body, team: geometry(data, e.team), pivot: e.pivot ?? null, smoke: e.smoke ?? [], mount: e.mount ?? null });
   }
   return out;
 }

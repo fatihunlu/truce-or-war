@@ -101,6 +101,8 @@ export const COLUMN_DEFS = {
   rallyX: Int32Array,
   rallyY: Int32Array,
   rallyTarget: Int32Array,
+  /** Unit: the way its formation faces, as a 4096-unit angle + 1 (0 = none; decision 0063). */
+  face: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

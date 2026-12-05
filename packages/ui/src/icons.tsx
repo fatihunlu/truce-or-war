@@ -334,6 +334,60 @@ const ACTIONS: Record<string, ReactNode> = {
       <path d="M36 36l4 4M12 36l-4 4" />
     </>
   ),
+  // Formations (decision 0063): soldiers as dots under the arrow of their facing.
+  formationStandard: (
+    <>
+      <path d="M17 14l7-7 7 7" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="10.5" cy="26" r="3.4" />
+        <circle cx="19.5" cy="26" r="3.4" />
+        <circle cx="28.5" cy="26" r="3.4" />
+        <circle cx="37.5" cy="26" r="3.4" />
+        <circle cx="10.5" cy="37" r="3.4" />
+        <circle cx="19.5" cy="37" r="3.4" />
+        <circle cx="28.5" cy="37" r="3.4" />
+        <circle cx="37.5" cy="37" r="3.4" />
+      </g>
+    </>
+  ),
+  formationLine: (
+    <>
+      <path d="M17 17l7-7 7 7" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="6" cy="32" r="3.4" />
+        <circle cx="15" cy="32" r="3.4" />
+        <circle cx="24" cy="32" r="3.4" />
+        <circle cx="33" cy="32" r="3.4" />
+        <circle cx="42" cy="32" r="3.4" />
+      </g>
+    </>
+  ),
+  formationColumn: (
+    <>
+      <path d="M17 11l7-7 7 7" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="19.5" cy="17" r="3.2" />
+        <circle cx="28.5" cy="17" r="3.2" />
+        <circle cx="19.5" cy="25.5" r="3.2" />
+        <circle cx="28.5" cy="25.5" r="3.2" />
+        <circle cx="19.5" cy="34" r="3.2" />
+        <circle cx="28.5" cy="34" r="3.2" />
+        <circle cx="19.5" cy="42.5" r="3.2" />
+        <circle cx="28.5" cy="42.5" r="3.2" />
+      </g>
+    </>
+  ),
+  // Load a save: a play mark, as in "carry on".
+  load: <path d="M16 9l23 15-23 15z" />,
+  // Delete a save: a bin with a lid.
+  trash: (
+    <>
+      <path d="M9 13h30" />
+      <path d="M19 13V8h10v5" />
+      <path d="M13 13l2.5 27h17L35 13" />
+      <path d="M21 20v13M27 20v13" />
+    </>
+  ),
   // A compass rose.
   explore: (
     <>
@@ -403,11 +457,35 @@ const ACTIONS: Record<string, ReactNode> = {
     </>
   ),
   decline: <path d="M14 14l20 20M34 14L14 34" />,
+  // Crossed stakes on a rail: the first tier's barricades.
+  barricade: (
+    <>
+      <path d="M8 20h32" />
+      <path d="M12 38l12-26M36 38L24 12" />
+      <path d="M8 34h32" />
+    </>
+  ),
+  // A crenellated wall: the second tier.
+  wall: (
+    <>
+      <path d="M8 40V20h6v-6h6v6h8v-6h6v6h6v20z" />
+      <path d="M8 30h32M24 20v10M16 30v10M32 30v10" />
+    </>
+  ),
+  // A raised post with a roof: the third tier's watch posts.
+  watchPost: (
+    <>
+      <path d="M14 18l10-9 10 9z" />
+      <path d="M16 18h16v8H16z" />
+      <path d="M18 26l-4 15M30 26l4 15M16 36h16" />
+    </>
+  ),
 };
 
 export type ActionIconId =
   | 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag' | 'attackMove' | 'attack' | 'explore' | 'peace' | 'alliance' | 'breakAlliance' | 'trade' | 'cancelTrade' | 'accept' | 'decline'
-  | 'upgrade' | 'archery' | 'bombard';
+  | 'upgrade' | 'archery' | 'bombard' | 'barricade' | 'wall' | 'watchPost'
+  | 'formationStandard' | 'formationLine' | 'formationColumn' | 'load' | 'trash';
 
 export function ActionIcon({ id, className }: { id: ActionIconId; className?: string }) {
   return <Svg className={className ?? 'tow-icon tow-action-icon'}>{ACTIONS[id]}</Svg>;

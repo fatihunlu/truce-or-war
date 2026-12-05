@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE, TILE_MINE_SITE } from '@truce-or-war/content';
-import { InstancedMesh, PerspectiveCamera } from 'three/webgpu';
-import { Heightfield, createTerrain, mineCrags } from './terrain.js';
+import { InstancedMesh, type Mesh, PerspectiveCamera } from 'three/webgpu';
+import { Heightfield, bakeAmbient, createTerrain, mineCrags } from './terrain.js';
 
 const W = 64;
 
@@ -16,10 +16,13 @@ function tiles(): Uint8Array {
 }
 
 describe('terrain', () => {
-  it('keeps lake shores above the water and the bed below it, with mountains highest', () => {
+  it('sinks the lake bed, keeps the shore just under the water and dry land above it, with mountains highest', () => {
     const hf = new Heightfield(W, W, tiles(), 1);
     expect(hf.sample(51, 10)).toBeLessThan(-0.6);
-    expect(hf.sample(45, 10)).toBeGreaterThan(-0.35);
+    // The shore corner sits just under the water, so the whole lake tile is wet; the shaders draw the water line.
+    expect(hf.sample(45, 10)).toBeLessThan(-0.35);
+    expect(hf.sample(45, 10)).toBeGreaterThan(-0.45);
+    expect(hf.sample(43, 10)).toBeGreaterThan(-0.35);
     expect(hf.sample(45, 45)).toBeGreaterThan(hf.sample(25, 30));
     expect(hf.sample(25, 30)).toBeGreaterThan(hf.sample(5, 30));
   });
@@ -37,12 +40,24 @@ describe('terrain', () => {
     expect(Math.abs(hf.sample(24.5, 26) - flat.sample(24.5, 26))).toBeLessThan(1e-6);
   });
 
-  it('samples the same triangles the mesh draws', () => {
+  it('samples the same triangles the mesh draws, on a grid finer than the tiles', () => {
     const hf = new Heightfield(W, W, tiles(), 1);
-    const at = (x: number, z: number): number => hf.data[z * (W + 1) + x]!;
-    expect(hf.sample(22, 31)).toBeCloseTo(at(22, 31));
-    // On the quad's diagonal, the height is the mean of its two ends.
-    expect(hf.sample(22.5, 31.5)).toBeCloseTo((at(23, 31) + at(22, 32)) / 2);
+    expect(hf.res).toBeGreaterThan(1);
+    const at = (i: number, j: number): number => hf.data[j * hf.nx + i]!;
+    const r = hf.res;
+    expect(hf.sample(22, 31)).toBeCloseTo(at(22 * r, 31 * r));
+    // On a cell's diagonal, the height is the mean of its two ends.
+    const h = 0.5 / r;
+    expect(hf.sample(22 + h, 31 + h)).toBeCloseTo((at(22 * r + 1, 31 * r) + at(22 * r, 31 * r + 1)) / 2);
+  });
+
+  it('smooths slopes between tile corners instead of folding them along the tile grid', () => {
+    const hf = new Heightfield(W, W, tiles(), 1);
+    // Across the hills' rise, the slope changes gently from one half tile to the next.
+    const step = (x: number): number => hf.sample(x + 0.5, 32.25) - hf.sample(x, 32.25);
+    let worst = 0;
+    for (let x = 14; x < 24; x += 0.5) worst = Math.max(worst, Math.abs(step(x + 0.5) - step(x)));
+    expect(worst).toBeLessThan(0.15);
   });
 
   it('levels a sloping footprint so a farm on a hillside lies flat (regression)', () => {
@@ -61,21 +76,25 @@ describe('terrain', () => {
     expect(Math.abs(hf.sample(x + 2.5, z) - hf.sample(x + 1, z))).toBeLessThan(Math.abs(before[1]! - before[0]!) + 0.6);
   });
 
-  it('draws detailed scenery near the camera, and falls back to simple trees when frames stay slow', () => {
+  it('draws detailed scenery near the camera, and falls back to the far canopy when frames stay slow', () => {
     const forest = new Uint8Array(W * W).fill(TILE.forest);
     const t = createTerrain(W, W, forest, 1, null);
     const camera = new PerspectiveCamera();
     camera.position.set(32, 60, 60);
-    const meshes = t.group.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh);
+    // Scenery only: the ground cover near the camera has its own rules.
+    const meshes = t.group.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh && c.userData.receiveOnly !== true);
     // Detailed scenery uses the model colours; the far trees do not.
     const near = () => meshes.filter((m) => m.visible && (m.material as { vertexColors?: boolean }).vertexColors === true).length;
     t.update(camera, 1 / 60, 0);
     expect(near()).toBeGreaterThan(0);
     for (let i = 0; i < 60; i++) t.update(camera, 1 / 60, 0);
     expect(near()).toBeGreaterThan(0);
+    // An all-forest map has no rock masses: the only plain coloured meshes are the canopies.
+    const canopies = () => t.group.children.filter((c) => !(c instanceof InstancedMesh) && (c as Mesh).geometry?.getAttribute('color') && c.visible).length;
+    expect(canopies()).toBe(0);
     for (let i = 0; i < 400; i++) t.update(camera, 0.1, 0);
     expect(near()).toBe(0);
-    expect(meshes.some((m) => m.visible)).toBe(true);
+    expect(canopies()).toBeGreaterThan(0);
   });
 
   it('does not let a later neighbour tilt an earlier levelled footprint', () => {
@@ -84,6 +103,20 @@ describe('terrain', () => {
     t.flatten(20, 31, 1);
     const pad = hf.sample(20, 31);
     t.flatten(23, 31, 1);
-    for (const [x, z] of [[19, 30], [21, 30], [19, 32], [21, 32]] as const) expect(hf.data[z * (W + 1) + x]).toBeCloseTo(pad, 5);
+    for (const [x, z] of [[19, 30], [21, 30], [19, 32], [21, 32], [20.5, 31.5]] as const) expect(hf.sample(x, z)).toBeCloseTo(pad, 5);
+  });
+
+  it('bakes full ambient light on open flat ground, and less in a valley and under forest', () => {
+    const n = (W + 1) * (W + 1);
+    const flatHeights = new Float32Array(n);
+    // A trench: a corner with walls on both sides.
+    const trenchHeights = new Float32Array(n);
+    for (let z = 0; z <= W; z++) for (let x = 0; x <= W; x++) trenchHeights[z * (W + 1) + x] = Math.abs(x - 32) <= 1 ? 0 : 3;
+    const none = new Float32Array(n);
+    expect(bakeAmbient(flatHeights, W, W, none)[10 * (W + 1) + 10]).toBeCloseTo(1);
+    expect(bakeAmbient(trenchHeights, W, W, none)[10 * (W + 1) + 32]).toBeLessThan(0.75);
+    expect(bakeAmbient(flatHeights, W, W, new Float32Array(n).fill(1))[10 * (W + 1) + 10]).toBeLessThan(0.9);
+    const real = bakeAmbient(new Heightfield(W, W, tiles(), 1).corners, W, W, none);
+    expect(real.every((v) => v >= 0.45 && v <= 1)).toBe(true);
   });
 });

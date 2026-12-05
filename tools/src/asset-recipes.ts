@@ -12,14 +12,21 @@ export type Part =
     readonly glb: string; readonly pose?: string; readonly p?: readonly [number, number, number]; readonly ry?: number; readonly s?: number; readonly team?: Team;
     /** Keep only the triangles these joints move (a rigged character's limb, decision 0053). */
     readonly joints?: readonly string[];
+    /** A chimney's mouth: the middle of the part's top is where smoke rises (the manifest's `smoke`). */
+    readonly smoke?: boolean;
   }
   | { readonly disc: number; readonly color: string; readonly p?: readonly [number, number, number]; readonly s?: number; readonly ry?: number; readonly team?: Team }
   | { readonly box: readonly [number, number, number]; readonly color: string; readonly p?: readonly [number, number, number]; readonly ry?: number; readonly s?: number; readonly team?: Team };
 
 export interface Recipe {
-  /** 'building:<id>' or 'unit:<id>' from the content tables; '<id>@<age>' is the look from that age on. */
+  /**
+   * 'building:<id>' or 'unit:<id>' from the content tables; '<id>@<age>' is the look from that age on;
+   * 'building:<id>:<path>@<level>' a building's look on an upgrade path from that level on.
+   */
   readonly id: string;
   readonly parts: readonly Part[];
+  /** Where the renderer mounts a moving part (a tower's gun), written to the manifest. */
+  readonly mount?: readonly [number, number, number];
   /**
    * A rigged part turns about this joint of a posed character, placed like a
    * part (scale `s`, offset `p`): the joint becomes the model's origin and the
@@ -36,6 +43,27 @@ function room(x: number, z: number, s: number, walls: readonly string[], roof: s
   }
   out.push({ glb: `town:${roof}`, p: [x, base + floors * s, z], s, team: true });
   return out;
+}
+
+/**
+ * A chimney of `size`, its mouth at height `mouth`, its stack reaching down to
+ * `floor` so it never floats. The kit's chimney stands on the +x side of its
+ * tile; `ry` turns it about (x, z).
+ */
+function chimney(x: number, z: number, size: number, mouth: number, floor: number, ry = 0): Part[] {
+  const out: Part[] = [{ glb: 'town:chimney-top', p: [x, mouth - 0.63 * size, z], ry, s: size, smoke: true }];
+  for (let y = mouth - 0.63 * size; y > floor; y -= size) out.push({ glb: 'town:chimney', p: [x, y - size, z], ry, s: size });
+  return out;
+}
+
+/** Mouth heights above the roof's base, in room sizes, that clear each roof. */
+const CHIMNEY_TOP: Readonly<Record<string, number>> = { 'roof-gable': 0.72, 'roof-high-gable': 1.24, 'roof-high-point': 0.95, 'roof-flat': 0.55, 'roof-point': 0.8 };
+
+/** A chimney through the roof of a room made by `room` (same x, z, size, roof, floors and base). */
+function roomChimney(x: number, z: number, s: number, roof: string, floors = 1, base = 0, ry = 0): Part[] {
+  const size = Math.min(s, 1.3);
+  const mouth = base + floors * s + CHIMNEY_TOP[roof]! * s;
+  return chimney(x, z, size, mouth, mouth - 1.63 * size, ry);
 }
 
 const WALLS_STONE = ['wall-door', 'wall-window-stone', 'wall', 'wall-window-stone'];
@@ -79,6 +107,7 @@ const GUARDHOUSES: readonly Recipe[] = [
     parts: [
       { box: [1.9, 0.06, 1.9], color: '#8b7355' },
       ...room(0, -0.25, 1.2, GUARD_WALLS_WOOD, 'roof-gable'),
+      ...roomChimney(0, -0.25, 1.2, 'roof-gable'),
       ...spearRack(-0.55, 0.62),
       ...brazier(0.6, 0.62),
       { glb: 'town:banner-red', p: [0.0, 0.32, 0.17], s: 0.8, ry: 270, team: true },
@@ -90,6 +119,7 @@ const GUARDHOUSES: readonly Recipe[] = [
     parts: [
       { box: [1.9, 0.08, 1.9], color: '#c7bfb0' },
       ...room(0, -0.2, 1.3, GUARD_WALLS_STONE, 'roof-gable', 1, 0.08),
+      ...roomChimney(0, -0.2, 1.3, 'roof-gable', 1, 0.08),
       { glb: 'town:pillar-stone', p: [-0.5, 0.08, 0.68], s: 0.95 },
       { glb: 'town:pillar-stone', p: [0.5, 0.08, 0.68], s: 0.95 },
       { box: [1.2, 0.1, 0.36], color: '#d8d0c0', p: [0, 1.0, 0.55] },
@@ -103,6 +133,7 @@ const GUARDHOUSES: readonly Recipe[] = [
     parts: [
       { box: [1.9, 0.08, 1.9], color: '#9a9488' },
       ...room(-0.3, 0.0, 1.1, GUARD_WALLS_STONE, 'roof-high-gable', 1, 0.08),
+      ...roomChimney(-0.3, 0.0, 1.1, 'roof-high-gable', 1, 0.08, 180),
       { glb: 'castle:tower-square-base', p: [0.58, 0, -0.42], s: 0.72, team: 'roof' },
       { glb: 'castle:tower-square-mid-windows', p: [0.58, 0.72, -0.42], s: 0.72, team: 'roof' },
       { glb: 'castle:tower-square-top-roof-high', p: [0.58, 1.44, -0.42], s: 0.72, team: 'roof' },
@@ -118,6 +149,7 @@ const GUARDHOUSES: readonly Recipe[] = [
     parts: [
       { box: [1.9, 0.08, 1.9], color: '#a89a82' },
       ...room(0, -0.15, 1.05, GUARD_WALLS_STONE, 'roof-flat', 2, 0.08),
+      ...roomChimney(0, -0.15, 1.05, 'roof-flat', 2, 0.08, 180),
       { glb: 'castle:flag', p: [0.3, 2.2, -0.35], s: 0.9, team: true },
       { glb: 'town:lantern', p: [-0.7, 0.08, 0.6], s: 0.5 },
       { glb: 'town:lantern', p: [0.7, 0.08, 0.6], s: 0.5 },
@@ -126,15 +158,165 @@ const GUARDHOUSES: readonly Recipe[] = [
   },
 ];
 
-const BUILDINGS: readonly Recipe[] = [
+/* Towers on an upgrade path (decision 0051): one look per level. Both keep the plain tower's footprint. */
+
+/** A small archer standing at (x, y, z), turned by `ry` degrees from facing +z, bow in hand. */
+function towerArcher(x: number, y: number, z: number, ry: number): Part[] {
+  const a = (ry * Math.PI) / 180;
+  return [
+    { glb: 'mini:character-female-b', pose: 'idle', p: [x, y, z], s: 0.62, ry, team: 'cloth' },
+    { glb: 'mini:weapon-bow', p: [x - 0.19 * Math.cos(a), y + 0.15, z + 0.19 * Math.sin(a)], s: 0.7, ry },
+  ];
+}
+
+const TOWER_BASE = 1.3;
+const TOWER_MID = 1.2;
+/** Height of the archers' fighting top (the floor inside the battlements). Mirrored in packages/render/src/towers.ts. */
+export const ARCHERY_FLOOR = 1.01 * TOWER_BASE + 1.01 * TOWER_MID;
+
+/**
+ * An archers' tower: a second storey and a battlemented top with archers on
+ * it. Level 2 hangs the side's banner, level 3 gives the storey arrow slits
+ * and pennants, level 4 roofs the top as an open gallery. An archer more on
+ * each of the first three levels.
+ */
+function archeryTower(level: number): Part[] {
+  const parts: Part[] = [
+    { glb: 'castle:tower-square-base', s: TOWER_BASE, team: 'roof' },
+    { glb: level >= 3 ? 'castle:tower-square-mid-windows' : 'castle:tower-square-mid', p: [0, 1.01 * TOWER_BASE, 0], s: TOWER_MID, team: 'roof' },
+    { glb: 'castle:tower-square-top', p: [0, ARCHERY_FLOOR, 0], s: 1.45, team: 'roof' },
+  ];
+  const spots: readonly (readonly [number, number, number])[] = [[-0.28, 0.3, 0], [0.3, 0.28, 20], [0.05, -0.3, 180]];
+  for (const [x, z, ry] of spots.slice(0, Math.min(3, level))) parts.push(...towerArcher(x, ARCHERY_FLOOR + 0.05, z, ry));
+  if (level >= 2) parts.push({ glb: 'castle:flag-banner-short', p: [0, 1.01 * TOWER_BASE + 0.25, TOWER_BASE * 0.5 + 0.01], ry: 90, s: 1.1, team: true });
+  if (level >= 3) for (const x of [-1, 1]) parts.push({ glb: 'castle:flag-pennant', p: [x * 0.62, ARCHERY_FLOOR + 0.4, 0.62], s: 0.8, team: true });
+  if (level >= 4) {
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) parts.push({ box: [0.09, 0.95, 0.09], color: '#7a5634', p: [x * 0.6, ARCHERY_FLOOR + 0.3, z * 0.6] });
+    parts.push({ glb: 'castle:tower-square-top-roof', p: [0, ARCHERY_FLOOR + 1.2, 0], s: 1.5, team: 'roof' });
+  }
+  return parts;
+}
+
+const BOMBARD_BASE = 1.5;
+const BOMBARD_MID = 1.38;
+/** Height of the gun platform. Mirrored in packages/render/src/towers.ts. */
+export const BOMBARD_FLOOR = 1.01 * BOMBARD_BASE + 1.01 * BOMBARD_MID;
+
+/**
+ * A gun tower: broad and squat, with a wide battlemented platform where the
+ * renderer mounts the gun (it turns to its target). Level 2 hangs the side's
+ * banner, level 3 binds the storey with an iron band, level 4 flies pennants
+ * from the corners.
+ */
+function bombardTower(level: number): Part[] {
+  const parts: Part[] = [
+    { glb: 'castle:tower-square-base', s: BOMBARD_BASE, team: 'roof' },
+    { glb: 'castle:tower-square-mid', p: [0, 1.01 * BOMBARD_BASE, 0], s: BOMBARD_MID, team: 'roof' },
+    { glb: 'castle:tower-square-top', p: [0, BOMBARD_FLOOR, 0], s: 1.6, team: 'roof' },
+  ];
+  if (level >= 2) parts.push({ glb: 'castle:flag-banner-short', p: [0, 0.95, BOMBARD_BASE * 0.5 + 0.01], ry: 90, s: 1.1, team: true });
+  if (level >= 3) parts.push({ box: [BOMBARD_MID * 0.94 + 0.04, 0.12, BOMBARD_MID * 0.94 + 0.04], color: '#3b3632', p: [0, 1.01 * BOMBARD_BASE + 0.55, 0] });
+  if (level >= 4) for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) parts.push({ glb: 'castle:flag-pennant', p: [x * 0.6, BOMBARD_FLOOR + 0.35, z * 0.6], s: 0.7, team: true });
+  return parts;
+}
+
+const TOWER_PATHS: readonly Recipe[] = [1, 2, 3, 4].flatMap((level): Recipe[] => [
+  { id: `building:tower:archery@${level}`, parts: archeryTower(level) },
+  { id: `building:tower:bombard@${level}`, parts: bombardTower(level), mount: [0, BOMBARD_FLOOR + 0.02, 0] },
+]);
+
+/*
+ * The city centre, one look per age: a settlement that grows with its
+ * nation. It keeps within the paving (2.5 tiles), so the city watch's
+ * defences stand round it on the footprint's rim (packages/render/src/buildings.ts),
+ * and it leaves the front-right corner free for the nation's flag
+ * (packages/render/src/flags.ts). The tallest building stands at the back,
+ * away from the camera. Doors face the camera (+z).
+ */
+
+/** Wall lists with the door last, so it faces +z (walls go +x, -z, -x, +z). */
+const HALL_STONE = ['wall-window-stone', 'wall', 'wall-window-stone', 'wall-door'];
+const HALL_WOOD = ['wall-wood-window-small', 'wall-wood', 'wall-wood-window-shutters', 'wall-wood-door'];
+const HALF_TIMBER = ['wall-wood-detail-cross', 'wall-wood', 'wall-wood-detail-diagonal', 'wall-wood-door'];
+
+/** A keep: a square castle tower of two storeys under a high roof. */
+function keep(x: number, z: number, s: number): Part[] {
+  return [
+    { glb: 'castle:tower-square-base', p: [x, 0, z], s, team: 'roof' },
+    { glb: 'castle:tower-square-mid-windows', p: [x, 1.01 * s, z], s: s * 0.94, team: 'roof' },
+    { glb: 'castle:tower-square-top-roof-high', p: [x, 2.02 * s * 0.97, z], s, team: 'roof' },
+  ];
+}
+
+const CITY_CENTRES: readonly Recipe[] = [
   {
+    // Ancient: a village of timber, a longhall with its hearth, huts, a fire and a pen.
     id: 'building:city_center',
     parts: [
-      { box: [2.7, 0.12, 2.7], color: '#9a9488' },
-      ...tower(0, 0, 1.7),
-      { glb: 'castle:flag', p: [0.9, 0.1, 0.9], s: 1.3, team: true },
+      { box: [2.5, 0.06, 2.5], color: '#9b8463' },
+      ...room(-0.2, -0.45, 1.0, HALL_WOOD, 'roof-gable', 1, 0.06),
+      ...roomChimney(-0.2, -0.45, 1.0, 'roof-gable', 1, 0.06),
+      ...room(-0.72, 0.55, 0.6, HALL_WOOD, 'roof-point', 1, 0.06),
+      ...room(0.72, -0.55, 0.6, HALL_WOOD, 'roof-gable', 1, 0.06),
+      ...brazier(0.2, 0.45),
+      { glb: 'town:fence', p: [0.2, 0.06, -0.05], s: 0.7 },
+      { glb: 'town:fence', p: [0.55, 0.06, 0.25], s: 0.7, ry: 90 },
+      { glb: 'castle:tree-log', p: [-0.1, 0.06, 0.85], s: 0.8, ry: 90 },
+      { glb: 'castle:tree-log', p: [-0.1, 0.18, 0.85], s: 0.75, ry: 95 },
     ],
   },
+  {
+    // Classical: a forum, a pillared stone hall, stone houses and a fountain.
+    id: 'building:city_center@1',
+    parts: [
+      { box: [2.5, 0.08, 2.5], color: '#c7bfb0' },
+      ...room(-0.15, -0.55, 1.1, HALL_STONE, 'roof-gable', 1, 0.08),
+      ...roomChimney(-0.15, -0.55, 1.1, 'roof-gable', 1, 0.08, 180),
+      ...[-0.55, -0.15, 0.25].map((x): Part => ({ glb: 'town:pillar-stone', p: [x, 0.08, 0.1], s: 0.9 })),
+      { box: [1.1, 0.1, 0.3], color: '#d8d0c0', p: [-0.15, 0.95, 0.08] },
+      ...room(-0.78, 0.6, 0.55, HALL_STONE, 'roof-gable', 1, 0.08),
+      ...room(0.8, -0.45, 0.55, HALL_STONE, 'roof-gable', 1, 0.08),
+      { glb: 'town:fountain-round', p: [0.35, 0.08, 0.6], s: 0.4 },
+    ],
+  },
+  {
+    // Medieval: a keep, a high-roofed hall, half-timbered houses and a well.
+    id: 'building:city_center@2',
+    parts: [
+      { box: [2.5, 0.08, 2.5], color: '#9a9488' },
+      ...keep(-0.5, -0.55, 0.85),
+      ...room(0.45, -0.5, 0.85, HALL_STONE, 'roof-high-gable', 1, 0.08),
+      ...roomChimney(0.45, -0.5, 0.85, 'roof-high-gable', 1, 0.08),
+      ...room(-0.75, 0.55, 0.55, HALF_TIMBER, 'roof-high-gable', 1, 0.08),
+      ...room(-0.1, 0.65, 0.5, HALF_TIMBER, 'roof-high-point', 1, 0.08),
+      { glb: 'town:fountain-round', p: [0.5, 0.08, 0.45], s: 0.38 },
+    ],
+  },
+  {
+    // Gunpowder: a two-storey town hall, a clock tower, town houses and a square with a fountain.
+    id: 'building:city_center@3',
+    parts: [
+      { box: [2.5, 0.08, 2.5], color: '#a89a82' },
+      ...room(-0.3, -0.5, 0.95, HALL_STONE, 'roof-high-gable', 2, 0.08),
+      ...roomChimney(-0.3, -0.5, 0.95, 'roof-high-gable', 2, 0.08, 180),
+      { glb: 'castle:tower-square-base', p: [0.62, 0, -0.6], s: 0.55, team: 'roof' },
+      { glb: 'castle:tower-square-mid-windows', p: [0.62, 0.555, -0.6], s: 0.52, team: 'roof' },
+      { glb: 'castle:tower-square-mid-windows', p: [0.62, 1.08, -0.6], s: 0.52, team: 'roof' },
+      { glb: 'castle:tower-square-mid', p: [0.62, 1.6, -0.6], s: 0.52, team: 'roof' },
+      // The clock face.
+      { box: [0.3, 0.3, 0.02], color: '#f0e6c8', p: [0.62, 1.72, -0.34] },
+      { box: [0.03, 0.12, 0.01], color: '#2b2118', p: [0.62, 1.86, -0.325] },
+      { glb: 'castle:tower-square-top-roof-high', p: [0.62, 2.12, -0.6], s: 0.58, team: 'roof' },
+      ...room(-0.8, 0.55, 0.5, HALL_STONE, 'roof-high-point', 1, 0.08),
+      ...room(-0.15, 0.65, 0.5, HALF_TIMBER, 'roof-high-gable', 1, 0.08),
+      { glb: 'town:fountain-square-detail', p: [0.5, 0.08, 0.45], s: 0.38 },
+      { glb: 'town:lantern', p: [0.15, 0.08, 0.2], s: 0.45 },
+    ],
+  },
+];
+
+const BUILDINGS: readonly Recipe[] = [
+  ...CITY_CENTRES,
   {
     id: 'building:farm',
     // Fills its 2x2 footprint. Farmers walk the furrows at x = -0.44 and +0.44 (units.ts).
@@ -148,6 +330,7 @@ const BUILDINGS: readonly Recipe[] = [
     id: 'building:woodcutter_camp',
     parts: [
       ...room(-0.25, -0.2, 1, WALLS_WOOD, 'roof-gable'),
+      ...roomChimney(-0.25, -0.2, 1, 'roof-gable'),
       { glb: 'castle:tree-log', p: [0.6, 0, 0.45], s: 0.9 },
       { glb: 'castle:tree-log', p: [0.45, 0, 0.45], s: 0.9 },
       { glb: 'castle:tree-log', p: [0.52, 0.16, 0.45], s: 0.9 },
@@ -161,7 +344,7 @@ const BUILDINGS: readonly Recipe[] = [
       { glb: 'town:cart', p: [0.5, 0, -0.5], s: 0.7 },
     ],
   },
-  { id: 'building:university', parts: [...room(0, 0, 2, WALLS_STONE, 'roof-high-gable', 1)] },
+  { id: 'building:university', parts: [...room(0, 0, 2, WALLS_STONE, 'roof-high-gable', 1), ...roomChimney(0, 0, 2, 'roof-high-gable')] },
   {
     id: 'building:market',
     parts: [
@@ -186,11 +369,15 @@ const BUILDINGS: readonly Recipe[] = [
       { glb: 'castle:flag', p: [0, 0, 0], s: 2, team: true },
     ],
   },
-  { id: 'building:library', parts: [...room(0, 0, 1.25, ['wall-doorway-round', 'wall-window-round', 'wall-detail-cross', 'wall-window-round'], 'roof-high-point', 2)] },
+  {
+    id: 'building:library',
+    parts: [...room(0, 0, 1.25, ['wall-doorway-round', 'wall-window-round', 'wall-detail-cross', 'wall-window-round'], 'roof-high-point', 2), ...roomChimney(0, 0, 1.25, 'roof-high-point', 2)],
+  },
   {
     id: 'building:barracks',
     parts: [
       ...room(-0.45, -0.35, 1.75, WALLS_WOOD, 'roof-gable'),
+      ...roomChimney(-0.45, -0.35, 1.75, 'roof-gable'),
       { glb: 'town:fence', p: [0.95, 0, 0.65], s: 1.4, ry: 90 },
       { glb: 'town:fence', p: [0.2, 0, 1.2], s: 1.4 },
       { glb: 'town:banner-red', p: [-1.1, 0.7, -0.35], s: 1.5, ry: 180, team: true },
@@ -212,8 +399,10 @@ const BUILDINGS: readonly Recipe[] = [
       { box: [2.7, 0.08, 2.7], color: '#c7bfb0' },
       { glb: 'town:fountain-round-detail', p: [0.5, 0.08, 0.5], s: 0.8 },
       ...room(-0.65, -0.65, 1.3, ['wall-doorway-round', 'wall-arch', 'wall-window-glass', 'wall-arch'], 'roof-high-point', 1, 0.08),
+      ...roomChimney(-0.65, -0.65, 1.3, 'roof-high-point', 1, 0.08),
     ],
   },
+  ...TOWER_PATHS,
   // The Guardhouse (content id police_station), one look per age. Its door faces +z, the camera side:
   // guards walk in and out through it (packages/render/src/watch.ts, GUARDHOUSE_DOOR).
   ...GUARDHOUSES,
@@ -340,6 +529,72 @@ function guardRecipes(): Recipe[] {
   });
 }
 
+/*
+ * The citizen as a rig (like the guards), so work can be acted out with arms
+ * and a tool. Tools are their own parts, baked around the right arm's joint:
+ * the renderer draws the one the work needs with the right arm's matrix.
+ * They are held at the right hand, about (-0.37, 0.1, 0.06), pointing forward
+ * (+z) while the arm hangs.
+ */
+const WORKER_MODEL = 'mini:character-worker';
+const HAND: readonly [number, number, number] = [-0.37, 0.1, 0.06];
+const HANDLE = '#7a5634';
+const STEEL = '#8c9399';
+const tool = (...parts: readonly Part[]): readonly Part[] => parts;
+/** Each tool as boxes in the whole model's space; boxes stand on their base. */
+const TOOLS: Readonly<Record<string, readonly Part[]>> = {
+  // A short hammer: handle and an iron head across it.
+  hammer: tool(
+    { box: [0.04, 0.04, 0.34], color: HANDLE, p: [HAND[0], HAND[1] - 0.02, HAND[2] + 0.14] },
+    { box: [0.12, 0.08, 0.08], color: '#3b3632', p: [HAND[0], HAND[1] - 0.04, HAND[2] + 0.31] },
+  ),
+  // A felling axe: long handle, a blade standing up at its end.
+  axe: tool(
+    { box: [0.04, 0.04, 0.6], color: HANDLE, p: [HAND[0], HAND[1] - 0.02, HAND[2] + 0.22] },
+    { box: [0.03, 0.17, 0.13], color: STEEL, p: [HAND[0], HAND[1] - 0.06, HAND[2] + 0.5] },
+  ),
+  // A pickaxe: handle and a curved-looking iron head across its end, points up and down.
+  pickaxe: tool(
+    { box: [0.04, 0.04, 0.52], color: HANDLE, p: [HAND[0], HAND[1] - 0.02, HAND[2] + 0.2] },
+    { box: [0.045, 0.34, 0.05], color: '#4a4f55', p: [HAND[0], HAND[1] - 0.17, HAND[2] + 0.45] },
+  ),
+  // A hoe: a long handle and a flat blade hanging from its end.
+  hoe: tool(
+    { box: [0.035, 0.035, 0.72], color: HANDLE, p: [HAND[0], HAND[1] - 0.02, HAND[2] + 0.3] },
+    { box: [0.13, 0.12, 0.03], color: STEEL, p: [HAND[0], HAND[1] - 0.12, HAND[2] + 0.65] },
+  ),
+  // A book held open.
+  book: tool(
+    { box: [0.2, 0.03, 0.15], color: '#8a3a2c', p: [HAND[0] + 0.12, HAND[1] + 0.02, HAND[2] + 0.12] },
+    { box: [0.18, 0.012, 0.13], color: '#efe6cf', p: [HAND[0] + 0.12, HAND[1] + 0.05, HAND[2] + 0.12] },
+  ),
+};
+
+/** The tools a citizen can hold (packages/render/src/work-motion.ts TOOLS). */
+export const WORKER_TOOLS = Object.keys(TOOLS);
+
+function workerRecipes(): Recipe[] {
+  const piece = (joint: Exclude<(typeof GUARD_PARTS)[number], 'base'>): Recipe => ({
+    id: `worker:${joint}`,
+    pivot: { glb: WORKER_MODEL, pose: POSE, joint, s: S },
+    parts: [{ glb: WORKER_MODEL, pose: POSE, s: S, team: 'cloth', joints: [joint] }],
+  });
+  return [
+    { id: 'worker:base', parts: [BASE] },
+    piece('torso'),
+    piece('head'),
+    piece('arm-left'),
+    piece('arm-right'),
+    piece('leg-left'),
+    piece('leg-right'),
+    ...Object.entries(TOOLS).map(([name, parts]): Recipe => ({
+      id: `worker:tool-${name}`,
+      pivot: { glb: WORKER_MODEL, pose: POSE, joint: 'arm-right', s: S },
+      parts,
+    })),
+  ];
+}
+
 /**
  * Scenery the terrain scatters: trees on forest tiles, rocks on mountains,
  * hills and mine sites. The renderer scales and turns each instance; these
@@ -361,7 +616,7 @@ const PROPS: readonly Recipe[] = [
   { id: 'prop:rally-flag', parts: [{ disc: 0.32, color: '#8b6a45' }, { glb: 'castle:flag', s: 1.7, team: 'roof' }] },
 ];
 
-export const GALLERY_MODELS: readonly Recipe[] = [...BUILDINGS, ...UNITS, ...guardRecipes(), ...NATURE, ...PROPS];
+export const GALLERY_MODELS: readonly Recipe[] = [...BUILDINGS, ...UNITS, ...guardRecipes(), ...workerRecipes(), ...NATURE, ...PROPS];
 
 /** Sounds shipped with the game: id to [pack folder prefix, file in its Audio folder]. */
 export const SOUNDS: Readonly<Record<string, readonly [string, string]>> = {
@@ -382,10 +637,9 @@ export const SOUNDS: Readonly<Record<string, readonly [string, string]>> = {
   arrowHit2: ['kenney_impact-sounds', 'impactSoft_medium_000.ogg'],
   fall: ['kenney_impact-sounds', 'impactSoft_heavy_001.ogg'],
   notice: ['kenney_interface-sounds', 'confirmation_001.ogg'],
-  age: ['kenney_interface-sounds', 'confirmation_002.ogg'],
+  // A new age and a finished research are made in code (apps/web/src/audio.ts).
   war: ['kenney_impact-sounds', 'impactBell_heavy_000.ogg'],
   alarm: ['kenney_interface-sounds', 'error_004.ogg'],
-  research: ['kenney_interface-sounds', 'pluck_001.ogg'],
   victory: ['kenney_interface-sounds', 'confirmation_003.ogg'],
   defeat: ['kenney_interface-sounds', 'error_006.ogg'],
 };

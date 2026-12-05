@@ -1,5 +1,6 @@
 import { formatNumber, t } from './i18n/index.js';
 import { debugActions, useDebug, type BenchResult } from './store.js';
+import { useGame } from './game-store.js';
 
 function downloadJson(result: BenchResult): void {
   const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
@@ -22,9 +23,11 @@ function Row({ label, value, testId }: { label: string; value: string; testId: s
 
 export function DebugOverlay() {
   const s = useDebug((d) => d);
+  const level = useGame((g) => g.graphicsLevel);
   return (
     <div className="tow-debug" data-testid="debug-overlay">
       <Row label={t('debug.backend')} value={s.backend ? t(`backend.${s.backend}`) : t('app.loading')} testId="debug-backend" />
+      {level && <Row label={t('debug.quality')} value={t(`settings.graphicsLevel.${level}`)} testId="debug-quality" />}
       <Row label={t('debug.fps')} value={formatNumber(s.fps)} testId="debug-fps" />
       <Row label={t('debug.frameTime')} value={t('debug.ms', { value: formatNumber(s.frameMs, 1) })} testId="debug-frame" />
       <Row label={t('debug.tickTime')} value={t('debug.ms', { value: formatNumber(s.tickMs, 2) })} testId="debug-tick-ms" />

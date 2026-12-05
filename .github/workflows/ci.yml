@@ -36,13 +36,45 @@ jobs:
   # and their system libraries are preinstalled, so nothing is downloaded.
   # The tag must match the @playwright/test version in pnpm-lock.yaml
   # (tools/src/ci-playwright.test.ts checks this).
-  browsers:
+  # The smoke tests run software-rendered, about 4x slower than a dev machine,
+  # so they are split into four shards that run side by side (decision 0067).
+  # One worker per shard: parallel workers would share the CPU that renders.
+  e2e:
+    name: e2e (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble
+    env:
+      # Firefox refuses to start as root when HOME belongs to another user.
+      HOME: /root
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:e2e --fully-parallel --workers 1 --shard ${{ matrix.shard }}/4
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-e2e-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+
+  determinism:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
     env:
-      # Firefox refuses to start as root when HOME belongs to another user.
       HOME: /root
     steps:
       - uses: actions/checkout@v4
@@ -53,11 +85,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm test:e2e
       - run: pnpm test:determinism:browsers
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-determinism
           path: test-results/
           retention-days: 7
+
+  # The required status check: passes only when every shard and the
+  # determinism job passed, so branch protection keeps one name.
+  browsers:
+    needs: [e2e, determinism]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: needs.e2e.result != 'success' || needs.determinism.result != 'success'
+        run: |
+          echo "e2e: ${{ needs.e2e.result }}, determinism: ${{ needs.determinism.result }}"
+          exit 1
+      - run: echo "All browser tests passed."

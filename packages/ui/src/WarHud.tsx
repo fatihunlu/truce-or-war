@@ -4,16 +4,19 @@
  * comes from the catalog; tech effects are rendered from content data so
  * they never drift from the values.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AGES, NATIONS, RESEARCH_FIELDS, RESOURCES, TECHS, VICTORY, fieldNameKey, resourceNameKey, type TechEffect } from '@truce-or-war/content';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AGES, NATIONS, TECHS, VICTORY } from '@truce-or-war/content';
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
 import { SavesPanel } from './SavesPanel.js';
 import { AgeIcon, MenuGlyph, NationFlag } from './menu-icons.js';
-import { ActionIcon, BuildingIcon, ResourceIcon, UnitIcon, type ActionIconId } from './icons.js';
+import { ActionIcon, BuildingIcon, ResourceIcon, UnitIcon } from './icons.js';
 import { ModalClose } from './modal.js';
 import { TilePrice } from './dock-tip.js';
+import { TechTree } from './TechTree.js';
+import { DiplomacyPanel } from './Diplomacy.js';
+import { codeText, costOf, effectText, percent } from './research-text.js';
 import { feedStore, pruneFeed, pushFeed, useFeed, type FeedItem, type Place } from './alerts.js';
 
 const TICKS_PER_SECOND = 20;
@@ -23,54 +26,8 @@ function clock(ticks: number): string {
   return t('hud.clockValue', { minutes: formatNumber(Math.floor(s / 60)), seconds: String(s % 60).padStart(2, '0') });
 }
 
-function percent(milli: number): string {
-  return new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 }).format(milli / 1000);
-}
-
-function codeText(code: string): string {
-  return code === 'ok' ? t('place.ok') : t(code);
-}
-
 function sideName(s: SideInfo): string {
   return t('hud.sideName', { side: formatNumber(s.player + 1), nation: t(NATIONS[s.nation]?.nameKey ?? 'nation.turkiye.name') });
-}
-
-export function effectText(e: TechEffect): string {
-  switch (e.kind) {
-    case 'popCap':
-    case 'cityLimit':
-    case 'borderRange':
-    case 'farmsPerCity':
-    case 'commerceAll':
-    case 'stability':
-      return t(`effect.${e.kind}`, { value: formatNumber(e.add) });
-    case 'commerce':
-      return t('effect.commerce', { resource: t(resourceNameKey(e.resource)), value: formatNumber(e.add) });
-    case 'gatherRate':
-      return t('effect.gatherRate', { resource: t(resourceNameKey(e.resource)), percent: percent(e.addMilli) });
-    case 'unitStat':
-      return t('effect.unitStat', { units: t(`unitClass.${e.unitClass}`), stat: t(`stat.${e.stat}`), percent: percent(e.addMilli) });
-    case 'buildingHp':
-      return t('effect.buildingHp', { percent: percent(e.addMilli) });
-  }
-}
-
-function Price({ price, stock }: { price: readonly number[]; stock: readonly number[] }) {
-  return (
-    <span className="tow-price">
-      {price.map((p, i) =>
-        p > 0 ? (
-          <span key={RESOURCES[i]} className={(stock[i] ?? 0) >= p ? '' : 'tow-short'}>
-            {t(resourceNameKey(RESOURCES[i]!))} {formatNumber(p)}
-          </span>
-        ) : null,
-      )}
-    </span>
-  );
-}
-
-function costOf(cost: Partial<Record<string, number>>): number[] {
-  return RESOURCES.map((r) => cost[r] ?? 0);
 }
 
 /* --------------------------------------------------------------- panels */
@@ -135,95 +92,6 @@ function Relations({ e }: { e: DigestMessage }) {
             </div>
             <IncomingOffer s={s} />
           </div>
-        ))}
-    </div>
-  );
-}
-
-function Action({ id, icon, code, label, hint, onClick, tone }: { id: string; icon: ActionIconId; code: string; label: string; hint: string; onClick: () => void; tone?: 'good' | 'danger' }) {
-  return (
-    <button type="button" className={`tow-dip-action${tone ? ` tow-dip-${tone}` : ''}`} data-testid={id} disabled={code !== 'ok'} title={code === 'ok' ? hint : t(code)} onClick={onClick}>
-      <ActionIcon id={icon} />
-      {label}
-    </button>
-  );
-}
-
-function SideDiplomacy({ s }: { s: SideInfo }) {
-  // War and betrayal take a second click.
-  const [confirm, setConfirm] = useState<'war' | 'break' | null>(null);
-  const a = s.actions;
-  const p = s.player;
-  return (
-    <div className="tow-dip-side" data-testid={`side-${p}`}>
-      <div className="tow-row">
-        <span className="tow-panel-title tow-side-name">
-          <NationFlag id={NATIONS[s.nation]?.id ?? ''} className="tow-flag tow-flag-sm" />
-          {sideName(s)}
-        </span>
-        <span className="tow-side-tags">
-          <AgeTag age={s.age} />
-          {s.trading && <span className="tow-tag">{t('diplomacy.trading')}</span>}
-          <RelationTag s={s} />
-        </span>
-      </div>
-      <div className="tow-row tow-hint">
-        <span>{t('diplomacy.score')}</span>
-        <span data-testid={`score-${p}`}>{formatNumber(s.relationScore)}</span>
-      </div>
-      <div className="tow-meter tow-meter-center">
-        <span className="tow-meter-fill" style={{ left: `${Math.min(50, 50 + s.relationScore / 2)}%`, width: `${Math.abs(s.relationScore) / 2}%`, background: s.relationScore >= 0 ? '#8ee59a' : '#e8675e' }} />
-      </div>
-      {s.outgoing && <div className="tow-hint">{t(`diplomacy.waiting.${s.outgoing}`)}</div>}
-      {s.answer && (
-        <div className="tow-hint" data-testid={`answer-${p}`}>
-          {t('diplomacy.lastAnswer', { offer: t(`diplomacy.kind.${s.answer.proposal}`), reason: t(`diplomacy.reason.${s.answer.reason}`) })}
-        </div>
-      )}
-      <IncomingOffer s={s} />
-      <div className="tow-buttons">
-        {s.relation === 'war' && <Action id={`propose-peace-${p}`} icon="peace" code={a.peace} label={t('diplomacy.proposePeace')} hint={t('diplomacy.peaceHint')} onClick={() => hudActions.propose?.(p, 'peace')} tone="good" />}
-        {s.relation === 'neutral' &&
-          (confirm === 'war' ? (
-            <button type="button" className="tow-dip-action tow-dip-danger tow-dip-confirm" data-testid={`confirm-war-${p}`} onClick={() => { hudActions.declareWar?.(p); setConfirm(null); }}>
-              <ActionIcon id="attack" />
-              {t('diplomacy.confirm')}
-            </button>
-          ) : (
-            <Action id={`declare-war-${p}`} icon="attack" code={a.declareWar} label={t('diplomacy.declareWar')} hint={t('diplomacy.neutralHint')} onClick={() => setConfirm('war')} tone="danger" />
-          ))}
-        {s.relation === 'neutral' && <Action id={`propose-alliance-${p}`} icon="alliance" code={a.alliance} label={t('diplomacy.proposeAlliance')} hint={t('diplomacy.allianceHint')} onClick={() => hudActions.propose?.(p, 'alliance')} tone="good" />}
-        {s.relation === 'alliance' &&
-          (confirm === 'break' ? (
-            <button type="button" className="tow-dip-action tow-dip-danger tow-dip-confirm" data-testid={`confirm-break-${p}`} onClick={() => { hudActions.breakAlliance?.(p); setConfirm(null); }}>
-              <ActionIcon id="breakAlliance" />
-              {t('diplomacy.confirmBreak')}
-            </button>
-          ) : (
-            <Action id={`break-alliance-${p}`} icon="breakAlliance" code={a.breakAlliance} label={t('diplomacy.breakAlliance')} hint={t('diplomacy.breakHint')} onClick={() => setConfirm('break')} tone="danger" />
-          ))}
-        {s.relation !== 'war' &&
-          (s.trading ? (
-            <Action id={`cancel-trade-${p}`} icon="cancelTrade" code={a.cancelTrade} label={t('diplomacy.cancelTrade')} hint={t('diplomacy.cancelTradeHint')} onClick={() => hudActions.cancelTrade?.(p)} />
-          ) : (
-            <Action id={`propose-trade-${p}`} icon="trade" code={a.trade} label={t('diplomacy.proposeTrade')} hint={t('diplomacy.tradeHint')} onClick={() => hudActions.propose?.(p, 'trade')} tone="good" />
-          ))}
-      </div>
-    </div>
-  );
-}
-
-function DiplomacyPanel({ e }: { e: DigestMessage }) {
-  return (
-    <div className="tow-modal tow-modal-small" data-testid="diplomacy">
-      <div className="tow-modal-head">
-        <span className="tow-panel-title">{t('diplomacy.panelTitle')}</span>
-        <ModalClose testId="close-diplomacy" />
-      </div>
-      {e.sides
-        .filter((s) => s.relation !== 'self')
-        .map((s) => (
-          <SideDiplomacy key={s.player} s={s} />
         ))}
     </div>
   );
@@ -387,116 +255,6 @@ function CityRow({ city, index }: { city: CityStatus; index: number }) {
 }
 
 /* --------------------------------------------------------------- modals */
-
-function TechTree({ e }: { e: DigestMessage }) {
-  const a = e.ageInfo;
-  const r = e.research;
-  const next = AGES[a.age + 1];
-  return (
-    <div className="tow-modal" data-testid="tech-tree">
-      <div className="tow-modal-head">
-        <span className="tow-panel-title">{t('hud.techTree')}</span>
-        <ModalClose testId="close-modal" />
-      </div>
-      {r.libraries === 0 ? (
-        <div className="tow-short">{t('research.notLibrary')}</div>
-      ) : (
-        <div className="tow-hint" data-testid="research-slots" title={t('research.slotsHint')}>
-          {t('research.slots', { busy: formatNumber(r.active.length), total: formatNumber(r.libraries) })}
-        </div>
-      )}
-      {r.active.map((a) => (
-        <div key={a.library} className="tow-research-card">
-          <div className="tow-research-card-text">
-            <span>{t('research.inProgress', { name: t(TECHS[a.tech]!.nameKey), percent: percent(a.progressMilli) })}</span>
-            <div className="tow-bar">
-              <div className="tow-bar-fill" style={{ width: `${a.progressMilli / 10}%` }} />
-            </div>
-          </div>
-          <button type="button" className="tow-stop" data-testid={`cancel-research-${TECHS[a.tech]!.id}`} title={t('hud.stopResearchHint')} onClick={() => hudActions.cancelResearch?.(a.library)}>
-            <ActionIcon id="stop" />
-            {t('hud.stopResearch')}
-          </button>
-        </div>
-      ))}
-      <div className="tow-tree" style={{ gridTemplateColumns: `90px repeat(${RESEARCH_FIELDS.length}, 1fr)` }}>
-        <span />
-        {RESEARCH_FIELDS.map((f) => (
-          <span key={f} className="tow-tree-field">{t(fieldNameKey(f))}</span>
-        ))}
-        {AGES.map((age, ai) => (
-          <AgeRow key={age.id} ageIndex={ai} e={e} />
-        ))}
-      </div>
-      <div className="tow-advance" data-testid="age-advance">
-        {next ? (
-          <>
-            <div className="tow-panel-title">{t('age.next', { name: t(next.nameKey) })}</div>
-            <div className={a.haveTechs >= a.needTechs ? 'tow-ok' : 'tow-short'}>{t('age.needTechsValue', { have: formatNumber(a.haveTechs), need: formatNumber(a.needTechs) })}</div>
-            <div className={a.haveFields >= a.needFields ? 'tow-ok' : 'tow-short'}>{t('age.needFieldsValue', { have: formatNumber(a.haveFields), need: formatNumber(a.needFields) })}</div>
-            <div className={a.havePrevious >= a.needPrevious ? 'tow-ok' : 'tow-short'}>
-              {t('age.needPreviousValue', { have: formatNumber(a.havePrevious), need: formatNumber(a.needPrevious), age: t(AGES[a.age]!.nameKey) })}
-            </div>
-            <Price price={costOf(next.advance.cost)} stock={e.stock} />
-            <div className="tow-hint">{next.effects.map(effectText).join(' · ')}</div>
-            {a.advancing ? (
-              <div className="tow-row">
-                <span>{t('age.advancing', { percent: percent(a.progressMilli) })}</span>
-                <button type="button" onClick={() => hudActions.cancelAdvance?.()}>
-                  {t('hud.cancel')}
-                </button>
-              </div>
-            ) : (
-              <button type="button" data-testid="advance-age" disabled={a.code !== 'ok'} title={codeText(a.code)} onClick={() => hudActions.advanceAge?.()}>
-                {t('age.advance')}
-              </button>
-            )}
-          </>
-        ) : (
-          <div>{t('age.final')}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function AgeRow({ ageIndex, e }: { ageIndex: number; e: DigestMessage }) {
-  const age = AGES[ageIndex]!;
-  return (
-    <>
-      <span className={ageIndex <= e.ageInfo.age ? 'tow-tree-age' : 'tow-tree-age tow-locked'}>{t(age.nameKey)}</span>
-      {RESEARCH_FIELDS.map((f) => (
-        <div key={f} className="tow-tree-cell">
-          {TECHS.map((tech, i) => ({ tech, i }))
-            .filter(({ tech }) => tech.field === f && tech.age === age.id)
-            .map(({ tech, i }) => {
-              const code = e.research.status[i] ?? 'research.age';
-              const current = e.research.active.some((a) => a.tech === i);
-              const cls = code === 'research.done' ? 'tow-tech tow-done' : current ? 'tow-tech tow-current' : code === 'ok' ? 'tow-tech tow-available' : 'tow-tech';
-              return (
-                <button
-                  key={tech.id}
-                  type="button"
-                  className={cls}
-                  data-testid={`tech-${tech.id}`}
-                  disabled={code !== 'ok'}
-                  title={`${t(tech.descKey)}\n${codeText(code)}`}
-                  onClick={() => hudActions.research?.(i)}
-                >
-                  <span className="tow-build-name">{t(tech.nameKey)}</span>
-                  {tech.requires.length > 0 && (
-                    <span className="tow-hint">{t('research.requiresList', { list: tech.requires.map((id) => t(TECHS.find((x) => x.id === id)!.nameKey)).join(', ') })}</span>
-                  )}
-                  <span className="tow-effects">{tech.effects.map(effectText).join(' · ')}</span>
-                  {code !== 'research.done' && <Price price={costOf(tech.cost)} stock={e.stock} />}
-                </button>
-              );
-            })}
-        </div>
-      ))}
-    </>
-  );
-}
 
 type ScorePart = 'economy' | 'culture' | 'territory' | 'military';
 

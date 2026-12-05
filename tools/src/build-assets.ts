@@ -326,7 +326,7 @@ class Packs {
   }
 }
 
-interface Baked { body: number[]; team: number[]; pivot: Vec3 | null }
+interface Baked { body: number[]; team: number[]; pivot: Vec3 | null; smoke: Vec3[] }
 
 /** Where a point of a part lands: scaled, turned by `ry` degrees, moved by `p`. */
 function placePoint(part: { s?: number; ry?: number; p?: readonly [number, number, number] }, x0: number, y0: number, z0: number): Vec3 {
@@ -346,6 +346,8 @@ function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
       : readGlb(packs.file(part.glb), part.pose).tris;
   // A rigged part keeps only the triangles its joints move (decision 0053).
   if ('glb' in part && part.joints) tris = tris.filter((t) => t.joint !== null && part.joints!.includes(t.joint));
+  // A chimney's mouth: the middle of its top.
+  let x0 = Infinity, x1 = -Infinity, top = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const t of tris) {
     let team = part.team === true;
     if (part.team === 'roof') team = isBlueRoof(t.color);
@@ -355,8 +357,12 @@ function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
     for (let i = 0; i < 9; i += 3) {
       const [x, y, z] = placePoint(part, t.v[i]!, t.v[i + 1]!, t.v[i + 2]!);
       list.push(x - origin[0], y - origin[1], z - origin[2], ...color);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      top = Math.max(top, y);
     }
   }
+  if ('glb' in part && part.smoke) out.smoke.push([(x0 + x1) / 2 - origin[0], top - origin[1], (z0 + z1) / 2 - origin[2]]);
 }
 
 /** A rigged part turns about its joint: the joint becomes the model's origin, and the manifest keeps where it was. */
@@ -370,7 +376,7 @@ function pivotOf(recipe: Recipe, packs: Packs): Vec3 | null {
 
 function bake(recipe: Recipe, packs: Packs): Baked {
   const pivot = pivotOf(recipe, packs);
-  const out: Baked = { body: [], team: [], pivot };
+  const out: Baked = { body: [], team: [], pivot, smoke: [] };
   for (const part of recipe.parts) placePart(part, packs, out, pivot ?? [0, 0, 0]);
   return out;
 }
@@ -383,7 +389,7 @@ function main(): void {
   const i = argv.indexOf('--from');
   const from = i >= 0 ? resolve(argv[i + 1]!) : join(repo, 'assets/incoming/extracted');
   const packs = new Packs(from);
-  const manifest: Record<string, { height: number; body: [number, number]; team: [number, number]; pivot?: Vec3 }> = {};
+  const manifest: Record<string, { height: number; body: [number, number]; team: [number, number]; pivot?: Vec3; smoke?: Vec3[]; mount?: Vec3 }> = {};
   const chunks: Float32Array[] = [];
   let offset = 0;
   let triangles = 0;
@@ -400,6 +406,8 @@ function main(): void {
     for (const list of [baked.body, baked.team]) for (let v = 1; v < list.length; v += 6) height = Math.max(height, list[v]!);
     manifest[recipe.id] = { height: Math.round(height * 100) / 100, body: section(baked.body), team: section(baked.team) };
     if (baked.pivot) manifest[recipe.id]!.pivot = baked.pivot.map((v) => Math.round(v * 1e4) / 1e4) as Vec3;
+    if (recipe.mount) manifest[recipe.id]!.mount = recipe.mount.map((v) => Math.round(v * 1e3) / 1e3) as Vec3;
+    if (baked.smoke.length > 0) manifest[recipe.id]!.smoke = baked.smoke.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3) as Vec3);
     triangles += (baked.body.length + baked.team.length) / 18;
   }
   const outDir = join(repo, 'assets/game');

@@ -140,6 +140,10 @@ test('ages and war HUD: tech tree, declaring war, score view, command palette', 
   await expect(page.getByTestId('tech-tree')).toBeVisible();
   await expect(page.getByTestId('tech-census')).toContainText('Population cap +10');
   await expect(page.getByTestId('advance-age')).toBeDisabled();
+  // Field emblems head the lanes; every age has a band, later gates preview what they ask.
+  await expect(page.getByTestId('field-military')).toBeVisible();
+  await expect(page.getByTestId('age-band-gunpowder')).toContainText('Gunpowder Age');
+  await expect(page.getByTestId('gate-medieval')).toContainText('Medieval Age');
   await page.getByTestId('close-modal').click();
   await expect(page.getByTestId('tech-tree')).toBeHidden();
 
@@ -161,6 +165,31 @@ test('ages and war HUD: tech tree, declaring war, score view, command palette', 
   await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('command-palette')).toBeVisible();
   await expect(page.getByTestId('cmd-attack-move')).toBeVisible();
+  // Citizens alone have no formation picker.
+  await expect(page.getByTestId('formation-picker')).toHaveCount(0);
+});
+
+test('formations: soldiers get a picker; choosing one re-forms them and is kept for moves (decision 0063)', async ({ page }, info) => {
+  await page.goto('/?seed=1&units=40&noai');
+  await expect(page.getByTestId('debug-backend')).toHaveText(/WebGPU|WebGL2/, { timeout: 20_000 });
+  await page.mouse.move(340, 160);
+  await page.mouse.down();
+  await page.mouse.move(940, 560, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId('formation-picker')).toBeVisible();
+  // Standard is the default.
+  await expect(page.getByTestId('formation-standard')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('formation-current')).toHaveText('Standard');
+  await page.getByTestId('formation-line').click();
+  await expect(page.getByTestId('formation-line')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('formation-standard')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('formation-current')).toHaveText('Line');
+  await page.getByTestId('formation-picker').screenshot({ path: info.outputPath('formation-picker.png') });
+  // A move in the chosen formation; the app must stay healthy.
+  await page.mouse.click(700, 300, { button: 'right' });
+  await page.waitForTimeout(3000);
+  await page.locator('#scene').screenshot({ path: info.outputPath('formation-line.png') });
+  await expect(page.getByTestId('formation-line')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('stability and police: the conquered-city scenario shows a city under pressure', async ({ page }) => {
@@ -174,7 +203,7 @@ test('stability and police: the conquered-city scenario shows a city under press
 });
 
 test('alerts: an attack on the conquered city shows a located event and a minimap ping', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   const errors = await collectErrors(page);
   await page.goto('/?scenario=unrest&noai');
   await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
@@ -211,6 +240,16 @@ test('save and load: a saved match continues from where it was', async ({ page }
 test('main menu: choose a nation and difficulty, start, and return', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu-screen')).toBeVisible();
+  // The title menu: multiplayer is there but not yet playable.
+  await expect(page.getByTestId('menu-multiplayer')).toBeDisabled();
+  // Saved games are a screen of their own.
+  await page.getByTestId('menu-saves-open').click();
+  await expect(page.getByTestId('menu-saves')).toContainText('No saved games yet');
+  await page.getByTestId('menu-saves-close').click();
+  await expect(page.getByTestId('menu-saves')).toBeHidden();
+  // Skirmish: the player's nation starts as random.
+  await page.getByTestId('menu-skirmish').click();
+  await expect(page.getByTestId('menu-nation')).toContainText('Random nation');
   await page.getByTestId('menu-nation').click();
   await page.getByTestId('menu-nation-england').click();
   await expect(page.getByTestId('menu-nation')).toContainText('England');
@@ -219,11 +258,6 @@ test('main menu: choose a nation and difficulty, start, and return', async ({ pa
   await page.getByTestId('menu-side-1-nation').click();
   await page.getByTestId('menu-side-1-nation-france').click();
   await expect(page.getByTestId('menu-side-1-nation')).toContainText('France');
-  // Saved games open from the settings card.
-  await page.getByTestId('menu-saves-open').click();
-  await expect(page.getByTestId('menu-saves')).toContainText('No saved games yet');
-  await page.getByTestId('menu-saves-close').click();
-  await expect(page.getByTestId('menu-saves')).toBeHidden();
   await page.getByTestId('menu-start').click();
   await page.waitForURL(/play.*nation=england.*difficulty=hard.*format=duel.*ai=france/);
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
@@ -244,9 +278,40 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
   await expect(page.getByTestId('save-notice')).toContainText('damaged');
   await page.getByTestId('menu-saves-close').click();
   await expect(page.getByTestId('menu-saves')).toBeHidden();
+  await page.getByTestId('menu-settings-open').click();
   await page.getByTestId('setting-edge').uncheck();
   await page.goto('/');
+  await page.getByTestId('menu-settings-open').click();
   await expect(page.getByTestId('setting-edge')).not.toBeChecked();
+});
+
+test('graphics quality: auto picks a level, each level renders, and the choice is remembered', async ({ page }, info) => {
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
+  const errors = await collectErrors(page);
+  await page.goto('/?reveal');
+  const level = page.getByTestId('debug-quality');
+  await expect(level).toHaveText(/^(Low|Medium|High)$/, { timeout: 20_000 });
+  // Auto: software rendering (CI) starts low, WebGPU on a real GPU high.
+  if (info.project.name === 'webgpu-chrome') await expect(level).toHaveText('High');
+  await page.getByTestId('open-saves').click();
+  await expect(page.getByTestId('setting-graphics-auto')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('setting-graphics-hint')).toContainText('on this device');
+  // High (ambient occlusion, the large shadow map) is far too slow for software rendering; it runs on the real-GPU project.
+  const levels = info.project.name === 'webgpu-chrome' ? (['High', 'Medium', 'Low'] as const) : (['Medium', 'Low'] as const);
+  for (const name of levels) {
+    const id = name.toLowerCase();
+    await page.getByTestId(`setting-graphics-${id}`).click();
+    // Software rendering draws Medium at about one frame a second: give the switch time.
+    await expect(level).toHaveText(name, { timeout: 20_000 });
+    // A few frames at this level: shaders build and draw without errors.
+    const tick = Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, ''));
+    await expect.poll(async () => Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, '')), { timeout: 15_000 }).toBeGreaterThan(tick + 5);
+    expect(await distinctColours(page)).toBeGreaterThan(20);
+  }
+  await page.goto('/');
+  await page.getByTestId('menu-settings-open').click();
+  await expect(page.getByTestId('setting-graphics-low')).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
 });
 
 test('pause stops the clock', async ({ page }) => {
@@ -317,8 +382,9 @@ async function pastResumeSave(page: Page): Promise<void> {
 }
 
 test('reload: the match goes on where it was, and the menu offers to continue it', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   await page.goto('/');
+  await page.getByTestId('menu-skirmish').click();
   await page.getByTestId('menu-start').click();
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await page.waitForURL(/\?resume=/);
@@ -339,7 +405,7 @@ test('reload: the match goes on where it was, and the menu offers to continue it
 });
 
 test('reload: the guided match comes back at the same step', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   await page.goto('/');
   await page.getByTestId('menu-tutorial').click();
   await expect(page.getByTestId('tutorial-step-welcome')).toBeVisible({ timeout: 20_000 });
