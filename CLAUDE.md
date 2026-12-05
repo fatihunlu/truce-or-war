@@ -28,7 +28,7 @@ pnpm --filter @truce-or-war/tools build-assets   # rebuild assets/game from unpa
 pnpm --filter @truce-or-war/tools notices   # regenerate THIRD_PARTY_NOTICES.md
 ```
 
-With no URL flags the app opens the main menu; any flag starts a match directly, with the stats overlay on. App URL flags: `?play` as from the menu (no forced stats), `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?scenario=watch` every age's city watch, one per side (decision 0053), `?difficulty=easy|normal|hard` the opponents' level. `?resume=<id>` and `?load=<id>` continue a match (a menu match's URL becomes `?resume=` so a reload continues it; decision 0043).
+With no URL flags the app opens the main menu; any flag starts a match directly, with the stats overlay on. App URL flags: `?play` as from the menu (no forced stats), `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?scenario=watch` every age's city watch, one per side (decision 0053), `?difficulty=easy|normal|hard` the opponents' level, `?quality=low|medium|high` graphics level for the run, over the setting (decision 0055). `?resume=<id>` and `?load=<id>` continue a match (a menu match's URL becomes `?resume=` so a reload continues it; decision 0043).
 
 ## Permanent rules
 

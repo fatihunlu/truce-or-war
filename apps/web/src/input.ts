@@ -141,8 +141,22 @@ export class InputController {
   orderMove(x: number, z: number, attackMove = false, queue = false): void {
     if (this.selection.size === 0) return;
     const fx = (v: number, max: number): number => Math.min(max * FX_ONE - 1, Math.max(0, Math.floor(v * FX_ONE)));
-    const cmd = { kind: attackMove ? ('attackMove' as const) : ('move' as const), units: [...this.selection], x: fx(x, this.d.map.width), y: fx(z, this.d.map.height) };
-    this.d.send(queue ? { ...cmd, queue: true } : cmd);
+    const formation = gameStore.getState().formation;
+    const cmd = {
+      kind: attackMove ? ('attackMove' as const) : ('move' as const),
+      units: [...this.selection],
+      x: fx(x, this.d.map.width),
+      y: fx(z, this.d.map.height),
+      ...(queue ? { queue: true } : {}),
+      ...(formation !== 0 ? { formation } : {}),
+    };
+    this.d.send(cmd);
+  }
+
+  /** Chooses the formation for group moves (decision 0063) and re-forms the selected soldiers in it. */
+  setFormation(formation: number): void {
+    gameStore.setState({ formation });
+    if (this.selection.size > 1) this.d.send({ kind: 'formation', units: [...this.selection], formation });
   }
 
   /**

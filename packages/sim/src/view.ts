@@ -5,7 +5,7 @@
  */
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, packExtra, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withUpgrade,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withUpgrade,
 } from '@truce-or-war/protocol';
 import { fxLength } from './math/isqrt.js';
 import { buildingAttack, buildingLevel, buildingPath, unitLevel } from './systems/upgrades.js';
@@ -40,6 +40,13 @@ function workFlags(w: World, s: number): number {
   // Angle units: 4096 per turn; 16 per facing step (256 per turn).
   const facing = fxAtan2(c.posY[b]! - c.posY[s]!, c.posX[b]! - c.posX[s]!) >> 4;
   return META_FLAG_WORKING | (type << META_WORK_SHIFT) | (facing << META_FACING_SHIFT);
+}
+
+/** A unit standing in formation (decision 0063): its formation's facing, for the renderer. 0 otherwise. */
+function formationFlags(w: World, s: number): number {
+  const face = w.cols.face[s]!;
+  if (face === 0) return 0;
+  return (WORK_FORMATION << META_WORK_SHIFT) | ((((face - 1) >> 4) & 0xff) << META_FACING_SHIFT);
 }
 
 /** Ticks after a hit during which a unit or building shows as striking. */
@@ -99,7 +106,7 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     out[o + ENT_HANDLE] = handleOf(w.entities, s);
     out[o + ENT_X] = c.posX[s]!;
     out[o + ENT_Y] = c.posY[s]!;
-    let flags = (mask & C_MOVING) !== 0 ? META_FLAG_MOVING : workFlags(w, s);
+    let flags = (mask & C_MOVING) !== 0 ? META_FLAG_MOVING : workFlags(w, s) || formationFlags(w, s);
     const fight = combatView(w, s);
     if (fight.engaged || fight.striking) flags = (flags & ~(0xff << META_FACING_SHIFT)) | (fight.facing << META_FACING_SHIFT);
     if ((mask & C_BUILDING) !== 0) {

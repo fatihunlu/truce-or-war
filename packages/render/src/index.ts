@@ -1,7 +1,13 @@
 /**
  * Rendering entry point. Reads snapshots; holds no gameplay authority.
  */
-import { Color, DirectionalLight, Group, HemisphereLight, Raycaster, Scene, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
+import { Color, Group, Raycaster, Scene, Vector2, Vector3, WebGPURenderer } from 'three/webgpu';
+import { color, fog, max, positionWorld, rangeFogFactor, smoothstep, uniform, vec2 } from 'three/tsl';
+import { outsideNode } from './clouds.js';
+import { applyShadowFlags, createLighting } from './lighting.js';
+import { createFinalImage } from './post.js';
+import { FrameGovernor, QUALITY, autoQuality, isSoftwareRenderer, lowerQuality, type QualityLevel } from './quality.js';
+export type { QualityLevel } from './quality.js';
 import type { InitMessage, RallyInfo } from '@truce-or-war/protocol';
 import { createRally } from './rally.js';
 import { createCapitalFlags } from './flags.js';
@@ -9,6 +15,9 @@ import { createCombatFx, type CombatEvent } from './combat.js';
 import { CameraController, type CameraState } from './camera.js';
 import { SKY_COLOR } from './palette.js';
 import { createBuildings, type HoverTone } from './buildings.js';
+import { createSmoke } from './smoke.js';
+import { createBirds } from './birds.js';
+import { createLeaves } from './leaves.js';
 export type { HoverTone } from './buildings.js';
 export type { CameraState } from './camera.js';
 export type { CombatEvent, CombatSound } from './combat.js';
@@ -18,6 +27,16 @@ import { createUnits } from './units.js';
 import { createWatch } from './watch.js';
 
 export type Backend = 'webgpu' | 'webgl2';
+/** The player's graphics setting: a fixed level, or 'auto' (by device, stepping down while frames stay slow). */
+export type QualityChoice = 'auto' | QualityLevel;
+
+/** Distance haze: how much far ground fades toward the sky colour at most. */
+const HAZE_MAX = 0.38;
+/** Land past the map edge fades fully into the haze between these distances from the edge (tiles). */
+const EDGE_HAZE_START = 10;
+const EDGE_HAZE_END = 150;
+/** How often (in frames) meshes made since the last pass get their shadow flags. */
+const SHADOW_FLAG_FRAMES = 30;
 
 export interface Snapshot {
   readonly ents: Int32Array;
@@ -30,6 +49,12 @@ export { loadModels, type Models } from './models.js';
 
 export interface GameView {
   readonly backend: Backend;
+  /** True when the GPU is a software rasteriser (CI, some VMs): "auto" quality starts at low. */
+  readonly software: boolean;
+  /** Applies the graphics setting (decision 0055). */
+  setQuality(choice: QualityChoice): void;
+  /** The level in use now ("auto" may have stepped down). */
+  quality(): QualityLevel;
   /** Draws a frame and returns the number of units drawn. `alpha` blends prev to cur. */
   frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number, selected: ReadonlySet<number>, selectedBuilding: number): number;
   /** Owner per tile (255 = none). */
@@ -77,18 +102,24 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   await renderer.init();
   const backend: Backend = 'isWebGPUBackend' in renderer.backend && renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
+  const software = isSoftwareRenderer(gpuDescription(renderer));
 
   const scene = new Scene();
+  // The sky and the haze are one colour (the land past the edge covers the whole view, so the sky itself seldom shows).
   scene.background = new Color(SKY_COLOR);
-  scene.add(new HemisphereLight(0xe4eeff, 0x4f4636, 1.45));
-  // A warm, low-ish sun from the upper left gives slopes and mountains their shape.
-  const sun = new DirectionalLight(0xfff1dc, 2.5);
-  sun.position.set(-0.7, 0.85, 0.35);
-  scene.add(sun);
-
   const { width, height } = init.map;
+  const lighting = createLighting(scene, renderer, width, height);
+  // Aerial perspective: ground far from the camera fades a little toward the sky, more when zoomed out.
+  // The land past the map edge fades all the way into it, so the world ends in haze of the sky's own colour.
+  const hazeNear = uniform(90);
+  const hazeFar = uniform(260);
+  const pastEdge = smoothstep(EDGE_HAZE_START, EDGE_HAZE_END, outsideNode(positionWorld.xz, vec2(width, height)));
+  scene.fogNode = fog(color(SKY_COLOR), max(rangeFogFactor(hazeNear, hazeFar).mul(HAZE_MAX), pastEdge));
+
   const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed, opts.models ?? null, init.starts);
   scene.add(terrain.group);
+  const birds = createBirds(scene, init.tiles, width, height, opts.cosmeticSeed, (x, z) => terrain.heightfield.sample(x, z));
+  const leaves = createLeaves(scene, terrain.leafyTrees, (x, z) => terrain.heightfield.sample(x, z), opts.cosmeticSeed);
 
   const unitGroup = new Group();
   scene.add(unitGroup);
@@ -96,7 +127,8 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   // The city watch: Guardhouse rounds and officers on duty, one rig (decision 0053).
   const watch = createWatch(unitGroup, terrain.heightfield, opts.models ?? null, { width, height, tiles: init.tiles });
   const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch);
-  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch);
+  const smoke = createSmoke(unitGroup);
+  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch, smoke);
   const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null);
   const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
   const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
@@ -104,6 +136,30 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const cam = new CameraController(canvas, width, height, opts.overview);
   const home = init.starts[init.humanPlayer];
   if (home && !opts.overview) cam.focusOn(home.x, home.y);
+
+  let choice: QualityChoice = 'auto';
+  let level: QualityLevel = autoQuality(backend, software);
+  let finalImage = createFinalImage(renderer, scene, cam.camera, QUALITY[level]);
+  const governor = new FrameGovernor();
+  let frames = 0;
+  const applyLevel = (next: QualityLevel): void => {
+    level = next;
+    const profile = QUALITY[next];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, profile.maxPixelRatio));
+    resize();
+    lighting.setQuality(profile);
+    finalImage.dispose();
+    finalImage = createFinalImage(renderer, scene, cam.camera, profile);
+    // Slow frames may thin out scenery only once nothing else is left to give up.
+    // Software rasterisers draw every wood as its far canopy: a fraction of the triangles of its trees.
+    terrain.setDetail(software ? 0 : profile.sceneryDistance, next === 'low' && !software);
+    terrain.setWaterDetail(profile.fullWater);
+    // Software rasterisers cannot afford the fine ground and its cover at any level.
+    terrain.setGroundDetail(profile.groundDetail && !software);
+    birds.setEnabled(profile.birds && !software);
+    leaves.setEnabled(profile.leaves && !software);
+    governor.reset();
+  };
 
   /** Animation clock in seconds (cosmetic). */
   let time = 0;
@@ -119,9 +175,16 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     cam.resize(w, h);
   };
   resize();
+  applyLevel(level);
 
   return {
     backend,
+    software,
+    setQuality(next) {
+      choice = next;
+      applyLevel(next === 'auto' ? autoQuality(backend, software) : next);
+    },
+    quality: () => level,
     setEdgePan(on) {
       cam.edgePan = on;
     },
@@ -130,6 +193,15 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     },
     frame(dt, prev, cur, alpha, selected, selectedBuilding) {
       cam.update(dt);
+      if (choice === 'auto' && governor.sample(dt)) {
+        const lower = lowerQuality(level);
+        if (lower) applyLevel(lower);
+      }
+      const dist = cam.state().dist;
+      hazeNear.value = dist * 0.95;
+      hazeFar.value = dist * 2;
+      lighting.update(cam.camera);
+      if (++frames % SHADOW_FLAG_FRAMES === 0 && QUALITY[level].shadowMapSize > 0) applyShadowFlags(unitGroup, true);
       // The animation clock stands still while paused; the camera keeps moving.
       if (!paused) time += dt;
       terrain.update(cam.camera, dt, time);
@@ -137,11 +209,15 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       watch.begin();
       const drawn = units.update(prev.ents, prev.count, cur.ents, cur.count, alpha, selected, time);
       combat.update(time);
+      smoke.setTime(time);
+      birds.update(time, dist);
+      const view = cam.state();
+      leaves.update(time, view.x, view.z, dist);
       buildings.update(cur.ents, cur.count, selectedBuilding, time);
       watch.commit();
       capitalFlags.update(cur.ents, cur.count, time);
       rally.update(time);
-      renderer.render(scene, cam.camera);
+      finalImage.render();
       return drawn;
     },
     setFog: (fog) => terrain.setFog(fog),
@@ -193,8 +269,26 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     setCameraState: (state) => cam.setState(state),
     resize,
     dispose() {
+      finalImage.dispose();
       cam.dispose();
       renderer.dispose();
     },
   };
+}
+
+/** What the GPU calls itself, to spot software rasterisers. Empty when the browser does not say. */
+function gpuDescription(renderer: WebGPURenderer): string {
+  const backend = renderer.backend as unknown as {
+    gl?: WebGL2RenderingContext;
+    device?: { adapterInfo?: { vendor?: string; architecture?: string; device?: string; description?: string; isFallbackAdapter?: boolean } };
+  };
+  if (backend.gl) {
+    const gl = backend.gl;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+  }
+  const info = backend.device?.adapterInfo;
+  if (!info) return '';
+  if (info.isFallbackAdapter) return 'software';
+  return [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ');
 }

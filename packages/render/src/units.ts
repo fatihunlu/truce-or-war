@@ -7,9 +7,10 @@ import {
   BoxGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshLambertNodeMaterial,
   OctahedronGeometry, RingGeometry, type BufferGeometry, type Group,
 } from 'three/webgpu';
+import { noShadow } from './lighting.js';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_MOVING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
-  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraEngaged, extraHpMilli, metaFacing, metaInside, metaKind, metaOwner, metaWork,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraEngaged, extraHpMilli, metaFacing, metaInFormation, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
 import { MAX_CORPSES, type CombatFx, type Motion } from './combat.js';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
@@ -18,7 +19,9 @@ import { TEAM_COLORS } from './palette.js';
 import type { Models } from './models.js';
 import type { Heightfield } from './terrain.js';
 import { GUARD_HEIGHT, type Watch } from './watch.js';
-import { dutyPose, newPose } from './watch-beat.js';
+import { dutyPose, newPose, walkPose } from './watch-beat.js';
+import { WORKER_HEIGHT, createCrew } from './workers.js';
+import { NO_TOOL, blendPose, furrowHeading, idlePose, toolFor, workPose as actWork } from './work-motion.js';
 
 /** Geometry per content kind index (order matches UNIT_KINDS). Base sits at y = 0. */
 function kindGeometries(): BufferGeometry[] {
@@ -75,6 +78,10 @@ const FARM_BLEND_RATE = 1.5;
 const FARM_REACH = 1.9;
 /** Soldiers grow a little with each age. */
 const AGE_SCALE = 0.06;
+/** A citizen eases into and out of walking and working at these rates (per second), and turns at most this fast (radians per second). */
+const WALK_BLEND_RATE = 5;
+const WORK_BLEND_RATE = 3;
+const TURN_RATE = 7;
 /** Crest colour per age: none, bronze, iron, steel. */
 const AGE_CREST: readonly number[] = [0x000000, 0xb87333, 0x8a8f96, 0xdfe6ee];
 
@@ -124,6 +131,19 @@ function workPose(work: number, time: number, phase: number, out: Pose): Pose {
   return out;
 }
 
+/** Moves `v` toward `target` by at most `step`. */
+function approach(v: number, target: number, step: number): number {
+  return v < target ? Math.min(target, v + step) : Math.max(target, v - step);
+}
+
+/** Turns angle `a` toward `b` the short way round by at most `step` radians. */
+export function turnToward(a: number, b: number, step: number): number {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return Math.abs(d) <= step ? b : a + Math.sign(d) * step;
+}
+
 /** A fallen unit topples over this fast, rests, then sinks into the ground (seconds). */
 const FALL_S = 0.45;
 const SINK_AFTER_S = 3.4;
@@ -150,7 +170,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
 
   // Selection rings, flat on the ground under selected units.
   const ringMat = new MeshLambertNodeMaterial({ color: 0xf4f1d0, emissive: 0x403c20 });
-  const rings = new InstancedMesh(new RingGeometry(0.42, 0.55, 20).rotateX(-Math.PI / 2), ringMat, capacity);
+  const rings = noShadow(new InstancedMesh(new RingGeometry(0.42, 0.55, 20).rotateX(-Math.PI / 2), ringMat, capacity));
   rings.count = 0;
   rings.frustumCulled = false;
   parent.add(rings);
@@ -168,6 +188,16 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   const guard = UNIT_KINDS.map((k) => watch !== null && k.role === 'police');
   const guardPose = newPose();
   const bars = createHealthBars(parent, capacity);
+  // Citizens as a rig with tools (workers.ts); null without models, when the whole model is drawn as before.
+  const CITIZEN = UNIT_KINDS.findIndex((u) => u.id === 'citizen');
+  const crew = createCrew(parent, models, capacity);
+  const walkW = new Float32Array(capacity);
+  const workW = new Float32Array(capacity);
+  const shownYaw = new Float32Array(capacity);
+  const lastWork = new Int8Array(capacity);
+  const basePose = newPose();
+  const actPose = newPose();
+  const citizenPose = newPose();
 
   const heading = new Float32Array(capacity);
   const lastHandle = new Int32Array(capacity);
@@ -256,6 +286,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   return {
     update(prev, prevCount, cur, curCount, alpha, selected, time) {
       used.fill(0);
+      crew?.begin();
       const dt = Math.min(0.1, Math.max(0, time - lastTime));
       lastTime = time;
       collectFarms(cur, curCount);
@@ -286,6 +317,10 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         if (lastHandle[i] !== h) {
           lastHandle[i] = h;
           heading[i] = 0;
+          walkW[i] = 0;
+          workW[i] = 0;
+          lastWork[i] = 0;
+          shownYaw[i] = Number.NaN;
         }
         let x = (px + (cx - px) * alpha) * inv;
         let z = (pz + (cz - pz) * alpha) * inv;
@@ -305,7 +340,8 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           blend.set(h, b);
           x += (fx - x) * b;
           z += (fz - z) * b;
-          if (b > 0.5) heading[i] = Math.cos(time * 0.5 + phase) >= 0 ? 0 : Math.PI;
+          // Turns round smoothly at each end of the furrow.
+          if (b > 0.5) heading[i] = furrowHeading(time * 0.5 + phase);
           tilt = 0.22;
           bob = 0.03 * Math.abs(Math.sin(time * 1.6 * TAU + phase));
           lift = 0.06 * b; // on the field's soil
@@ -319,6 +355,9 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           const hd = heading[i]!;
           x += Math.cos(hd) * p.side;
           z -= Math.sin(hd) * p.side;
+        } else if (metaInFormation(meta)) {
+          // Standing in formation (decision 0063): turn to the formation's facing.
+          heading[i] = turnToward(heading[i]!, Math.PI / 2 - metaFacing(meta), dt * TURN_RATE);
         }
         const extra = cur[o + ENT_EXTRA]!;
         // Fighting: face the target, and take the fighting pose (combat.ts) over any work pose.
@@ -333,6 +372,41 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         }
         const age = extraAge(extra);
         const scale = (military[k] ? 1 + age * AGE_SCALE : 1) * UNIT_SCALE;
+        if (crew && k === CITIZEN) {
+          // A citizen acts out its work with arms and a tool, eases between walking, working and standing, and turns smoothly.
+          const flags = meta >>> META_FLAG_SHIFT;
+          const working = (flags & META_FLAG_WORKING) !== 0;
+          const work = working ? metaWork(meta) : 0;
+          if (work !== 0) lastWork[i] = work;
+          const moving = (flags & META_FLAG_MOVING) !== 0 || (field !== undefined && (blend.get(h) ?? 0) < 1);
+          walkW[i] = approach(walkW[i]!, moving && !working ? 1 : 0, dt * WALK_BLEND_RATE);
+          workW[i] = approach(workW[i]!, working ? 1 : 0, dt * WORK_BLEND_RATE);
+          const phase = ((h * 0.618034) % 1 + 1) % 1;
+          walkPose(time * TAU * 2.2 + phase * TAU, walkW[i]!, basePose);
+          if (walkW[i]! < 1) blendPose(idlePose(time, phase, actPose), basePose, walkW[i]!, basePose);
+          const acted = lastWork[i]! !== 0 ? actWork(lastWork[i]!, time, phase, field !== undefined ? 0.55 : 0, actPose) : basePose;
+          blendPose(basePose, acted, workW[i]!, citizenPose);
+          if (fighting) {
+            citizenPose.lean += motion.tilt;
+            citizenPose.armR -= Math.min(1.3, Math.max(0, motion.lunge) * 6 + Math.max(0, motion.tilt) * 1.5);
+          }
+          const target = heading[i]! + turn;
+          shownYaw[i] = Number.isNaN(shownYaw[i]!) ? target : turnToward(shownYaw[i]!, target, dt * TURN_RATE);
+          const gy = hf.sample(x, z) + lift;
+          const col = colors[metaOwner(meta) % colors.length]!;
+          crew.draw(x, gy, z, shownYaw[i]!, scale, col, citizenPose, workW[i]! > 0.35 ? toolFor(lastWork[i]!) : NO_TOOL);
+          const cTop = gy + WORKER_HEIGHT * scale;
+          const chp = extraHpMilli(extra);
+          if (chp < 1000 || selected.has(h)) bars.add(x, cTop + 0.3, z, 0.8, chp);
+          if (selected.has(h)) {
+            const r = ringCount++ * 16;
+            re.fill(0, r, r + 16);
+            re[r] = RING_SCALE; re[r + 5] = 1; re[r + 10] = RING_SCALE;
+            re[r + 12] = x; re[r + 13] = gy + 0.06; re[r + 14] = z; re[r + 15] = 1;
+          }
+          drawn++;
+          continue;
+        }
         if (guard[k]) {
           // An officer on duty: walks while it moves, leans and thrusts as it fights.
           const moving = ((meta >>> META_FLAG_SHIFT) & META_FLAG_MOVING) !== 0;
@@ -380,6 +454,11 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         const k = Math.min(1, since / FALL_S);
         const tilt = c.side * 1.42 * k * k;
         const sink = since > SINK_AFTER_S ? (since - SINK_AFTER_S) * SINK_RATE : 0;
+        if (crew && c.kind === CITIZEN) {
+          idlePose(0, 0, citizenPose).fall = tilt;
+          crew.draw(c.x, hf.sample(c.x, c.z) + 0.04 - sink, c.z, c.heading, UNIT_SCALE, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), citizenPose, NO_TOOL);
+          continue;
+        }
         if (guard[c.kind]) {
           dutyPose(false, 0, 0, 0, 0, guardPose).fall = tilt;
           watch!.draw(c.age, c.x, hf.sample(c.x, c.z) + 0.04 - sink, c.z, c.heading, UNIT_SCALE, c.owner, guardPose);
@@ -397,6 +476,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           if (m.instanceColor) m.instanceColor.needsUpdate = true;
         }
       });
+      crew?.commit();
       rings.count = ringCount;
       rings.instanceMatrix.needsUpdate = true;
       crests.count = crestCount;

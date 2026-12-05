@@ -15,6 +15,7 @@
     "tick": "Tick #",
     "entities": "Entities",
     "backend": "Backend",
+    "quality": "Quality",
     "ms": "{{value}} ms",
     "downloadReplay": "Download replay"
   },
@@ -323,6 +324,34 @@
     "advanceTo": "Advance to the {{name}}",
     "advancingTo": "Advancing to the {{name}}"
   },
+  "techTree": {
+    "ageCount": "Age {{n}} of {{total}}",
+    "fields": "Fields",
+    "fieldCount": "{{done}} of {{total}}",
+    "fieldHint": {
+      "military": "Military: soldiers hit harder, last longer and move faster.",
+      "civic": "Civic: more people, more cities and wider borders.",
+      "commerce": "Commerce: richer gathering and higher limits for food, timber, metal and wealth.",
+      "science": "Science: more knowledge for research, and sturdier buildings.",
+      "culture": "Culture: more culture and calmer, steadier cities."
+    },
+    "state": {
+      "past": "Completed",
+      "now": "Current age",
+      "next": "Next age",
+      "future": "Later age"
+    },
+    "pick": "A Library is free: pick a glowing tech.",
+    "gatePassed": "Entered the {{name}}",
+    "gateTo": "Gate to the {{name}}",
+    "gateLater": "{{techs}} techs in {{fields}} fields, {{previous}} of them from the {{age}}",
+    "gain": "On arrival: {{effects}}",
+    "ageTechs": "{{done}} of {{total}} techs",
+    "fieldSummary": "{{field}}: {{done}} of {{total}} researched",
+    "fieldReady": "{{value}} ready",
+    "showAge": "Show the techs of the {{name}}",
+    "hideAge": "Fold the {{name}}"
+  },
   "research": {
     "field": {
       "military": "Military",
@@ -519,15 +548,20 @@
     "finish": "You know the basics. In a normal match opponents may choose war from minute 10, so train soldiers at a Barracks too. Win by holding an enemy capital, holding 40% of the land, or having the top score at 30 minutes."
   },
   "menu": {
-    "firstTime": "First time here?",
-    "firstTimeHint": "A short guided match teaches economy, research, culture, the city watch and diplomacy.",
-    "tutorial": "Start guided match",
-    "continueTitle": "Continue your match",
+    "skirmish": "Skirmish",
+    "skirmishHint": "Choose your nation, your rivals and the match.",
+    "guided": "Guided match",
+    "guidedHint": "Learn economy, research, culture, the city watch and diplomacy.",
+    "multiplayer": "Multiplayer",
+    "comingLater": "Coming later",
+    "savesHint": "Load a match you saved, or clear old ones.",
+    "multiplayerHint": "Play against friends.",
+    "settingsHint": "Sound, camera, graphics and helpers.",
+    "back": "Back",
     "continueHint": "{{nation}} at {{time}}, saved {{date}}.",
     "continueTutorial": "Guided match as {{nation}} at {{time}}, saved {{date}}.",
     "continue": "Continue",
     "tagline": "Build a nation. Keep its cities calm. Decide who to trust.",
-    "newGame": "New game",
     "nation": "Nation",
     "you": "You",
     "difficulty": "Difficulty",
@@ -557,6 +591,20 @@
     "edgePanHint": "Moving the mouse to the edge of the screen moves the camera",
     "showStats": "Show performance stats",
     "showStatsHint": "Frames per second and simulation time in the corner",
+    "graphics": "Graphics quality",
+    "graphicsLevel": {
+      "auto": "Auto",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "graphicsHint": {
+      "auto": "Picked for this device, and lowered if the game runs slowly",
+      "low": "No shadows or effects; for older or slower computers",
+      "medium": "Sun shadows and colour grading",
+      "high": "Soft shadows, ambient occlusion and the most detail"
+    },
+    "graphicsAutoNow": "Auto: {{level}} on this device",
     "volumeValue": "{{value}}%"
   },
   "save": {
@@ -651,7 +699,38 @@
     "notTrading": "No trade pact",
     "teammate": "Teammate",
     "team": "Teammates stay allied",
-    "teams": "No pacts across teams"
+    "teams": "No pacts across teams",
+    "sideNumber": "Side {{n}}",
+    "tiles": "{{n}} tiles",
+    "noPact": "None",
+    "talksIdle": "No talks under way.",
+    "gaugeHint": "How this side feels toward you, from -100 to 100. War, betrayal and cancelled pacts lower it; peace, alliances and trade raise it. A side that does not trust you refuses offers.",
+    "mood": {
+      "hostile": "Hostile",
+      "cold": "Cold",
+      "indifferent": "Indifferent",
+      "warm": "Warm",
+      "friendly": "Friendly"
+    },
+    "effect": {
+      "relation": "Relation {{n}}",
+      "others": "others {{n}}",
+      "wealth": "{{n}} Wealth/min"
+    },
+    "summary": {
+      "peace": "At peace",
+      "war_one": "At war with {{count}} side",
+      "war_other": "At war with {{count}} sides",
+      "allied_one": "{{count}} ally",
+      "allied_other": "{{count}} allies",
+      "trading_one": "{{count}} trade pact · {{wealth}} Wealth/min",
+      "trading_other": "{{count}} trade pacts · {{wealth}} Wealth/min",
+      "noTrade": "No trade pacts"
+    },
+    "pact": "Trade pact {{n}}/min",
+    "land": "Land",
+    "scoreLabel": "Score",
+    "landShare": "{{n}}% of land"
   },
   "victory": {
     "territoryShare": "Territory",
@@ -669,6 +748,23 @@
     "exploreHint": "Scouts explore unexplored land on their own (X)",
     "queueHint": "Shift + right click adds a waypoint",
     "title": "Orders"
+  },
+  "formation": {
+    "title": "Formation",
+    "current": "Formation: {{name}}",
+    "standard": {
+      "name": "Standard",
+      "hint": "Standard: a compact block, about twice as wide as deep. Infantry in front, ranged soldiers behind them, cavalry at the back"
+    },
+    "line": {
+      "name": "Line",
+      "hint": "Line: a wide front, up to 20 abreast, so every soldier can fight at once. Good for archers and musketeers"
+    },
+    "column": {
+      "name": "Column",
+      "hint": "Column: up to 3 abreast and deep, for marching through passes, gaps and between buildings"
+    },
+    "applyHint": "Soldiers line up wherever you send them. Choosing a formation re-forms the selected soldiers now"
   },
   "score": {
     "side": "Side",
@@ -741,6 +837,14 @@
     "patrolling": "The guards keep watch around the city. They answer revolts and attacks on their own.",
     "upgrade": "Upgrade to tier {{tier}}",
     "upgrading": "Upgrading: {{percent}}",
+    "ladderHint": "Each tier adds guards, stability and defences.",
+    "tierName": {
+      "1": "Barricades",
+      "2": "Walls",
+      "3": "Watch posts"
+    },
+    "tierGives": "{{guards}} guards · +{{stability}} stability",
+    "upgradeTime": "{{seconds}} s",
     "notStation": "Not a Guardhouse",
     "maxTier": "Top tier reached",
     "busy": "Already upgrading",

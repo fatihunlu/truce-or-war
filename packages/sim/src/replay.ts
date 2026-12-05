@@ -5,7 +5,7 @@
  * so the pending-command queue (which is hashed) matches the live run at
  * every checkpoint.
  */
-import { AGES, BUILDING_KINDS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, MAP_GEN, MOVEMENT, NATIONS, POLICE, REVOLT, STABILITY, TECHS, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MOVEMENT, NATIONS, POLICE, REVOLT, STABILITY, TECHS, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
 import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
@@ -49,7 +49,7 @@ export function matchNations(setup: MatchSetup): number[] {
 
 /** FNV-1a fingerprint of the content tables that affect simulation. */
 export function contentFingerprint(): string {
-  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES]);
+  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
