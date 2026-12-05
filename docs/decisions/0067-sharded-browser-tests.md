@@ -15,6 +15,7 @@ Expected time: the slowest shard holds about 125 seconds of tests locally, so ab
 Consequences:
 - Every shard repeats install and build (about a minute each). Actions minutes are free for a public repository.
 - Playwright splits by test count in file order, not by duration. If a shard grows past the limit, add a shard or move heavy tests apart.
+- A long test asks for more time with `test.slow()`, which triples the configured timeout (180 s locally, 540 s in CI). A fixed `test.setTimeout(120_000)` was below CI's 180 s default: the graphics quality test takes about 200 s software-rendered and failed on some runs (2026-12-06), so the four long tests now use `test.slow()`.
 
 Alternatives:
 - **A longer limit only:** one line, but every PR would wait about 25 minutes, and the time keeps growing with each test.
