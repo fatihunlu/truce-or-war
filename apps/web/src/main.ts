@@ -7,6 +7,7 @@
  *   ?units=125     extra stress-test units per side (default 0; ?bench uses 125)
  *   ?seed=1        match seed
  *   ?reveal        debug: no fog, show every unit
+ *   ?quality=low|medium|high   graphics level for this run, over the setting (decision 0055)
  */
 import { NATIONS, matchFormat } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
@@ -48,6 +49,8 @@ const flags = {
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
   /** Sides and teams; an unknown or missing id means the default four-side free-for-all. */
   format: matchFormat(params.get('format')),
+  /** Graphics level for this run (tests, benchmarks, screenshots); overrides the setting. */
+  quality: (['low', 'medium', 'high'] as const).find((q) => q === params.get('quality')),
 };
 
 /** Menu, new match, saved game, or the match running before a reload (decision 0043). */
@@ -117,8 +120,10 @@ function showMenu(uiRoot: HTMLElement): void {
   wireSaves();
   hudActions.startGame = (nation, difficulty, format, opponents) => {
     const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
+    // "Random nation" for the player is settled here from the seed, so the match URL names a nation.
+    const own = nation === RANDOM_NATION ? NATIONS[seed % NATIONS.length]!.id : nation;
     const ai = opponents.some((id) => id !== RANDOM_NATION) ? `&ai=${opponents.map(encodeURIComponent).join(',')}` : '';
-    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(nation)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}${ai}&seed=${seed}`);
+    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(own)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}${ai}&seed=${seed}`);
   };
   hudActions.startTutorial = () => location.assign(`${location.pathname}?play&tutorial&difficulty=easy&seed=3`);
   // The match left by a reload or by going back to the menu; storage may be unavailable (private windows).
@@ -320,6 +325,7 @@ async function start(): Promise<void> {
   hudActions.breakAlliance = (side) => command({ kind: 'breakAlliance', units: [], target: side });
   hudActions.cancelTrade = (side) => command({ kind: 'cancelTrade', units: [], target: side });
   hudActions.attackMoveMode = () => input.toggleAttackMove();
+  hudActions.setFormation = (f) => input.setFormation(f);
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
   hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
@@ -352,7 +358,17 @@ async function start(): Promise<void> {
     gameStore.setState({ paused: manualPause });
     applyPause();
   };
-  const applySettings = (): void => view.setEdgePan(gameStore.getState().settings.edgePan);
+  let graphics: string | null = null;
+  const applySettings = (): void => {
+    const settings = gameStore.getState().settings;
+    view.setEdgePan(settings.edgePan);
+    const choice = flags.quality ?? settings.graphics;
+    if (choice !== graphics) {
+      graphics = choice;
+      view.setQuality(choice);
+      gameStore.setState({ graphicsLevel: view.quality() });
+    }
+  };
   applySettings();
   gameStore.subscribe(applySettings);
   // The simulation starts every side with smart citizens on: send the player's setting (off by default) as a command.
@@ -424,6 +440,8 @@ async function start(): Promise<void> {
     view.setRally(inspected && inspected.handle === input.selectedBuilding ? inspected.rally : null);
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
     drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
+    // "Auto" may step the graphics level down while frames stay slow.
+    if (view.quality() !== gameStore.getState().graphicsLevel) gameStore.setState({ graphicsLevel: view.quality() });
     const fighting = view.combatEvents();
     if (!manualPause) playCombat(sounds, fighting, view.viewCorners(), view.cameraState().dist);
     if (now - resumeViewAt >= RESUME_VIEW_MS) {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { formatNumber, t } from './i18n/index.js';
-import { hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
+import { GRAPHICS_CHOICES, hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
 import { updateSettings } from './settings.js';
 import { MenuGlyph } from './menu-icons.js';
 import { ModalClose } from './modal.js';
+import { ActionIcon } from './icons.js';
 
 const TICKS_PER_SECOND = 20;
 
@@ -29,11 +30,19 @@ function SaveRow({ save }: { save: SaveSummary }) {
         </span>
       </span>
       <span className="tow-save-buttons">
-        <button type="button" className="tow-primary-sm" data-testid={`load-${save.id}`} onClick={() => hudActions.loadGame?.(save.id)}>
+        <button type="button" className="tow-save-load" data-testid={`load-${save.id}`} onClick={() => hudActions.loadGame?.(save.id)}>
+          <ActionIcon id="load" className="tow-icon tow-action-icon tow-save-btn-icon" />
           {t('save.load')}
         </button>
-        <button type="button" className="tow-danger" data-testid={`delete-${save.id}`} onClick={() => hudActions.deleteSave?.(save.id)}>
-          {t('save.delete')}
+        <button
+          type="button"
+          className="tow-save-delete"
+          data-testid={`delete-${save.id}`}
+          aria-label={t('save.delete')}
+          title={t('save.delete')}
+          onClick={() => hudActions.deleteSave?.(save.id)}
+        >
+          <ActionIcon id="trash" className="tow-icon tow-action-icon tow-save-btn-icon" />
         </button>
       </span>
     </div>
@@ -50,7 +59,12 @@ export function SavesList() {
   return (
     <>
       {notice && <div className={notice === 'save.saved' ? 'tow-ok' : 'tow-short'} data-testid="save-notice">{t(notice)}</div>}
-      {saves.length === 0 && <div className="tow-save-empty">{t('save.none')}</div>}
+      {saves.length === 0 && (
+        <div className="tow-save-empty">
+          <MenuGlyph id="scroll" className="tow-icon tow-save-empty-icon" />
+          <span>{t('save.none')}</span>
+        </div>
+      )}
       {saves.map((s) => (
         <SaveRow key={s.id} save={s} />
       ))}
@@ -106,7 +120,40 @@ export function SettingsSection() {
       </label>
       <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
       <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />
+      <GraphicsSetting />
       <Toggle id="setting-stats" label={t('settings.showStats')} hint={t('settings.showStatsHint')} setting="showStats" />
+    </div>
+  );
+}
+
+/** Graphics quality: Auto, Low, Medium, High (decision 0055). */
+function GraphicsSetting() {
+  const choice = useGame((s) => s.settings.graphics);
+  const active = useGame((s) => s.graphicsLevel);
+  const hint = choice === 'auto' && active
+    ? t('settings.graphicsAutoNow', { level: t(`settings.graphicsLevel.${active}`) })
+    : t(`settings.graphicsHint.${choice}`);
+  return (
+    <div className="tow-quality" data-testid="setting-graphics">
+      <span className="tow-toggle-text">
+        <span>{t('settings.graphics')}</span>
+        <span className="tow-hint" data-testid="setting-graphics-hint">{hint}</span>
+      </span>
+      <div className="tow-quality-track" role="radiogroup" aria-label={t('settings.graphics')}>
+        {GRAPHICS_CHOICES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={c === choice}
+            className={c === choice ? 'tow-quality-option tow-quality-on' : 'tow-quality-option'}
+            data-testid={`setting-graphics-${c}`}
+            onClick={() => updateSettings({ graphics: c })}
+          >
+            {t(`settings.graphicsLevel.${c}`)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

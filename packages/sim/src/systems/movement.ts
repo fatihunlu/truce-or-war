@@ -3,14 +3,28 @@
  * (next path waypoint, next flow-field tile, or its own destination) and
  * advances by its speed without entering impassable tiles.
  */
+import { MOVEMENT } from '@truce-or-war/content';
 import { C_MOVER, C_MOVING } from '../ecs/columns.js';
 import { FX_ONE, floorDiv, type Fx } from '../math/fixed.js';
 import { fxLength } from '../math/isqrt.js';
-import { DIR_X, DIR_Y, NO_DIR, passable, tileCenter, tileOfFx } from '../nav/grid.js';
-import { FLOW_ARRIVE_FX, NAV_FLOW, NAV_PATH, findFlow, orderMove, releaseNav } from '../nav/orders.js';
+import { DIR_X, DIR_Y, NO_DIR, lineOfSight, passable, tileCenter, tileOfFx } from '../nav/grid.js';
+import { FLOW_ARRIVE_FX, NAV_FLOW, NAV_PATH, findFlow, leaveFlow, orderMove, releaseNav } from '../nav/orders.js';
 import type { World } from '../world.js';
 
 const REQUIRED = C_MOVER | C_MOVING;
+const FLOW_LEAVE_FX: Fx = MOVEMENT.flowLeaveTiles * FX_ONE;
+
+/** A flow unit near its own spot, with a clear straight walk to it (checked every few ticks). */
+function canLeaveFlow(w: World, slot: number): boolean {
+  const c = w.cols;
+  if ((w.tick + slot) % MOVEMENT.flowLeaveEveryTicks !== 0) return false;
+  const px = c.posX[slot]!;
+  const py = c.posY[slot]!;
+  const dx = c.moveX[slot]!;
+  const dy = c.moveY[slot]!;
+  if (Math.abs(dx - px) > FLOW_LEAVE_FX || Math.abs(dy - py) > FLOW_LEAVE_FX) return false;
+  return lineOfSight(w.nav.grid, tileOfFx(px), tileOfFx(py), tileOfFx(dx), tileOfFx(dy));
+}
 
 /** Moves a slot toward (tx, ty) by up to `speed`. Returns true when it reached the point. */
 function advance(w: World, slot: number, tx: Fx, ty: Fx, speed: Fx): boolean {
@@ -122,6 +136,12 @@ export function movementSystem(w: World): void {
         continue;
       }
       // Last leg: straight to the exact destination.
+      if (advance(w, slot, destX, destY, speed)) arrive(w, slot);
+      continue;
+    }
+
+    if (mode === NAV_FLOW && canLeaveFlow(w, slot)) {
+      leaveFlow(w, slot);
       if (advance(w, slot, destX, destY, speed)) arrive(w, slot);
       continue;
     }

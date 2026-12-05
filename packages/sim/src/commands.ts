@@ -12,7 +12,7 @@ import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
 import { FX_ONE } from './math/fixed.js';
 import { releaseNav } from './nav/orders.js';
-import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandMove } from './systems/combat.js';
+import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandFormation, commandMove } from './systems/combat.js';
 import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
 import { checkPlacement } from './buildings/placement.js';
 import { pay, refund, terracedCost } from './sides.js';
@@ -102,9 +102,14 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       const y = Math.min(Math.max(cmd.y, 0), w.map.height * FX_ONE - 1);
       const slots = ownedUnitSlots(w, player, cmd.units);
       for (const slot of slots) clearTask(w, slot);
-      commandMove(w, slots, x, y, cmd.kind === 'attackMove', cmd.queue === true);
+      const formation = cmd.formation ?? 0;
+      if (!Number.isInteger(formation) || formation < 0) return;
+      commandMove(w, slots, x, y, cmd.kind === 'attackMove', cmd.queue === true, formation);
       return;
     }
+    case 'formation':
+      if (Number.isInteger(cmd.formation)) commandFormation(w, ownedUnitSlots(w, player, cmd.units), cmd.formation);
+      return;
     case 'attack': {
       const slots = ownedUnitSlots(w, player, cmd.units);
       if (!Number.isInteger(cmd.target)) return;
@@ -210,11 +215,13 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23, upgradeUnit: 24, cancelUnitUpgrade: 25, upgradeBuilding: 26, cancelBuildingUpgrade: 27 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23, upgradeUnit: 24, cancelUnitUpgrade: 25, upgradeBuilding: 26, cancelBuildingUpgrade: 27, formation: 28 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
-  if (cmd.kind === 'move' || cmd.kind === 'attackMove') out.push(cmd.x, cmd.y, cmd.queue ? 1 : 0);
+  // Queue flag in bit 0, formation above it (decision 0063), so default moves encode as before.
+  if (cmd.kind === 'move' || cmd.kind === 'attackMove') out.push(cmd.x, cmd.y, (cmd.queue ? 1 : 0) | ((cmd.formation ?? 0) << 1));
+  else if (cmd.kind === 'formation') out.push(cmd.formation);
   else if (cmd.kind === 'attack' || cmd.kind === 'declareWar' || cmd.kind === 'demolish') out.push(cmd.target);
   else if (cmd.kind === 'build') out.push(cmd.building, cmd.tileX, cmd.tileY);
   else if (cmd.kind === 'work') out.push(cmd.target);
@@ -240,10 +247,12 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   const p = at + 2 + n;
   if (code === KIND_CODES.move || code === KIND_CODES.attackMove) {
     const kind = code === KIND_CODES.move ? 'move' : 'attackMove';
-    const queue = data[p + 2] === 1;
-    const cmd: Command = queue ? { kind, units, x: data[p]!, y: data[p + 1]!, queue } : { kind, units, x: data[p]!, y: data[p + 1]! };
+    const bits = data[p + 2]!;
+    const formation = bits >> 1;
+    const cmd: Command = { kind, units, x: data[p]!, y: data[p + 1]!, ...((bits & 1) === 1 ? { queue: true } : {}), ...(formation !== 0 ? { formation } : {}) };
     return [cmd, p + 3];
   }
+  if (code === KIND_CODES.formation) return [{ kind: 'formation', units, formation: data[p]! }, p + 1];
   if (code === KIND_CODES.attack) return [{ kind: 'attack', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.declareWar) return [{ kind: 'declareWar', units, target: data[p]! }, p + 1];
   if (code === KIND_CODES.demolish) return [{ kind: 'demolish', units, target: data[p]! }, p + 1];

@@ -7,6 +7,7 @@ import { FX_ONE } from '@truce-or-war/protocol';
 import {
   BoxGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, Quaternion, Vector3,
 } from 'three/webgpu';
+import { noShadow } from './lighting.js';
 import type { Models } from './models.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Heightfield } from './terrain.js';
@@ -48,7 +49,7 @@ export function createRally(parent: Group, hf: Heightfield, models: Models | nul
 
   const dotMat = new MeshBasicNodeMaterial({ transparent: true, opacity: 0.75, depthWrite: false });
   dotMat.color.copy(team).lerp(new Color(0xffffff), 0.25);
-  const dots = new InstancedMesh(new CylinderGeometry(0.09, 0.09, 0.04, 8), dotMat, MAX_DOTS);
+  const dots = noShadow(new InstancedMesh(new CylinderGeometry(0.09, 0.09, 0.04, 8), dotMat, MAX_DOTS));
   dots.count = 0;
   dots.frustumCulled = false;
   dots.renderOrder = 9;

@@ -4,8 +4,8 @@
  * level gives, and the tower's path choice and levels. Values come from the
  * digest, which reads them from content.
  */
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, UNIT_KINDS } from '@truce-or-war/content';
-import type { BuildingInfo, BuildingLevelInfo, DigestMessage, TrainOption, UnitUpgradeInfo } from '@truce-or-war/protocol';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, POLICE, UNIT_KINDS } from '@truce-or-war/content';
+import type { BuildingInfo, BuildingLevelInfo, DigestMessage, PoliceInfo, TrainOption, UnitUpgradeInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions } from './game-store.js';
 import { ActionIcon, UnitIcon, type ActionIconId } from './icons.js';
@@ -102,6 +102,71 @@ export function UnitUpgradeTip({ o, stock, at }: { o: TrainOption; stock: readon
         <div className="tow-tip-foot tow-ok">{t('upgrade.top')}</div>
       )}
     </TipFrame>
+  );
+}
+
+/* ---------------------------------------------------------------- city watch */
+
+/** Each watch tier's defences, by tier (1-based). */
+const WATCH_ICON: readonly ActionIconId[] = ['barricade', 'wall', 'watchPost'];
+
+/**
+ * The Guardhouse's watch (decision 0052): the three tiers as a ladder, each
+ * with its defences, guards and stability, and the next tier as a tile with
+ * its price; a bar while it is being raised.
+ */
+export function WatchUpgrade({ p, e }: { p: PoliceInfo; e: DigestMessage }) {
+  const next = p.tier < p.maxTier ? p.tier + 1 : 0;
+  const ok = p.upgradeCode === 'ok';
+  return (
+    <div className="tow-dock-col tow-dock-watch" data-testid="watch-upgrades">
+      <div className="tow-dock-label">{t('police.title')}</div>
+      <ol className="tow-watch-ladder">
+        {POLICE.tiers.slice(0, p.maxTier).map((tier, i) => {
+          const n = i + 1;
+          const state = n <= p.tier ? 'is-done' : n === next ? 'is-next' : 'is-later';
+          return (
+            <li key={n} className={`tow-watch-step ${state}`}>
+              <ActionIcon id={WATCH_ICON[i] ?? 'upgrade'} className="tow-icon tow-action-icon tow-watch-icon" />
+              <span className="tow-watch-text">
+                <span className="tow-watch-name">{t(`police.tierName.${n}`)}</span>
+                <span className="tow-watch-gives">{t('police.tierGives', { guards: formatNumber(tier.officers), stability: formatNumber(tier.stability) })}</span>
+              </span>
+              <span className="tow-watch-num">{formatNumber(n)}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {p.upgradeMilli > 0 ? (
+        <div className="tow-upgrade-working" data-testid="police-upgrading">
+          <div className="tow-row tow-hint">{t('police.upgrading', { percent: percent.format(p.upgradeMilli / 1000) })}</div>
+          <div className="tow-bar">
+            <span className="tow-bar-fill tow-bar-build" style={{ width: `${p.upgradeMilli / 10}%` }} />
+          </div>
+        </div>
+      ) : p.upgradePrice && next > 0 ? (
+        <button
+          type="button"
+          className={ok ? 'tow-watch-raise' : 'tow-watch-raise is-off'}
+          data-testid="upgrade-police"
+          aria-disabled={!ok}
+          aria-label={t('police.upgrade', { tier: formatNumber(next) })}
+          title={ok ? t('police.ladderHint') : t(p.upgradeCode)}
+          onClick={() => {
+            if (ok) hudActions.upgradePolice?.();
+          }}
+        >
+          <ActionIcon id="upgrade" className="tow-icon tow-action-icon tow-watch-raise-icon" />
+          <span className="tow-watch-raise-text">
+            <span className="tow-watch-raise-name">{t('police.upgrade', { tier: formatNumber(next) })}</span>
+            <span className="tow-hint">{t('police.upgradeTime', { seconds: seconds(POLICE.tiers[next - 1]?.upgradeTicks ?? 0) })}</span>
+          </span>
+          <TilePrice price={p.upgradePrice} stock={e.stock} />
+        </button>
+      ) : (
+        <div className="tow-hint tow-ok">{t('police.maxTier')}</div>
+      )}
+    </div>
   );
 }
 

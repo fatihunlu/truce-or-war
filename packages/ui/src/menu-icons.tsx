@@ -74,16 +74,6 @@ export function DifficultyIcon({ level, className }: { level: number; className?
 }
 
 const GLYPHS: Record<string, ReactNode> = {
-  // Crossed banners under a laurel: the game's own mark.
-  emblem: (
-    <>
-      <path className="tow-ic-b" d="M10 6l8 2-2 34-4 1z" />
-      <path className="tow-ic-b" d="M38 6l-8 2 2 34 4 1z" />
-      <path className="tow-ic-a" d="M14 8l14 30-3 2L12 10zM34 8L20 38l3 2 13-30z" />
-      <path className="tow-ic-c" d="M24 12l3 6 6 1-4.5 4 1 6.5L24 26l-5.5 3.5 1-6.5-4.5-4 6-1z" />
-      <path className="tow-ic-l" d="M6 40c6 4 30 4 36 0" />
-    </>
-  ),
   compass: (
     <>
       <circle className="tow-ic-b" cx="24" cy="24" r="18" />
@@ -222,6 +212,16 @@ Object.assign(GLYPHS, {
       <circle className="tow-ic-l" cx="18" cy="24" r="10" />
       <circle className="tow-ic-l" cx="30" cy="24" r="10" />
       <circle className="tow-ic-c" cx="24" cy="24" r="2.5" />
+    </>
+  ),
+  // Two figures side by side: other players.
+  players: (
+    <>
+      <circle className="tow-ic-b" cx="31" cy="15" r="6" />
+      <path className="tow-ic-b" d="M20 40c0-9 5-14 11-14s11 5 11 14z" />
+      <circle className="tow-ic-a" cx="18" cy="17" r="7" />
+      <path className="tow-ic-a" d="M5 42c0-10 6-16 13-16s13 6 13 16z" />
+      <path className="tow-ic-c" d="M14 33h8v3h-8z" />
     </>
   ),
   // A folded map.

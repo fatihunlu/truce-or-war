@@ -20,6 +20,7 @@ import {
 } from '@truce-or-war/protocol';
 import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, Object3D, type Group } from 'three/webgpu';
 import type { Heightfield } from './terrain.js';
+import { towerShotHeight } from './towers.js';
 
 export type CombatSound = 'swing' | 'clash' | 'charge' | 'bow' | 'musket' | 'arrowHit' | 'fall' | 'cannon' | 'blast';
 
@@ -62,7 +63,7 @@ const STYLE: readonly Style[] = UNIT_KINDS.map((k) => {
 });
 const ATTACK_S = UNIT_KINDS.map((k) => k.attackTicks / 20);
 /** Height an arrow leaves a building from. */
-const SHOOT_HEIGHT = BUILDING_KINDS.map((k) => (k.id === 'tower' ? 3.4 : k.category === 'city' ? 2.8 : 2.4));
+const SHOOT_HEIGHT = BUILDING_KINDS.map((k) => (k.id === 'tower' ? towerShotHeight('') : k.category === 'city' ? 2.8 : 2.4));
 
 /** Swing timing: the blade meets the target this long after the strike flag rises, then recovers. */
 const CONTACT_S = 0.1;
@@ -248,11 +249,12 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
     const ground = hf.sample(t.x, t.z);
     t.strikeAt = time;
     if (t.building) {
-      const top = ground + SHOOT_HEIGHT[t.kind]!;
+      // A tower on a path shoots from its archers' top or its gun's muzzle.
+      const top = ground + (t.path ? towerShotHeight(t.path) : SHOOT_HEIGHT[t.kind]!);
       if (t.path === 'bombard') {
         // The gun on the tower: smoke at the muzzle, a ball that arcs and bursts.
-        smoke(t.x + hx * 0.7, top + 0.3, t.z + hz * 0.7, hx, hz, time);
-        shoot(t.x + hx * 0.7, top + 0.3, t.z + hz * 0.7, t.x + hx * d, t.z + hz * d, time, true, true);
+        smoke(t.x + hx * 0.55, top, t.z + hz * 0.55, hx, hz, time);
+        shoot(t.x + hx * 0.55, top, t.z + hz * 0.55, t.x + hx * d, t.z + hz * d, time, true, true);
         events.push({ sound: 'cannon', x: t.x, z: t.z });
         return;
       }

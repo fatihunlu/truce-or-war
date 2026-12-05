@@ -33,6 +33,8 @@ export interface MoveCommand {
   readonly y: number;
   /** Append as a waypoint after the current orders instead of replacing them. */
   readonly queue?: boolean;
+  /** Index into FORMATIONS for a group (decision 0063); missing = 0, the standard formation. */
+  readonly formation?: number;
 }
 
 /** Moves toward a point, fighting enemies met on the way. */
@@ -42,6 +44,19 @@ export interface AttackMoveCommand {
   readonly x: number;
   readonly y: number;
   readonly queue?: boolean;
+  readonly formation?: number;
+}
+
+/**
+ * Lines the soldiers among `units` up in another formation (decision 0063):
+ * a group on the march re-forms toward where it is going, a standing one
+ * where it stands, keeping its facing. Citizens and scouts are left alone.
+ */
+export interface FormationCommand {
+  readonly kind: 'formation';
+  readonly units: readonly number[];
+  /** Index into FORMATIONS. */
+  readonly formation: number;
 }
 
 /** Attacks one unit or building of a side at war with the issuer. */
@@ -256,7 +271,8 @@ export type Command =
   | UpgradeUnitCommand
   | CancelUnitUpgradeCommand
   | UpgradeBuildingCommand
-  | CancelBuildingUpgradeCommand;
+  | CancelBuildingUpgradeCommand
+  | FormationCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -395,6 +411,11 @@ export const WORK_MINE = 4;
 export const WORK_STUDY = 5;
 /** Working inside a building: the unit is not drawn and cannot be clicked. */
 export const WORK_INSIDE = 6;
+/**
+ * Without the working flag: standing in formation (decision 0063), facing
+ * the formation's way in the facing bits.
+ */
+export const WORK_FORMATION = 7;
 
 export function metaFlags(meta: number): number {
   return meta >>> META_FLAG_SHIFT;
@@ -407,6 +428,12 @@ export function metaWork(meta: number): number {
 /** Facing toward the work, in radians (0 = +x, increasing toward +y). */
 export function metaFacing(meta: number): number {
   return (((metaFlags(meta) >>> META_FACING_SHIFT) & 0xff) / 256) * 2 * Math.PI;
+}
+
+/** Standing still in formation; metaFacing() is the formation's facing. */
+export function metaInFormation(meta: number): boolean {
+  const flags = metaFlags(meta);
+  return (flags & (META_FLAG_WORKING | META_FLAG_MOVING)) === 0 && ((flags >>> META_WORK_SHIFT) & 7) === WORK_FORMATION;
 }
 
 export function metaInside(meta: number): boolean {

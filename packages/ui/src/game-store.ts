@@ -32,6 +32,11 @@ export interface ResumeSummary {
   readonly tutorial: boolean;
 }
 
+/** Graphics quality setting (decision 0055): a fixed level, or 'auto' by device. */
+export type GraphicsChoice = 'auto' | 'low' | 'medium' | 'high';
+export type GraphicsLevel = Exclude<GraphicsChoice, 'auto'>;
+export const GRAPHICS_CHOICES: readonly GraphicsChoice[] = ['auto', 'low', 'medium', 'high'];
+
 /** Player settings; see settings.ts. */
 export interface GameSettings {
   readonly smartCitizens: boolean;
@@ -39,12 +44,15 @@ export interface GameSettings {
   readonly showStats: boolean;
   /** Sound volume, 0-100. */
   readonly volume: number;
+  readonly graphics: GraphicsChoice;
 }
 
 export type SoundId = 'click' | 'order' | 'build' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
 
 /** Throttled UI digest written by the app; React reads it. */
 export interface GameUiState {
+  /** The graphics level in use during a match (what "auto" chose); null in the menu. */
+  readonly graphicsLevel: GraphicsLevel | null;
   /** Selected unit count and per-kind counts as [kindIndex, count]. */
   readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[] };
   /** Box-selection rectangle in client pixels while dragging. */
@@ -76,6 +84,8 @@ export interface GameUiState {
   readonly tutorialStep: number;
   /** Attack-move mode: the next left click on the ground orders an attack-move. */
   readonly attackMove: boolean;
+  /** The formation group moves use, as an index into FORMATIONS (decision 0063). */
+  readonly formation: number;
   /** Open tab of the build bar. */
   readonly buildTab: BuildingCategory;
   /** The own building under the cursor that the selected citizens can act on, and where the cursor is. */
@@ -106,7 +116,8 @@ export const gameStore = createStore<GameUiState>(() => ({
   resume: null,
   saveNotice: null,
   // Smart citizens start off (owner's choice, 2026-11-10): citizens wait for orders or a rally point.
-  settings: { smartCitizens: false, edgePan: true, showStats: false, volume: 60 },
+  settings: { smartCitizens: false, edgePan: true, showStats: false, volume: 60, graphics: 'auto' },
+  graphicsLevel: null,
   forceStats: false,
   paused: false,
   tutorial: false,
@@ -114,6 +125,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   loading: false,
   fatal: null,
   attackMove: false,
+  formation: 0,
   buildTab: 'economy',
   hover: null,
 }));
@@ -145,6 +157,8 @@ export interface HudActions {
   breakAlliance?: (side: number) => void;
   cancelTrade?: (side: number) => void;
   attackMoveMode?: () => void;
+  /** Chooses the formation for group moves and re-forms the selected soldiers in it. */
+  setFormation?: (formation: number) => void;
   stop?: () => void;
   explore?: () => void;
   demolish?: (handle: number) => void;

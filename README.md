@@ -1,4 +1,4 @@
-# Truce or War
+<h1><img src="packages/ui/src/brand/logo.svg" alt="Truce or War" width="560"></h1>
 
 **A real-time strategy game for the browser where peace can win as well as war.**
 
@@ -28,7 +28,7 @@ This is an early demo: single player against the AI, one kind of map, and plenty
 
 ## Your first match
 
-New here? Pick **Start guided match** on the main menu. It walks you through the economy, research, culture, police and diplomacy in about fifteen short steps.
+New here? Pick **Guided match** on the title screen. It walks you through the economy, research, culture, police and diplomacy in about fifteen short steps.
 
 | Control | Action |
 |---|---|
@@ -43,6 +43,8 @@ New here? Pick **Start guided match** on the main menu. It walks you through the
 | H / X | Stop / send scouts exploring |
 | Backspace | Jump to the latest alert |
 
+With soldiers selected, the **Formation** picker beside the orders lines them up as a block, a line or a column wherever you send them.
+
 The **Idle** button at the end of the resource bar jumps to citizens with nothing to do. Shift-click it to select them all. Alerts with a red or gold pin (a city in revolt, units under attack) are clickable and take the camera there, and a ring marks the spot on the minimap.
 
 ## Browser support
@@ -51,7 +53,7 @@ The game uses WebGPU where it can and falls back to WebGL2 everywhere else, so a
 
 ## Found a bug? Have an idea?
 
-[Open an issue](https://github.com/fatihunlu/truce-or-war/issues/new/choose). We'd love to hear from you. For a bug, a replay helps a lot: turn on **Show performance stats** in the main menu's settings, and the stats box at the top right of a match gets a **Download replay** button. Attach that file to the issue. The simulation is deterministic, so a replay lets us see exactly what you saw.
+[Open an issue](https://github.com/fatihunlu/truce-or-war/issues/new/choose). We'd love to hear from you. For a bug, a replay helps a lot: turn on **Show performance stats** under **Settings** on the title screen, and the stats box at the top right of a match gets a **Download replay** button. Attach that file to the issue. The simulation is deterministic, so a replay lets us see exactly what you saw.
 
 ## Run it yourself
 

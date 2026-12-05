@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_FORMAT, DIFFICULTIES, MATCH_FORMATS, NATIONS, matchFormat, type DifficultyId, type MatchFormat } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { RANDOM_NATION, gameStore, hudActions, useGame } from './game-store.js';
 import { SavesList, SettingsSection, matchTime, savedDate } from './SavesPanel.js';
 import { DifficultyIcon, FormatIcon, MenuGlyph } from './menu-icons.js';
 import { NationPicker } from './NationPicker.js';
+import { Crest, Embers, FrameCorner, TitleScene } from './title-scene.js';
+import logoUrl from './brand/logo.svg';
 
 const LEVELS = Object.keys(DIFFICULTIES) as DifficultyId[];
 /** The most other sides any format has; each side's choice is kept while the format changes. */
@@ -32,22 +34,20 @@ function SideRow({ side, format, choice, onChange }: { side: number; format: Mat
 }
 
 function NewGame({ format }: { format: string }) {
-  const [nation, setNation] = useState(NATIONS[0]!.id);
+  const [nation, setNation] = useState(RANDOM_NATION);
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
   const [others, setOthers] = useState<string[]>(() => Array.from({ length: MAX_OTHER_SIDES }, () => RANDOM_NATION));
   const current = matchFormat(format);
   const sides = Array.from({ length: current.players - 1 }, (_, i) => i + 1);
   return (
     <section className="tow-menu-card tow-menu-hero" data-testid="new-game">
-      <CardTitle glyph="sword">{t('menu.newGame')}</CardTitle>
-
       <div className="tow-menu-label">{t('menu.nation')}</div>
       <div className="tow-mside tow-mside-you" data-testid="menu-you">
         <span className="tow-mside-text">
           <span className="tow-mside-role">{t('menu.you')}</span>
-          <span className="tow-mside-desc">{t(`nation.${nation}.desc`)}</span>
+          <span className="tow-mside-desc">{nation === RANDOM_NATION ? t('menu.randomNationHint') : t(`nation.${nation}.desc`)}</span>
         </span>
-        <NationPicker value={nation} onChange={setNation} label={t('menu.nation')} testId="menu-nation" allowRandom={false} />
+        <NationPicker value={nation} onChange={setNation} label={t('menu.nation')} testId="menu-nation" />
       </div>
 
       <div className="tow-menu-label">
@@ -100,26 +100,6 @@ function NewGame({ format }: { format: string }) {
   );
 }
 
-/** The match a reload or a trip to the menu left behind (decision 0043). */
-function ContinueCard() {
-  const resume = useGame((s) => s.resume);
-  if (!resume) return null;
-  const nation = NATIONS[resume.nation] ?? NATIONS[0]!;
-  const vars = { nation: t(nation.nameKey), time: matchTime(resume.tick), date: savedDate(resume.savedAt) };
-  return (
-    <section className="tow-menu-card tow-menu-guided tow-menu-continue" data-testid="menu-continue">
-      <MenuGlyph id="play" className="tow-icon tow-menu-guided-icon" />
-      <div className="tow-menu-guided-text">
-        <h2 className="tow-menu-h2">{t('menu.continueTitle')}</h2>
-        <p>{resume.tutorial ? t('menu.continueTutorial', vars) : t('menu.continueHint', vars)}</p>
-      </div>
-      <button type="button" className="tow-menu-start tow-menu-primary" data-testid="menu-continue-start" onClick={() => hudActions.continueGame?.()}>
-        {t('menu.continue')}
-      </button>
-    </section>
-  );
-}
-
 function FormatCard({ format, onChange }: { format: string; onChange: (id: string) => void }) {
   const current = MATCH_FORMATS.find((f) => f.id === format) ?? MATCH_FORMATS[0]!;
   return (
@@ -147,79 +127,181 @@ function FormatCard({ format, onChange }: { format: string; onChange: (id: strin
   );
 }
 
-/** Saved games, opened from the settings card; opens by itself when a load failed. */
-function SavesDialog({ onClose }: { onClose: () => void }) {
+type Screen = 'home' | 'skirmish' | 'saves' | 'settings';
+
+/** One choice of the title menu. */
+interface HomeItem {
+  readonly testId: string;
+  readonly rowTestId?: string;
+  readonly glyph: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly badge?: string;
+  readonly soon?: boolean;
+  readonly primary?: boolean;
+  readonly onClick?: () => void;
+}
+
+/** The title screen: the logo, and under it one short menu in a gold frame. */
+function Home({ go }: { go: (s: Screen) => void }) {
+  const resume = useGame((s) => s.resume);
+  const saves = useGame((s) => s.saves);
+  const nation = resume ? (NATIONS[resume.nation] ?? NATIONS[0]!) : null;
+  const vars = resume && nation ? { nation: t(nation.nameKey), time: matchTime(resume.tick), date: savedDate(resume.savedAt) } : null;
+  const items: HomeItem[] = [
+    ...(resume && vars
+      ? [{ testId: 'menu-continue-start', rowTestId: 'menu-continue', glyph: 'play', primary: true, label: t('menu.continue'), detail: resume.tutorial ? t('menu.continueTutorial', vars) : t('menu.continueHint', vars), onClick: () => hudActions.continueGame?.() }]
+      : []),
+    { testId: 'menu-skirmish', glyph: 'sword', primary: !resume, label: t('menu.skirmish'), detail: t('menu.skirmishHint'), onClick: () => go('skirmish') },
+    { testId: 'menu-tutorial', glyph: 'compass', label: t('menu.guided'), detail: t('menu.guidedHint'), onClick: () => hudActions.startTutorial?.() },
+    { testId: 'menu-saves-open', glyph: 'scroll', label: t('save.games'), detail: t('menu.savesHint'), ...(saves.length > 0 ? { badge: formatNumber(saves.length) } : {}), onClick: () => go('saves') },
+    { testId: 'menu-multiplayer', glyph: 'players', label: t('menu.multiplayer'), detail: t('menu.multiplayerHint'), soon: true },
+    { testId: 'menu-settings-open', glyph: 'gear', label: t('settings.title'), detail: t('menu.settingsHint'), onClick: () => go('settings') },
+  ];
   return (
-    <div className="tow-menu-backdrop" onClick={onClose}>
-      <div className="tow-modal tow-modal-small" role="dialog" aria-label={t('save.games')} data-testid="menu-saves" onClick={(ev) => ev.stopPropagation()}>
-        <div className="tow-modal-head">
-          <span className="tow-panel-title tow-menu-dialog-title">
-            <MenuGlyph id="scroll" className="tow-icon tow-menu-h2-icon" />
-            {t('save.games')}
-          </span>
-          <button type="button" data-testid="menu-saves-close" onClick={onClose}>
-            {t('hud.close')}
-          </button>
-        </div>
-        <SavesList />
+    <div className="tow-title" data-testid="menu-home">
+      <header className="tow-menu-header">
+        <h1 className="tow-menu-logo">
+          <img src={logoUrl} alt={t('app.title')} draggable={false} />
+        </h1>
+        <p>{t('menu.tagline')}</p>
+      </header>
+      <nav className="tow-home-panel" aria-label={t('menu.mainMenu')}>
+        <Crest className="tow-home-crest" />
+        {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+          <FrameCorner key={c} className={`tow-home-corner tow-home-corner-${c}`} />
+        ))}
+        <ul>
+          {items.map((i) => (
+            <HomeRow key={i.testId} item={i} />
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+/** A row of the title menu: an icon tile, the choice and a line on what it does, and a badge, a tag or an arrow. */
+function HomeRow({ item }: { item: HomeItem }) {
+  return (
+    <li className={`tow-home-item${item.primary ? ' tow-home-primary' : ''}${item.soon ? ' tow-home-soon' : ''}`} data-testid={item.rowTestId}>
+      <button type="button" data-testid={item.testId} disabled={item.soon} title={item.soon ? t('menu.comingLater') : undefined} onClick={item.onClick}>
+        <span className="tow-home-tile">
+          <MenuGlyph id={item.glyph} className="tow-icon tow-home-icon" />
+        </span>
+        <span className="tow-home-text">
+          <span className="tow-home-label">{item.label}</span>
+          {item.detail && <span className="tow-home-detail">{item.detail}</span>}
+        </span>
+        {item.badge && <span className="tow-home-badge">{item.badge}</span>}
+        {item.soon && <span className="tow-home-tag">{t('menu.comingLater')}</span>}
+        {!item.soon && !item.badge && (
+          <svg viewBox="0 0 48 48" className="tow-icon tow-home-arrow" aria-hidden="true" focusable="false">
+            <path d="M20 12l12 12-12 12" />
+          </svg>
+        )}
+      </button>
+    </li>
+  );
+}
+
+/** A screen behind the title menu: a back button, its title, and its content. */
+function SubScreen({ glyph, title, testId, backTestId, wide, onBack, children }: { glyph: string; title: string; testId: string; backTestId: string; wide?: boolean; onBack: () => void; children: ReactNode }) {
+  return (
+    <div className={wide ? 'tow-sub tow-sub-wide' : 'tow-sub'} data-testid={testId}>
+      <div className="tow-sub-head">
+        <button type="button" className="tow-sub-back" data-testid={backTestId} onClick={onBack}>
+          <svg viewBox="0 0 48 48" className="tow-icon tow-sub-back-icon" aria-hidden="true" focusable="false">
+            <path d="M28 12L16 24l12 12" />
+          </svg>
+          {t('menu.back')}
+        </button>
+        <h2 className="tow-sub-title">
+          <MenuGlyph id={glyph} className="tow-icon tow-sub-title-icon" />
+          {title}
+        </h2>
+        <img className="tow-sub-logo" src={logoUrl} alt={t('app.title')} draggable={false} />
       </div>
+      {children}
     </div>
   );
 }
 
 export function MainMenu() {
   const [format, setFormat] = useState(DEFAULT_FORMAT);
-  const [savesOpen, setSavesOpen] = useState(() => gameStore.getState().saveNotice !== null);
-  const saves = useGame((s) => s.saves);
+  // A failed load comes back to the menu with its reason, shown on the saves screen.
+  const [screen, setScreen] = useState<Screen>(() => (gameStore.getState().saveNotice !== null ? 'saves' : 'home'));
+  const menuRef = useRef<HTMLElement>(null);
+  // The scene's layers follow the pointer a little, for depth; not under reduced motion.
+  useEffect(() => {
+    const el = menuRef.current;
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    const onMove = (ev: PointerEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        el.style.setProperty('--px', ((ev.clientX / innerWidth) * 2 - 1).toFixed(3));
+        el.style.setProperty('--py', ((ev.clientY / innerHeight) * 2 - 1).toFixed(3));
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', onMove);
+    };
+  }, []);
   useEffect(() => {
     hudActions.refreshSaves?.();
   }, []);
-  const closeSaves = () => {
-    setSavesOpen(false);
+  const home = () => {
+    setScreen('home');
     gameStore.setState({ saveNotice: null });
   };
+  // Escape steps back to the title menu.
+  useEffect(() => {
+    if (screen === 'home') return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !ev.defaultPrevented) home();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screen]);
   return (
-    <main className="tow-menu" data-testid="main-menu-screen">
+    <main ref={menuRef} className={`tow-menu tow-menu-${screen}`} data-testid="main-menu-screen">
+      <TitleScene className="tow-scene" />
+      <Embers className="tow-embers" />
       <div className="tow-menu-inner">
-        <header className="tow-menu-header">
-          <MenuGlyph id="emblem" className="tow-icon tow-menu-emblem" />
-          <h1>{t('app.title')}</h1>
-          <p>{t('menu.tagline')}</p>
-        </header>
-
-        <div className="tow-menu-grid">
-          <div className="tow-menu-main">
-            <ContinueCard />
-            <section className="tow-menu-card tow-menu-guided">
-              <MenuGlyph id="compass" className="tow-icon tow-menu-guided-icon" />
-              <div className="tow-menu-guided-text">
-                <h2 className="tow-menu-h2">{t('menu.firstTime')}</h2>
-                <p>{t('menu.firstTimeHint')}</p>
+        {screen === 'home' && <Home go={setScreen} />}
+        {screen === 'skirmish' && (
+          <SubScreen glyph="sword" title={t('menu.skirmish')} testId="menu-skirmish-screen" backTestId="menu-back" wide onBack={home}>
+            <div className="tow-menu-grid">
+              <div className="tow-menu-main">
+                <NewGame format={format} />
               </div>
-              <button type="button" className="tow-menu-start" data-testid="menu-tutorial" onClick={() => hudActions.startTutorial?.()}>
-                {t('menu.tutorial')}
-              </button>
+              <aside className="tow-menu-side">
+                <FormatCard format={format} onChange={setFormat} />
+              </aside>
+            </div>
+          </SubScreen>
+        )}
+        {screen === 'saves' && (
+          <SubScreen glyph="scroll" title={t('save.games')} testId="menu-saves" backTestId="menu-saves-close" onBack={home}>
+            <section className="tow-menu-card tow-sub-card tow-sub-saves">
+              <div className="tow-saves-list">
+                <SavesList />
+              </div>
             </section>
-            <NewGame format={format} />
-          </div>
-
-          <aside className="tow-menu-side">
-            <FormatCard format={format} onChange={setFormat} />
-            <section className="tow-menu-card">
-              <CardTitle glyph="gear">{t('settings.title')}</CardTitle>
+          </SubScreen>
+        )}
+        {screen === 'settings' && (
+          <SubScreen glyph="gear" title={t('settings.title')} testId="menu-settings" backTestId="menu-back" onBack={home}>
+            <section className="tow-menu-card tow-sub-card">
               <SettingsSection />
-              <button type="button" className="tow-menu-saves-open" data-testid="menu-saves-open" onClick={() => setSavesOpen(true)}>
-                <MenuGlyph id="scroll" className="tow-icon tow-menu-h2-icon" />
-                <span>{t('save.games')}</span>
-                {saves.length > 0 && <span className="tow-menu-saves-count">{formatNumber(saves.length)}</span>}
-              </button>
             </section>
-          </aside>
-        </div>
-
+          </SubScreen>
+        )}
         <footer className="tow-menu-footer">{t('menu.footer')}</footer>
       </div>
-      {savesOpen && <SavesDialog onClose={closeSaves} />}
     </main>
   );
 }

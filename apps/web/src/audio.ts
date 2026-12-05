@@ -5,12 +5,16 @@
  *
  * Combat (decision 0048) picks among variants with a slight change of pitch,
  * so a melee does not repeat one sample. Bows and muskets are made here in
- * code, because the sound packs have nothing that fits.
+ * code, because the sound packs have nothing that fits. So are the two
+ * milestone sounds, a new age and a finished research: warm and full, not
+ * loud (made once, on the first click).
  */
 import type { CombatSound } from '@truce-or-war/render';
 import { gameStore, type SoundId } from '@truce-or-war/ui';
+import { ageBuffer, researchBuffer } from './synth.js';
 
-const SOUNDS: readonly SoundId[] = ['click', 'order', 'build', 'notice', 'age', 'war', 'alarm', 'research', 'victory', 'defeat'];
+/** Sounds loaded from files; the rest of SoundId is made in code (MADE). */
+const SOUNDS: readonly SoundId[] = ['click', 'order', 'build', 'notice', 'war', 'alarm', 'victory', 'defeat'];
 /** Combat sounds and the files (or made-up sounds) each picks from. */
 const COMBAT_FILES: Readonly<Record<CombatSound, readonly string[]>> = {
   swing: ['swing1', 'swing2', 'swing3'],
@@ -109,6 +113,9 @@ function boomBuffer(ctx: AudioContext, variant: number, crack: number, thumpHz: 
   return buf;
 }
 
+/** Sounds made in code instead of loaded. */
+const MADE: Readonly<Partial<Record<SoundId, (ctx: AudioContext) => AudioBuffer>>> = { age: ageBuffer, research: researchBuffer };
+
 export class SoundBoard {
   private ctx: AudioContext | null = null;
   private readonly buffers = new Map<string, AudioBuffer>();
@@ -143,6 +150,10 @@ export class SoundBoard {
     this.made.set('musket', Array.from({ length: VARIANTS }, (_, v) => musketBuffer(ctx, v)));
     this.made.set('cannon', Array.from({ length: VARIANTS }, (_, v) => boomBuffer(ctx, v, 1.0, 46, 1.4)));
     this.made.set('blast', Array.from({ length: VARIANTS }, (_, v) => boomBuffer(ctx, v, 0.7, 38, 1.1)));
+    // Made just after the click that unlocked sound, not during it.
+    setTimeout(() => {
+      for (const [id, make] of Object.entries(MADE)) this.buffers.set(id, make(ctx));
+    }, 0);
   }
 
   private start(buffer: AudioBuffer, gain: number, rate: number): void {

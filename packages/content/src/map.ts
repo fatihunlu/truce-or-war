@@ -170,6 +170,14 @@ export interface MovementConfig {
   readonly separationStrengthMilli: number;
   /** Flow-field units steer straight to their own spot within this many tiles of it. */
   readonly flowArriveTiles: number;
+  /**
+   * Flow-field units leave the shared field for a straight walk to their own
+   * spot once it is within this many tiles and in clear line of sight
+   * (formation spots spread wider than flowArriveTiles; decision 0063).
+   */
+  readonly flowLeaveTiles: number;
+  /** ...checking that line of sight once every this many ticks. */
+  readonly flowLeaveEveryTicks: number;
 }
 
 export const MOVEMENT: MovementConfig = {
@@ -178,4 +186,43 @@ export const MOVEMENT: MovementConfig = {
   separationMilli: 650,
   separationStrengthMilli: 500,
   flowArriveTiles: 3,
+  flowLeaveTiles: 12,
+  flowLeaveEveryTicks: 4,
 };
+
+/**
+ * Group formations (decision 0063): how a group ordered somewhere lines up
+ * there, facing the way it marched. Index 0 is the standard one, used when
+ * a command names none (the AI and old replays).
+ *
+ * - `block`: about twice as wide as deep, at most `maxWidth` wide.
+ * - `line`: one rank up to `maxWidth` wide, more ranks beyond that.
+ * - `column`: a sixth of the group per file, at most `maxWidth` files, so it
+ *   is always clearly long and narrow.
+ *
+ * Ranks are filled front to back: infantry, ranged, cavalry, then everyone
+ * else; ranks are as even as the count allows and centred.
+ */
+export type FormationShape = 'block' | 'line' | 'column';
+
+export interface FormationKind {
+  readonly id: string;
+  readonly nameKey: string;
+  readonly hintKey: string;
+  readonly shape: FormationShape;
+  /** Widest rank (block, line) or most files (column). */
+  readonly maxWidth: number;
+  /** Gap between neighbours in a rank, per mille of a tile. */
+  readonly spacingMilli: number;
+  /** Gap between ranks, per mille of a tile. */
+  readonly rankMilli: number;
+}
+
+export const FORMATIONS: readonly FormationKind[] = [
+  { id: 'standard', nameKey: 'formation.standard.name', hintKey: 'formation.standard.hint', shape: 'block', maxWidth: 16, spacingMilli: 900, rankMilli: 900 },
+  { id: 'line', nameKey: 'formation.line.name', hintKey: 'formation.line.hint', shape: 'line', maxWidth: 20, spacingMilli: 900, rankMilli: 1000 },
+  { id: 'column', nameKey: 'formation.column.name', hintKey: 'formation.column.hint', shape: 'column', maxWidth: 3, spacingMilli: 850, rankMilli: 900 },
+];
+
+/** Front-to-back order of unit classes in a formation; units without a class come last. */
+export const FORMATION_CLASS_ORDER = ['infantry', 'ranged', 'cavalry'] as const;

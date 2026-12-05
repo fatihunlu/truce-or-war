@@ -9,7 +9,7 @@ import { gameStore, hudActions } from './game-store.js';
 import { ActionIcon, BuildingIcon, UnitIcon } from './icons.js';
 import { unitDescriptionKey, unitFacts } from './build-facts.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
-import { BuildingUpgrades, UnitUpgradeChip, UnitUpgradeTip } from './UpgradeUi.js';
+import { BuildingUpgrades, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
 
 /** Translation key for a sim result code such as 'place.blocked' or 'train.popCap'. */
 function codeKey(code: string): string {
@@ -43,7 +43,8 @@ function StabilitySection({ city }: { city: CityStatus }) {
   );
 }
 
-function PoliceSection({ p, e }: { p: PoliceInfo; e: DigestMessage }) {
+/** The watch's state; raising it to the next tier is in its own column (WatchUpgrade). */
+function PoliceSection({ p }: { p: PoliceInfo }) {
   return (
     <div data-testid="police-panel">
       <div className="tow-subtitle">{t('police.title')}</div>
@@ -56,13 +57,6 @@ function PoliceSection({ p, e }: { p: PoliceInfo; e: DigestMessage }) {
         <span>{p.lost > 0 ? t('police.officersLost', { count: formatNumber(p.officers), lost: formatNumber(p.lost) }) : formatNumber(p.officers)}</span>
       </div>
       <div className="tow-hint">{t(p.onDuty ? 'police.onDuty' : 'police.patrolling')}</div>
-      {p.upgradeMilli > 0 && <div className="tow-row">{t('police.upgrading', { percent: percentFormat.format(p.upgradeMilli / 1000) })}</div>}
-      {p.upgradePrice && p.upgradeMilli === 0 && (
-        <button type="button" className="tow-action" data-testid="upgrade-police" disabled={p.upgradeCode !== 'ok'} title={t(codeKey(p.upgradeCode))} onClick={() => hudActions.upgradePolice?.()}>
-          <span>{t('police.upgrade', { tier: formatNumber(p.tier + 1) })}</span>
-          <TilePrice price={p.upgradePrice} stock={e.stock} />
-        </button>
-      )}
     </div>
   );
 }
@@ -200,7 +194,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           </>
         )}
         {b.city && <StabilitySection city={b.city} />}
-        {b.police && <PoliceSection p={b.police} e={e} />}
+        {b.police && <PoliceSection p={b.police} />}
       </div>
 
       {b.cityBuildings.length > 0 && (
@@ -228,6 +222,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
 
       {showTrain && <TrainSection b={b} e={e} />}
       {own && b.upgrades && <BuildingUpgrades b={b} e={e} />}
+      {own && b.complete && b.police && <WatchUpgrade p={b.police} e={e} />}
 
       {own && (
         <div className="tow-dock-col tow-dock-actions">

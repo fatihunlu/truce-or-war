@@ -7,13 +7,16 @@
 import { BUILDING_KINDS, BUILDING_UPGRADES, POLICE } from '@truce-or-war/content';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraAge, extraEngaged, extraHpMilli, extraLevel, extraPath, extraRemembered, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
-  metaFacing, metaKind, metaOwner,
+  metaFacing, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
 import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { noShadow } from './lighting.js';
 import { uniform } from 'three/tsl';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Model, Models } from './models.js';
+import { BUSY_SMOKE, HOUSE_SMOKE, type Smoke } from './smoke.js';
+import { cannonGeometry } from './towers.js';
 import type { Heightfield } from './terrain.js';
 import { UNIT_SCALE } from './units.js';
 import type { Watch } from './watch.js';
@@ -33,6 +36,60 @@ const LOOK_AGES = 4;
 /** Watch defences by age: timber, pale stone, grey stone, brick. */
 const PROP_COLORS: readonly number[] = [0x8b6a45, 0xcfc6b4, 0x8f8a80, 0xa0806a];
 
+/** How far inside the footprint's edge the defences stand, in tiles. */
+export const DEFENCE_INSET = 0.2;
+/** Thickness of barricades and walls; half-width of the opening in front of a Guardhouse's door. */
+const DEFENCE_THICK = 0.22;
+const DOOR_HALF = 0.34;
+
+export interface DefencePiece {
+  readonly kind: 'barricade' | 'wall' | 'post';
+  /** Centre, relative to the building's centre. */
+  readonly x: number;
+  readonly z: number;
+  /** Size (posts: scale of the unit post). */
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+}
+
+/** The ring the defences stand on: this far from the centre along each axis. */
+export const defenceRing = (half: number): number => half - DEFENCE_INSET;
+
+/**
+ * The watch defences of a footprint of half-edge `half` at `tier`, all inside
+ * the footprint. Pure, for tests.
+ */
+export function defenceLayout(half: number, tier: number, guardhouse: boolean): DefencePiece[] {
+  const out: DefencePiece[] = [];
+  if (tier < 1) return out;
+  const e = defenceRing(half);
+  const bar = e * 0.62;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    if (guardhouse && dz === -1) continue;
+    const alongX = dz !== 0;
+    const door = guardhouse && dz === 1;
+    const piece = (kind: DefencePiece['kind'], along: number, len: number, sy: number): void => {
+      out.push({
+        kind, x: dx * e + (alongX ? along : 0), z: dz * e + (alongX ? 0 : along),
+        sx: alongX ? len : DEFENCE_THICK, sy, sz: alongX ? DEFENCE_THICK : len,
+      });
+    };
+    if (!door) piece('barricade', 0, bar, 0.38);
+    if (tier < 2) continue;
+    // From the barricade (or the door) to the corner, leaving room for a post there.
+    const inner = door ? DOOR_HALF : bar / 2 + 0.04;
+    const outer = e - 0.16;
+    for (const side of [-1, 1]) piece('wall', side * (inner + outer) / 2, outer - inner, 0.55);
+  }
+  if (tier < 3) return out;
+  for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+    if (guardhouse && dz === -1) continue;
+    out.push({ kind: 'post', x: dx * e, z: dz * e, sx: 1, sy: 1, sz: 1 });
+  }
+  return out;
+}
+
 /** A fallen city centre is drawn this much lower. */
 const FALLEN_SCALE = 0.45;
 
@@ -51,7 +108,12 @@ export interface Buildings {
 /** Levels the ground under a footprint centred on (x, z); called for every building seen, repeats are cheap. */
 export type LevelGround = (x: number, z: number, half: number) => void;
 
-export function createBuildings(parent: Group, hf: Heightfield, models: Models | null, level: LevelGround = () => {}, watch: Watch | null = null): Buildings {
+/** Workers inside a building stand within this far of its footprint (the simulation's reach, with room to spare). */
+const INSIDE_REACH = 1.5;
+
+export function createBuildings(
+  parent: Group, hf: Heightfield, models: Models | null, level: LevelGround = () => {}, watch: Watch | null = null, smoke: Smoke | null = null,
+): Buildings {
   const material = new MeshLambertNodeMaterial({ flatShading: true });
   const white = new Color(0xffffff);
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
@@ -79,6 +141,23 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
     }
     return ages;
   });
+  // Looks on an upgrade path (towers, decision 0051): pathLook[kind][path][level - 1] indexes the meshes, -1 keeps the plain look.
+  const pathLook: number[][][] = BUILDING_KINDS.map((k, kind) =>
+    (BUILDING_UPGRADES[k.id] ?? []).map((p) => {
+      const levels: number[] = [];
+      for (let step = 1; step <= p.levels.length; step++) {
+        const model = models?.get(`building:${k.id}:${p.id}@${step}`);
+        if (!model) {
+          levels.push(levels[step - 2] ?? -1);
+          continue;
+        }
+        levels.push(lookModels.length);
+        lookModels.push(model);
+        lookKind.push(kind);
+      }
+      return levels;
+    }),
+  );
   // Slightly inset from the footprint so neighbours read as separate buildings.
   const bodies = lookModels.map((model, i) => {
     const k = BUILDING_KINDS[lookKind[i]!]!;
@@ -91,7 +170,7 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
   roofs.frustumCulled = false;
   parent.add(roofs);
   const ringMat = new MeshLambertNodeMaterial({ color: 0xf4f1d0, emissive: 0x403c20 });
-  const ring = new InstancedMesh(new RingGeometry(0.47, 0.53, 32).rotateX(-Math.PI / 2), ringMat, 1);
+  const ring = noShadow(new InstancedMesh(new RingGeometry(0.47, 0.53, 32).rotateX(-Math.PI / 2), ringMat, 1));
   ring.count = 0;
   ring.frustumCulled = false;
   parent.add(ring);
@@ -102,8 +181,8 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
   hoverPlateMat.colorNode = hoverTint;
   const hoverRingMat = new MeshBasicNodeMaterial({ transparent: true, opacity: 0.95, depthWrite: false });
   hoverRingMat.colorNode = hoverTint;
-  const hoverPlate = new Mesh(new BoxGeometry(1, 0.05, 1).translate(0, 0.025, 0), hoverPlateMat);
-  const hoverRing = new Mesh(new RingGeometry(0.43, 0.5, 48).rotateX(-Math.PI / 2), hoverRingMat);
+  const hoverPlate = noShadow(new Mesh(new BoxGeometry(1, 0.05, 1).translate(0, 0.025, 0), hoverPlateMat));
+  const hoverRing = noShadow(new Mesh(new RingGeometry(0.43, 0.5, 48).rotateX(-Math.PI / 2), hoverRingMat));
   for (const m of [hoverPlate, hoverRing]) {
     m.visible = false;
     m.renderOrder = 9;
@@ -127,21 +206,12 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
   const posts = makeProps(new CylinderGeometry(0.15, 0.2, 1.15, 6).translate(0, 0.575, 0));
   const propColors = PROP_COLORS.map((hex) => new Color(hex));
 
-  // Tower paths (decision 0051), by path id: archers get a wooden gallery and a pennant, a bombard a gun on a mount; gold bands count the levels.
-  const towerMesh = (geo: BufferGeometry, color: number): InstancedMesh => {
-    const m = new InstancedMesh(geo, new MeshLambertNodeMaterial({ color, flatShading: true }), MAX_PER_KIND);
-    m.count = 0;
-    m.frustumCulled = false;
-    parent.add(m);
-    return m;
-  };
-  const gallery = towerMesh(new CylinderGeometry(0.95, 0.85, 0.22, 8).translate(0, 0.11, 0), 0x7a5634);
-  const poles = towerMesh(new CylinderGeometry(0.03, 0.035, 1.3, 5).translate(0, 0.65, 0), 0x4a3626);
-  const pennants = towerMesh(new BoxGeometry(0.02, 0.32, 0.62).translate(0, 1.1, 0.31), 0xd8b23a);
-  const mounts = towerMesh(new BoxGeometry(0.62, 0.22, 0.7).translate(0, 0.11, 0), 0x3b3632);
-  const guns = towerMesh(new CylinderGeometry(0.1, 0.15, 1.05, 10).rotateX(Math.PI / 2).translate(0, 0.32, 0.35), 0x26292d);
-  const bands = towerMesh(new CylinderGeometry(1, 1, 0.07, 12, 1, true), 0xe8c25c);
-  const towerParts = [gallery, poles, pennants, mounts, guns, bands];
+  // A bombard tower's gun (decision 0051): on its platform, turned to its target. The tower itself is a look per path and level.
+  const cannons = new InstancedMesh(cannonGeometry(), new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true }), MAX_PER_KIND);
+  cannons.name = 'cannons';
+  cannons.count = 0;
+  cannons.frustumCulled = false;
+  parent.add(cannons);
   /** Writes a matrix turned to `yaw` (radians about y), scaled. */
   const writeYaw = (arr: Float32Array, slot: number, yaw: number, sc: number, x: number, y: number, z: number): void => {
     const o = slot * 16;
@@ -172,6 +242,17 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
     arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
   };
 
+  // Rebuilt every frame: where workers inside buildings stand (x, z).
+  const inside = new Float32Array(MAX_LISTED * 2);
+  let insideCount = 0;
+  const busy = (x: number, z: number, half: number): boolean => {
+    const r = half + INSIDE_REACH;
+    for (let i = 0; i < insideCount; i++) {
+      if (Math.abs(inside[i * 2]! - x) <= r && Math.abs(inside[i * 2 + 1]! - z) <= r) return true;
+    }
+    return false;
+  };
+
   let barricadeCount = 0;
   let wallCount = 0;
   let postCount = 0;
@@ -200,27 +281,22 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
   };
 
   /**
-   * The visible defences around a footprint of half-edge `half`, by watch tier,
-   * in the owner's age material. A Guardhouse keeps its door side (+z) open.
+   * The visible defences of a city centre or Guardhouse with footprint
+   * half-edge `half`, by watch tier, in the owner's age material: a barricade
+   * in the middle of each side (tier 1), walls from it to the corners (tier 2)
+   * and a watch post on each corner (tier 3). They stand on a ring just inside
+   * the footprint (`defenceRing`), so they never reach into a neighbour. A
+   * Guardhouse's back is its own wall, and its front (+z) keeps the door open.
    */
-  const addProps = (x: number, y: number, z: number, half: number, tier: number, age: number, door: boolean): void => {
-    const r = half + 0.55;
+  const addProps = (x: number, y: number, z: number, half: number, tier: number, age: number, guardhouse: boolean): void => {
     const col = propColors[Math.min(age, propColors.length - 1)]!;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const alongX = dz !== 0;
-      const front = door && dz === 1;
-      if (!front && barricadeCount < MAX_PROPS) prop(barricades, barricadeCount++, col, alongX ? 1.0 : 0.28, 0.38, alongX ? 0.28 : 1.0, x + dx * r, y, z + dz * r);
-      if (tier < 2) continue;
-      for (const side of [-1, 1]) {
-        if (wallCount >= MAX_PROPS) break;
-        const off = side * (front ? half * 0.85 : half * 0.75);
-        const len = front ? half * 0.45 : half * 0.7;
-        prop(walls, wallCount++, col, alongX ? len : 0.24, 0.55, alongX ? 0.24 : len, x + dx * r + (alongX ? off : 0), y, z + dz * r + (alongX ? 0 : off));
-      }
-    }
-    if (tier < 3) return;
-    for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-      if (postCount < MAX_PROPS) prop(posts, postCount++, col, 1, 1, 1, x + dx * r, y, z + dz * r);
+    for (const piece of defenceLayout(half, tier, guardhouse)) {
+      const n = piece.kind === 'barricade' ? barricadeCount : piece.kind === 'wall' ? wallCount : postCount;
+      if (n >= MAX_PROPS) continue;
+      prop(piece.kind === 'barricade' ? barricades : piece.kind === 'wall' ? walls : posts, n, col, piece.sx, piece.sy, piece.sz, x + piece.x, y, z + piece.z);
+      if (piece.kind === 'barricade') barricadeCount++;
+      else if (piece.kind === 'wall') wallCount++;
+      else postCount++;
     }
   };
 
@@ -242,8 +318,19 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
       let roofCount = 0;
       let drawn = 0;
       ring.count = 0;
-      for (const m of towerParts) m.count = 0;
+      cannons.count = 0;
       bars.begin();
+      smoke?.begin();
+      insideCount = 0;
+      if (smoke) {
+        for (let i = 0; i < count && insideCount < MAX_LISTED; i++) {
+          const o = i * ENT_STRIDE;
+          if (cur[o + ENT_HANDLE] === 0 || !metaInside(cur[o + ENT_META]!)) continue;
+          inside[insideCount * 2] = cur[o + ENT_X]! * inv;
+          inside[insideCount * 2 + 1] = cur[o + ENT_Y]! * inv;
+          insideCount++;
+        }
+      }
       for (let i = 0; i < count; i++) {
         const o = i * ENT_STRIDE;
         const h = cur[o + ENT_HANDLE]!;
@@ -253,7 +340,11 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
         if ((flags & META_FLAG_BUILDING) === 0) continue;
         const kind = metaKind(meta);
         const k = BUILDING_KINDS[kind];
-        const look = lookOf[kind]?.[Math.min(extraAge(cur[o + ENT_EXTRA]!), LOOK_AGES - 1)];
+        const extra = cur[o + ENT_EXTRA]!;
+        // A tower on a path wears that path's look for its level; otherwise the look of its owner's age.
+        const pathLevel = extraLevel(extra);
+        const onPath = pathLevel > 0 ? (pathLook[kind]?.[extraPath(extra)]?.[pathLevel - 1] ?? -1) : -1;
+        const look = onPath >= 0 ? onPath : lookOf[kind]?.[Math.min(extraAge(extra), LOOK_AGES - 1)];
         const mesh = look === undefined ? undefined : bodies[look];
         if (!k || !mesh || look === undefined || used[look]! >= MAX_PER_KIND) continue;
         const x = cur[o + ENT_X]! * inv;
@@ -290,31 +381,16 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
           (teamMesh.instanceMatrix.array as Float32Array).set((mesh.instanceMatrix.array as Float32Array).subarray(slot * 16, slot * 16 + 16), slot * 16);
           paint(teamMesh, team);
         }
-        const capitalCity = (flags & META_FLAG_CAPITAL) !== 0;
-        // Plain boxes get a roof; on models, a small golden cap marks the capital.
-        if (k.category === 'city' && !constructing && roofCount < MAX_PER_KIND && (!model || capitalCity)) {
-          const s = model ? 0.28 : (k.size - 0.3) / 2.7;
-          write(roofs.instanceMatrix.array as Float32Array, roofCount++, s, model ? 0.5 : capitalCity ? 1.35 : 1, s, x, y + height, z);
+        // Plain boxes get a roof, taller on a capital. A modelled city is a settlement; its nation's flag marks a capital (flags.ts).
+        if (k.category === 'city' && !constructing && roofCount < MAX_PER_KIND && !model) {
+          write(roofs.instanceMatrix.array as Float32Array, roofCount++, (k.size - 0.3) / 2.7, (flags & META_FLAG_CAPITAL) !== 0 ? 1.35 : 1, (k.size - 0.3) / 2.7, x, y + height, z);
         }
-        const extra = cur[o + ENT_EXTRA]!;
         const pathId = BUILDING_UPGRADES[k.id]?.[extraPath(extra)]?.id;
-        if (pathId && !constructing) {
-          const top = y + height;
-          const r = k.size / 2 - 0.2;
-          const level = extraLevel(extra);
-          // Engaged: the gun turns to its target; otherwise it faces south.
+        if (pathId === 'bombard' && pathLevel > 0 && !constructing && cannons.count < MAX_PER_KIND) {
+          // Engaged: the gun turns to its target; otherwise it faces south. A little bigger each level.
           const yaw = extraEngaged(extra) ? Math.PI / 2 - metaFacing(meta) : 0;
-          if (pathId === 'bombard') {
-            writeYaw(mounts.instanceMatrix.array as Float32Array, mounts.count++, yaw, 1, x, top - 0.02, z);
-            writeYaw(guns.instanceMatrix.array as Float32Array, guns.count++, yaw, 1 + level * 0.08, x, top - 0.02, z);
-          } else {
-            writeYaw(gallery.instanceMatrix.array as Float32Array, gallery.count++, 0, r, x, top - 0.12, z);
-            writeYaw(poles.instanceMatrix.array as Float32Array, poles.count++, 0, 1, x + r * 0.6, top, z + r * 0.6);
-            writeYaw(pennants.instanceMatrix.array as Float32Array, pennants.count++, Math.sin(time * 1.7 + h) * 0.35 - 0.6, 1, x + r * 0.6, top, z + r * 0.6);
-          }
-          for (let i = 0; i < level && bands.count < MAX_PER_KIND; i++) {
-            write(bands.instanceMatrix.array as Float32Array, bands.count++, r + 0.05, 1, r + 0.05, x, y + height * (0.25 + i * 0.14), z);
-          }
+          const mount = model?.mount ?? [0, height, 0];
+          writeYaw(cannons.instanceMatrix.array as Float32Array, cannons.count++, yaw, 1 + (pathLevel - 1) * 0.1, x + mount[0], y + mount[1], z + mount[2]);
         }
         const tier = extraPoliceTier(extra);
         if (tier > 0 && !constructing) {
@@ -328,6 +404,11 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
           footprintCount++;
         }
         if (k.category === 'city' && !constructing) cities.push({ x, z, owner: metaOwner(meta) });
+        // Chimneys smoke on buildings in sight; a fire where someone works inside never burns low.
+        if (smoke && model && model.smoke.length > 0 && !constructing && !fallen && !remembered) {
+          const working = k.workersInside === true && busy(x, z, half);
+          for (const [px, py, pz] of model.smoke) smoke.add(x + px, y + py, z + pz, working ? BUSY_SMOKE : HOUSE_SMOKE, h, working || k.category === 'city');
+        }
         if (h === selected) {
           write(ring.instanceMatrix.array as Float32Array, 0, k.size + 0.6, 1, k.size + 0.6, x, y + 0.06, z);
           ring.count = 1;
@@ -377,7 +458,8 @@ export function createBuildings(parent: Group, hf: Heightfield, models: Models |
         m.instanceColor!.needsUpdate = true;
       }
       ring.instanceMatrix.needsUpdate = true;
-      for (const m of towerParts) m.instanceMatrix.needsUpdate = true;
+      cannons.instanceMatrix.needsUpdate = true;
+      smoke?.commit();
       hoverPlate.visible = hoverShown;
       hoverRing.visible = hoverShown;
       bars.commit();

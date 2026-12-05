@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
-import { MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
+import { FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { BATCH, NATIONS } from './nations.js';
 import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
@@ -173,6 +173,18 @@ export const MovementSchema = z.object({
   separationMilli: posInt.max(2000),
   separationStrengthMilli: posInt.max(1000),
   flowArriveTiles: posInt,
+  flowLeaveTiles: posInt.max(32),
+  flowLeaveEveryTicks: posInt.max(20),
+});
+
+export const FormationSchema = z.object({
+  id: z.string().min(1),
+  nameKey: z.string().min(1),
+  hintKey: z.string().min(1),
+  shape: z.enum(['block', 'line', 'column']),
+  maxWidth: posInt.max(32),
+  spacingMilli: z.number().int().min(700).max(2000),
+  rankMilli: z.number().int().min(700).max(2000),
 });
 
 const milliMod = z.number().int().min(-900).max(5000);
@@ -297,6 +309,10 @@ export function validateContent(): void {
   MapGenSchema.parse(MAP_GEN);
   if (MAP_GEN.starts < TEAM_COUNT) throw new Error('content: fewer map starts than sides');
   MovementSchema.parse(MOVEMENT);
+  for (const f of FORMATIONS) FormationSchema.parse(f);
+  uniqueIds(FORMATIONS, 'formation');
+  if (FORMATIONS.length === 0 || FORMATIONS.length > 8) throw new Error('content: 1 to 8 formations');
+  for (const c of FORMATION_CLASS_ORDER) if (!UNIT_CLASSES.includes(c)) throw new Error(`content: formation class "${c}" is not a unit class`);
   posInt.parse(FOG_INTERVAL_TICKS);
   uniqueIds(MATCH_FORMATS, 'match format');
   for (const f of MATCH_FORMATS) {
@@ -378,6 +394,7 @@ export function contentTranslationKeys(): string[] {
     ...NATIONS.map((n) => n.nameKey),
     ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
     ...MATCH_FORMATS.flatMap((f) => [f.nameKey, f.descKey]),
+    ...FORMATIONS.flatMap((f) => [f.nameKey, f.hintKey]),
     ...Object.values(BUILDING_UPGRADES).flatMap((paths) => paths.flatMap((p) => [p.nameKey, p.descKey])),
   ];
 }

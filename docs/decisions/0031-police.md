@@ -12,4 +12,4 @@ Status: accepted (M4). Code is in `packages/sim/src/systems/police.ts`; props an
 
 **Losses.** A dead officer returns after 30 s, one at a time. If the station is destroyed or the city changes hands, its officers stand down at once.
 
-**Look.** The city centre and the station show the tier: barricades at tier 1, walls added at tier 2, watch posts added at tier 3. The tier and the on-duty flag travel in the render snapshot's `extra` word. Patrols are drawn walking winding beats through the station's city (5-10 tiles from its city centre) on the frame clock, stepping around buildings, and hidden while officers are on duty.
+**Look.** The city centre and the station show the tier: barricades at tier 1, walls added at tier 2, watch posts added at tier 3 (inside the building's own footprint since decision 0062). The tier and the on-duty flag travel in the render snapshot's `extra` word. Patrols are drawn walking winding beats through the station's city (5-10 tiles from its city centre) on the frame clock, stepping around buildings, and hidden while officers are on duty.
