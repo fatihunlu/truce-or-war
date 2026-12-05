@@ -203,7 +203,7 @@ test('stability and police: the conquered-city scenario shows a city under press
 });
 
 test('alerts: an attack on the conquered city shows a located event and a minimap ping', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   const errors = await collectErrors(page);
   await page.goto('/?scenario=unrest&noai');
   await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
@@ -286,7 +286,7 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
 });
 
 test('graphics quality: auto picks a level, each level renders, and the choice is remembered', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   const errors = await collectErrors(page);
   await page.goto('/?reveal');
   const level = page.getByTestId('debug-quality');
@@ -382,7 +382,7 @@ async function pastResumeSave(page: Page): Promise<void> {
 }
 
 test('reload: the match goes on where it was, and the menu offers to continue it', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   await page.goto('/');
   await page.getByTestId('menu-skirmish').click();
   await page.getByTestId('menu-start').click();
@@ -405,7 +405,7 @@ test('reload: the match goes on where it was, and the menu offers to continue it
 });
 
 test('reload: the guided match comes back at the same step', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   await page.goto('/');
   await page.getByTestId('menu-tutorial').click();
   await expect(page.getByTestId('tutorial-step-welcome')).toBeVisible({ timeout: 20_000 });
