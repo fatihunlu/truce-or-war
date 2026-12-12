@@ -9,17 +9,21 @@
  * when it was queued. A queue value is `kind + 1 + 64 * (batch - 1)`.
  */
 import { BUILDING_KINDS, ECONOMY, UNIT_KINDS } from '@truce-or-war/content';
-import { C_BUILDING, C_COMPLETE, C_UNIT, type Columns } from '../ecs/columns.js';
-import { tileCenter, spiralPassable } from '../nav/grid.js';
+import { C_BUILDING, C_CARRIED, C_COMPLETE, C_UNIT, type Columns } from '../ecs/columns.js';
+import { regionAt, regionSize, tileCenter, spiralPassable, type NavGrid } from '../nav/grid.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
 import { buildingSlot, kindOf } from '../buildings/buildings.js';
 import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
-import { batchCostMilli, batchSize, batchTicks, unitAge, unitSpeed } from '../units/stats.js';
+import { batchCostMilli, batchSize, unitAge, unitSpeed } from '../units/stats.js';
+import { priceOffAt, trainTicksAt } from './siege.js';
 import { spawnUnit, type World } from '../world.js';
 import { slotOf } from '../ecs/entities.js';
 import { FX_ONE } from '../math/fixed.js';
 import { commandExplore, commandMove } from './combat.js';
 import { TASK_NONE, setTask, taskFor } from './tasks.js';
+import { harborBoats } from './harbor.js';
+import { assignFishing, fishersAt } from './fishing.js';
+import { handleOf } from '../ecs/entities.js';
 
 export const QUEUE_COLUMNS = ['q0', 'q1', 'q2', 'q3', 'q4'] as const;
 if (ECONOMY.queueLength > QUEUE_COLUMNS.length) throw new Error('content: queueLength exceeds queue columns');
@@ -62,7 +66,7 @@ export function queueBatches(w: World, slot: number): number[] {
 /** Ticks the entry at the front of a building's queue takes. */
 export function frontTicks(w: World, slot: number): number {
   const v = w.cols.q0[slot]!;
-  return v === 0 ? 1 : batchTicks(entryKind(v), entryBatch(v));
+  return v === 0 ? 1 : trainTicksAt(w, slot, entryKind(v), entryBatch(v));
 }
 
 /** Population in use: living units plus everything queued. */
@@ -71,7 +75,8 @@ export function popUsed(w: World, player: number): number {
   let n = 0;
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || c.owner[s] !== player) continue;
-    if ((c.mask[s]! & C_UNIT) !== 0) n += UNIT_KINDS[c.kind[s]!]?.pop ?? 0;
+    // Units aboard a transport count too (decision 0069).
+    if ((c.mask[s]! & (C_UNIT | C_CARRIED)) !== 0) n += UNIT_KINDS[c.kind[s]!]?.pop ?? 0;
     else if ((c.mask[s]! & C_BUILDING) !== 0) {
       for (let i = 0; i < queueLength(w, s); i++) {
         const v = queueAt(c, s, i);
@@ -92,7 +97,7 @@ function unitCount(w: World, player: number, kind: number): number {
   let n = 0;
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || c.owner[s] !== player) continue;
-    if ((c.mask[s]! & C_UNIT) !== 0 && c.kind[s] === kind) n++;
+    if ((c.mask[s]! & (C_UNIT | C_CARRIED)) !== 0 && c.kind[s] === kind) n++;
     else if ((c.mask[s]! & C_BUILDING) !== 0) {
       for (let i = 0; i < queueLength(w, s); i++) {
         const v = queueAt(c, s, i);
@@ -103,20 +108,27 @@ function unitCount(w: World, player: number, kind: number): number {
   return n;
 }
 
-/** Price of one production (a whole batch) of `kind` for the side now. */
-export function unitPrice(w: World, player: number, kind: number): number[] {
+/** Per mille of the price paid at building slot `b` (-1 = anywhere): a Siege Workshop's levels take some off (decision 0072). */
+function priceMilliAt(w: World, b: number): number {
+  return b >= 0 ? 1000 - priceOffAt(w, b) : 1000;
+}
+
+/** Price of one production (a whole batch) of `kind` for the side now, at building handle `building` when given. */
+export function unitPrice(w: World, player: number, kind: number, building = 0): number[] {
   const k = UNIT_KINDS[kind]!;
   const milli = batchCostMilli(batchSize(w, player, kind));
-  return terracedCost(k.cost, unitCount(w, player, kind), k.terraceMilli).map((v) => Math.floor((v * milli) / 1000));
+  const at = priceMilliAt(w, building !== 0 ? buildingSlot(w, building) : -1);
+  return terracedCost(k.cost, unitCount(w, player, kind), k.terraceMilli).map((v) => Math.floor((Math.floor((v * milli) / 1000) * at) / 1000));
 }
 
-/** Base price of a batch (no terrace): what cancelling refunds. */
-function basePrice(kind: number, batch: number): number[] {
+/** Base price of a batch at building slot `b` (no terrace): what cancelling refunds. */
+function basePrice(w: World, b: number, kind: number, batch: number): number[] {
   const milli = batchCostMilli(batch);
-  return terracedCost(UNIT_KINDS[kind]!.cost, 0, 0).map((v) => Math.floor((v * milli) / 1000));
+  const at = priceMilliAt(w, b);
+  return terracedCost(UNIT_KINDS[kind]!.cost, 0, 0).map((v) => Math.floor((Math.floor((v * milli) / 1000) * at) / 1000));
 }
 
-export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford'] as const;
+export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford', 'train.fleetFull'] as const;
 export type TrainCode = (typeof TRAIN_CODES)[number];
 
 /** Why one more unit of `kind` cannot be queued at a building, or 'ok'. */
@@ -128,7 +140,9 @@ export function checkTrain(w: World, player: number, building: number, kind: num
   if (unitAge(kind) > w.sides.age[player]!) return 'train.age';
   if (queueLength(w, b) >= ECONOMY.queueLength) return 'train.queueFull';
   if (popUsed(w, player) + unit.pop * batchSize(w, player, kind) > popCap(w, player)) return 'train.popCap';
-  if (!canAfford(w.sides, player, unitPrice(w, player, kind))) return 'train.cannotAfford';
+  // A Harbor keeps as many fishing boats as its level allows (decision 0069), those in its queue included.
+  if (unit.role === 'fisher' && fishersAt(w, building) + queueKinds(w, b).filter((q) => UNIT_KINDS[q]?.role === 'fisher').length >= harborBoats(w, b)) return 'train.fleetFull';
+  if (!canAfford(w.sides, player, unitPrice(w, player, kind, building))) return 'train.cannotAfford';
   return 'ok';
 }
 
@@ -138,7 +152,7 @@ export function train(w: World, player: number, building: number, kind: number, 
   for (let i = 0; i < count && i < ECONOMY.queueLength; i++) {
     if (checkTrain(w, player, building, kind) !== 'ok') break;
     const b = buildingSlot(w, building);
-    pay(w.sides, player, unitPrice(w, player, kind));
+    pay(w.sides, player, unitPrice(w, player, kind, building));
     setQueueAt(w.cols, b, queueLength(w, b), kind + 1 + BATCH_STEP * (batchSize(w, player, kind) - 1));
     queued++;
   }
@@ -151,7 +165,7 @@ export function cancelTrain(w: World, player: number, building: number, index: n
   const len = queueLength(w, b);
   if (!Number.isInteger(index) || index < 0 || index >= len) return;
   const v = queueAt(w.cols, b, index);
-  refund(w.sides, player, basePrice(entryKind(v), entryBatch(v)));
+  refund(w.sides, player, basePrice(w, b, entryKind(v), entryBatch(v)));
   for (let i = index; i < len - 1; i++) setQueueAt(w.cols, b, i, queueAt(w.cols, b, i + 1));
   setQueueAt(w.cols, b, len - 1, 0);
   if (index === 0) w.cols.qProgress[b] = 0;
@@ -190,6 +204,11 @@ export function hasRally(w: World, b: number): boolean {
 function sendToRally(w: World, b: number, slot: number): void {
   const c = w.cols;
   const role = UNIT_KINDS[c.kind[slot]!]!.role;
+  // A new fishing boat goes fishing for its Harbor (decision 0069).
+  if (role === 'fisher') {
+    assignFishing(w, [slot], handleOf(w.entities, b));
+    if (c.task[slot] !== TASK_NONE) return;
+  }
   if (!hasRally(w, b)) {
     if (role === 'scout') commandExplore(w, slot);
     return;
@@ -206,12 +225,37 @@ function sendToRally(w: World, b: number, slot: number): void {
   commandMove(w, [slot], c.rallyX[b]!, c.rallyY[b]!, false, false);
 }
 
+/** Extra tiles looked at around a building, to find room on its open side. */
+const SPAWN_LOOK = 48;
+
+/** The largest region on the ring around a footprint (-1 when none). */
+function openRegion(g: NavGrid, x0: number, y0: number, size: number): number {
+  let best = -1;
+  for (let y = y0 - 1; y <= y0 + size; y++) {
+    for (let x = x0 - 1; x <= x0 + size; x++) {
+      if (x >= x0 && y >= y0 && x < x0 + size && y < y0 + size) continue;
+      const r = regionAt(g, x, y);
+      if (r >= 0 && r !== best && (best < 0 || regionSize(g, r) > regionSize(g, best))) best = r;
+    }
+  }
+  return best;
+}
+
 /** Spawns finished units on open tiles next to the building, and sends them to its rally point. */
 function release(w: World, b: number, kind: number, count: number): void {
   const c = w.cols;
   const size = kindOf(w, b).size;
   const owner = c.owner[b]!;
-  const spots = spiralPassable(w.nav.grid, c.tileX[b]! + Math.floor(size / 2), c.tileY[b]! + size, count, 8);
+  // Ships are launched on the water by the Harbor (decision 0069).
+  const naval = UNIT_KINDS[kind]?.naval === true;
+  const half = Math.floor(size / 2);
+  const g = naval ? w.nav.sea : w.nav.grid;
+  // The nearest tiles on the building's open side: never a pocket walled in by
+  // other buildings, nor a pond beside a Harbor, while the open side has room.
+  const near = spiralPassable(g, c.tileX[b]! + half, c.tileY[b]! + (naval ? half : size), count + SPAWN_LOOK, 8);
+  const open = openRegion(g, c.tileX[b]!, c.tileY[b]!, size);
+  const outside = near.filter((t) => regionAt(g, t % g.width, Math.floor(t / g.width)) === open);
+  const spots = (outside.length > 0 ? outside : near).slice(0, count);
   for (let i = 0; i < count; i++) {
     const t = spots[i % Math.max(1, spots.length)];
     if (t === undefined) return;
@@ -233,7 +277,7 @@ export function productionSystem(w: World): void {
     const kind = entryKind(front);
     const batch = entryBatch(front);
     c.qProgress[s] = c.qProgress[s]! + 1;
-    if (c.qProgress[s]! < batchTicks(kind, batch)) continue;
+    if (c.qProgress[s]! < trainTicksAt(w, s, kind, batch)) continue;
     c.qProgress[s] = 0;
     const len = queueLength(w, s);
     for (let i = 0; i < len - 1; i++) setQueueAt(c, s, i, queueAt(c, s, i + 1));

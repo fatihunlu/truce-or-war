@@ -2,7 +2,7 @@
  * UI digest: a read-only summary of one side's economy and an inspected
  * building, built in the Worker for the HUD. Never mutates the world.
  */
-import { AGES, BUILDING_KINDS, POLICE, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState, upgradeAge } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, POLICE, SEA_TRADE, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState, buildingAge, upgradeAge } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { atWar } from './sides.js';
@@ -15,7 +15,7 @@ import {
 import { activeResearch, checkAdvance, idleLibrary, libraries, techStatus, techTally } from './systems/research.js';
 import { territoryCounts } from './systems/territory.js';
 import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
-import type { AgeInfo, BuildingInfo, BuildingUpgradeInfo, UnitUpgradeInfo, CityStatus, DigestMessage, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption, WorkPlace } from '@truce-or-war/protocol';
+import type { AgeInfo, BuildingInfo, BuildingUpgradeInfo, HarborInfo, SiegeWorkshopInfo, UnitUpgradeInfo, CityStatus, DigestMessage, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption, WorkPlace } from '@truce-or-war/protocol';
 import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
 import { buildingPrice, buildingSlot, countBuildings, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
 import { citySlots } from './buildings/cities.js';
@@ -28,6 +28,9 @@ import { rebelsOf } from './systems/revolt.js';
 import { hungerSecondsLeft, stabilityParts } from './systems/stability.js';
 import { TASK_GATHER, assignedWorkers, isCitizen } from './systems/tasks.js';
 import type { World } from './world.js';
+import { HARBOR_KIND, checkSeaTrade, harborBoats, harborCatchMilli, harborLevel, harborTowers, harborTrade, seaTradeMilli, seaTradePrice } from './systems/harbor.js';
+import { fishersAt } from './systems/fishing.js';
+import { SIEGE_WORKSHOP_KIND, priceOffAt, sideRepairMilli, sideSiegeDamageMilli, trainOffAt } from './systems/siege.js';
 
 function cityStatus(w: World, city: number): CityStatus {
   const c = w.cols;
@@ -176,7 +179,7 @@ function unitUpgradeInfo(w: World, player: number, handle: number, unit: number)
     attack: unitAttack(w, player, unit),
     armor: unitArmor(w, player, unit),
     next: data
-      ? { level: level + 1, hp: data.hp, attack: data.attack, armor: data.armor, price: unitLevelPrice(unit, level + 1)!, ticks: data.ticks, age: upgradeAge(unitAge(unit), level + 1), code: checkUnitUpgrade(w, player, handle, unit) }
+      ? { level: level + 1, hp: data.hp, attack: data.attack, armor: data.armor, price: unitLevelPrice(unit, level + 1)!, ticks: data.ticks, age: upgradeAge(unitAge(unit), level + 1), code: checkUnitUpgrade(w, player, handle, unit), catchMilli: data.catchMilli ?? 0 }
       : null,
     upgrading: busy.ticks > 0,
     here: busy.ticks > 0 && busy.building === handle,
@@ -200,12 +203,17 @@ function buildingUpgradeInfo(w: World, player: number, handle: number, b: number
         path: i,
         levels: p.levels.length,
         next: l
-          ? { level: level + 1, age: upgradeAge(0, level + 1), damage: l.damage, rangeTiles: l.rangeTiles, attackTicks: l.attackTicks, hp: l.hp, splashTenths: l.splashTenths, splashMilli: l.splashMilli, price: buildingLevelPrice(kind, i, level + 1)!, ticks: l.ticks }
+          ? {
+              level: level + 1, age: upgradeAge(buildingAge(kind), level + 1), damage: l.damage, rangeTiles: l.rangeTiles, attackTicks: l.attackTicks, hp: l.hp, splashTenths: l.splashTenths, splashMilli: l.splashMilli,
+              price: buildingLevelPrice(kind, i, level + 1)!, ticks: l.ticks, towers: l.towers ?? 0, boats: l.boats ?? 0, trade: l.trade ?? 0,
+              trainMilli: l.trainMilli ?? 0, priceMilli: l.priceMilli ?? 0, repairMilli: l.repairMilli ?? 0, siegeDamageMilli: l.siegeDamageMilli ?? 0,
+            }
           : null,
         code: checkBuildingUpgrade(w, player, handle, i),
       };
     });
-  const atk = buildingAttack(w, b)!;
+  // A Siege Workshop's levels give no weapon (decision 0072).
+  const atk = buildingAttack(w, b) ?? { damage: 0, attackTicks: 0, rangeTiles: 0, splashTenths: 0 };
   const timer = w.cols.upTimer[b]!;
   const working = path >= 0 ? paths[path]!.levels[level] : undefined;
   return {
@@ -221,6 +229,44 @@ function buildingUpgradeInfo(w: World, player: number, handle: number, b: number
   };
 }
 
+/** A Siege Workshop's gains and its side's, as its panel shows them (decision 0072). */
+function siegeInfo(w: World, player: number, b: number): SiegeWorkshopInfo {
+  return {
+    level: buildingLevel(w, b),
+    levels: buildingPaths(w.cols.kind[b]!)[0]?.levels.length ?? 0,
+    trainMilli: trainOffAt(w, b),
+    priceMilli: priceOffAt(w, b),
+    repairMilli: sideRepairMilli(w, player),
+    siegeDamageMilli: sideSiegeDamageMilli(w, player),
+  };
+}
+
+/** A Harbor and its side's Sea Trade, as the Harbor's panel shows them (decision 0069). */
+function harborInfo(w: World, player: number, handle: number, b: number): HarborInfo {
+  const level = w.sides.seaTrade[player]!;
+  const data = SEA_TRADE[level];
+  const timer = w.sides.seaTradeTimer[player]!;
+  return {
+    level: harborLevel(w, b),
+    towers: harborTowers(w, b),
+    boats: fishersAt(w, handle),
+    boatSlots: harborBoats(w, b),
+    tradePerMin: harborTrade(w, b),
+    catchMilli: harborCatchMilli(w, b),
+    seaTrade: {
+      level,
+      levels: SEA_TRADE.length,
+      tradeMilli: seaTradeMilli(w, player),
+      next: data
+        ? { level: level + 1, tradeMilli: data.tradeMilli, commerce: data.commerce, price: seaTradePrice(level + 1)!, ticks: data.ticks, age: upgradeAge(0, level + 1), code: checkSeaTrade(w, player, handle) }
+        : null,
+      upgrading: timer > 0,
+      here: timer > 0 && w.sides.seaTradeAt[player] === handle,
+      progressMilli: timer > 0 && data ? progressMilli(timer, data.ticks) : 0,
+    },
+  };
+}
+
 function inspect(w: World, player: number, handle: number): BuildingInfo | null {
   const b = buildingSlot(w, handle);
   if (b < 0) return null;
@@ -232,7 +278,7 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
   const trains: TrainOption[] = own
     ? (k.trains ?? []).map((id) => {
         const unit = UNIT_KINDS.findIndex((u) => u.id === id);
-        return { unit, price: unitPrice(w, player, unit), code: checkTrain(w, player, handle, unit), batch: batchSize(w, player, unit), upgrade: unitUpgradeInfo(w, player, handle, unit) };
+        return { unit, price: unitPrice(w, player, unit, handle), code: checkTrain(w, player, handle, unit), batch: batchSize(w, player, unit), upgrade: unitUpgradeInfo(w, player, handle, unit) };
       })
     : [];
   const cityBuildings = new Map<number, { kind: number; count: number; workers: number; slots: number }>();
@@ -271,6 +317,8 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     city: ownCityStatus(w, player, b),
     police: own && c.kind[b] === POLICE_STATION && (c.mask[b]! & C_COMPLETE) !== 0 ? policeInfo(w, player, handle, b) : null,
     upgrades: own && (c.mask[b]! & C_COMPLETE) !== 0 ? buildingUpgradeInfo(w, player, handle, b) : null,
+    harbor: own && c.kind[b] === HARBOR_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? harborInfo(w, player, handle, b) : null,
+    siege: own && c.kind[b] === SIEGE_WORKSHOP_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? siegeInfo(w, player, b) : null,
     rallyable: own && (k.trains?.length ?? 0) > 0,
     rally: own && hasRally(w, b)
       ? { x: c.rallyX[b]!, y: c.rallyY[b]!, target: c.rallyTarget[b]!, fromX: c.tileX[b]! * FX_ONE + ((k.size * FX_ONE) >> 1), fromY: c.tileY[b]! * FX_ONE + ((k.size * FX_ONE) >> 1) }
@@ -403,7 +451,13 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     built: BUILDING_KINDS.map((_, kind) => finishedBuildings(w, player, kind)),
     citizens: citizenHandles(w, player),
     cityStatus: citySlots(w, player).filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0).map((s) => cityStatus(w, s)),
-    build: BUILDING_KINDS.map((_, building) => ({ building, price: buildingPrice(w, player, building) })),
+    // A building that opens in a later age is listed, locked (decision 0072).
+    build: BUILDING_KINDS.map((_, building) => ({
+      building,
+      price: buildingPrice(w, player, building),
+      code: w.sides.age[player]! < buildingAge(building) ? 'place.age' : 'ok',
+      age: buildingAge(building),
+    })),
     production: productionEntries(w, player),
     workPlaces: workPlaces(w, player, gathering),
     inspected: inspected === 0 ? null : inspect(w, player, inspected),

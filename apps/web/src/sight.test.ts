@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, FOG_EXPLORED, FOG_VISIBLE, FX_ONE, META_FLAG_BUILDING, extraAttacking, extraRemembered, packExtra, packMeta,
 } from '@truce-or-war/protocol';
-import { Sight } from './sight.js';
+import { Sight, seeTiles } from './sight.js';
 
 const W = 8;
 const H = 4;
@@ -83,5 +83,27 @@ describe('fog memory', () => {
     const own = new Sight(W, H, ENEMY);
     own.applyToSnapshot(snapshot(true).ents, 3);
     expect(own.save().buildings).toHaveLength(0);
+  });
+});
+
+describe('the land as the player knows it (decision 0070)', () => {
+  it('shows a cleared forest only once the spot is in sight', () => {
+    const FOREST = 1;
+    const OPEN = 0;
+    const known = new Uint8Array(W * H).fill(FOREST);
+    const tiles = known.slice();
+    // A city out of sight clears two tiles.
+    tiles[1] = OPEN;
+    tiles[2] = OPEN;
+    const fog = new Uint8Array(W * H).fill(FOG_EXPLORED);
+    expect(seeTiles(known, tiles, fog)).toBe(false);
+    expect(known[1]).toBe(FOREST);
+    // One of them comes into sight; the other stays as last seen.
+    fog[1] = FOG_VISIBLE;
+    expect(seeTiles(known, tiles, fog)).toBe(true);
+    expect(known[1]).toBe(OPEN);
+    expect(known[2]).toBe(FOREST);
+    // Nothing new to send while it stays the same.
+    expect(seeTiles(known, tiles, fog)).toBe(false);
   });
 });

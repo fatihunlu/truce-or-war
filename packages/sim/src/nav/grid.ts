@@ -2,7 +2,7 @@
  * Navigation grid derived from terrain: a movement cost per tile (0 = blocked).
  * It is a pure function of terrain, so it is rebuilt rather than hashed.
  */
-import { TILE_TYPE_MASK, TILE_TYPES } from '@truce-or-war/content';
+import { TILE, TILE_TYPE_MASK, TILE_TYPES } from '@truce-or-war/content';
 import { FX_HALF, FX_SHIFT, type Fx } from '../math/fixed.js';
 import type { Terrain } from '../map/terrain.js';
 
@@ -19,6 +19,8 @@ export interface NavGrid {
    */
   readonly regions: Int32Array;
   regionsStale: boolean;
+  /** Tiles per region (derived with `regions`). */
+  regionSizes: number[];
 }
 
 /** 8 neighbour offsets: E, SE, S, SW, W, NW, N, NE. Even indices are orthogonal. */
@@ -33,7 +35,18 @@ export function buildNavGrid(t: Terrain): NavGrid {
     const tt = TILE_TYPES[t.tiles[i]! & TILE_TYPE_MASK]!;
     cost[i] = tt.passable ? tt.moveCostMilli : 0;
   }
-  return { width: t.width, height: t.height, cost, base: cost.slice(), regions: new Int32Array(cost.length), regionsStale: true };
+  return { width: t.width, height: t.height, cost, base: cost.slice(), regions: new Int32Array(cost.length), regionsStale: true, regionSizes: [] };
+}
+
+/**
+ * The sea grid (decision 0069): where ships sail. Open water costs as much as
+ * open ground; everything else is blocked. Buildings never stand on water,
+ * so it never changes during a match.
+ */
+export function buildSeaGrid(t: Terrain): NavGrid {
+  const cost = new Uint16Array(t.width * t.height);
+  for (let i = 0; i < cost.length; i++) cost[i] = (t.tiles[i]! & TILE_TYPE_MASK) === TILE.lake ? 1000 : 0;
+  return { width: t.width, height: t.height, cost, base: cost.slice(), regions: new Int32Array(cost.length), regionsStale: true, regionSizes: [] };
 }
 
 /** Marks a square footprint impassable (blocked = true) or restores its terrain cost. */
@@ -140,6 +153,7 @@ export function lineOfSight(g: NavGrid, x0: number, y0: number, x1: number, y1: 
 function labelRegions(g: NavGrid): void {
   const { width, height, cost, regions } = g;
   regions.fill(-1);
+  g.regionSizes = [];
   const queue = new Int32Array(cost.length);
   let next = 0;
   for (let start = 0; start < cost.length; start++) {
@@ -157,9 +171,16 @@ function labelRegions(g: NavGrid): void {
       if (y + 1 < height && cost[i + width] !== 0 && regions[i + width] === -1) { regions[i + width] = next; queue[tail++] = i + width; }
       if (y > 0 && cost[i - width] !== 0 && regions[i - width] === -1) { regions[i - width] = next; queue[tail++] = i - width; }
     }
+    g.regionSizes.push(tail);
     next++;
   }
   g.regionsStale = false;
+}
+
+/** Tiles in region `r` (0 for -1). */
+export function regionSize(g: NavGrid, r: number): number {
+  if (g.regionsStale) labelRegions(g);
+  return r < 0 ? 0 : (g.regionSizes[r] ?? 0);
 }
 
 /** Connected region of tile (x, y), or -1 when it is blocked or off the map. Tiles in one region reach each other on foot. */

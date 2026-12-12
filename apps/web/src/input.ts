@@ -7,6 +7,7 @@
  *   left click / drag        select (Shift: toggle / add)
  *   double click             select all own units of that kind on screen
  *   left click building      select a building (shows its panel)
+ *   left click another unit  the window about its side: nation, standing, diplomacy (decision 0071)
  *   right click              move selection; on an own building: citizens build, repair or work there;
  *                            on an enemy at war: attack it. With only a training building selected:
  *                            set its rally flag (on an own building: work there; on itself: remove it)
@@ -20,11 +21,11 @@
  *   placement mode           left click builds (Shift: keep placing), right click cancels
  */
 import { BUILDING_KINDS } from '@truce-or-war/content';
-import { FX_ONE, type Command } from '@truce-or-war/protocol';
+import { ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
 import {
-  ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, forEachOwnUnit, ownerOf, pickBuilding, pickOther, prune, unitsInRect,
+  ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, forEachOwnUnit, isLandAt, ownTransportAt, ownerOf, pickBuilding, pickOther, prune, seaSelection, unitsInRect,
   type SnapshotView,
 } from './selection.js';
 
@@ -37,6 +38,8 @@ export interface InputDeps {
   readonly view: GameView;
   readonly owner: number;
   readonly map: { readonly width: number; readonly height: number };
+  /** Tile bytes of the map (land or water under a right click, decision 0069). */
+  readonly tiles: Uint8Array;
   readonly capacity: number;
   /** Current render snapshot. */
   snapshot(): SnapshotView;
@@ -187,6 +190,18 @@ export class InputController {
     if (this.selection.size > 0) this.d.send({ kind: 'stop', units: [...this.selection] });
   }
 
+  /** Loaded transports in the selection put everyone ashore where they are (decision 0069). */
+  unload(): void {
+    const snap = this.d.snapshot();
+    const sea = seaSelection(snap, this.d.owner, this.selection);
+    for (const h of sea.loaded) {
+      for (let i = 0; i < snap.count; i++) {
+        const o = i * ENT_STRIDE;
+        if (snap.ents[o + ENT_HANDLE] === h) this.d.send({ kind: 'unload', units: [h], x: snap.ents[o + ENT_X]!, y: snap.ents[o + ENT_Y]! });
+      }
+    }
+  }
+
   explore(): void {
     if (this.selection.size > 0) this.d.send({ kind: 'explore', units: [...this.selection] });
   }
@@ -208,7 +223,8 @@ export class InputController {
     this.selection = prune(this.selection, present);
     this.groups.pruneAll(present);
     const byKind = countByKind(snap, this.d.owner, this.selection);
-    gameStore.setState({ selection: { count: this.selection.size, byKind } });
+    const sea = seaSelection(snap, this.d.owner, this.selection);
+    gameStore.setState({ selection: { count: this.selection.size, byKind, aboard: sea.aboard, hold: sea.hold } });
     // The building under a still cursor can change: the camera pans, workers come and go.
     this.updateHover();
   }
@@ -305,6 +321,19 @@ export class InputController {
           this.d.send({ kind: 'work', units: [...this.selection], target });
           return;
         }
+        // The sea (decision 0069): land units board an own transport; loaded transports sent to land put their army ashore.
+        const sea = seaSelection(snap, this.d.owner, this.selection);
+        const ship = sea.land.length > 0 ? ownTransportAt(snap, this.d.owner, p.x, p.z, PICK_RADIUS_TILES * 1.6) : 0;
+        if (ship !== 0) {
+          this.d.send({ kind: 'board', units: sea.land, target: ship });
+          return;
+        }
+        if (sea.loaded.length > 0 && isLandAt(this.d.tiles, this.d.map.width, this.d.map.height, p.x, p.z)) {
+          this.d.send({ kind: 'unload', units: sea.loaded, x: Math.floor(p.x * FX_ONE), y: Math.floor(p.z * FX_ONE) });
+          const rest = [...this.selection].filter((h) => !sea.loaded.includes(h));
+          if (rest.length > 0) this.d.send({ kind: 'move', units: rest, x: Math.floor(p.x * FX_ONE), y: Math.floor(p.z * FX_ONE) });
+          return;
+        }
       }
       this.orderMove(p.x, p.z, e.ctrlKey, e.shiftKey);
     }
@@ -346,6 +375,12 @@ export class InputController {
       return;
     }
     if (e.shiftKey) return;
+    // Another side's unit: the window about its side (decision 0071). The selection stays.
+    const other = p ? foreignUnitAt(snap, this.d.owner, p.x, p.z, PICK_RADIUS_TILES) : null;
+    if (other && (gameStore.getState().economy?.sides.some((s) => s.player === other.owner) ?? false)) {
+      gameStore.setState({ modal: 'side', sideView: { player: other.owner, kind: other.kind } });
+      return;
+    }
     const b = p ? pickBuilding(snap, -1, p.x, p.z) : 0;
     this.setSelection(new Set());
     this.selectBuilding(b);

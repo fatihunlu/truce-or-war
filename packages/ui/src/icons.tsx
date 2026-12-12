@@ -126,6 +126,33 @@ const BUILDINGS: Record<string, ReactNode> = {
       <circle className="tow-ic-b" cx="30" cy="19" r="2" />
     </>
   ),
+  // A quay with its crane, a moored sail and the water.
+  harbor: (
+    <>
+      <path className="tow-ic-b" d="M4 30h22v6H4z" />
+      <path className="tow-ic-a" d="M6 30V18l7-6 7 6v12z" />
+      <path className="tow-ic-b" d="M11 30v-6h4v6z" />
+      <path className="tow-ic-a" d="M24 30V8h3v22zM24 8h14v3H24z" />
+      <path className="tow-ic-l" d="M36 11v8" />
+      <path className="tow-ic-c" d="M33 19h6v4h-6z" />
+      <path className="tow-ic-a" d="M30 34l2-6h12l-2 6z" />
+      <path className="tow-ic-c" d="M37 28V18l5 8z" />
+      <path className="tow-ic-l" d="M4 41c4-3 7 3 11 0s7 3 11 0 7 3 11 0 7 3 7 0" />
+    </>
+  ),
+  // A timber shed, a spoked wheel at its side and a throwing arm on the trestle (decision 0072).
+  siege_workshop: (
+    <>
+      <path className="tow-ic-b" d="M2 44h44v-3H2z" />
+      <path className="tow-ic-a" d="M5 41V21l12-10 12 10v20h-5V28H10v13z" />
+      <path className="tow-ic-c" d="M17 11L4 22l-2-2.4L17 7l15 12.6-2 2.4z" />
+      <path className="tow-ic-b" d="M10 28h14v13h-3v-9h-8v9h-3z" />
+      <path className="tow-ic-c" d="M28 21L43 9l1.8 2.2L29.8 23.2z" />
+      <circle className="tow-ic-b" cx="37" cy="34" r="7.5" />
+      <path className="tow-ic-l" d="M37 26.5v15M29.5 34h15M31.7 28.7l10.6 10.6M42.3 28.7L31.7 39.3" />
+      <circle className="tow-ic-a" cx="37" cy="34" r="2.2" />
+    </>
+  ),
   police_station: (
     <>
       <path className="tow-ic-b" d="M24 4L8 10v14c0 10 7 17 16 20 9-3 16-10 16-20V10z" />
@@ -144,54 +171,80 @@ export function BuildingIcon({ id, className }: { id: string; className?: string
   );
 }
 
+/*
+ * Resource glyphs: bold silhouettes that still read at 12 px, each in its own
+ * colour (set per resource in ui.css through `.tow-res-<id>`), so Food, Timber
+ * and Metal never look alike in a price.
+ */
 const RESOURCES: Record<string, ReactNode> = {
+  // A red apple with a stem and a green leaf.
   food: (
     <>
-      <path className="tow-ic-a" d="M24 44c-10 0-16-8-16-18 0-6 4-10 8-10 3 0 5 1 8 3 3-2 5-3 8-3 4 0 8 4 8 10 0 10-6 18-16 18z" />
-      <path className="tow-ic-c" d="M24 19c0-6 3-10 9-12-1 6-4 10-9 12z" />
+      <path className="tow-ic-b" d="M24 45c-11 0-18-9-18-20 0-7 5-12 10-12 3 0 6 1 8 3 2-2 5-3 8-3 5 0 10 5 10 12 0 11-7 20-18 20z" />
+      <path className="tow-ic-a" d="M24 42c-9 0-15-7-15-17 0-5 3-9 7-9 3 0 5 1 8 3 3-2 5-3 8-3 4 0 7 4 7 9 0 10-6 17-15 17z" />
+      <path className="tow-ic-h" d="M15 22c1-2 3-3 5-3-2 2-3 5-3 8-2-1-3-3-2-5z" />
+      <path className="tow-ic-b" d="M23 17c0-4 0-7 1-10h3c-1 3-1 6-1 10z" />
+      <path className="tow-ic-c" d="M27 12c2-5 7-8 13-7-2 5-7 8-13 7z" />
     </>
   ),
+  // A stack of three logs seen end-on, with growth rings.
   timber: (
     <>
-      <path className="tow-ic-b" d="M10 16h26v18H10z" />
-      <ellipse className="tow-ic-a" cx="36" cy="25" rx="6" ry="9" />
-      <ellipse className="tow-ic-c" cx="36" cy="25" rx="2.5" ry="4" />
-      <path className="tow-ic-a" d="M12 20h18v2H12zM12 28h18v2H12z" />
+      <circle className="tow-ic-b" cx="14" cy="32" r="11" />
+      <circle className="tow-ic-b" cx="34" cy="32" r="11" />
+      <circle className="tow-ic-b" cx="24" cy="15" r="11" />
+      <circle className="tow-ic-a" cx="14" cy="32" r="8.5" />
+      <circle className="tow-ic-a" cx="34" cy="32" r="8.5" />
+      <circle className="tow-ic-a" cx="24" cy="15" r="8.5" />
+      <circle className="tow-ic-r" cx="14" cy="32" r="4.5" />
+      <circle className="tow-ic-r" cx="34" cy="32" r="4.5" />
+      <circle className="tow-ic-r" cx="24" cy="15" r="4.5" />
+      <circle className="tow-ic-c" cx="14" cy="32" r="1.6" />
+      <circle className="tow-ic-c" cx="34" cy="32" r="1.6" />
+      <circle className="tow-ic-c" cx="24" cy="15" r="1.6" />
     </>
   ),
+  // Two stacked ingots with a bright bevel.
   metal: (
     <>
-      <path className="tow-ic-b" d="M6 36l6-14h24l6 14z" />
-      <path className="tow-ic-a" d="M12 22l4-8h16l4 8z" />
-      <path className="tow-ic-c" d="M16 18h12v2H16z" />
+      <path className="tow-ic-b" d="M3 42l5-12h32l5 12z" />
+      <path className="tow-ic-a" d="M9 30l3-7h24l3 7z" />
+      <path className="tow-ic-b" d="M11 23l5-12h16l5 12z" />
+      <path className="tow-ic-a" d="M16 14h16l3 7H13z" />
+      <path className="tow-ic-c" d="M18 16h12l1 2H17zM11 34h26l1 2H10z" />
     </>
   ),
+  // An open book with written lines.
   knowledge: (
     <>
-      <path className="tow-ic-b" d="M10 8h24l6 6v26H10z" />
-      <path className="tow-ic-a" d="M12 10h20v6h6v22H12z" />
-      <path className="tow-ic-c" d="M16 20h16v2H16zM16 26h16v2H16zM16 32h10v2H16z" />
+      <path className="tow-ic-b" d="M3 10c7-3 14-2 21 2 7-4 14-5 21-2v30c-7-3-14-2-21 2-7-4-14-5-21-2z" />
+      <path className="tow-ic-a" d="M6 12c6-2 11-1 16 2v24c-5-3-10-4-16-2zM42 12c-6-2-11-1-16 2v24c5-3 10-4 16-2z" />
+      <path className="tow-ic-l" d="M10 18h8M10 23h8M10 28h6M30 18h8M30 23h8M30 28h6" />
     </>
   ),
+  // A gold coin with a raised rim and a diamond stamp.
   wealth: (
     <>
-      <circle className="tow-ic-b" cx="24" cy="24" r="18" />
-      <circle className="tow-ic-a" cx="24" cy="24" r="13" />
-      <path className="tow-ic-c" d="M20 16h8v4h-4v4h4v4h-4v4h-4z" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="20" />
+      <circle className="tow-ic-a" cx="24" cy="24" r="16.5" />
+      <circle className="tow-ic-r" cx="24" cy="24" r="12" />
+      <path className="tow-ic-c" d="M24 15l7 9-7 9-7-9z" />
+      <path className="tow-ic-h" d="M12 18c2-4 6-7 10-8-3 2-6 5-7 9z" />
     </>
   ),
+  // A theatre mask: two eyes and a smile.
   culture: (
     <>
-      <path className="tow-ic-a" d="M12 8c-2 6-2 14 2 20h20c4-6 4-14 2-20-8 4-16 4-24 0z" />
-      <path className="tow-ic-l" d="M18 16h4M26 16h4M19 22c2 2 8 2 10 0" />
-      <path className="tow-ic-c" d="M22 30h4v8h-4zM18 38h12v2H18z" />
+      <path className="tow-ic-b" d="M7 6c-3 9-2 21 4 29 4 5 9 8 13 8s9-3 13-8c6-8 7-20 4-29-11 5-23 5-34 0z" />
+      <path className="tow-ic-a" d="M10 10c-2 8-1 17 4 23 3 4 7 7 10 7s7-3 10-7c5-6 6-15 4-23-9 4-19 4-28 0z" />
+      <path className="tow-ic-c" d="M14 19c2-2 6-2 8 0-2 3-6 3-8 0zM26 19c2-2 6-2 8 0-2 3-6 3-8 0zM16 28c4 5 12 5 16 0-2 6-14 6-16 0z" />
     </>
   ),
 };
 
-/** Small glyph for a resource, by its content id. */
+/** Glyph for a resource, by its content id, in that resource's own colours (`.tow-res-<id>` in ui.css). */
 export function ResourceIcon({ id, className }: { id: string; className?: string }) {
-  return <Svg className={className ?? 'tow-icon tow-icon-sm'}>{RESOURCES[id] ?? <circle className="tow-ic-a" cx="24" cy="24" r="14" />}</Svg>;
+  return <Svg className={`${className ?? 'tow-icon tow-icon-sm'} tow-res tow-res-${id}`}>{RESOURCES[id] ?? <circle className="tow-ic-a" cx="24" cy="24" r="14" />}</Svg>;
 }
 
 const UNITS: Record<string, ReactNode> = {
@@ -280,6 +333,100 @@ const UNITS: Record<string, ReactNode> = {
       <path className="tow-ic-c" d="M16 8h16l-2-4H18z" />
       <path className="tow-ic-b" d="M14 44V30c0-6 4-10 10-10s10 4 10 10v14z" />
       <path className="tow-ic-c" d="M24 24l1.5 3 3.5.5-2.5 2.4.6 3.4-3.1-1.6-3.1 1.6.6-3.4-2.5-2.4 3.5-.5z" />
+    </>
+  ),
+  // A small boat with a lugsail and its net.
+  fishing_boat: (
+    <>
+      <path className="tow-ic-b" d="M8 32h30l-5 7H13z" />
+      <path className="tow-ic-a" d="M22 32V8h2.5v24z" />
+      <path className="tow-ic-c" d="M25 10l12 18H25z" />
+      <path className="tow-ic-l" d="M10 30c-3 2-4 6-2 9M8 39c3 0 5-1 6-3" />
+      <path className="tow-ic-l" d="M6 44c4-2 7 2 11 0s7 2 11 0 7 2 11 0" />
+    </>
+  ),
+  // A broad hull under two square sails.
+  transport_ship: (
+    <>
+      <path className="tow-ic-b" d="M4 31h40l-6 9H10z" />
+      <path className="tow-ic-a" d="M15 31V6h2.5v25zM31 31V10h2.5v21z" />
+      <path className="tow-ic-c" d="M9 9h14l-1 12H10zM26 13h13l-1 11H27z" />
+      <path className="tow-ic-a" d="M18 27h4v4h-4zM24 27h4v4h-4z" />
+      <path className="tow-ic-l" d="M4 45c4-2 7 2 11 0s7 2 11 0 7 2 11 0 7 2 7 0" />
+    </>
+  ),
+  // A galley: shields along the side, one tall sail, an arrow.
+  archer_ship: (
+    <>
+      <path className="tow-ic-b" d="M4 32h40l-7 8H11z" />
+      <path className="tow-ic-a" d="M23 32V5h2.5v27z" />
+      <path className="tow-ic-c" d="M13 9h22l-2 15H15z" />
+      <circle className="tow-ic-c" cx="12" cy="34" r="2.4" />
+      <circle className="tow-ic-c" cx="20" cy="34" r="2.4" />
+      <circle className="tow-ic-c" cx="28" cy="34" r="2.4" />
+      <circle className="tow-ic-c" cx="36" cy="34" r="2.4" />
+      <path className="tow-ic-l" d="M30 28l12-6M42 22l-4 0M42 22l-2 3" />
+    </>
+  ),
+  // A gunship: a high stern, guns run out of its side, a ball in flight.
+  bombard_ship: (
+    <>
+      <path className="tow-ic-b" d="M4 30h40l-6 10H10z" />
+      <path className="tow-ic-b" d="M4 30v-6h9v6z" />
+      <path className="tow-ic-a" d="M18 30V6h2.5v24zM31 30V10h2.5v20z" />
+      <path className="tow-ic-c" d="M12 9h15l-1 12H13zM26 13h12l-1 10H27z" />
+      <path className="tow-ic-a" d="M12 34h5v2.5h-5zM21 34h5v2.5h-5zM30 34h5v2.5h-5z" />
+      <circle className="tow-ic-a" cx="42" cy="12" r="2.6" />
+    </>
+  ),
+  // Siege engines (decision 0072). A ram: an iron-headed log under a pitched roof, on wheels.
+  ram: (
+    <>
+      <path className="tow-ic-a" d="M10 28V20l7-8h14l7 8v8z" />
+      <path className="tow-ic-c" d="M3 22h33v5H3z" />
+      <path className="tow-ic-b" d="M2 20h4v9H2z" />
+      <path className="tow-ic-b" d="M8 28h32v5H8z" />
+      <circle className="tow-ic-b" cx="15" cy="37" r="5" />
+      <circle className="tow-ic-b" cx="33" cy="37" r="5" />
+      <circle className="tow-ic-a" cx="15" cy="37" r="1.8" />
+      <circle className="tow-ic-a" cx="33" cy="37" r="1.8" />
+    </>
+  ),
+  // A catapult: its arm thrown up from the trestle, a stone leaving the cup.
+  catapult: (
+    <>
+      <path className="tow-ic-b" d="M5 32h34v5H5z" />
+      <path className="tow-ic-a" d="M13 32l6-12h4l6 12z" />
+      <path className="tow-ic-c" d="M19.5 25L36 9.5l2.6 2.6L22.1 27.6z" />
+      <path className="tow-ic-c" d="M34 6h7v6h-7z" />
+      <circle className="tow-ic-a" cx="43" cy="4" r="3" />
+      <circle className="tow-ic-b" cx="11" cy="40" r="5" />
+      <circle className="tow-ic-b" cx="33" cy="40" r="5" />
+      <circle className="tow-ic-a" cx="11" cy="40" r="1.8" />
+      <circle className="tow-ic-a" cx="33" cy="40" r="1.8" />
+    </>
+  ),
+  // A trebuchet: a tall frame, the long arm with its sling, the counterweight.
+  trebuchet: (
+    <>
+      <path className="tow-ic-b" d="M2 41h44v3H2z" />
+      <path className="tow-ic-a" d="M9 41l13-27h4l13 27h-5L24 20l-10 21z" />
+      <path className="tow-ic-c" d="M8 23L41 3.5l1.5 2.6L9.5 25.6z" />
+      <path className="tow-ic-b" d="M3 25h10v9H3z" />
+      <path className="tow-ic-l" d="M42 5v10" />
+      <circle className="tow-ic-c" cx="42" cy="17.5" r="2.6" />
+      <circle className="tow-ic-a" cx="24" cy="14.5" r="2" />
+    </>
+  ),
+  // A siege cannon: a long barrel on a wheeled carriage.
+  siege_cannon: (
+    <>
+      <path className="tow-ic-b" d="M4 38l11-9h14l-2 9z" />
+      <path className="tow-ic-a" d="M11 27l26-10 2.6 6.6-26 10z" />
+      <path className="tow-ic-c" d="M37 15.5l4.2-1.6 3 8-4.2 1.6z" />
+      <circle className="tow-ic-b" cx="21" cy="35" r="8" />
+      <path className="tow-ic-l" d="M21 27v16M13 35h16M15.3 29.3l11.4 11.4M26.7 29.3L15.3 40.7" />
+      <circle className="tow-ic-a" cx="21" cy="35" r="2.4" />
     </>
   ),
 };
@@ -456,7 +603,58 @@ const ACTIONS: Record<string, ReactNode> = {
       <path d="M37 7l1 3M41 12l-3 1M36 12l-1 1" />
     </>
   ),
+  // A ship's hull on the waves: harbor works.
+  harborWorks: (
+    <>
+      <path d="M8 26h32l-5 9H13z" />
+      <path d="M24 26V8M24 10l10 12H24" />
+      <path d="M6 41c4-2 7 2 11 0s7 2 11 0 7 2 11 0" />
+    </>
+  ),
+  // Coins and a sail: trade by sea.
+  seaTrade: (
+    <>
+      <path d="M20 10v20M20 12l12 15H20" />
+      <path d="M8 30h28l-4 6H12z" />
+      <circle cx="37" cy="14" r="5" />
+      <path d="M6 42c4-2 7 2 11 0s7 2 11 0 7 2 11 0" />
+    </>
+  ),
+  // Out of the boat onto the beach.
+  unload: (
+    <>
+      <path d="M6 22h22l-4 7H10z" />
+      <path d="M26 34h16" />
+      <path d="M30 14l8 8-8 8" />
+      <path d="M38 22H22" />
+    </>
+  ),
+  // A fish.
+  fish: (
+    <>
+      <path d="M8 24c8-9 20-9 28 0-8 9-20 9-28 0z" />
+      <path d="M36 24l7-6v12z" />
+      <circle cx="15" cy="22" r="1.2" />
+    </>
+  ),
   decline: <path d="M14 14l20 20M34 14L14 34" />,
+  // A mallet over a spoked wheel: the Siege Workshop's works (decision 0072).
+  siegeWorks: (
+    <>
+      <circle cx="30" cy="31" r="11" />
+      <path d="M30 20v22M19 31h22" />
+      <path d="M7 19l12-12 5 5-12 12z" />
+      <path d="M16 16l9 9" />
+    </>
+  ),
+  // A padlock: a building that opens in a later age.
+  lock: (
+    <>
+      <path d="M13 22h22v19H13z" />
+      <path d="M17 22v-6a7 7 0 0 1 14 0v6" />
+      <path d="M24 29v5" />
+    </>
+  ),
   // Crossed stakes on a rail: the first tier's barricades.
   barricade: (
     <>
@@ -484,7 +682,7 @@ const ACTIONS: Record<string, ReactNode> = {
 
 export type ActionIconId =
   | 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag' | 'attackMove' | 'attack' | 'explore' | 'peace' | 'alliance' | 'breakAlliance' | 'trade' | 'cancelTrade' | 'accept' | 'decline'
-  | 'upgrade' | 'archery' | 'bombard' | 'barricade' | 'wall' | 'watchPost'
+  | 'upgrade' | 'archery' | 'bombard' | 'barricade' | 'wall' | 'watchPost' | 'harborWorks' | 'seaTrade' | 'unload' | 'fish' | 'siegeWorks' | 'lock'
   | 'formationStandard' | 'formationLine' | 'formationColumn' | 'load' | 'trash';
 
 export function ActionIcon({ id, className }: { id: ActionIconId; className?: string }) {

@@ -4,6 +4,8 @@
  * Usage:
  *   pnpm ai-matches -- --n 100 --seed 1 [--jobs 8]      four-side matches, all Normal
  *   pnpm ai-matches -- --n 50 --seed 1 --mirror         mirrored 1v1: Hard and Normal swap sides on each map
+ *   pnpm ai-matches -- --n 8 --seed 1 --map wildwood [--players 2]   on one land (decision 0068), 2-4 Normal sides
+ *   pnpm ai-matches -- --n 40 --seed 1 --no-siege       the AI builds no siege engines (decision 0072), to compare
  *
  * A crash or a match that runs past its time limit counts as a failure and
  * sets the exit code. Every tenth match is also recorded and re-verified.
@@ -14,12 +16,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { AiPlayer, DEFAULT_AI, WAR_STAGGER_TICKS, withDifficulty } from '@truce-or-war/ai';
-import { RESOURCES, RESOURCE_COUNT, VICTORY, type DifficultyId } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, type DifficultyId } from '@truce-or-war/content';
 import { TICK_RATE, type Command, type MatchSetup } from '@truce-or-war/protocol';
 import {
-  MILLI, ReplayRecorder, buildingKindIndex, citySlots, countBuildings, createMatch, matchWinner, pendingProposal, step, submitCommand, verifyReplay, victoryReason,
+  MILLI, ReplayRecorder, buildingKindIndex, citySlots, isCityCentre, countBuildings, createMatch, matchWinner, pendingProposal, step, submitCommand, verifyReplay, victoryReason,
 } from '@truce-or-war/sim';
-import { intArg } from './args.js';
+import { intArg, strArg } from './args.js';
 
 const TICKS_PER_MIN = TICK_RATE * 60;
 /** A match with no result this long after its limit is a lockup. */
@@ -30,6 +32,10 @@ interface Job {
   readonly seed: number;
   readonly difficulties: readonly DifficultyId[];
   readonly verify: boolean;
+  /** Map type id (decision 0068); missing = the default land. */
+  readonly map?: string;
+  /** The AI builds no siege engines (decision 0072), for comparison. */
+  readonly noSiege?: boolean;
 }
 
 interface MatchResult {
@@ -48,6 +54,10 @@ interface MatchResult {
   readonly policeStations: number;
   readonly cultureEarned: number;
   readonly citiesAtEnd: readonly number[];
+  /** Minute a city first changed hands between sides (-1 = never). */
+  readonly firstCapture: number;
+  /** Cities that changed hands between sides. */
+  readonly captures: number;
   /** Average resources gathered per side by minute 5, 10, ..., per resource. */
   readonly earnedCurve: readonly (readonly number[])[];
   readonly msPerTick: number;
@@ -68,6 +78,11 @@ function commandLabel(world: ReturnType<typeof createMatch>['world'], player: nu
     case 'cancelTrade':
     case 'upgradePolice':
       return cmd.kind;
+    // Siege (decision 0072): Workshops placed and engines ordered.
+    case 'build':
+      return BUILDING_KINDS[cmd.building]?.id === 'siege_workshop' ? 'siege:workshop' : null;
+    case 'train':
+      return UNIT_KINDS[cmd.unit]?.unitClass === 'siege' ? `siege:${UNIT_KINDS[cmd.unit]!.id}` : null;
     default:
       return null;
   }
@@ -76,7 +91,7 @@ function commandLabel(world: ReturnType<typeof createMatch>['world'], player: nu
 function playMatch(job: Job): MatchResult {
   const started = process.hrtime.bigint();
   const players = job.difficulties.length;
-  const setup: MatchSetup = { seed: job.seed, playerCount: players, unitsPerSide: 0, difficulties: job.difficulties };
+  const setup: MatchSetup = { seed: job.seed, playerCount: players, unitsPerSide: 0, difficulties: job.difficulties, ...(job.map ? { map: job.map } : {}) };
   const { world } = createMatch(setup);
   // War times are staggered in an order that rotates with the seed, so no side always goes first.
   const order = Array.from({ length: players }, (_, k) => (k + job.seed) % players);
@@ -84,6 +99,7 @@ function playMatch(job: Job): MatchResult {
     (p, k) =>
       new AiPlayer(p, {
         ...withDifficulty(DEFAULT_AI, job.difficulties[p]!),
+        ...(job.noSiege ? { siegeFromAge: AGES.length } : {}),
         warAtTick: DEFAULT_AI.warAtTick + k * WAR_STAGGER_TICKS,
         enemies: Array.from({ length: players }, (_, q) => q).filter((q) => q !== p),
       }),
@@ -95,6 +111,8 @@ function playMatch(job: Job): MatchResult {
   const earnedCurve: number[][] = [];
   let revoltCitySeconds = 0;
   let independentCities = 0;
+  let firstCapture = -1;
+  let captures = 0;
   const limit = VICTORY.timeLimitTicks + TICKS_PER_MIN;
   while (world.tick < limit && matchWinner(world) < 0) {
     for (const ai of ais) {
@@ -108,17 +126,22 @@ function playMatch(job: Job): MatchResult {
     if (recorder && world.tick % 100 === 0) recorder.checkpoint(world);
     step(world);
     if (world.tick % TICK_RATE === 0) {
+      // Cities that changed hands since the last second, before the owners are noted again.
+      for (const [s, before] of owners) {
+        const now = world.cols.owner[s]!;
+        if (now >= players && before < players) {
+          independentCities++;
+          owners.delete(s);
+        } else if (now !== before && now < players && isCityCentre(world, s)) {
+          captures++;
+          if (firstCapture < 0) firstCapture = world.tick / TICKS_PER_MIN;
+        }
+      }
       for (let p = 0; p < players; p++) {
         if (ageAt[p]!.length < world.sides.age[p]!) ageAt[p]!.push(world.tick / TICKS_PER_MIN);
         for (const s of citySlots(world, p)) {
           if (world.cols.revolt[s]! > 0) revoltCitySeconds++;
           owners.set(s, p);
-        }
-      }
-      for (const [s, before] of owners) {
-        if (world.cols.owner[s]! >= players && before < players) {
-          independentCities++;
-          owners.delete(s);
         }
       }
     }
@@ -145,7 +168,7 @@ function playMatch(job: Job): MatchResult {
   return {
     id: job.id, seed: job.seed, difficulties: job.difficulties, minutes: world.tick / TICKS_PER_MIN, winner, reason: winner >= 0 ? victoryReason(world, winner) : 'none',
     ageAt, revoltCitySeconds, independentCities, commands, cultureCenters, policeStations, cultureEarned,
-    citiesAtEnd: Array.from({ length: players }, (_, p) => citySlots(world, p).length), earnedCurve, msPerTick: ms / world.tick, replayOk,
+    citiesAtEnd: Array.from({ length: players }, (_, p) => citySlots(world, p).length), firstCapture, captures, earnedCurve, msPerTick: ms / world.tick, replayOk,
   };
 }
 
@@ -168,7 +191,7 @@ if (process.argv.includes('--child')) {
 function failure(job: Job, error: string): MatchResult {
   return {
     id: job.id, seed: job.seed, difficulties: job.difficulties, minutes: 0, winner: -1, reason: 'none', ageAt: [], revoltCitySeconds: 0, independentCities: 0, commands: {},
-    cultureCenters: 0, policeStations: 0, cultureEarned: 0, citiesAtEnd: [], earnedCurve: [], msPerTick: 0, replayOk: null, error,
+    cultureCenters: 0, policeStations: 0, cultureEarned: 0, citiesAtEnd: [], firstCapture: -1, captures: 0, earnedCurve: [], msPerTick: 0, replayOk: null, error,
   };
 }
 
@@ -248,8 +271,14 @@ function report(results: readonly MatchResult[], mirror: boolean): boolean {
   console.log(`revolt: ${fixed(avg(ok.map((r) => r.revoltCitySeconds)) / 60)} city-minutes per match; matches with a revolt ${ok.filter((r) => r.revoltCitySeconds > 0).length}; cities gone independent ${ok.reduce((s, r) => s + r.independentCities, 0)}`);
   console.log(`culture: ${fixed(avg(ok.map((r) => r.cultureCenters)))} centers and ${fixed(avg(ok.map((r) => r.cultureEarned)), 0)} Culture per match`);
   console.log(`police: ${fixed(avg(ok.map((r) => r.policeStations)))} stations and ${fixed(avg(ok.map((r) => r.commands['upgradePolice'] ?? 0)))} upgrades per match`);
-  const keys = [...new Set(ok.flatMap((r) => Object.keys(r.commands)))].filter((k) => k !== 'upgradePolice').sort();
+  const all = [...new Set(ok.flatMap((r) => Object.keys(r.commands)))].filter((k) => k !== 'upgradePolice').sort();
+  const keys = all.filter((k) => !k.startsWith('siege:'));
+  const siege = all.filter((k) => k.startsWith('siege:'));
   console.log(`diplomacy per match: ${keys.map((k) => `${k} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
+  console.log(`siege per match: ${siege.length === 0 ? 'none' : siege.map((k) => `${k.slice(6)} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
+  const firsts = ok.map((r) => r.firstCapture).filter((m) => m >= 0).sort((a, b) => a - b);
+  const median = firsts.length === 0 ? 0 : firsts[Math.floor(firsts.length / 2)]!;
+  console.log(`cities taken: ${fixed(avg(ok.map((r) => r.captures)))} per match; first one at minute ${fixed(median)} (median of ${firsts.length}), ${fixed(avg(firsts))} on average`);
   console.log(`average ms per tick: ${fixed(avg(ok.map((r) => r.msPerTick)), 3)}`);
   const maxCurve = Math.max(0, ...ok.map((r) => r.earnedCurve.length));
   for (let i = 0; i < maxCurve; i++) {
@@ -270,19 +299,22 @@ async function main(): Promise<void> {
   const seed = intArg(argv, 'seed', 1);
   const parallel = intArg(argv, 'jobs', Math.max(1, availableParallelism() - 1));
   const mirror = argv.includes('--mirror');
+  const map = strArg(argv, 'map', '') || undefined;
+  const players = Math.min(4, Math.max(2, intArg(argv, 'players', 4)));
+  const noSiege = argv.includes('--no-siege');
   const jobs: Job[] = [];
   for (let i = 0; i < n; i++) {
     const verify = i % 10 === 0;
     if (mirror) {
-      jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['hard', 'normal'], verify });
-      jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['normal', 'hard'], verify: false });
-    } else jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['normal', 'normal', 'normal', 'normal'], verify });
+      jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['hard', 'normal'], verify, ...(map ? { map } : {}) });
+      jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['normal', 'hard'], verify: false, ...(map ? { map } : {}) });
+    } else jobs.push({ id: jobs.length, seed: seed + i, difficulties: Array.from({ length: players }, () => 'normal' as const), verify, ...(map ? { map } : {}), ...(noSiege ? { noSiege } : {}) });
   }
   const started = Date.now();
   const results = await runAll(jobs, parallel);
   const out = new URL('../out/', import.meta.url);
   mkdirSync(out, { recursive: true });
-  writeFileSync(new URL(mirror ? 'ai-matches-mirror.json' : 'ai-matches.json', out), `${JSON.stringify(results, null, 1)}\n`);
+  writeFileSync(new URL(mirror ? 'ai-matches-mirror.json' : noSiege ? 'ai-matches-no-siege.json' : 'ai-matches.json', out), `${JSON.stringify(results, null, 1)}\n`);
   const allGood = report(results, mirror);
   console.log(`done in ${fixed((Date.now() - started) / 60000)} min on ${parallel} processes; details in tools/out/`);
   if (!allGood) process.exitCode = 1;

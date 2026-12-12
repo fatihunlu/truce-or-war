@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_FORMAT, DIFFICULTIES, MATCH_FORMATS, NATIONS, matchFormat, type DifficultyId, type MatchFormat } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
-import { RANDOM_NATION, gameStore, hudActions, useGame } from './game-store.js';
+import { RANDOM_MAP, RANDOM_NATION, gameStore, hudActions, useGame } from './game-store.js';
 import { SavesList, SettingsSection, matchTime, savedDate } from './SavesPanel.js';
 import { DifficultyIcon, FormatIcon, MenuGlyph } from './menu-icons.js';
 import { NationPicker } from './NationPicker.js';
+import { MapCard } from './MapPicker.js';
 import { Crest, Embers, FrameCorner, TitleScene } from './title-scene.js';
 import logoUrl from './brand/logo.svg';
 
@@ -33,7 +34,7 @@ function SideRow({ side, format, choice, onChange }: { side: number; format: Mat
   );
 }
 
-function NewGame({ format }: { format: string }) {
+function NewGame({ format, map }: { format: string; map: string }) {
   const [nation, setNation] = useState(RANDOM_NATION);
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
   const [others, setOthers] = useState<string[]>(() => Array.from({ length: MAX_OTHER_SIDES }, () => RANDOM_NATION));
@@ -92,7 +93,7 @@ function NewGame({ format }: { format: string }) {
         type="button"
         className="tow-menu-start tow-menu-primary"
         data-testid="menu-start"
-        onClick={() => hudActions.startGame?.(nation, difficulty, format, others.slice(0, current.players - 1))}
+        onClick={() => hudActions.startGame?.(nation, difficulty, format, others.slice(0, current.players - 1), map)}
       >
         {t('menu.start')}
       </button>
@@ -104,7 +105,7 @@ function FormatCard({ format, onChange }: { format: string; onChange: (id: strin
   const current = MATCH_FORMATS.find((f) => f.id === format) ?? MATCH_FORMATS[0]!;
   return (
     <section className="tow-menu-card" data-testid="menu-format">
-      <CardTitle glyph="map">{t('menu.format')}</CardTitle>
+      <CardTitle glyph="players">{t('menu.format')}</CardTitle>
       <div className="tow-formats" role="radiogroup" aria-label={t('menu.format')}>
         {MATCH_FORMATS.map((f) => (
           <button
@@ -229,6 +230,8 @@ function SubScreen({ glyph, title, testId, backTestId, wide, onBack, children }:
 
 export function MainMenu() {
   const [format, setFormat] = useState(DEFAULT_FORMAT);
+  // The land starts as random: the seed draws it when the match starts.
+  const [map, setMap] = useState(RANDOM_MAP);
   // A failed load comes back to the menu with its reason, shown on the saves screen.
   const [screen, setScreen] = useState<Screen>(() => (gameStore.getState().saveNotice !== null ? 'saves' : 'home'));
   const menuRef = useRef<HTMLElement>(null);
@@ -276,10 +279,11 @@ export function MainMenu() {
           <SubScreen glyph="sword" title={t('menu.skirmish')} testId="menu-skirmish-screen" backTestId="menu-back" wide onBack={home}>
             <div className="tow-menu-grid">
               <div className="tow-menu-main">
-                <NewGame format={format} />
+                <NewGame format={format} map={map} />
               </div>
               <aside className="tow-menu-side">
                 <FormatCard format={format} onChange={setFormat} />
+                <MapCard map={map} sides={matchFormat(format).players} onChange={setMap} />
               </aside>
             </div>
           </SubScreen>

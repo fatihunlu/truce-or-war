@@ -10,6 +10,7 @@ import { FX_ONE, FX_SHIFT, floorDiv } from '../math/fixed.js';
 import { fxLength } from '../math/isqrt.js';
 import type { World } from '../world.js';
 import { moveTo } from './movement.js';
+import { isShip } from '../nav/orders.js';
 
 const SEP = Math.floor((MOVEMENT.separationMilli * FX_ONE) / 1000);
 const STRENGTH = MOVEMENT.separationStrengthMilli;
@@ -36,7 +37,8 @@ function buffers(w: World): Buffers {
 
 /** A citizen with a task that has stopped moving is at work and holds its spot. */
 function isPinned(c: Columns, s: number): boolean {
-  return c.task[s] !== 0 && (c.mask[s]! & C_MOVING) === 0;
+  // A siege engine that is set up, or setting up or packing, stands fast too (decision 0072).
+  return (c.task[s] !== 0 && (c.mask[s]! & C_MOVING) === 0) || c.deploy[s] !== 0;
 }
 
 export function separationSystem(w: World): void {
@@ -66,6 +68,8 @@ export function separationSystem(w: World): void {
       for (let x = Math.max(0, tx - 1); x <= Math.min(width - 1, tx + 1); x++) {
         for (let o = b.head[y * width + x]!; o !== -1; o = b.next[o]!) {
           if (o <= s) continue; // each pair once
+          // A ship by the shore and a soldier on the beach do not push each other.
+          if (isShip(w, s) !== isShip(w, o)) continue;
           let dx = c.posX[o]! - sx;
           let dy = c.posY[o]! - sy;
           if (Math.abs(dx) >= SEP || Math.abs(dy) >= SEP) continue;

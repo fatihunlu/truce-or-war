@@ -1,6 +1,7 @@
 /**
- * Match formats the player can choose. The map has four start areas, so a
- * format has at most four sides. Teams are fixed alliances for the whole match.
+ * Match formats the player can choose. Maps have start layouts and sizes for
+ * two to four sides (decision 0068), so a format has at most four. Teams are
+ * fixed alliances for the whole match.
  */
 
 export interface MatchFormat {

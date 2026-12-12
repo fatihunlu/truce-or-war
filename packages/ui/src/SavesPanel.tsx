@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { formatNumber, t } from './i18n/index.js';
 import { GRAPHICS_CHOICES, hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
 import { updateSettings } from './settings.js';
 import { MenuGlyph } from './menu-icons.js';
-import { ModalClose } from './modal.js';
 import { ActionIcon } from './icons.js';
 
 const TICKS_PER_SECOND = 20;
@@ -96,32 +95,54 @@ function Toggle({ id, label, hint, setting, onChange }: { id: string; label: str
   );
 }
 
+/** A titled group of settings in a card of its own. */
+function SettingsGroup({ glyph, title, children }: { glyph: string; title: string; children: ReactNode }) {
+  return (
+    <section className="tow-set-group">
+      <h3 className="tow-set-head">
+        <MenuGlyph id={glyph} className="tow-icon tow-set-head-icon" />
+        {title}
+      </h3>
+      <div className="tow-set-card">{children}</div>
+    </section>
+  );
+}
+
+/** Every setting, in groups: sound, play and display. Shared by the main menu and the game menu. */
 export function SettingsSection() {
   const volume = useGame((s) => s.settings.volume);
   return (
     <div className="tow-settings" data-testid="settings">
-      <label className="tow-volume" title={t('settings.volumeHint')}>
-        <span className="tow-volume-head">
-          <MenuGlyph id="speaker" className="tow-icon tow-volume-icon" />
-          <span>{t('settings.volume')}</span>
-          <span className="tow-volume-value">{t('settings.volumeValue', { value: formatNumber(volume) })}</span>
-        </span>
-        <input
-          type="range"
-          className="tow-slider"
-          min={0}
-          max={100}
-          step={5}
-          data-testid="setting-volume"
-          value={volume}
-          style={{ ['--tow-fill' as string]: `${volume}%` }}
-          onChange={(ev) => updateSettings({ volume: Number(ev.target.value) })}
-        />
-      </label>
-      <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
-      <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />
-      <GraphicsSetting />
-      <Toggle id="setting-stats" label={t('settings.showStats')} hint={t('settings.showStatsHint')} setting="showStats" />
+      <SettingsGroup glyph="speaker" title={t('settings.groupSound')}>
+        <label className="tow-volume" title={t('settings.volumeHint')}>
+          <span className="tow-volume-head">
+            <span className="tow-toggle-text">
+              <span>{t('settings.volume')}</span>
+              <span className="tow-hint">{t('settings.volumeHint')}</span>
+            </span>
+            <span className="tow-volume-value">{t('settings.volumeValue', { value: formatNumber(volume) })}</span>
+          </span>
+          <input
+            type="range"
+            className="tow-slider"
+            min={0}
+            max={100}
+            step={5}
+            data-testid="setting-volume"
+            value={volume}
+            style={{ ['--tow-fill' as string]: `${volume}%` }}
+            onChange={(ev) => updateSettings({ volume: Number(ev.target.value) })}
+          />
+        </label>
+      </SettingsGroup>
+      <SettingsGroup glyph="map" title={t('settings.groupPlay')}>
+        <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
+        <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />
+      </SettingsGroup>
+      <SettingsGroup glyph="eye" title={t('settings.groupDisplay')}>
+        <GraphicsSetting />
+        <Toggle id="setting-stats" label={t('settings.showStats')} hint={t('settings.showStatsHint')} setting="showStats" />
+      </SettingsGroup>
     </div>
   );
 }
@@ -153,39 +174,6 @@ function GraphicsSetting() {
             {t(`settings.graphicsLevel.${c}`)}
           </button>
         ))}
-      </div>
-    </div>
-  );
-}
-
-/** The in-game menu: saves, settings and the way back to the main menu. */
-export function SavesPanel() {
-  const [leaving, setLeaving] = useState(false);
-  return (
-    <div className="tow-modal tow-modal-small" data-testid="saves-panel">
-      <div className="tow-modal-head">
-        <span className="tow-panel-title">{t('save.title')}</span>
-        <ModalClose testId="close-saves" />
-      </div>
-      <div className="tow-subtitle">{t('save.games')}</div>
-      <div className="tow-buttons">
-        <button type="button" data-testid="save-game" onClick={() => hudActions.saveGame?.()}>
-          {t('save.saveNow')}
-        </button>
-      </div>
-      <SavesList />
-      <div className="tow-subtitle">{t('settings.title')}</div>
-      <SettingsSection />
-      <div className="tow-buttons">
-        {leaving ? (
-          <button type="button" className="tow-danger" data-testid="confirm-main-menu" onClick={() => hudActions.mainMenu?.()}>
-            {t('menu.confirmLeave')}
-          </button>
-        ) : (
-          <button type="button" data-testid="main-menu" onClick={() => setLeaving(true)}>
-            {t('menu.mainMenu')}
-          </button>
-        )}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { hudActions, useGame } from './game-store.js';
 import { BuildBar } from './BuildBar.js';
 import { BuildingDock } from './BuildingDock.js';
 import { ResourceIcon, UnitIcon } from './icons.js';
+import { HoverTip } from './hover-tip.js';
 
 const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
 
@@ -25,7 +26,14 @@ function ResourceBar({ e }: { e: DigestMessage }) {
         const hunger = hungry ? (e.hungerSeconds > 0 ? t('hud.hunger', { seconds: formatNumber(e.hungerSeconds) }) : t('hud.starving')) : '';
         const hints = [hunger, jobs && jobs.slots > 0 ? t(jobs.perCity ? 'hud.jobsHintCities' : 'hud.jobsHint', { resource: name }) : '', atLimit ? t('hud.atLimit', { limit: formatNumber(e.commerce[i]!) }) : ''].filter(Boolean);
         return (
-          <div key={r} className={hungry ? 'tow-resource tow-hungry' : 'tow-resource'} data-testid={hungry ? 'food-hunger' : undefined} title={hints.length > 0 ? hints.join('\n') : undefined}>
+          <HoverTip
+            key={r}
+            block
+            prefer="below"
+            className={`tow-resource tow-price-${r}${hungry ? ' tow-hungry' : ''}`}
+            testId={hungry ? 'food-hunger' : `resource-${r}`}
+            content={() => <ResourceTip index={i} hints={hints} />}
+          >
             <span className="tow-resource-head">
               <ResourceIcon id={r} className="tow-icon tow-resource-icon" />
               <span className="tow-resource-name">{name}</span>
@@ -39,7 +47,7 @@ function ResourceBar({ e }: { e: DigestMessage }) {
             ) : (
               <span className="tow-resource-jobs tow-jobs-none" />
             )}
-          </div>
+          </HoverTip>
         );
       })}
       <div className="tow-resource tow-resource-plain">
@@ -51,6 +59,47 @@ function ResourceBar({ e }: { e: DigestMessage }) {
         <span className="tow-resource-stock">{t('hud.citiesValue', { count: formatNumber(e.cities), limit: formatNumber(e.cityLimit) })}</span>
       </div>
       <IdleButton e={e} />
+    </div>
+  );
+}
+
+/** A resource explained on hover: stock, income against the commerce limit, workers, and any warning. Reads the live digest. */
+function ResourceTip({ index, hints }: { index: number; hints: readonly string[] }) {
+  const e = useGame((s) => s.economy);
+  if (!e) return null;
+  const id = RESOURCES[index]!;
+  const jobs = e.jobs[index];
+  const rate = e.rates[index]!;
+  const limit = e.commerce[index]!;
+  return (
+    <div className={`tow-htip-res tow-price-${id}`}>
+      <div className="tow-htip-head">
+        <span className="tow-htip-medal">
+          <ResourceIcon id={id} className="tow-icon" />
+        </span>
+        <span className="tow-htip-name">{t(resourceNameKey(id))}</span>
+      </div>
+      <dl className="tow-htip-rows">
+        <dt>{t('costTip.stock')}</dt>
+        <dd>{formatNumber(e.stock[index]!)}</dd>
+        <dt>{t('resourceTip.income')}</dt>
+        <dd className={rate > 0 && rate >= limit ? 'tow-at-limit' : undefined}>{t('hud.rate', { value: formatNumber(rate) })}</dd>
+        <dt>{t('resourceTip.limit')}</dt>
+        <dd>{t('hud.rate', { value: formatNumber(limit) })}</dd>
+        {jobs && jobs.slots > 0 && (
+          <>
+            <dt>{t('resourceTip.workers')}</dt>
+            <dd className={jobs.workers < jobs.slots ? 'tow-jobs-open' : undefined}>{t('resourceTip.workersValue', { count: formatNumber(jobs.workers), max: formatNumber(jobs.slots) })}</dd>
+          </>
+        )}
+      </dl>
+      {hints.length > 0 && (
+        <ul className="tow-htip-notes">
+          {hints.map((h) => (
+            <li key={h}>{h}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

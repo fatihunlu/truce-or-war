@@ -5,14 +5,17 @@
  */
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, packExtra, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withUpgrade,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_FISH, withCargo, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withDeploy, withUpgrade,
 } from '@truce-or-war/protocol';
 import { fxLength } from './math/isqrt.js';
 import { buildingAttack, buildingLevel, buildingPath, unitLevel } from './systems/upgrades.js';
 import { buildingSlot, distanceToFootprint, isComplete, kindOf, maxHp } from './buildings/buildings.js';
 import { FX_ONE } from './math/fixed.js';
 import { fxAtan2 } from './math/trig.js';
-import { TASK_NONE, isSheltered } from './systems/tasks.js';
+import { TASK_FISH, TASK_NONE, isSheltered } from './systems/tasks.js';
+import { isFishing } from './systems/fishing.js';
+import { cargoOf } from './systems/transport.js';
+import { deployState } from './systems/siege.js';
 import { C_BUILDING, C_CAPITAL, C_COMPLETE, C_MOVING, C_POSITION } from './ecs/columns.js';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { unitMaxHp } from './units/stats.js';
@@ -31,6 +34,8 @@ const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, ti
 function workFlags(w: World, s: number): number {
   const c = w.cols;
   if (c.task[s] === TASK_NONE || (c.mask[s]! & C_MOVING) !== 0) return 0;
+  // A fishing boat at its shoal casts its nets (it keeps the heading it sailed in on).
+  if (c.task[s] === TASK_FISH) return isFishing(w, s) ? META_FLAG_WORKING | (WORK_FISH << META_WORK_SHIFT) : 0;
   if (isSheltered(w, s)) return META_FLAG_WORKING | (WORK_INSIDE << META_WORK_SHIFT);
   const b = buildingSlot(w, c.taskTarget[s]!);
   if (b < 0 || distanceToFootprint(w, b, c.posX[s]!, c.posY[s]!) > FX_ONE) return 0;
@@ -133,7 +138,12 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     const look = byAge ? (w.sides.age[owner] ?? 0) : owner < w.playerCount ? unitLevel(w, owner, c.kind[s]!) : 0;
     let extra = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), look, fight.striking, tier, onDuty);
     if ((mask & C_BUILDING) !== 0 && c.upPath[s] !== 0) extra = withUpgrade(extra, buildingPath(w, s), buildingLevel(w, s));
-    out[o + ENT_EXTRA] = withCombat(extra, fight.engaged || fight.striking, fight.quarterTiles);
+    // A transport shows how many units it carries (decision 0069); it never fights.
+    const carry = (mask & C_BUILDING) === 0 ? (UNIT_KINDS[c.kind[s]!]?.carry ?? 0) : 0;
+    if (carry > 0) extra = withCargo(extra, cargoOf(w, handleOf(w.entities, s)).length);
+    // A trebuchet shows whether it is set up (decision 0072).
+    if ((mask & C_BUILDING) === 0 && c.deploy[s] !== 0) extra = withDeploy(extra, deployState(w, s));
+    out[o + ENT_EXTRA] = carry > 0 ? extra : withCombat(extra, fight.engaged || fight.striking, fight.quarterTiles);
   }
   return highWater;
 }

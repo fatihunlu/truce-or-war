@@ -34,6 +34,8 @@ export interface LeafyTree {
   readonly x: number;
   readonly z: number;
   readonly crown: number;
+  /** Felled with its tile's forest (a city's clearing, decision 0070): drops no more leaves. */
+  felled?: boolean;
 }
 
 /**
@@ -47,7 +49,7 @@ export function leafTrees(trees: readonly LeafyTree[], cells: ReadonlyMap<number
     for (let gx = Math.floor((cx - LEAF_RADIUS) / CELL); gx <= Math.floor((cx + LEAF_RADIUS) / CELL); gx++) {
       for (const i of cells.get(gz * 4096 + gx) ?? []) {
         const t = trees[i]!;
-        if ((t.x - cx) ** 2 + (t.z - cz) ** 2 > r2) continue;
+        if (t.felled || (t.x - cx) ** 2 + (t.z - cz) ** 2 > r2) continue;
         if (hash2(Math.floor(t.x * 16), Math.floor(t.z * 16), seed + 4243) >= LEAF_SHARE) continue;
         out.push(i);
         if (out.length >= MAX_LEAVES) return out;

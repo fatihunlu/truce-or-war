@@ -3,6 +3,7 @@
  */
 import { TILE, TILE_MINE_SITE, TILE_TYPE_MASK, type MapGenConfig } from '@truce-or-war/content';
 import { floodPassable, forEachInRadius, type Terrain } from './terrain.js';
+import { harborFits, mainSea, shoalsNear } from './sea.js';
 
 export interface StartReport {
   readonly open: number;
@@ -16,6 +17,10 @@ export type MapIssue =
   | { readonly code: 'start.open'; readonly start: number; readonly value: number }
   | { readonly code: 'start.blocked'; readonly start: number }
   | { readonly code: 'start.unreachable'; readonly start: number }
+  /** Naval lands (decision 0069): a start reaches another by land, has no shore on the main sea, or the wrong number of shoals. */
+  | { readonly code: 'start.joined'; readonly start: number }
+  | { readonly code: 'start.coast'; readonly start: number }
+  | { readonly code: 'start.fish'; readonly start: number; readonly value: number }
   | { readonly code: 'start.tooClose'; readonly a: number; readonly b: number; readonly distSq: number }
   | { readonly code: 'map.unfair'; readonly metric: 'open' | 'forest'; readonly ratioMilli: number };
 
@@ -55,10 +60,27 @@ export function validateMap(t: Terrain, cfg: MapGenConfig): MapReport {
   });
 
   const first = t.starts[0];
-  if (first) {
+  if (first && !cfg.naval) {
     const reach = floodPassable(t, first.x, first.y);
     t.starts.forEach((s, i) => {
       if (reach[s.y * t.width + s.x] !== 1) issues.push({ code: 'start.unreachable', start: i });
+    });
+  }
+  if (cfg.naval) {
+    // Every home its own land, with the one sea at its shore.
+    t.starts.forEach((s, i) => {
+      const reach = floodPassable(t, s.x, s.y);
+      if (t.starts.some((o, j) => j !== i && reach[o.y * t.width + o.x] === 1)) issues.push({ code: 'start.joined', start: i });
+    });
+  }
+  if (cfg.coastMaxTiles > 0 || cfg.fishPerStart > 0) {
+    const sea = mainSea(t);
+    t.starts.forEach((s, i) => {
+      if (cfg.coastMaxTiles > 0 && !harborFits(t, sea, floodPassable(t, s.x, s.y), s, cfg.coastMaxTiles)) issues.push({ code: 'start.coast', start: i });
+      if (cfg.fishPerStart > 0) {
+        const n = shoalsNear(t, sea, s, cfg.fishReach).length;
+        if (n !== cfg.fishPerStart) issues.push({ code: 'start.fish', start: i, value: n });
+      }
     });
   }
 

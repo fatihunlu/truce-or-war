@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_INSIDE, packExtra, packMeta } from '@truce-or-war/protocol';
-import { ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, prune, unitsInRect, type SnapshotView } from './selection.js';
+import { ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, prune, unitsInRect, type SnapshotView } from './selection.js';
 
 /** Units as [handle, owner, kind, x, z] in tile units. */
 function snap(units: [number, number, number, number, number][]): SnapshotView {
@@ -189,5 +189,49 @@ describe('hovering an enemy with soldiers selected', () => {
     expect(attackTarget(s, 0, new Set([2]), 10.6, 10.4, 0.8, war)).toBeNull();
     expect(attackTarget(s, 0, new Set([1]), 40, 40, 0.8, war)).toBeNull();
     expect(attackTarget(s, 0, new Set([1]), 30.5, 30.5, 0.8, war)).toBeNull();
+  });
+});
+
+// Regression (decision 0069): a click on a ship's bow or stern missed it, since a ship is longer than the pick radius.
+describe('picking ships', () => {
+  const GALLEY = UNIT_KINDS.findIndex((k) => k.id === 'archer_ship');
+  const SPEAR = UNIT_KINDS.findIndex((k) => k.id === 'spearman');
+  const s = snap([[501, 0, GALLEY, 20.5, 20.5], [502, 0, SPEAR, 30.5, 30.5], [601, 1, GALLEY, 40.5, 40.5]]);
+
+  it('picks an own ship from a click toward its bow, where a soldier would be missed', () => {
+    const g = new UnitGrid(64, 64, 16);
+    g.build(s, 0);
+    expect(g.nearest(21.7, 20.5, 0.9)).toBe(501);
+    expect(g.nearest(31.7, 30.5, 0.9)).toBe(0);
+  });
+
+  it('targets an enemy ship the same way', () => {
+    const t = attackTarget(s, 0, new Set([501]), 41.7, 40.5, 0.9, () => true);
+    expect(t?.handle).toBe(601);
+  });
+});
+
+describe('clicking another side\'s unit (decision 0071)', () => {
+  const SPEAR = UNIT_KINDS.findIndex((k) => k.id === 'spearman');
+  const TOWER = BUILDING_KINDS.findIndex((k) => k.id === 'tower');
+  const at = (x: number) => Math.round(x * FX_ONE);
+  const ents = new Int32Array(5 * ENT_STRIDE);
+  ents.set([1, at(5.5), at(5.5), packMeta(0, SPEAR, 0)], 0);
+  ents.set([2, at(10.5), at(10.5), packMeta(1, SPEAR, 0)], ENT_STRIDE);
+  ents.set([3, at(11.3), at(10.5), packMeta(2, SPEAR, 0)], 2 * ENT_STRIDE);
+  ents.set([4, at(20.5), at(20.5), packMeta(1, TOWER, META_FLAG_BUILDING)], 3 * ENT_STRIDE);
+  ents.set([5, at(30.5), at(30.5), packMeta(1, SPEAR, META_FLAG_WORKING | (WORK_INSIDE << META_WORK_SHIFT))], 4 * ENT_STRIDE);
+  const s = { ents, count: 5 };
+
+  it('names the nearest unit of another side, with its side and kind', () => {
+    expect(foreignUnitAt(s, 0, 10.6, 10.4, 0.8)).toEqual({ handle: 2, owner: 1, kind: SPEAR });
+    expect(foreignUnitAt(s, 0, 11.2, 10.5, 0.8)).toEqual({ handle: 3, owner: 2, kind: SPEAR });
+  });
+
+  it('leaves out own units, buildings, units inside and empty ground', () => {
+    expect(foreignUnitAt(s, 0, 5.5, 5.5, 0.8)).toBeNull();
+    expect(foreignUnitAt(s, 0, 20.5, 20.5, 0.8)).toBeNull();
+    expect(foreignUnitAt(s, 0, 30.5, 30.5, 0.8)).toBeNull();
+    expect(foreignUnitAt(s, 0, 50, 50, 0.8)).toBeNull();
   });
 });

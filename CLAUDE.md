@@ -19,16 +19,16 @@ pnpm replay -- <file.json>       # verify a replay (e.g. downloaded from the deb
 pnpm test:determinism:browsers   # fixture replay hashes in Chromium, Firefox, WebKit (needs pnpm build)
 pnpm --filter @truce-or-war/tools determinism:fixture   # regenerate the fixture deliberately
 pnpm --filter @truce-or-war/tools gen:trig   # regenerate sim trig tables
-pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1   # map mix and fairness
+pnpm --filter @truce-or-war/tools map-stats -- --n 100 --seed 1 [--map id] [--players 2]   # map mix and fairness per land and side count
 pnpm economy -- --seed 1 --minutes 12   # scripted four-side build order, pacing metrics
-pnpm match -- --seed 1 [--side0 scripted] [easy|normal|hard]   # full match vs the AI; replay re-verified
-pnpm ai-matches -- --n 100 --seed 1 [--mirror]   # parallel AI matches and metrics; --mirror plays Hard vs Normal 1v1
+pnpm match -- --seed 1 [--side0 scripted] [easy|normal|hard] [--map id]   # full match vs the AI; replay re-verified
+pnpm ai-matches -- --n 100 --seed 1 [--mirror] [--map id] [--players 2]   # parallel AI matches and metrics; --mirror plays Hard vs Normal 1v1
 pnpm --filter @truce-or-war/tools save-cost -- --minutes 30   # save time and size as a match goes on
 pnpm --filter @truce-or-war/tools build-assets   # rebuild assets/game from unpacked packs (see ASSETS.md)
 pnpm --filter @truce-or-war/tools notices   # regenerate THIRD_PARTY_NOTICES.md
 ```
 
-With no URL flags the app opens the main menu; any flag starts a match directly, with the stats overlay on. App URL flags: `?play` as from the menu (no forced stats), `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?scenario=watch` every age's city watch, one per side (decision 0053), `?difficulty=easy|normal|hard` the opponents' level, `?quality=low|medium|high` graphics level for the run, over the setting (decision 0055). `?resume=<id>` and `?load=<id>` continue a match (a menu match's URL becomes `?resume=` so a reload continues it; decision 0043).
+With no URL flags the app opens the main menu; any flag starts a match directly, with the stats overlay on. App URL flags: `?play` as from the menu (no forced stats), `?webgl2` force WebGL2, `?bench=60` benchmark seconds (implies `?reveal`), `?units=125` per side, `?seed=1`, `?reveal` no fog, `?noai` no opponents, `?nation=england`, `?war=3` first opponent declares war at minute 3 (others staggered after it), `?scenario=unrest` a just-conquered city under attack, `?scenario=watch` every age's city watch, one per side (decision 0053), `?scenario=harbor` a Harbor per side at every level with its fleet (best with `&map=sapphire_isles`; decision 0069), `?scenario=siege` a siege column of every engine bringing down side 1's outworks and capital, with a top-level Siege Workshop at home (decision 0072), `?difficulty=easy|normal|hard` the opponents' level, `?map=heartland|wildwood|silver_sea|iron_ridges|sapphire_isles|sundered_realms` the land (decisions 0068, 0069), `?quality=low|medium|high` graphics level for the run, over the setting (decision 0055). `?resume=<id>` and `?load=<id>` continue a match (a menu match's URL becomes `?resume=` so a reload continues it; decision 0043).
 
 ## Permanent rules
 

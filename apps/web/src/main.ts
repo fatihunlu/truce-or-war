@@ -9,10 +9,10 @@
  *   ?reveal        debug: no fog, show every unit
  *   ?quality=low|medium|high   graphics level for this run, over the setting (decision 0055)
  */
-import { NATIONS, matchFormat } from '@truce-or-war/content';
+import { MAP_TYPES, NATIONS, mapType, matchFormat } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, loadModels, type CombatEvent, type CombatSound, type Snapshot } from '@truce-or-war/render';
-import { AttackWatch, Minimap, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { AttackWatch, SiegeWatch, siegeItems, Minimap, RANDOM_MAP, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteResume, deleteSave, latestResume, listSaves, readResume, readSave, writeSave, type ResumeEntry } from './saves.js';
 import { bootPlan, keepsResume, playsAsFromMenu, resumeUrl } from './boot.js';
@@ -44,11 +44,13 @@ const flags = {
   opponentNations: params.get('ai')?.split(',').map((id) => NATIONS.findIndex((n) => n.id === id)),
   // In the guided match nobody may choose war.
   warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
-  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : undefined,
+  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : undefined,
   tutorial: params.has('tutorial'),
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
   /** Sides and teams; an unknown or missing id means the default four-side free-for-all. */
   format: matchFormat(params.get('format')),
+  /** The land; an unknown or missing id means the default (decision 0068). */
+  map: mapType(params.get('map')).id,
   /** Graphics level for this run (tests, benchmarks, screenshots); overrides the setting. */
   quality: (['low', 'medium', 'high'] as const).find((q) => q === params.get('quality')),
 };
@@ -61,7 +63,7 @@ const fromMenu = playsAsFromMenu(plan, params);
 const RESUME_VIEW_MS = 2000;
 
 /** Loudness of each combat sound; several at once play louder, up to full. */
-const COMBAT_GAIN: Readonly<Record<CombatSound, number>> = { swing: 0.32, clash: 0.5, charge: 0.55, bow: 0.42, musket: 0.6, arrowHit: 0.3, fall: 0.42, cannon: 0.7, blast: 0.55 };
+const COMBAT_GAIN: Readonly<Record<CombatSound, number>> = { swing: 0.32, clash: 0.5, charge: 0.55, bow: 0.42, musket: 0.6, arrowHit: 0.3, fall: 0.42, cannon: 0.7, blast: 0.55, thump: 0.6, crash: 0.6 };
 
 /** Plays the fighting on screen: each kind of sound once per frame, louder with more of it and quieter from far away. */
 function playCombat(sounds: SoundBoard, events: readonly CombatEvent[], corners: readonly { x: number; z: number }[], cameraDist: number): void {
@@ -77,6 +79,8 @@ function playCombat(sounds: SoundBoard, events: readonly CombatEvent[], corners:
 
 /** Watches the player's units and buildings for attacks (event feed and minimap pings). */
 const attackWatch = new AttackWatch();
+/** Watches for enemy siege engines near the player's buildings (decision 0072). */
+const siegeWatch = new SiegeWatch();
 
 /** Feeds one render snapshot to the attack watch; hostile means at war, or a side outside the match list (rebels). */
 function watchAttacks(snap: Snapshot): void {
@@ -86,10 +90,12 @@ function watchAttacks(snap: Snapshot): void {
     const side = digest.sides.find((x) => x.player === owner);
     return !side || side.relation === 'war';
   };
-  const alerts = attackWatch.update(snap.ents, snap.count, digest.player, hostile, performance.now());
-  if (alerts.length === 0) return;
+  const now = performance.now();
+  const alerts = attackWatch.update(snap.ents, snap.count, digest.player, hostile, now);
+  const engines = siegeWatch.update(snap.ents, snap.count, digest.player, hostile, now);
+  if (alerts.length === 0 && engines.length === 0) return;
   hudActions.sound?.('alarm');
-  pushFeed(attackItems(alerts), performance.now());
+  pushFeed([...siegeItems(engines), ...attackItems(alerts)], now);
 }
 
 const STATS_INTERVAL_MS = 250;
@@ -118,12 +124,14 @@ function showMenu(uiRoot: HTMLElement): void {
   const error = params.get('saveError');
   if (error && SAVE_ERRORS.includes(error)) gameStore.setState({ saveNotice: error });
   wireSaves();
-  hudActions.startGame = (nation, difficulty, format, opponents) => {
+  hudActions.startGame = (nation, difficulty, format, opponents, map) => {
     const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
     // "Random nation" for the player is settled here from the seed, so the match URL names a nation.
     const own = nation === RANDOM_NATION ? NATIONS[seed % NATIONS.length]!.id : nation;
+    // "Random land" too, from the high bits of a seed mix (the low bits would tie the land to the nation).
+    const land = map === RANDOM_MAP ? MAP_TYPES[(Math.imul(seed ^ 0x2545f491, 0x9e3779b1) >>> 16) % MAP_TYPES.length]!.id : map;
     const ai = opponents.some((id) => id !== RANDOM_NATION) ? `&ai=${opponents.map(encodeURIComponent).join(',')}` : '';
-    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(own)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}${ai}&seed=${seed}`);
+    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(own)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}&map=${encodeURIComponent(land)}${ai}&seed=${seed}`);
   };
   hudActions.startTutorial = () => location.assign(`${location.pathname}?play&tutorial&difficulty=easy&seed=3`);
   // The match left by a reload or by going back to the menu; storage may be unavailable (private windows).
@@ -172,6 +180,7 @@ async function start(): Promise<void> {
   let pendingFog: Uint8Array | null = null;
   let lastFog: Uint8Array | null = null;
   let pendingTerritory: Uint8Array | null = null;
+  let pendingTiles: Uint8Array | null = null;
   /** Borders as the player knows them, for the minimap. */
   let knownTerritory: Uint8Array | null = null;
   let nationsKey = '';
@@ -191,6 +200,7 @@ async function start(): Promise<void> {
       switch (msg.type) {
         case 'init':
           init = msg;
+          gameStore.setState({ mapType: msg.mapType ?? null });
           return;
         case 'saveData':
           storeSave?.(msg.auto, msg.save);
@@ -215,6 +225,9 @@ async function start(): Promise<void> {
         }
         case 'territory':
           pendingTerritory = msg.owners;
+          return;
+        case 'tiles':
+          pendingTiles = msg.tiles;
           return;
         case 'digest': {
           gameStore.setState({ economy: msg });
@@ -269,7 +282,7 @@ async function start(): Promise<void> {
       return;
     }
     send({ type: 'load', save, revealMap: flags.reveal, ...(resumeId ? { resumeId } : {}) });
-  } else send({ type: 'start', ...(resumeId ? { resumeId } : {}), autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, players: flags.format.players, ...(flags.opponentNations ? { nations: [flags.nation, ...flags.opponentNations] } : {}), ...(flags.format.teams ? { teams: flags.format.teams } : {}), ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
+  } else send({ type: 'start', ...(resumeId ? { resumeId } : {}), autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, players: flags.format.players, map: flags.map, ...(flags.opponentNations ? { nations: [flags.nation, ...flags.opponentNations] } : {}), ...(flags.format.teams ? { teams: flags.format.teams } : {}), ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
   // A missing model file falls back to plain shapes rather than stopping the game.
@@ -288,6 +301,7 @@ async function start(): Promise<void> {
     view,
     owner: init!.humanPlayer,
     map: init!.map,
+    tiles: init!.tiles,
     capacity: init!.capacity,
     snapshot: () => cur!,
     send: (command) => {
@@ -328,6 +342,11 @@ async function start(): Promise<void> {
   hudActions.setFormation = (f) => input.setFormation(f);
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
+  hudActions.unload = () => input.unload();
+  hudActions.upgradeSeaTrade = () => {
+    if (input.selectedBuilding !== 0) command({ kind: 'upgradeSeaTrade', units: [], building: input.selectedBuilding });
+  };
+  hudActions.cancelSeaTrade = () => command({ kind: 'cancelSeaTrade', units: [] });
   hudActions.demolish = (handle) => command({ kind: 'demolish', units: [], target: handle });
   hudActions.selectUnits = (handles) => input.selectIdle(handles, true);
   hudActions.upgradeUnit = (unit) => {
@@ -419,6 +438,12 @@ async function start(): Promise<void> {
   const frame = (now: number): void => {
     const dt = now - last;
     last = now;
+    if (pendingTiles) {
+      // The view writes them into init.tiles, which input and the minimap read too.
+      view.setTiles(pendingTiles);
+      minimap.setTiles(init!.tiles);
+      pendingTiles = null;
+    }
     if (pendingTerritory) {
       view.setTerritory(pendingTerritory);
       knownTerritory = pendingTerritory;

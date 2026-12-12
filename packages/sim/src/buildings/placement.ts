@@ -3,16 +3,16 @@
  * localizes it. City rules (belonging to a city, per-city and city limits) are
  * checked here too, through cities.ts.
  */
-import { BUILDING_KINDS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, HARBOR, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, UNIT_KINDS, buildingAge } from '@truce-or-war/content';
 import { C_UNIT } from '../ecs/columns.js';
-import { FX_SHIFT } from '../math/fixed.js';
+import { FX_ONE, FX_SHIFT } from '../math/fixed.js';
 import { forEachInRadius } from '../map/terrain.js';
-import { regionAt } from '../nav/grid.js';
+import { regionAt, regionSize } from '../nav/grid.js';
 import { canAfford } from '../sides.js';
 import { allied } from '../systems/diplomacy.js';
-import type { World } from '../world.js';
+import { NO_OWNER, type World } from '../world.js';
 import { buildingPrice } from './buildings.js';
-import { citySlots, cityRulesFor } from './cities.js';
+import { citySlots, cityRulesFor, withinFoundingReach } from './cities.js';
 
 export type PlacementCode =
   | 'ok'
@@ -20,15 +20,19 @@ export type PlacementCode =
   | 'place.outOfBounds'
   | 'place.blocked'
   | 'place.notOwnTerritory'
+  | 'place.foreignLand'
+  | 'place.tooFarFromBorders'
   | 'place.noForest'
   | 'place.noMineSite'
+  | 'place.noCoast'
   | 'place.noCity'
   | 'place.perCityLimit'
   | 'place.farmLimit'
   | 'place.cityLimit'
   | 'place.tooCloseToCity'
   | 'place.unreachable'
-  | 'place.cannotAfford';
+  | 'place.cannotAfford'
+  | 'place.age';
 
 export interface PlacementResult {
   readonly code: PlacementCode;
@@ -76,6 +80,18 @@ function reachableSpot(w: World, player: number, tx: number, ty: number, size: n
   return cities.length === 0;
 }
 
+/** True when the footprint's ring touches open sea of at least HARBOR.minSeaTiles tiles (decision 0069). */
+export function onCoast(w: World, tx: number, ty: number, size: number): boolean {
+  for (let y = ty - 1; y <= ty + size; y++) {
+    for (let x = tx - 1; x <= tx + size; x++) {
+      if (x >= tx && y >= ty && x < tx + size && y < ty + size) continue;
+      const r = regionAt(w.nav.sea, x, y);
+      if (r >= 0 && regionSize(w.nav.sea, r) >= HARBOR.minSeaTiles) return true;
+    }
+  }
+  return false;
+}
+
 const ok = (city: number): PlacementResult => ({ code: 'ok', city });
 const fail = (code: PlacementCode): PlacementResult => ({ code, city: 0 });
 
@@ -83,23 +99,37 @@ const fail = (code: PlacementCode): PlacementResult => ({ code, city: 0 });
 export function checkPlacement(w: World, player: number, kind: number, tx: number, ty: number): PlacementResult {
   const k = BUILDING_KINDS[kind];
   if (!k) return fail('place.unknownKind');
+  // A building that opens in a later age shows, locked, until then (decision 0072).
+  if (w.sides.age[player]! < buildingAge(kind)) return fail('place.age');
   const { width, height } = w.map;
   if (!Number.isInteger(tx) || !Number.isInteger(ty) || tx < 0 || ty < 0 || tx + k.size > width || ty + k.size > height) {
     return fail('place.outOfBounds');
   }
 
+  // A new city may also stand on unclaimed land within founding reach (decision 0070).
+  const founding = k.category === 'city';
   let mineSite = false;
+  let unclaimed = false;
   for (let y = ty; y < ty + k.size; y++) {
     for (let x = tx; x < tx + k.size; x++) {
       const i = y * width + x;
       // Grid cost 0 = impassable terrain or another building.
       if (w.nav.grid.cost[i] === 0) return fail('place.blocked');
-      if (w.territory[i] !== player && !allied(w.sides, player, w.territory[i]!)) return fail('place.notOwnTerritory');
+      const owner = w.territory[i]!;
+      if (owner !== player && !allied(w.sides, player, owner)) {
+        if (!founding) return fail('place.notOwnTerritory');
+        if (owner !== NO_OWNER) return fail('place.foreignLand');
+        unclaimed = true;
+      }
       if ((w.terrain.tiles[i]! & TILE_MINE_SITE) !== 0) mineSite = true;
     }
   }
+  if (unclaimed && !withinFoundingReach(w, player, tx * FX_ONE + (k.size * FX_ONE) / 2, ty * FX_ONE + (k.size * FX_ONE) / 2)) {
+    return fail('place.tooFarFromBorders');
+  }
 
   if (k.placement?.kind === 'mineSite' && !mineSite) return fail('place.noMineSite');
+  if (k.placement?.kind === 'coast' && !onCoast(w, tx, ty, k.size)) return fail('place.noCoast');
   if (k.placement?.kind === 'forestNearby') {
     let forest = 0;
     const half = Math.floor(k.size / 2);

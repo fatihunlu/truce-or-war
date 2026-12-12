@@ -6,7 +6,7 @@
  * (dead or foreign units) are ignored, so humans and the AI share one path
  * and neither can bypass the rules.
  */
-import { ANSWER_REASONS, PROPOSALS, UNIT_KINDS } from '@truce-or-war/content';
+import { ANSWER_REASONS, BUILDING_KINDS, PROPOSALS, UNIT_KINDS } from '@truce-or-war/content';
 import { INPUT_DELAY_TICKS, type Command, type ScheduledCommand } from '@truce-or-war/protocol';
 import { C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { isAlive, slotOf } from './ecs/entities.js';
@@ -14,6 +14,7 @@ import { FX_ONE } from './math/fixed.js';
 import { releaseNav } from './nav/orders.js';
 import { ORDER_ATTACK, clearOrders, commandAttack, commandExplore, commandFormation, commandMove } from './systems/combat.js';
 import { buildingPrice, buildingSlot, kindOf, removeBuilding, spawnBuilding } from './buildings/buildings.js';
+import { clearForestAround } from './buildings/clearing.js';
 import { checkPlacement } from './buildings/placement.js';
 import { pay, refund, terracedCost } from './sides.js';
 import { breakAlliance, cancelTrade, declareWar, propose, respondProposal } from './systems/diplomacy.js';
@@ -22,6 +23,9 @@ import { cancelTrain, setRally, train } from './systems/production.js';
 import { cancelAdvance, cancelResearch, startAdvance, startResearch } from './systems/research.js';
 import { cancelBuildingUpgrade, cancelUnitUpgrade, startBuildingUpgrade, startUnitUpgrade } from './systems/upgrades.js';
 import { upgradePolice } from './systems/police.js';
+import { assignFishing } from './systems/fishing.js';
+import { commandBoard, commandUnload } from './systems/transport.js';
+import { cancelSeaTrade, startSeaTrade } from './systems/harbor.js';
 import type { World } from './world.js';
 
 /** Sort key comparison: tick, then player, then seq. */
@@ -162,15 +166,36 @@ function applyCommand(w: World, player: number, cmd: Command): void {
       if (r.code !== 'ok') return;
       if (!pay(w.sides, player, buildingPrice(w, player, cmd.building))) return;
       const h = spawnBuilding(w, player, cmd.building, cmd.tileX, cmd.tileY, { complete: false, city: r.city });
+      // Laying a new city's foundation clears the forest around it (decision 0070).
+      if (h !== 0 && BUILDING_KINDS[cmd.building]!.category === 'city') clearForestAround(w, cmd.building, cmd.tileX, cmd.tileY);
       if (h !== 0) assignWork(w, idleOrders(w, ownedUnitSlots(w, player, cmd.units)), h);
       return;
     }
     case 'work': {
       const b = buildingSlot(w, cmd.target);
       if (b < 0 || c.owner[b] !== player) return;
-      assignWork(w, idleOrders(w, ownedUnitSlots(w, player, cmd.units)), cmd.target);
+      const slots = idleOrders(w, ownedUnitSlots(w, player, cmd.units));
+      // Fishing boats sent to a Harbor fish from it (decision 0069); the rest work as before.
+      assignFishing(w, slots, cmd.target);
+      assignWork(w, slots, cmd.target);
       return;
     }
+    case 'board':
+      if (Number.isInteger(cmd.target)) commandBoard(w, player, ownedUnitSlots(w, player, cmd.units), cmd.target);
+      return;
+    case 'unload': {
+      if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return;
+      const x = Math.min(Math.max(cmd.x, 0), w.map.width * FX_ONE - 1);
+      const y = Math.min(Math.max(cmd.y, 0), w.map.height * FX_ONE - 1);
+      commandUnload(w, ownedUnitSlots(w, player, cmd.units), x, y);
+      return;
+    }
+    case 'upgradeSeaTrade':
+      startSeaTrade(w, player, cmd.building);
+      return;
+    case 'cancelSeaTrade':
+      cancelSeaTrade(w, player);
+      return;
     case 'train':
       if (Number.isInteger(cmd.unit) && Number.isInteger(cmd.count) && cmd.count > 0) train(w, player, cmd.building, cmd.unit, cmd.count);
       return;
@@ -215,7 +240,7 @@ function applyCommand(w: World, player: number, cmd: Command): void {
 
 /* Integer encoding shared by hashState() and snapshots. */
 
-const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23, upgradeUnit: 24, cancelUnitUpgrade: 25, upgradeBuilding: 26, cancelBuildingUpgrade: 27, formation: 28 } as const;
+const KIND_CODES = { move: 1, stop: 2, build: 3, work: 4, train: 5, cancelTrain: 6, setSmartCitizens: 7, research: 8, cancelResearch: 9, advanceAge: 10, cancelAdvance: 11, attackMove: 12, attack: 13, declareWar: 14, demolish: 15, explore: 16, upgradePolice: 17, propose: 19, respondProposal: 20, breakAlliance: 21, cancelTrade: 22, setRally: 23, upgradeUnit: 24, cancelUnitUpgrade: 25, upgradeBuilding: 26, cancelBuildingUpgrade: 27, formation: 28, board: 29, unload: 30, upgradeSeaTrade: 31, cancelSeaTrade: 32 } as const;
 
 export function encodeCommand(cmd: Command, out: number[]): void {
   out.push(KIND_CODES[cmd.kind], cmd.units.length, ...cmd.units);
@@ -236,7 +261,9 @@ export function encodeCommand(cmd: Command, out: number[]): void {
   else if (cmd.kind === 'upgradeBuilding') out.push(cmd.building, cmd.path);
   else if (cmd.kind === 'propose') out.push(cmd.target, PROPOSALS.indexOf(cmd.proposal));
   else if (cmd.kind === 'respondProposal') out.push(cmd.target, cmd.accept ? 1 : 0, cmd.reason ? ANSWER_REASONS.indexOf(cmd.reason) + 1 : 0);
-  else if (cmd.kind === 'breakAlliance' || cmd.kind === 'cancelTrade') out.push(cmd.target);
+  else if (cmd.kind === 'breakAlliance' || cmd.kind === 'cancelTrade' || cmd.kind === 'board') out.push(cmd.target);
+  else if (cmd.kind === 'unload') out.push(cmd.x, cmd.y);
+  else if (cmd.kind === 'upgradeSeaTrade') out.push(cmd.building);
 }
 
 /** Decodes one command starting at `at`; returns it and the next offset. */
@@ -278,6 +305,10 @@ export function decodeCommand(data: ArrayLike<number>, at: number): [Command, nu
   if (code === KIND_CODES.cancelUnitUpgrade) return [{ kind: 'cancelUnitUpgrade', units, unit: data[p]! }, p + 1];
   if (code === KIND_CODES.upgradeBuilding) return [{ kind: 'upgradeBuilding', units, building: data[p]!, path: data[p + 1]! }, p + 2];
   if (code === KIND_CODES.cancelBuildingUpgrade) return [{ kind: 'cancelBuildingUpgrade', units, building: data[p]! }, p + 1];
+  if (code === KIND_CODES.board) return [{ kind: 'board', units, target: data[p]! }, p + 1];
+  if (code === KIND_CODES.unload) return [{ kind: 'unload', units, x: data[p]!, y: data[p + 1]! }, p + 2];
+  if (code === KIND_CODES.upgradeSeaTrade) return [{ kind: 'upgradeSeaTrade', units, building: data[p]! }, p + 1];
+  if (code === KIND_CODES.cancelSeaTrade) return [{ kind: 'cancelSeaTrade', units }, p];
   if (code === KIND_CODES.advanceAge) return [{ kind: 'advanceAge', units }, p];
   if (code === KIND_CODES.cancelAdvance) return [{ kind: 'cancelAdvance', units }, p];
   throw new RangeError(`unknown command code ${code}`);

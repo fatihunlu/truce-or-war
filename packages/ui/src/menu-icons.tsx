@@ -118,6 +118,39 @@ const GLYPHS: Record<string, ReactNode> = {
       <path className="tow-ic-l" d="M32 18c3 3 3 9 0 12M37 13c6 6 6 16 0 22" />
     </>
   ),
+  // A doorway with its door swung open and an arrow on the way out: leaving the match.
+  exit: (
+    <>
+      <path className="tow-ic-b" d="M6 6h24v12h-4v-8H10v28h16v-8h4v12H6z" />
+      <path className="tow-ic-a" d="M10 10l14 4v30l-14-6z" />
+      <circle className="tow-ic-b" cx="20" cy="27" r="1.8" />
+      <path className="tow-ic-c" d="M28 21h8v-6l10 9-10 9v-6h-8z" />
+    </>
+  ),
+  // Waves on open water.
+  water: (
+    <>
+      <path className="tow-ic-a" d="M4 14c5-4 9-4 14 0s9 4 14 0 9-4 12 0v8c-3-4-7-4-12 0s-9 4-14 0-9-4-14 0z" />
+      <path className="tow-ic-c" d="M4 28c5-4 9-4 14 0s9 4 14 0 9-4 12 0v8c-3-4-7-4-12 0s-9 4-14 0-9-4-14 0z" />
+    </>
+  ),
+  // An open eye: what is drawn on screen.
+  eye: (
+    <>
+      <path className="tow-ic-a" d="M3 24C9 14 16 10 24 10s15 4 21 14c-6 10-13 14-21 14S9 34 3 24z" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="8.5" />
+      <circle className="tow-ic-c" cx="24" cy="24" r="3.5" />
+    </>
+  ),
+  // A sheet with a quill over it: writing the match down.
+  quill: (
+    <>
+      <path className="tow-ic-a" d="M6 10h24v32H6z" />
+      <path className="tow-ic-b" d="M10 18h14v2.5H10zM10 24h12v2.5H10zM10 30h8v2.5h-8z" />
+      <path className="tow-ic-c" d="M44 3C32 6 24 15 21 31l3.5 1.5C28 20 35 12 44 3z" />
+      <path className="tow-ic-b" d="M21 31l-3 9 6.5-7.5z" />
+    </>
+  ),
   sword: (
     <>
       <path className="tow-ic-a" d="M34 6l6 6-18 20-6-6z" />

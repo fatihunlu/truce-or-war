@@ -16,6 +16,22 @@ const NOBODY = 255;
 /** One remembered building: slot, then the snapshot record (handle, x, y, meta, extra). */
 const RECORD = 1 + ENT_STRIDE;
 
+/**
+ * Updates `known` (tile bytes as the player knows them) from the land where
+ * it is in sight: a forest a city cleared out of sight still stands for the
+ * player until they see the spot (decision 0070). Returns whether any changed.
+ */
+export function seeTiles(known: Uint8Array, tiles: Uint8Array, fog: Uint8Array): boolean {
+  let changed = false;
+  for (let i = 0; i < tiles.length; i++) {
+    if (known[i] !== tiles[i] && fog[i] === FOG_VISIBLE) {
+      known[i] = tiles[i]!;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export class Sight {
   /** Last owner seen per tile (UNSEEN, NOBODY or a side). */
   readonly owners: Uint8Array;

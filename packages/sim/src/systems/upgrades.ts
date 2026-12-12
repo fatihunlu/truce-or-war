@@ -11,8 +11,8 @@
  *   one level per age. The work is on the building itself and dies with it.
  * The price is paid at the start; cancelling refunds it.
  */
-import { BUILDING_KINDS, BUILDING_UPGRADES, UNIT_KINDS, UNIT_UPGRADES, upgradeAge, type BuildingAttack, type BuildingUpgradePath, type TargetClass, type UnitUpgradeLevel } from '@truce-or-war/content';
-import { C_COMPLETE, C_UNIT } from '../ecs/columns.js';
+import { BUILDING_KINDS, BUILDING_UPGRADES, UNIT_KINDS, UNIT_UPGRADES, buildingAge, upgradeAge, type BuildingAttack, type BuildingUpgradePath, type TargetClass, type UnitUpgradeLevel } from '@truce-or-war/content';
+import { C_CARRIED, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
 import { buildingSlot, isComplete, maxHp } from '../buildings/buildings.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
 import { unitAge, unitMaxHp } from '../units/stats.js';
@@ -64,6 +64,14 @@ export function unitLevelSum(w: World, player: number, kind: number): { hp: numb
   return { hp, attack, armor };
 }
 
+/** What the side's levels add to a fishing boat's catch, per mille (decision 0069). */
+export function unitCatchMilli(w: World, player: number, kind: number): number {
+  const n = unitLevel(w, player, kind);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += UNIT_LEVELS[kind]![i]!.catchMilli ?? 0;
+  return sum;
+}
+
 /** Ticks left on a unit kind's level in progress (0 = none), and where it is worked out. */
 export function unitUpgradeInProgress(w: World, player: number, kind: number): { ticks: number; building: number } {
   const at = player * KINDS + kind;
@@ -112,7 +120,7 @@ function finishUnitLevel(w: World, player: number, unit: number): void {
   w.sides.unitLevel[player * KINDS + unit] = w.sides.unitLevel[player * KINDS + unit]! + 1;
   const gain = unitMaxHp(w, player, unit) - before;
   for (let s = 0; s < w.entities.highWater; s++) {
-    if (w.entities.alive[s] === 1 && (c.mask[s]! & C_UNIT) !== 0 && c.owner[s] === player && c.kind[s] === unit) c.hp[s] = c.hp[s]! + gain;
+    if (w.entities.alive[s] === 1 && (c.mask[s]! & (C_UNIT | C_CARRIED)) !== 0 && c.owner[s] === player && c.kind[s] === unit) c.hp[s] = c.hp[s]! + gain;
   }
 }
 
@@ -151,7 +159,8 @@ export function checkBuildingUpgrade(w: World, player: number, building: number,
   if (w.cols.upTimer[b]! > 0) return 'upgrade.busy';
   const next = buildingLevel(w, b) + 1;
   if (next > paths[path]!.levels.length) return 'upgrade.max';
-  if (w.sides.age[player]! < upgradeAge(0, next)) return 'upgrade.age';
+  // Levels run one per age from the age the building opens in (decision 0072).
+  if (w.sides.age[player]! < upgradeAge(buildingAge(w.cols.kind[b]!), next)) return 'upgrade.age';
   return canAfford(w.sides, player, PATH_PRICES[w.cols.kind[b]!]![path]![next - 1]!) ? 'ok' : 'upgrade.cannotAfford';
 }
 
