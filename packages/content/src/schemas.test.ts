@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_GEN } from './map.js';
+import { MAP_GEN, MAP_TYPES, mapGenFor, mapTraits, mapType } from './map.js';
 import { AGES, RESEARCH_FIELDS, TECHS } from './research.js';
 import { MapGenSchema, TechKindSchema, UnitKindSchema, validateContent } from './schemas.js';
 
@@ -21,6 +21,25 @@ describe('content validation', () => {
     expect(() => MapGenSchema.parse({ ...MAP_GEN, hillsAbove: MAP_GEN.mountainAbove + 1 })).toThrow(/thresholds/);
     expect(() => MapGenSchema.parse({ ...MAP_GEN, forestMin: 500 })).toThrow(/forestMin/);
     expect(() => MapGenSchema.parse({ ...MAP_GEN, width: 250 })).toThrow();
+    // A forest range wider than the fairness ratio could never pass validation.
+    expect(() => MapGenSchema.parse({ ...MAP_GEN, forestMin: 50, forestMax: 80 })).toThrow(/fairness/);
+  });
+
+  it('ships six lands that scale with the side count (decisions 0068, 0069)', () => {
+    expect(MAP_TYPES.map((m) => m.id)).toEqual(['heartland', 'wildwood', 'silver_sea', 'iron_ridges', 'sapphire_isles', 'sundered_realms']);
+    expect([2, 3, 4].map((n) => mapGenFor('wildwood', n).width)).toEqual([192, 224, 256]);
+    expect(mapGenFor('wildwood', 3).starts).toBe(3);
+    expect(mapType('unknown').id).toBe('heartland');
+    // Traits read from the tuning: forest, water, metal against Heartland.
+    const traits = Object.fromEntries(MAP_TYPES.map((m) => [m.id, mapTraits(m)]));
+    expect(traits.heartland).toEqual({ forest: 2, water: 2, metal: 2, minesPerStart: 3, naval: false });
+    expect(traits.wildwood).toMatchObject({ forest: 3, water: 1, metal: 1, minesPerStart: 2 });
+    expect(traits.silver_sea).toMatchObject({ forest: 1, water: 3, metal: 2 });
+    expect(traits.iron_ridges).toMatchObject({ forest: 1, water: 1, metal: 3, minesPerStart: 4 });
+    // The sea lands: the most water, and the sea between every pair of sides.
+    expect(traits.sapphire_isles).toMatchObject({ water: 3, naval: true });
+    expect(traits.sundered_realms).toMatchObject({ water: 3, naval: true });
+    expect(MAP_TYPES.filter((m) => mapTraits(m).naval).map((m) => m.id)).toEqual(['sapphire_isles', 'sundered_realms']);
   });
 
   it('ships four ages and a 20-25 tech tree with 4-5 techs per field', () => {

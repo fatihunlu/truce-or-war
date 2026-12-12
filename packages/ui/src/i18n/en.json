@@ -84,7 +84,45 @@
       "sight": "Sees {{tiles}} tiles",
       "class": "{{class}}",
       "strong": "Strong against {{targets}}",
-      "age": "From the {{age}}"
+      "age": "From the {{age}}",
+      "catch": "Catches {{food}} food a minute at a shoal",
+      "carry": "Carries {{count}} units",
+      "buildingsOnly": "Strikes buildings only",
+      "minRange": "Cannot strike closer than {{tiles}} tiles",
+      "setUp": "Sets up in {{seconds}} s before it shoots, packs up in {{pack}} s",
+      "flight": "The shot flies {{seconds}} s: moving units can dodge it"
+    },
+    "fishing_boat": {
+      "name": "Fishing Boat",
+      "desc": "Sails from its Harbor to the shoals and brings in food. A Harbor keeps a few boats, more with each of its levels."
+    },
+    "transport_ship": {
+      "name": "Transport",
+      "desc": "Carries an army across the sea. Right-click it with land units to board, then right-click the shore to put them ashore."
+    },
+    "archer_ship": {
+      "name": "War Galley",
+      "desc": "A swift hull full of archers. Strong against ships and against troops on the shore."
+    },
+    "bombard_ship": {
+      "name": "Gunship",
+      "desc": "Slow and heavy. Every shot from its battery bursts among the enemy and breaks buildings by the coast."
+    },
+    "ram": {
+      "name": "Battering Ram",
+      "desc": "A roofed log on wheels. It strikes buildings only, hard, and arrows barely scratch it. Keep riders and swords away from it."
+    },
+    "catapult": {
+      "name": "Catapult",
+      "desc": "Hurls stones over walls: outranges towers, forts and city centres. Stones fly slowly, so moving troops can step aside. Helpless up close."
+    },
+    "trebuchet": {
+      "name": "Trebuchet",
+      "desc": "Outranges every defence. It must set up before it shoots and pack up before it moves, and it strikes buildings only."
+    },
+    "siege_cannon": {
+      "name": "Siege Cannon",
+      "desc": "Fires heavy shot that breaks buildings and bursts among troops. No set-up, and the shot is quick."
     }
   },
   "tile": {
@@ -107,7 +145,8 @@
   "selection": {
     "none": "No units selected",
     "count_one": "{{value}} unit selected",
-    "count_other": "{{value}} units selected"
+    "count_other": "{{value}} units selected",
+    "aboard": "Aboard: {{count}}/{{max}}"
   },
   "minimap": {
     "label": "Minimap"
@@ -118,7 +157,8 @@
     "repair": "Right-click: repair",
     "full": "Every place is taken",
     "workers": "{{count}}/{{max}} workers",
-    "attack": "Right-click: attack"
+    "attack": "Right-click: attack",
+    "board": "Right-click: board"
   },
   "resource": {
     "food": {
@@ -143,7 +183,7 @@
   "building": {
     "city_center": {
       "name": "City Center",
-      "desc": "The heart of a city. It claims the land around it, trains citizens and scouts, and fires at raiders. Each city you own raises the price of the next."
+      "desc": "The heart of a city. It claims the land around it, trains citizens and scouts, and fires at raiders. A new city may stand a little past your borders, and its builders clear the forest around it. Each city you own raises the price of the next."
     },
     "farm": {
       "name": "Farm",
@@ -192,6 +232,14 @@
     "tower": {
       "name": "Tower",
       "desc": "A watch post that shoots at enemies in range. It can stand outside your cities."
+    },
+    "harbor": {
+      "name": "Harbor",
+      "desc": "Stands on the shore of the open sea, one per city. Its trade brings a little wealth, and every Harbor adds its own, so many Harbors trade best. Its boats bring fish, it builds ships, and each level adds towers to its corners."
+    },
+    "siege_workshop": {
+      "name": "Siege Workshop",
+      "desc": "Builds siege engines that bring down towers, forts and cities: rams, catapults, and later trebuchets and cannon. Opens in the Classical Age, one per city. Each level speeds up its work."
     }
   },
   "hud": {
@@ -242,6 +290,8 @@
     "sideName": "Side {{side}} ({{nation}})",
     "techTree": "Tech tree",
     "techTreeKey": "Tech tree (T)",
+    "techReady_one": "{{value}} tech you can research now",
+    "techReady_other": "{{value}} techs you can research now",
     "score": "Score",
     "scoreKey": "Score (P)",
     "close": "Close",
@@ -273,6 +323,8 @@
     "outOfBounds": "Outside the map",
     "blocked": "Something is in the way",
     "notOwnTerritory": "Must be inside your borders",
+    "foreignLand": "Cannot stand on another nation's land",
+    "tooFarFromBorders": "Too far past your borders",
     "noForest": "Needs forest nearby",
     "noMineSite": "Must cover a mine site",
     "perCityLimit": "Only one per city",
@@ -281,7 +333,9 @@
     "tooCloseToCity": "Too close to another city",
     "unreachable": "Your citizens cannot walk there",
     "cannotAfford": "Not enough resources",
-    "noCity": "Not inside your borders: it must belong to one of your cities"
+    "noCity": "Not inside your borders: it must belong to one of your cities",
+    "noCoast": "Must stand on the shore of the open sea",
+    "age": "Opens in the {{age}}"
   },
   "train": {
     "ok": "Ready",
@@ -289,7 +343,8 @@
     "queueFull": "Queue is full",
     "popCap": "Population limit reached",
     "cannotAfford": "Not enough resources",
-    "age": "Needs a later age"
+    "age": "Needs a later age",
+    "fleetFull": "This Harbor has every fishing boat it can keep. Raise its level for more."
   },
   "age": {
     "ancient": {
@@ -517,7 +572,9 @@
     "infantry": "Infantry",
     "ranged": "Ranged units",
     "cavalry": "Cavalry",
-    "all": "All soldiers"
+    "all": "All soldiers",
+    "naval": "Ships",
+    "siege": "Siege engines"
   },
   "stat": {
     "hp": "hit points",
@@ -580,7 +637,60 @@
     "opponent": "Opponent {{n}}",
     "ally": "Ally",
     "randomNation": "Random nation",
-    "randomNationHint": "Decided by the match seed."
+    "randomNationHint": "Decided by the match seed.",
+    "map": "Map",
+    "mapSize": "{{size}} × {{size}} tiles for {{sides}} sides. The land itself is new every match.",
+    "minesAtHome": "{{n}} mine sites at home",
+    "mapChange": "Change",
+    "mapOpen": "See every land and choose one",
+    "mapPickerTitle": "Choose the land",
+    "mapCount_one": "{{value}} land",
+    "mapCount_other": "{{value}} lands",
+    "mapChosen": "Chosen",
+    "mapChoose": "Play on this land",
+    "mapChooseRandom": "Leave it to chance",
+    "mapPickerTip": "Double-click a land, or press Enter, to choose it.",
+    "randomMap": "Random land",
+    "randomMapDesc": "One of the lands below, drawn by the match seed. The game menu tells you which once the match starts.",
+    "randomMapShort": "Drawn by the match seed",
+    "randomMapPool": "Any of these",
+    "trait": {
+      "forest": "Forest",
+      "water": "Water",
+      "metal": "Metal"
+    },
+    "traitLevel": {
+      "1": "Little",
+      "2": "Usual",
+      "3": "Plenty"
+    },
+    "navalNote": "Lands apart: cross by ship"
+  },
+  "map": {
+    "heartland": {
+      "name": "Heartland",
+      "desc": "Rolling fields, scattered woods and a few lakes. A balanced land for any plan."
+    },
+    "wildwood": {
+      "name": "Wildwood",
+      "desc": "Deep forest from edge to edge. Timber is plenty, metal is scarce, and armies push slowly through the trees."
+    },
+    "silver_sea": {
+      "name": "Silver Sea",
+      "desc": "A wide sea in the middle and lakes around it. Armies march along the shore, and room to build is tighter."
+    },
+    "iron_ridges": {
+      "name": "Iron Ridges",
+      "desc": "Mountain chains wind between the valleys, crossed at passes. Rich in metal, poor in timber, almost no water."
+    },
+    "sapphire_isles": {
+      "name": "Sapphire Isles",
+      "desc": "Every nation on its own island, with islets in the open sea between. Wars are fought on the water: build a Harbor, a fleet and transports."
+    },
+    "sundered_realms": {
+      "name": "Sundered Realms",
+      "desc": "Wide lands cut apart by the sea, in two or in four. Each home has a bay of its own; armies cross by ship."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -605,7 +715,23 @@
       "high": "Soft shadows, ambient occlusion and the most detail"
     },
     "graphicsAutoNow": "Auto: {{level}} on this device",
-    "volumeValue": "{{value}}%"
+    "volumeValue": "{{value}}%",
+    "groupSound": "Sound",
+    "groupPlay": "Play",
+    "groupDisplay": "Display"
+  },
+  "gameMenu": {
+    "resume": "Back to the match",
+    "resumeHint": "Close the menu and play on",
+    "escKey": "Esc",
+    "savesHint": "Save now, or load a match",
+    "leaveHint": "Leave this match",
+    "saveNowHint": "Keep the match as it stands at {{time}}.",
+    "savedList": "In this browser",
+    "leaveText": "Continue on the main menu picks this match up again where you left it. Save it here as well to keep it for later.",
+    "leaveTextGuided": "Continue on the main menu picks the guided match up again where you left it.",
+    "stay": "Stay",
+    "leaveConfirm": "Leave to main menu"
   },
   "save": {
     "open": "Menu",
@@ -635,6 +761,10 @@
     "hard": {
       "name": "Hard"
     }
+  },
+  "sideView": {
+    "of": "A unit of {{nation}}, side {{n}}",
+    "allNations": "All nations"
   },
   "diplomacy": {
     "title": "Relations",
@@ -747,7 +877,10 @@
     "explore": "Explore",
     "exploreHint": "Scouts explore unexplored land on their own (X)",
     "queueHint": "Shift + right click adds a waypoint",
-    "title": "Orders"
+    "title": "Orders",
+    "unload": "Unload",
+    "unloadHint": "Put everyone aboard ashore at the nearest beach (or right-click the shore)",
+    "boardHint": "Right-click a Transport with land units to board it"
   },
   "formation": {
     "title": "Formation",
@@ -876,6 +1009,20 @@
     "goTo": "Go there (Backspace: the latest alert)",
     "hunger": "Food is running out. Your cities lose calm in {{seconds}} s unless Food comes in."
   },
+  "costTip": {
+    "cost": "Cost",
+    "stock": "In stock",
+    "short": "Short by",
+    "enough": "Enough in stock",
+    "wait": "About {{time}} at {{rate}}/min",
+    "noIncome": "No income yet"
+  },
+  "resourceTip": {
+    "income": "Income",
+    "limit": "Commerce limit",
+    "workers": "Workers",
+    "workersValue": "{{count}} of {{max}}"
+  },
   "build": {
     "category": {
       "economy": "Economy",
@@ -903,20 +1050,26 @@
       "onePerCity": "One per city",
       "perCity": "Up to {{count}} per city"
     },
-    "tabHint": "{{ready}} of {{total}} affordable now"
+    "tabHint": "{{ready}} of {{total}} affordable now",
+    "needsAge": "Opens in the {{age}}",
+    "locked": "Locked until the {{age}}"
   },
   "role": {
     "citizen": "Civilian",
     "scout": "Scout",
     "military": "Soldier",
-    "police": "City watch"
+    "police": "City watch",
+    "fisher": "Fisher",
+    "transport": "Transport"
   },
   "target": {
     "infantry": "infantry",
     "ranged": "ranged units",
     "cavalry": "cavalry",
     "civilian": "civilians",
-    "building": "buildings"
+    "building": "buildings",
+    "naval": "ships",
+    "siege": "siege engines"
   },
   "format": {
     "duel": {
@@ -979,7 +1132,86 @@
       "bombard": {
         "name": "Bombard",
         "desc": "A gun on the tower: slower, but every shot bursts and hurts the enemies around its target, and it breaks buildings."
+      },
+      "harbor_works": {
+        "name": "Harbor works",
+        "desc": "Raise the quay: towers on its corners, room for more fishing boats, and more trade. One level per age."
+      },
+      "siege_works": {
+        "name": "Siege works",
+        "desc": "Grow the workshop: faster work at every level, field repair for idle engines on your land, then cheaper engines and heavier shot. One level per age from the Classical."
       }
-    }
+    },
+    "catch": "Catch +{{percent}}"
+  },
+  "harbor": {
+    "title": "Harbor",
+    "level": "Level",
+    "levelValue": "{{level}} of {{levels}}",
+    "towers": "Towers",
+    "boats": "Fishing boats",
+    "boatsValue": "{{count}}/{{max}}",
+    "trade": "Sea trade",
+    "tradeValue": "+{{value}} wealth/min",
+    "catch": "Catch",
+    "catchValue": "+{{percent}}",
+    "boatsHint": "Right-click this Harbor with idle fishing boats to send them fishing.",
+    "works": "Harbor works",
+    "tabLevel": "Level {{level}} of {{levels}}",
+    "tabWorks": "Works",
+    "stepGives": "{{gains}}",
+    "gainTowers": "towers +{{value}}",
+    "gainBoats": "boats +{{value}}",
+    "gainTrade": "trade +{{value}}",
+    "gainArms": "stronger towers",
+    "stepName": {
+      "1": "Watch quay",
+      "2": "Merchant quay",
+      "3": "Fortified quay",
+      "4": "Great harbor"
+    },
+    "raise": "Level {{level}}",
+    "raiseTime": "Takes {{seconds}} s",
+    "upgrading": "Building works: {{percent}}",
+    "top": "Every level is done."
+  },
+  "seaTrade": {
+    "title": "Sea Trade",
+    "hint": "Studied once for the whole nation: every Harbor's trade rises.",
+    "stepGives": "trade +{{percent}} · commerce +{{commerce}}",
+    "stepName": {
+      "1": "Coastal routes",
+      "2": "Merchant fleet",
+      "3": "Charter company",
+      "4": "Ocean trade"
+    },
+    "raise": "Sea Trade {{level}}",
+    "raiseTime": "Takes {{seconds}} s",
+    "upgrading": "Opening routes: {{percent}}",
+    "elsewhere": "Being opened at another Harbor: {{percent}}",
+    "top": "Every route is open.",
+    "now": "Trade now +{{percent}}"
+  },
+  "siege": {
+    "level": "Level",
+    "levelName0": "Siege Workshop",
+    "levelName1": "Carpenters' Yard",
+    "levelName2": "Engineers' Hall",
+    "levelName3": "Arsenal",
+    "train": "Training time",
+    "trainValue": "−{{percent}}",
+    "price": "Engine price",
+    "priceValue": "−{{percent}}",
+    "repair": "Field repair",
+    "repairValue": "{{percent}} of hit points a second, idle on your land",
+    "heavyShot": "Heavy shot",
+    "heavyShotValue": "+{{percent}} against buildings",
+    "none": "—",
+    "gainTrain": "Training −{{percent}}",
+    "gainRepair": "Field repair: idle engines on your land mend {{percent}} a second",
+    "gainPrice": "Engines −{{percent}} here",
+    "gainHeavyShot": "Engines +{{percent}} against buildings",
+    "gainHp": "+{{hp}} hit points",
+    "alert": "Enemy siege engines near your buildings"
   }
 }

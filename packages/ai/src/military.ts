@@ -4,20 +4,23 @@
  */
 import { BUILDING_KINDS, UNIT_KINDS, type TargetClass } from '@truce-or-war/content';
 import {
-  C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, ORDER_IDLE, atWar, canAfford, checkTrain, handleOf, isCityCentre, isVisible, popCap, popUsed, queueLength, unitAge, unitPrice,
+  C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, ORDER_IDLE, atWar, batchSize, isShip, slotOf, canAfford, checkTrain, handleOf, isCityCentre, isVisible, popCap, popUsed, queueBatches, queueKinds, queueLength, regionSize, unitAge, unitPrice,
 } from '@truce-or-war/sim';
 import { U, idleSoldiers, tile, type Ctx } from './context.js';
+import { homecoming } from './homecoming.js';
+import { ferry, landRegionNear, overseas, unitRegion } from './naval.js';
 
 /** Soldiers each building can train, by id. */
 const ROSTER: Readonly<Record<string, readonly string[]>> = {
   barracks: ['musketeer', 'swordsman', 'spearman', 'archer'],
   stable: ['heavy_cavalry', 'light_cavalry'],
+  harbor: ['bombard_ship', 'archer_ship'],
+  siege_workshop: ['siege_cannon', 'trebuchet', 'catapult', 'ram'],
 };
-/** Share of the population cap to keep as soldiers, per mille. */
-const ARMY_SHARE_PEACE_MILLI = 200;
-const ARMY_SHARE_WAR_MILLI = 450;
 /** A wave waits until it is this much stronger than the enemies seen at its target, per mille. */
 const WAVE_ADVANTAGE_MILLI = 1200;
+/** A land region at least this big is open ground, not a pocket walled in by buildings (tiles). */
+const OPEN_GROUND = 64;
 const NEAR_TARGET_TILES = 12;
 
 /** Visible enemy units by class, for choosing counters. */
@@ -43,6 +46,53 @@ export function ownSoldiers(c: Ctx): number {
   return n;
 }
 
+/** Soldiers queued at the side's own buildings (each entry trains a batch). */
+function inTraining(c: Ctx): number {
+  const { w, p } = c;
+  const cols = w.cols;
+  let n = 0;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (cols.mask[s]! & C_BUILDING) === 0 || cols.owner[s] !== p) continue;
+    const kinds = queueKinds(w, s);
+    if (kinds.length === 0) continue;
+    const batches = queueBatches(w, s);
+    kinds.forEach((k, i) => {
+      if (UNIT_KINDS[k]?.role === 'military') n += batches[i] ?? 1;
+    });
+  }
+  return n;
+}
+
+/** Siege engines the side has or is training, by unit kind (decision 0072). */
+function engineCounts(c: Ctx): number[] {
+  const { w, p } = c;
+  const cols = w.cols;
+  const n = new Array<number>(UNIT_KINDS.length).fill(0);
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || cols.owner[s] !== p) continue;
+    if ((cols.mask[s]! & C_UNIT) !== 0) {
+      if (UNIT_KINDS[cols.kind[s]!]?.unitClass === 'siege') n[cols.kind[s]!]! += 1;
+    } else if ((cols.mask[s]! & C_BUILDING) !== 0) {
+      for (const k of queueKinds(w, s)) if (UNIT_KINDS[k]?.unitClass === 'siege') n[k]! += 1;
+    }
+  }
+  return n;
+}
+
+/**
+ * The engine to train next (decision 0072): the newest the side can build,
+ * and within an age the kind it has fewer of, so rams and catapults go
+ * together. None while the side has its share of engines for its soldiers.
+ */
+function siegeChoice(c: Ctx, options: readonly number[]): number | undefined {
+  if (!c.warFooting || options.length === 0) return undefined;
+  const counts = engineCounts(c);
+  const engines = counts.reduce((a, b) => a + b, 0);
+  const soldiers = ownSoldiers(c) - engines;
+  if (engines >= Math.floor((soldiers * c.options.siegeShareMilli) / 1000)) return undefined;
+  return [...options].sort((a, b) => unitAge(b) - unitAge(a) || counts[a]! - counts[b]! || a - b)[0];
+}
+
 /** Later-age units are worth more; each enemy of a class the unit counters adds to that. */
 function unitScore(unit: number, seen: Map<TargetClass, number>): number {
   const k = UNIT_KINDS[unit]!;
@@ -55,38 +105,49 @@ export function trainManager(c: Ctx, reserve: readonly number[] | null): void {
   const { w, p, out } = c;
   const cols = w.cols;
   if (popUsed(w, p) + 2 > popCap(w, p)) return;
-  const share = c.warFooting ? ARMY_SHARE_WAR_MILLI : ARMY_SHARE_PEACE_MILLI;
-  let room = Math.floor((popCap(w, p) * share) / 1000) - ownSoldiers(c);
+  // The share of the population cap kept as soldiers follows the difficulty (decision 0071).
+  const share = c.warFooting ? c.options.armyWarMilli : c.options.armyPeaceMilli;
+  // Soldiers already in training count too, so the army does not overshoot its share.
+  let room = Math.floor((popCap(w, p) * share) / 1000) - ownSoldiers(c) - inTraining(c);
   if (room <= 0) return;
   const seen = enemyClasses(c);
+  // Warships when the war is over the sea or enemy ships have been seen.
+  const fleet = overseas(c) || (seen.get('naval') ?? 0) > 0;
   for (let s = 0; s < w.entities.highWater && room > 0; s++) {
     if (w.entities.alive[s] !== 1 || (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) !== (C_BUILDING | C_COMPLETE) || cols.owner[s] !== p) continue;
-    const roster = ROSTER[BUILDING_KINDS[cols.kind[s]!]!.id];
-    if (!roster || queueLength(w, s) >= 2) continue;
+    const id = BUILDING_KINDS[cols.kind[s]!]!.id;
+    const roster = ROSTER[id];
+    if (!roster || queueLength(w, s) >= 2 || (id === 'harbor' && !fleet)) continue;
     const h = handleOf(w.entities, s);
     const options = roster
       .map(U)
       .filter((u) => checkTrain(w, p, h, u) === 'ok' && (!reserve || canAfford(w.sides, p, unitPrice(w, p, u).map((v, i) => v + reserve[i]!))))
       .sort((a, b) => unitScore(b, seen) - unitScore(a, seen) || a - b);
-    const unit = options[0];
+    const unit = id === 'siege_workshop' ? siegeChoice(c, options) : options[0];
     if (unit === undefined) continue;
     out.push({ kind: 'train', units: [], building: h, unit, count: 1 });
-    room--;
+    room -= batchSize(w, p, unit);
   }
 }
 
-/** A visible enemy unit standing on own land, as a point, or null. */
+function isEngine(w: Ctx['w'], s: number): boolean {
+  return UNIT_KINDS[w.cols.kind[s]!]?.unitClass === 'siege';
+}
+
+/** A visible enemy unit standing on own land, as a point, or null. Enemy siege engines come first: riders must reach them (decision 0072). */
 export function intruder(c: Ctx): [number, number] | null {
   const { w, p } = c;
   const cols = w.cols;
+  let first: [number, number] | null = null;
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (cols.mask[s]! & C_UNIT) === 0 || !atWar(w.sides, p, cols.owner[s]!)) continue;
     const tx = tile(cols.posX[s]!);
     const ty = tile(cols.posY[s]!);
     if (w.territory[ty * w.map.width + tx] !== p || !isVisible(w, p, tx, ty)) continue;
-    return [cols.posX[s]!, cols.posY[s]!];
+    if (isEngine(w, s)) return [cols.posX[s]!, cols.posY[s]!];
+    first ??= [cols.posX[s]!, cols.posY[s]!];
   }
-  return null;
+  return first;
 }
 
 interface Target {
@@ -147,16 +208,56 @@ function waveTarget(c: Ctx): Target | null {
 
 export function armyManager(c: Ctx): void {
   const { w, out, options, memory } = c;
-  const idle = idleSoldiers(c, ORDER_IDLE);
+  // Soldiers left on a peaceful side's land go home first (decision 0071).
+  const back = homecoming(c);
+  const idle = idleSoldiers(c, ORDER_IDLE).filter((h) => !back.sent.has(h));
   const threat = intruder(c);
   if (threat && idle.length > 0) {
-    out.push({ kind: 'attackMove', units: idle, x: threat[0], y: threat[1] });
+    // Soldiers on the land the intruder stands on, and the warships; others cannot get there on foot.
+    // Siege engines stay back: they are no use against troops (decision 0072).
+    const region = landRegionNear(w, tile(threat[0]), tile(threat[1]));
+    const go = idle.filter((h) => !isEngine(w, slotOf(h)) && (isShip(w, slotOf(h)) || unitRegion(w, slotOf(h)) === region));
+    if (go.length > 0) {
+      out.push({ kind: 'attackMove', units: go, x: threat[0], y: threat[1] });
+      return;
+    }
+  }
+  const due = memory.lastWave < 0 || w.tick - memory.lastWave >= options.waveEveryTicks;
+  const sea = overseas(c);
+  // The transports are bringing soldiers home: the next wave waits for them.
+  if (sea && back.ferried) return;
+  if (!sea && (idle.length < options.waveMin || !due)) return;
+  const goal = waveTarget(c);
+  if (!goal) return;
+  if (!sea) {
+    if (idle.length * 1000 < goal.guards * WAVE_ADVANTAGE_MILLI) return;
+    out.push({ kind: 'attackMove', units: idle, x: goal.x, y: goal.y });
+    memory.lastWave = w.tick;
     return;
   }
-  if (idle.length < options.waveMin) return;
-  if (memory.lastWave >= 0 && w.tick - memory.lastWave < options.waveEveryTicks) return;
-  const goal = waveTarget(c);
-  if (!goal || idle.length * 1000 < goal.guards * WAVE_ADVANTAGE_MILLI) return;
-  out.push({ kind: 'attackMove', units: idle, x: goal.x, y: goal.y });
-  memory.lastWave = w.tick;
+  // Over the sea (decision 0069): soldiers already ashore at the goal march on; the rest go by ship with the warships.
+  const region = landRegionNear(w, tile(goal.x), tile(goal.y));
+  const ships = idle.filter((h) => isShip(w, slotOf(h)));
+  const land = idle.filter((h) => !isShip(w, slotOf(h)));
+  const ashore = land.filter((h) => unitRegion(w, slotOf(h)) === region);
+  if (ashore.length > 0) out.push({ kind: 'attackMove', units: ashore, x: goal.x, y: goal.y });
+  // Only soldiers on open ground board: one walled in between buildings would keep a transport waiting.
+  const home = land.filter((h) => {
+    const r = unitRegion(w, slotOf(h));
+    return r !== region && r >= 0 && regionSize(w.nav.grid, r) >= OPEN_GROUND;
+  }).map(slotOf);
+  const strength = home.length + ships.length + aboard(c);
+  const launch = due && strength >= options.waveMin && strength * 1000 >= goal.guards * WAVE_ADVANTAGE_MILLI;
+  if (ferry(c, home, goal.x, goal.y, launch) || (launch && ships.length >= options.waveMin)) {
+    if (ships.length > 0) out.push({ kind: 'attackMove', units: ships, x: goal.x, y: goal.y });
+    memory.lastWave = w.tick;
+  }
+}
+
+/** Soldiers aboard the side's transports. */
+function aboard(c: Ctx): number {
+  const { w, p } = c;
+  let n = 0;
+  for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && w.cols.carrier[s] !== 0 && w.cols.owner[s] === p) n++;
+  return n;
 }

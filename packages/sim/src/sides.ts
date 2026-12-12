@@ -81,6 +81,10 @@ export const SIDE_FIELDS = {
   territoryHold: { array: Uint16Array, width: 1 },
   /** Victory reason index (content VICTORY_REASONS) once this side has won; 0 before. */
   victory: { array: Uint8Array, width: 1 },
+  /** Sea trade (decision 0069): levels done, ticks left on the one in progress, and the Harbor working it out. */
+  seaTrade: { array: Uint8Array, width: 1 },
+  seaTradeTimer: { array: Uint16Array, width: 1 },
+  seaTradeAt: { array: Int32Array, width: 1 },
 } as const;
 
 /** Relation states. */

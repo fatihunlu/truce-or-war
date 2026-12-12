@@ -108,6 +108,10 @@ export interface Buildings {
 /** Levels the ground under a footprint centred on (x, z); called for every building seen, repeats are cheap. */
 export type LevelGround = (x: number, z: number, half: number) => void;
 
+/** Below these hit points (per mille) a building smokes, then smokes from two places (decision 0072). */
+export const DAMAGE_SMOKE_HP = 500;
+export const BURNING_HP = 250;
+
 /** Workers inside a building stand within this far of its footprint (the simulation's reach, with room to spare). */
 const INSIDE_REACH = 1.5;
 
@@ -408,6 +412,12 @@ export function createBuildings(
         if (smoke && model && model.smoke.length > 0 && !constructing && !fallen && !remembered) {
           const working = k.workersInside === true && busy(x, z, half);
           for (const [px, py, pz] of model.smoke) smoke.add(x + px, y + py, z + pz, working ? BUSY_SMOKE : HOUSE_SMOKE, h, working || k.category === 'city');
+        }
+        // Badly damaged (decision 0072): smoke rises from the ruins, more of it below a quarter.
+        if (smoke && !constructing && !fallen && !remembered && hp < DAMAGE_SMOKE_HP) {
+          const top = y + height * 0.6;
+          smoke.add(x - half * 0.35, top, z + half * 0.2, BUSY_SMOKE, h ^ 0x5bd1e995, true);
+          if (hp < BURNING_HP) smoke.add(x + half * 0.3, top, z - half * 0.25, BUSY_SMOKE, h ^ 0x27d4eb2f, true);
         }
         if (h === selected) {
           write(ring.instanceMatrix.array as Float32Array, 0, k.size + 0.6, 1, k.size + 0.6, x, y + 0.06, z);

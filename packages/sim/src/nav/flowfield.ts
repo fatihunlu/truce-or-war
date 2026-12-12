@@ -10,13 +10,22 @@ const UNREACHED = 0x7fffffff;
 
 /** Direction index per tile (NO_DIR at the goal and where unreachable). */
 export function buildFlowField(g: NavGrid, goal: number): Uint8Array {
+  return buildFlow(g, goal).dirs;
+}
+
+/**
+ * The flow field and each tile's cost to the goal along it (stepCost units,
+ * 1000 per open tile; UNREACHED where there is no way). Movement reads the
+ * cost to tell headway around an obstacle from standing still.
+ */
+export function buildFlow(g: NavGrid, goal: number): { readonly dirs: Uint8Array; readonly dist: Int32Array } {
   const w = g.width;
   const size = w * g.height;
   const dist = new Int32Array(size).fill(UNREACHED);
   const dirs = new Uint8Array(size).fill(NO_DIR);
   const done = new Uint8Array(size);
   const heap = new MinHeap(4096);
-  if (g.cost[goal] === 0) return dirs;
+  if (g.cost[goal] === 0) return { dirs, dist };
   dist[goal] = 0;
   heap.push(0, goal);
   while (heap.size > 0) {
@@ -43,5 +52,5 @@ export function buildFlowField(g: NavGrid, goal: number): Uint8Array {
       }
     }
   }
-  return dirs;
+  return { dirs, dist };
 }

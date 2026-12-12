@@ -5,24 +5,26 @@
  * so the pending-command queue (which is hashed) matches the live run at
  * every checkpoint.
  */
-import { AGES, BUILDING_KINDS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MOVEMENT, NATIONS, POLICE, REVOLT, STABILITY, TECHS, TILE_TYPES, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, NATIONS, POLICE, REVOLT, STABILITY, START_LAYOUTS, TECHS, TILE_TYPES, UNIT_KINDS, mapGenFor } from '@truce-or-war/content';
 import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { setupBases, setupTutorial, setupUnrestScenario, setupWatchScenario, spawnStartingUnits } from './scenario.js';
+import { setupBases, setupHarborScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
 import { formTeams } from './systems/diplomacy.js';
 
 /**
- * Creates the standard match world: generated map, a capital and starting
+ * Creates the standard match world: generated map of the chosen type, a capital and starting
  * units per side, plus `unitsPerSide` extra mixed units (stress tests; 0 in
  * normal games). `sides` lists every starting unit per side.
  */
 export function createMatch(setup: MatchSetup): { world: World; sides: number[][] } {
-  const world = createWorld({ seed: setup.seed, map: { width: MAP_GEN.width, height: MAP_GEN.height }, playerCount: setup.playerCount, mapGen: MAP_GEN, ...(setup.teams ? { teams: setup.teams } : {}) });
+  // The land and its size follow the map type and the side count (decision 0068).
+  const gen = mapGenFor(setup.map, setup.playerCount);
+  const world = createWorld({ seed: setup.seed, map: { width: gen.width, height: gen.height }, playerCount: setup.playerCount, mapGen: gen, ...(setup.teams ? { teams: setup.teams } : {}) });
   formTeams(world);
   matchNations(setup).forEach((n, p) => (world.sides.nation[p] = n));
   setup.difficulties?.forEach((d, p) => (world.sides.incomeMilli[p] = DIFFICULTIES[d].incomeMilli));
@@ -31,6 +33,8 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   if (setup.scenario === 'unrest') setupUnrestScenario(world);
   if (setup.scenario === 'tutorial') setupTutorial(world);
   if (setup.scenario === 'watch') setupWatchScenario(world);
+  if (setup.scenario === 'harbor') setupHarborScenario(world);
+  if (setup.scenario === 'siege') setupSiegeScenario(world);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 
@@ -49,7 +53,7 @@ export function matchNations(setup: MatchSetup): number[] {
 
 /** FNV-1a fingerprint of the content tables that affect simulation. */
 export function contentFingerprint(): string {
-  const text = JSON.stringify([MAP_GEN, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER]);
+  const text = JSON.stringify([MAP_GEN, MAP_TYPES, MAP_SIZE_BY_PLAYERS, START_LAYOUTS, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');

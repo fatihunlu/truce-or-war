@@ -49,7 +49,8 @@ export function formationSize(f: FormationKind, n: number): { width: number; ran
 /** Front-to-back class order of a unit kind. */
 function classRank(kind: number): number {
   const cls = UNIT_KINDS[kind]?.unitClass;
-  const i = cls ? FORMATION_CLASS_ORDER.indexOf(cls) : -1;
+  // Ships and siege engines (decision 0072) have no rank of their own: engines come last, behind the troops.
+  const i = cls && cls !== 'naval' && cls !== 'siege' ? FORMATION_CLASS_ORDER.indexOf(cls) : -1;
   return i < 0 ? FORMATION_CLASS_ORDER.length : i;
 }
 

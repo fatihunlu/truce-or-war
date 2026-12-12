@@ -10,19 +10,24 @@
  *   of contact. Cavalry rear and plunge.
  * - Archers, towers and forts loose arrows that arc to the target and stick
  *   in the ground; musketeers fire with a flash, smoke and recoil.
+ * - Siege engines (decision 0072): a ram swings its beam into the wall;
+ *   catapults and trebuchets lob a stone that flies as long as the
+ *   simulation's shot and crashes in dust and rubble; a siege cannon fires a
+ *   ball that bursts. A trebuchet rocks while it sets up or packs.
  * - A unit that loses hit points flinches; a unit that vanishes hurt, or
  *   right after a hit, falls and sinks into the ground.
  */
 import { BUILDING_KINDS, BUILDING_UPGRADES, UNIT_KINDS } from '@truce-or-war/content';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraAge, extraAttacking, extraEngaged,
-  extraHpMilli, extraLevel, extraPath, extraRemembered, extraTargetDistance, metaFacing, metaInside, metaKind, metaOwner,
+  extraHpMilli, extraLevel, extraPath, extraRemembered, extraTargetDistance, metaFacing, metaInside, metaKind, metaOwner, extraDeploy, DEPLOY_PACKING, DEPLOY_SETTING_UP,
 } from '@truce-or-war/protocol';
 import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, Object3D, type Group } from 'three/webgpu';
 import type { Heightfield } from './terrain.js';
 import { towerShotHeight } from './towers.js';
+import { WATER_LEVEL } from './water.js';
 
-export type CombatSound = 'swing' | 'clash' | 'charge' | 'bow' | 'musket' | 'arrowHit' | 'fall' | 'cannon' | 'blast';
+export type CombatSound = 'swing' | 'clash' | 'charge' | 'bow' | 'musket' | 'arrowHit' | 'fall' | 'cannon' | 'blast' | 'thump' | 'crash';
 
 /** Something that makes a sound, at a ground position in tile units. */
 export interface CombatEvent {
@@ -53,17 +58,32 @@ export interface Corpse {
   readonly side: number;
 }
 
-type Style = 'melee' | 'cavalry' | 'bow' | 'gun' | 'none';
+type Style = 'melee' | 'cavalry' | 'bow' | 'gun' | 'deck' | 'broadside' | 'ram' | 'throw' | 'siegeGun' | 'none';
 
 const STYLE: readonly Style[] = UNIT_KINDS.map((k) => {
   if (k.attack <= 0) return 'none';
+  // Siege engines (decision 0072): a ram strikes; the others shoot, a stone or a ball.
+  if (k.unitClass === 'siege') return (k.flightTicks ?? 0) === 0 ? 'ram' : k.id === 'siege_cannon' ? 'siegeGun' : 'throw';
+  // Warships (decision 0069): archers loose from the deck; a gunship fires its side battery.
+  if (k.naval) return (k.splashTenths ?? 0) > 0 ? 'broadside' : 'deck';
   if (k.id === 'musketeer') return 'gun';
   if (k.rangeMilli > 1500) return 'bow';
   return k.unitClass === 'cavalry' ? 'cavalry' : 'melee';
 });
 const ATTACK_S = UNIT_KINDS.map((k) => k.attackTicks / 20);
+/** A siege shot's time in the air (s), as long as the simulation's (content flightTicks at 20 Hz). */
+const FLIGHT_S = UNIT_KINDS.map((k) => (k.flightTicks ?? 0) / 20);
+/** Where an engine looses from: a catapult's arm and a trebuchet's sling at the top of their swing. */
+const THROW_HEIGHT = UNIT_KINDS.map((k) => (k.id === 'trebuchet' ? 1.9 : 1.1));
+const STONE = new Color(0x8a8178);
+const RUBBLE = new Color(0x6f6457);
 /** Height an arrow leaves a building from. */
 const SHOOT_HEIGHT = BUILDING_KINDS.map((k) => (k.id === 'tower' ? towerShotHeight('') : k.category === 'city' ? 2.8 : 2.4));
+/** A Harbor's corner towers by level (content HARBOR_WORKS): each looses an arrow from its top. */
+const HARBOR_TOWERS = [0, ...(BUILDING_UPGRADES['harbor']?.[0]?.levels ?? []).map((_, i, all) => all.slice(0, i + 1).reduce((n, l) => n + (l.towers ?? 0), 0))];
+const HARBOR_CORNERS: readonly (readonly [number, number])[] = [[-1.15, -1.15], [1.15, -1.15], [1.15, 1.15], [-1.15, 1.15]];
+/** Height of a Harbor tower's archers (asset-recipes harborTower). */
+const HARBOR_TOP = 1.3;
 
 /** Swing timing: the blade meets the target this long after the strike flag rises, then recovers. */
 const CONTACT_S = 0.1;
@@ -109,6 +129,8 @@ interface Arrow {
   landed: boolean;
   /** A bombard's shot: drawn as a ball, bursts where it lands. */
   shell: boolean;
+  /** A thrown stone: drawn as a stone, crashes where it lands. */
+  stone: boolean;
 }
 
 interface Particle {
@@ -180,7 +202,8 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
   const fletchMesh = new InstancedMesh(new CylinderGeometry(0.05, 0.0, 0.14, 3).rotateX(Math.PI / 2).translate(0, 0, -0.26), new MeshLambertNodeMaterial({ color: 0xe9e2d0, flatShading: true }), MAX_ARROWS);
   const puffs = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshBasicNodeMaterial(), MAX_PARTICLES);
   const shellMesh = new InstancedMesh(new IcosahedronGeometry(0.13, 1), new MeshLambertNodeMaterial({ color: 0x1e1f22, flatShading: true }), MAX_ARROWS);
-  for (const m of [arrowMesh, fletchMesh, puffs, shellMesh]) {
+  const stoneMesh = new InstancedMesh(new IcosahedronGeometry(0.2, 0), new MeshLambertNodeMaterial({ color: STONE, flatShading: true }), MAX_ARROWS);
+  for (const m of [arrowMesh, fletchMesh, puffs, shellMesh, stoneMesh]) {
     m.count = 0;
     m.frustumCulled = false;
     parent.add(m);
@@ -222,7 +245,26 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
     if (arrows.length >= MAX_ARROWS) arrows.shift();
     const arc = shell ? 0.8 + d * 0.22 : visible ? 0.25 + d * 0.16 : 0;
     const flight = shell ? 0.35 + d * 0.06 : visible ? 0.16 + d * 0.05 : 0.04;
-    arrows.push({ x0, y0, z0, x1, y1: hf.sample(x1, z1) + (shell ? 0.15 : 0.45), z1, arc, at: time, flight, visible: visible && !shell, landed: false, shell });
+    arrows.push({ x0, y0, z0, x1, y1: Math.max(hf.sample(x1, z1), WATER_LEVEL) + (shell ? 0.15 : 0.45), z1, arc, at: time, flight, visible: visible && !shell, landed: false, shell, stone: false });
+  };
+
+  /** A siege shot: in the air for `flight` seconds (the simulation's), high and slow; a stone or a ball. */
+  const lob = (x0: number, y0: number, z0: number, x1: number, z1: number, time: number, flight: number, stone: boolean): void => {
+    const d = Math.hypot(x1 - x0, z1 - z0);
+    if (arrows.length >= MAX_ARROWS) arrows.shift();
+    const arc = stone ? 1.2 + d * 0.3 : 0.6 + d * 0.16;
+    arrows.push({ x0, y0, z0, x1, y1: Math.max(hf.sample(x1, z1), WATER_LEVEL) + 0.2, z1, arc, at: time, flight: Math.max(0.2, flight), visible: false, landed: false, shell: !stone, stone });
+  };
+
+  /** A stone crashing down: thrown earth and rubble, and dust that hangs. */
+  const crash = (x: number, y: number, z: number, time: number): void => {
+    for (let i = 0; i < 8; i++) {
+      const a = rnd() * Math.PI * 2;
+      const s = 1 + rnd() * 1.8;
+      emit({ x, y: y + 0.1, z, vx: Math.cos(a) * s, vy: 1.4 + rnd() * 1.8, vz: Math.sin(a) * s, gravity: 8, drag: 1.2, size0: 0.08, size1: 0.05, life: 0.5 + rnd() * 0.3, color: i % 2 === 0 ? RUBBLE : STONE }, time);
+    }
+    dust(x, y, z, 8, 0.32, time, DEBRIS);
+    dust(x, y, z, 4, 0.24, time);
   };
 
   /** A shell bursting: a flash, fire, soot and thrown earth. */
@@ -246,8 +288,18 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
     const hx = Math.sin(t.heading);
     const hz = Math.cos(t.heading);
     const d = Math.max(0.6, extraTargetDistance(extra));
-    const ground = hf.sample(t.x, t.z);
+    // Ships sit on the water, not on the lake bed under it.
+    const ground = STYLE[t.kind] === 'deck' || STYLE[t.kind] === 'broadside' ? (t.building ? hf.sample(t.x, t.z) : WATER_LEVEL) : hf.sample(t.x, t.z);
     t.strikeAt = time;
+    if (t.building && t.path === 'harbor_works') {
+      // Every corner tower looses at the target.
+      const n = HARBOR_TOWERS[Math.min(t.level, HARBOR_TOWERS.length - 1)] ?? 0;
+      const tx = t.x + hx * d;
+      const tz = t.z + hz * d;
+      for (const [cx, cz] of HARBOR_CORNERS.slice(0, n)) shoot(t.x + cx, ground + HARBOR_TOP, t.z + cz, tx + cx * 0.2, tz + cz * 0.2, time, true);
+      if (n > 0) events.push({ sound: 'bow', x: t.x, z: t.z });
+      return;
+    }
     if (t.building) {
       // A tower on a path shoots from its archers' top or its gun's muzzle.
       const top = ground + (t.path ? towerShotHeight(t.path) : SHOOT_HEIGHT[t.kind]!);
@@ -268,6 +320,20 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
       return;
     }
     switch (STYLE[t.kind]) {
+      case 'ram':
+        // The beam swings home: a heavy blow and splinters where it meets the wall.
+        pending.push({ at: time + CONTACT_S * 1.6, x: t.x + hx * Math.min(d, 1), z: t.z + hz * Math.min(d, 1), sound: 'thump', sparks: 0 });
+        break;
+      case 'throw':
+        // The arm strikes its stop; the stone leaves from the top of the swing.
+        lob(t.x + hx * 0.3, ground + THROW_HEIGHT[t.kind]!, t.z + hz * 0.3, t.x + hx * d, t.z + hz * d, time, FLIGHT_S[t.kind]!, true);
+        events.push({ sound: 'thump', x: t.x, z: t.z });
+        break;
+      case 'siegeGun':
+        smoke(t.x + hx * 0.7, ground + 0.36, t.z + hz * 0.7, hx, hz, time);
+        lob(t.x + hx * 0.7, ground + 0.36, t.z + hz * 0.7, t.x + hx * d, t.z + hz * d, time, FLIGHT_S[t.kind]!, false);
+        events.push({ sound: 'cannon', x: t.x, z: t.z });
+        break;
       case 'melee':
       case 'cavalry': {
         const reach = Math.min(d, 0.75) * 0.7;
@@ -279,6 +345,22 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
         shoot(t.x + hx * 0.25, ground + 0.75, t.z + hz * 0.25, t.x + hx * d, t.z + hz * d, time, true);
         events.push({ sound: 'bow', x: t.x, z: t.z });
         break;
+      case 'deck':
+        // Two archers loose together from the deck.
+        for (const side of [-0.18, 0.18]) shoot(t.x + hz * side, ground + 0.6, t.z - hx * side, t.x + hx * d + hz * side, t.z + hz * d - hx * side, time, true);
+        events.push({ sound: 'bow', x: t.x, z: t.z });
+        break;
+      case 'broadside': {
+        // The guns on the side toward the target: smoke along the hull, a ball that bursts where it lands.
+        for (const along of [-0.45, 0.15]) {
+          const ox = t.x + hx * 0.4 + hz * along;
+          const oz = t.z + hz * 0.4 - hx * along;
+          smoke(ox, ground + 0.15, oz, hx, hz, time);
+        }
+        shoot(t.x + hx * 0.45, ground + 0.15, t.z + hz * 0.45, t.x + hx * d, t.z + hz * d, time, true, true);
+        events.push({ sound: 'cannon', x: t.x, z: t.z });
+        break;
+      }
       case 'gun':
         smoke(t.x + hx * 0.5, ground + 0.72, t.z + hz * 0.5, hx, hz, time);
         shoot(t.x + hx * 0.5, ground + 0.72, t.z + hz * 0.5, t.x + hx * d, t.z + hz * d, time, false);
@@ -400,6 +482,33 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
           out.turn = 0.12 * draw;
           active = true;
         }
+      } else if (style === 'ram') {
+        if (since >= 0 && since < CONTACT_S * 1.6 + RECOVER_S) {
+          // The whole engine lurches as the beam swings home, then settles.
+          const k = since < CONTACT_S * 1.6 ? since / (CONTACT_S * 1.6) : 1 - (since - CONTACT_S * 1.6) / RECOVER_S;
+          out.lunge = 0.12 * k;
+          active = true;
+        } else if (engaged) {
+          // Drawing the beam back for the next blow.
+          const k = Math.min(1, Math.max(0, (time - t.strikeAt) / ATTACK_S[kind]!));
+          out.lunge = -0.08 * k;
+          active = true;
+        }
+      } else if (style === 'throw' || style === 'siegeGun') {
+        if (since >= 0 && since < 0.5) {
+          // The kick of the arm or the recoil of the gun.
+          const k = 1 - since / 0.5;
+          out.tilt = (style === 'throw' ? 0.08 : -0.12) * k;
+          out.lunge = (style === 'throw' ? 0.03 : -0.14) * k;
+          active = true;
+        }
+        const deploy = extraDeploy(extra);
+        if (deploy === DEPLOY_SETTING_UP || deploy === DEPLOY_PACKING) {
+          // Setting up or packing: the crew heave it about.
+          out.tilt += 0.04 * Math.sin(time * 5.3 + phase);
+          out.bob += 0.025 * Math.abs(Math.sin(time * 7.1 + phase));
+          active = true;
+        }
       } else if (style === 'gun') {
         if (since >= 0 && since < 0.35) {
           const k = 1 - since / 0.35;
@@ -431,7 +540,8 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
         const p = pending[i]!;
         if (time < p.at) continue;
         pending.splice(i, 1);
-        sparks(p.x, hf.sample(p.x, p.z) + 0.62, p.z, p.sparks, time);
+        if (p.sparks > 0) sparks(p.x, hf.sample(p.x, p.z) + 0.62, p.z, p.sparks, time);
+        else dust(p.x, hf.sample(p.x, p.z) + 0.4, p.z, 5, 0.2, time, DEBRIS);
         events.push({ sound: p.sound, x: p.x, z: p.z });
       }
       // Corpses rest a while, then go.
@@ -439,6 +549,7 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
 
       let n = 0;
       let shells = 0;
+      let stones = 0;
       const am = arrowMesh.instanceMatrix.array as Float32Array;
       for (let i = arrows.length - 1; i >= 0; i--) {
         const a = arrows[i]!;
@@ -449,6 +560,9 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
           if (a.shell) {
             burst(a.x1, a.y1, a.z1, time);
             events.push({ sound: 'blast', x: a.x1, z: a.z1 });
+          } else if (a.stone) {
+            crash(a.x1, a.y1, a.z1, time);
+            events.push({ sound: 'crash', x: a.x1, z: a.z1 });
           } else {
             dust(a.x1, a.y1 - 0.2, a.z1, a.visible ? 2 : 3, a.visible ? 0.1 : 0.14, time);
             events.push({ sound: 'arrowHit', x: a.x1, z: a.z1 });
@@ -459,17 +573,18 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
           arrows.splice(i, 1);
           continue;
         }
-        if (a.shell) {
+        if (a.shell || a.stone) {
           if (k >= 1) continue;
           const u = Math.max(0, k);
-          const sm = shellMesh.instanceMatrix.array as Float32Array;
-          const q = shells * 16;
+          const sm = (a.stone ? stoneMesh : shellMesh).instanceMatrix.array as Float32Array;
+          const q = (a.stone ? stones : shells) * 16;
           sm.fill(0, q, q + 16);
           sm[q] = 1; sm[q + 5] = 1; sm[q + 10] = 1; sm[q + 15] = 1;
           sm[q + 12] = a.x0 + (a.x1 - a.x0) * u;
           sm[q + 13] = a.y0 + (a.y1 - a.y0) * u + a.arc * 4 * u * (1 - u);
           sm[q + 14] = a.z0 + (a.z1 - a.z0) * u;
-          shells++;
+          if (a.stone) stones++;
+          else shells++;
           continue;
         }
         if (!a.visible || n >= MAX_ARROWS) continue;
@@ -494,6 +609,8 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
       fletchMesh.count = n;
       shellMesh.count = shells;
       shellMesh.instanceMatrix.needsUpdate = true;
+      stoneMesh.count = stones;
+      stoneMesh.instanceMatrix.needsUpdate = true;
       (fletchMesh.instanceMatrix.array as Float32Array).set(am.subarray(0, n * 16));
       arrowMesh.instanceMatrix.needsUpdate = true;
       fletchMesh.instanceMatrix.needsUpdate = true;

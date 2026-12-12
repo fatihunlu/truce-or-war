@@ -89,9 +89,17 @@ export function unitFacts(u: EntityKind): Fact[] {
   if (u.attack > 0) {
     out.push({ key: 'unit.fact.attack', params: { damage: u.attack, seconds: u.attackTicks / TICK_RATE } });
     if (u.rangeMilli >= 2000) out.push({ key: 'unit.fact.range', params: { tiles: u.rangeMilli / 1000 } });
+    // Siege engines (decision 0072): what they strike, how close, how long to set up, how slow the shot.
+    if (u.buildingsOnly) out.push({ key: 'unit.fact.buildingsOnly' });
+    if (u.minRangeMilli) out.push({ key: 'unit.fact.minRange', params: { tiles: u.minRangeMilli / 1000 } });
+    if (u.deployTicks) out.push({ key: 'unit.fact.setUp', params: { seconds: u.deployTicks / TICK_RATE, pack: (u.packTicks ?? 0) / TICK_RATE } });
+    if (u.flightTicks) out.push({ key: 'unit.fact.flight', params: { seconds: u.flightTicks / TICK_RATE } });
   } else {
     out.push({ key: 'unit.fact.noAttack' });
   }
+  // Ships (decision 0069): what a fishing boat brings in and what a transport carries.
+  if (u.fishPerMin) out.push({ key: 'unit.fact.catch', params: { food: u.fishPerMin } });
+  if (u.carry) out.push({ key: 'unit.fact.carry', params: { count: u.carry } });
   out.push({ key: 'unit.fact.speed', params: { speed: u.speedMilli / 1000 } });
   out.push({ key: 'unit.fact.sight', params: { tiles: u.sightTiles } });
   if (u.unitClass) out.push({ key: 'unit.fact.class', params: { class: `unitClass.${u.unitClass}` } });

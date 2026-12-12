@@ -3,13 +3,13 @@
  * Status on the left, training tiles with tooltips in the middle, actions on the right.
  */
 import { BUILDING_KINDS, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
-import type { BuildingInfo, CityStatus, DigestMessage, PoliceInfo, StabilityBreakdown, TrainOption } from '@truce-or-war/protocol';
+import type { BuildingInfo, CityStatus, DigestMessage, HarborInfo, PoliceInfo, SiegeWorkshopInfo, StabilityBreakdown, TrainOption } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions } from './game-store.js';
 import { ActionIcon, BuildingIcon, UnitIcon } from './icons.js';
 import { unitDescriptionKey, unitFacts } from './build-facts.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
-import { BuildingUpgrades, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
+import { BuildingUpgrades, HarborTabs, SiegeWorksUpgrade, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
 
 /** Translation key for a sim result code such as 'place.blocked' or 'train.popCap'. */
 function codeKey(code: string): string {
@@ -57,6 +57,73 @@ function PoliceSection({ p }: { p: PoliceInfo }) {
         <span>{p.lost > 0 ? t('police.officersLost', { count: formatNumber(p.officers), lost: formatNumber(p.lost) }) : formatNumber(p.officers)}</span>
       </div>
       <div className="tow-hint">{t(p.onDuty ? 'police.onDuty' : 'police.patrolling')}</div>
+    </div>
+  );
+}
+
+const percentWhole = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 });
+const percentTenth = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
+
+/** A Harbor's state (decision 0069): its level, towers, fishing boats, trade and catch. */
+function HarborSection({ h }: { h: HarborInfo }) {
+  return (
+    <div data-testid="harbor-panel">
+      <div className="tow-row">
+        <span>{t('harbor.level')}</span>
+        <span data-testid="harbor-level">{t('harbor.levelValue', { level: formatNumber(h.level), levels: formatNumber(4) })}</span>
+      </div>
+      <div className="tow-row">
+        <span>{t('harbor.towers')}</span>
+        <span>{formatNumber(h.towers)}</span>
+      </div>
+      <div className="tow-row" title={t('harbor.boatsHint')}>
+        <span>{t('harbor.boats')}</span>
+        <span data-testid="harbor-boats">{t('harbor.boatsValue', { count: formatNumber(h.boats), max: formatNumber(h.boatSlots) })}</span>
+      </div>
+      <div className="tow-row">
+        <span>{t('harbor.trade')}</span>
+        <span data-testid="harbor-trade">{t('harbor.tradeValue', { value: formatNumber(h.tradePerMin) })}</span>
+      </div>
+      {h.catchMilli > 0 && (
+        <div className="tow-row">
+          <span>{t('harbor.catch')}</span>
+          <span>{t('harbor.catchValue', { percent: percentWhole.format(h.catchMilli / 1000) })}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A Siege Workshop's own gains and the side's (decision 0072). */
+function SiegeSection({ s }: { s: SiegeWorkshopInfo }) {
+  return (
+    <div data-testid="siege-panel">
+      <div className="tow-row">
+        <span>{t('siege.level')}</span>
+        <span data-testid="siege-level">{t(`siege.levelName${s.level}`)}</span>
+      </div>
+      <div className="tow-row">
+        <span>{t('siege.train')}</span>
+        <span>{s.trainMilli > 0 ? t('siege.trainValue', { percent: percentWhole.format(s.trainMilli / 1000) }) : t('siege.none')}</span>
+      </div>
+      {s.priceMilli > 0 && (
+        <div className="tow-row">
+          <span>{t('siege.price')}</span>
+          <span>{t('siege.priceValue', { percent: percentWhole.format(s.priceMilli / 1000) })}</span>
+        </div>
+      )}
+      {s.repairMilli > 0 && (
+        <div className="tow-row" title={t('siege.repairValue', { percent: percentTenth.format(s.repairMilli / 1000) })}>
+          <span>{t('siege.repair')}</span>
+          <span>{percentTenth.format(s.repairMilli / 1000)}</span>
+        </div>
+      )}
+      {s.siegeDamageMilli > 0 && (
+        <div className="tow-row">
+          <span>{t('siege.heavyShot')}</span>
+          <span>{t('siege.heavyShotValue', { percent: percentWhole.format(s.siegeDamageMilli / 1000) })}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -109,7 +176,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
                 {o.batch > 1 && <span className="tow-tile-badge">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
                 <UnitIcon id={u.id} className="tow-icon tow-tile-icon" />
                 <span className="tow-tile-name">{t(u.nameKey)}</span>
-                <TilePrice price={o.price} stock={e.stock} />
+                <TilePrice price={o.price} stock={e.stock} compact />
               </button>
               {o.upgrade && <UnitUpgradeChip o={o} onShow={(el) => dock.show(-1 - o.unit, el)} onHide={dock.hide} />}
             </div>
@@ -195,6 +262,8 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
         )}
         {b.city && <StabilitySection city={b.city} />}
         {b.police && <PoliceSection p={b.police} />}
+        {b.harbor && <HarborSection h={b.harbor} />}
+        {b.siege && <SiegeSection s={b.siege} />}
       </div>
 
       {b.cityBuildings.length > 0 && (
@@ -221,7 +290,9 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       )}
 
       {showTrain && <TrainSection b={b} e={e} />}
-      {own && b.upgrades && <BuildingUpgrades b={b} e={e} />}
+      {own && b.upgrades && !b.harbor && !b.siege && <BuildingUpgrades b={b} e={e} />}
+      {own && b.upgrades && b.siege && <SiegeWorksUpgrade b={b} e={e} />}
+      {own && b.harbor && <HarborTabs b={b} e={e} />}
       {own && b.complete && b.police && <WatchUpgrade p={b.police} e={e} />}
 
       {own && (

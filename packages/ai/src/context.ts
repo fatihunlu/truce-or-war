@@ -6,7 +6,7 @@
 import { BUILDING_KINDS, RESOURCES, UNIT_KINDS } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
 import {
-  C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, TASK_GATHER, assignedWorkers, buildingKindIndex, checkPlacement, handleOf, idleCitizens, isAlive, isCitizen, passable, slotOf, stockOf,
+  C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, TASK_GATHER, assignedWorkers, buildingKindIndex, checkPlacement, handleOf, idleCitizens, isAlive, isCitizen, passable, regionAt, regionSize, slotOf, stockOf,
   type World,
 } from '@truce-or-war/sim';
 
@@ -23,6 +23,13 @@ export interface AiOptions {
   readonly thinkEveryTicks: number;
   /** Scouts to keep alive. */
   readonly scouts: number;
+  /** Share of the population cap to keep as soldiers in peace, and on a war footing, per mille. */
+  readonly armyPeaceMilli: number;
+  readonly armyWarMilli: number;
+  /** Siege (decision 0072): age index from which a Siege Workshop goes up at war, how many, and engines per soldier, per mille. */
+  readonly siegeFromAge: number;
+  readonly siegeWorkshops: number;
+  readonly siegeShareMilli: number;
 }
 
 /** What an AI remembers between thinks. Saved with `AiPlayer.saveMemory`. */
@@ -101,18 +108,37 @@ export function gatherers(c: Ctx): Map<number, number[]> {
 }
 
 /** Builders: idle citizens first, else gatherers of the richest resource. Marks them used. */
-export function takeBuilders(c: Ctx, n: number): number[] {
+export function takeBuilders(c: Ctx, n: number, region = -1): number[] {
   const { w, p, used } = c;
-  const out = idleCitizens(w, p).filter((h) => !used.has(h)).slice(0, n);
+  // Only citizens who can walk there: buildings may wall a few in (decision 0069).
+  const can = (h: number): boolean => !used.has(h) && (region < 0 || regionOfUnit(w, slotOf(h)) === region);
+  const out = idleCitizens(w, p).filter(can).slice(0, n);
   if (out.length === 0) {
     const rich = [...gatherers(c)].sort((a, b) => stockOf(w.sides, p, b[0]) - stockOf(w.sides, p, a[0]) || a[0] - b[0]);
     for (const [, list] of rich) {
-      for (const h of list) if (out.length < n && !used.has(h)) out.push(h);
+      for (const h of list) if (out.length < n && can(h)) out.push(h);
       if (out.length >= n) break;
     }
   }
   for (const h of out) used.add(h);
   return out;
+}
+
+function regionOfUnit(w: World, s: number): number {
+  return regionAt(w.nav.grid, tile(w.cols.posX[s]!), tile(w.cols.posY[s]!));
+}
+
+/** The largest walkable region beside a footprint at (x0, y0), or -1 when none: not a pocket between buildings. */
+export function siteRegion(w: World, x0: number, y0: number, size: number): number {
+  let best = -1;
+  for (let y = y0 - 1; y <= y0 + size; y++) {
+    for (let x = x0 - 1; x <= x0 + size; x++) {
+      if (x >= x0 && y >= y0 && x < x0 + size && y < y0 + size) continue;
+      const r = regionAt(w.nav.grid, x, y);
+      if (r >= 0 && r !== best && (best < 0 || regionSize(w.nav.grid, r) > regionSize(w.nav.grid, best))) best = r;
+    }
+  }
+  return best;
 }
 
 /** Own soldiers with no orders, as handles. */
@@ -167,7 +193,8 @@ export function findSpot(c: Ctx, city: number, kind: number): [number, number] |
   const { w, p } = c;
   const cx = tile(w.cols.posX[city]!);
   const cy = tile(w.cols.posY[city]!);
-  const maxR = BUILDING_KINDS[kind]?.category === 'city' ? 22 : 16;
+  // City centres and Harbors (which need the shore) look further out.
+  const maxR = BUILDING_KINDS[kind]?.category === 'city' || BUILDING_KINDS[kind]?.placement?.kind === 'coast' ? 22 : 16;
   const size = BUILDING_KINDS[kind]!.size;
   const reach = reachable(c, city, maxR + size + 2);
   const width = w.map.width;

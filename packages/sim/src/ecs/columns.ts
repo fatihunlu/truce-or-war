@@ -103,6 +103,14 @@ export const COLUMN_DEFS = {
   rallyTarget: Int32Array,
   /** Unit: the way its formation faces, as a 4096-unit angle + 1 (0 = none; decision 0063). */
   face: Uint16Array,
+  /** Unit aboard a transport (decision 0069): the transport's handle (0 = not aboard). */
+  carrier: Int32Array,
+  /**
+   * Siege engine that sets up (decision 0072): 0 = packed; 1..deployTicks =
+   * setting up, set up at deployTicks; DEPLOY_PACKING + n = packing up, n ticks left.
+   * It does not move while this is not 0.
+   */
+  deploy: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;
@@ -124,6 +132,12 @@ export const C_BUILDING = 1 << 5;
 export const C_COMPLETE = 1 << 6;
 /** A city centre that is its side's capital. */
 export const C_CAPITAL = 1 << 7;
+/**
+ * A unit aboard a transport (decision 0069). While aboard it has no position,
+ * unit or mover bit: it is not drawn, cannot be hit or ordered, and takes no
+ * part in the world until it is put ashore. It still counts toward population.
+ */
+export const C_CARRIED = 1 << 8;
 
 export function createColumns(capacity: number): Columns {
   const cols = {} as Record<ColumnName, Column>;

@@ -5,14 +5,17 @@
  * the talks under way, and three action slots that never move: war or
  * peace, alliance or its end, trade or its end. Each action says what it
  * does, from content, or why it cannot be done now.
+ *
+ * The side window (decision 0071) opens on a click on another side's unit:
+ * the unit at the top, then the same card for its side alone.
  */
 import { useState, type CSSProperties } from 'react';
-import { AGES, NATIONS } from '@truce-or-war/content';
+import { AGES, NATIONS, UNIT_KINDS } from '@truce-or-war/content';
 import type { DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
-import { hudActions } from './game-store.js';
+import { gameStore, hudActions, useGame } from './game-store.js';
 import { AgeIcon, NationFlag } from './menu-icons.js';
-import { ActionIcon } from './icons.js';
+import { ActionIcon, UnitIcon } from './icons.js';
 import { ModalClose } from './modal.js';
 import { TreeMark } from './field-icons.js';
 import { DipEmblem, type DipEmblemId } from './diplomacy-icons.js';
@@ -231,6 +234,35 @@ export function DiplomacyPanel({ e }: { e: DigestMessage }) {
         {others.map((s) => (
           <SideCard key={s.player} s={s} landTiles={e.match.landTiles} />
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** The window about the side of a unit the player clicked (decision 0071). */
+export function SideView({ e }: { e: DigestMessage }) {
+  const view = useGame((st) => st.sideView);
+  const s = view ? e.sides.find((x) => x.player === view.player && x.relation !== 'self') : undefined;
+  if (!view || !s) return null;
+  const unit = UNIT_KINDS[view.kind];
+  const nation = NATIONS[s.nation];
+  return (
+    <div className="tow-modal tow-dip tow-side-view" data-testid="side-view" style={{ '--cols': 1 } as CSSProperties}>
+      <div className="tow-modal-head">
+        <span className="tow-side-unit">
+          {unit && <UnitIcon id={unit.id} className="tow-icon tow-side-unit-icon" />}
+          <span className="tow-side-unit-text">
+            <span className="tow-panel-title" data-testid="side-view-unit">{unit ? t(unit.nameKey) : ''}</span>
+            <span className="tow-side-unit-sub">{t('sideView.of', { nation: t(nation?.nameKey ?? 'nation.turkiye.name'), n: formatNumber(s.player + 1) })}</span>
+          </span>
+        </span>
+        <button type="button" className="tow-action tow-side-all" data-testid="side-view-all" onClick={() => gameStore.setState({ modal: 'diplomacy' })}>
+          {t('sideView.allNations')}
+        </button>
+        <ModalClose testId="close-side-view" />
+      </div>
+      <div className="tow-dip-cards">
+        <SideCard s={s} landTiles={e.match.landTiles} />
       </div>
     </div>
   );

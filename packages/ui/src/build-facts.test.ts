@@ -65,6 +65,19 @@ describe('build bar facts', () => {
     expect(strongAgainst(by('scout'))).toEqual([]);
   });
 
+  it('siege engines say what they strike, how close, how long they set up and how slow the shot is (decision 0072)', () => {
+    const by = (id: string) => UNIT_KINDS.find((u) => u.id === id)!;
+    const keys = (id: string) => unitFacts(by(id)).map((f) => f.key);
+    expect(keys('ram')).toContain('unit.fact.buildingsOnly');
+    expect(keys('ram')).not.toContain('unit.fact.minRange');
+    expect(keys('catapult')).toEqual(expect.arrayContaining(['unit.fact.minRange', 'unit.fact.flight']));
+    expect(keys('catapult')).not.toContain('unit.fact.buildingsOnly');
+    expect(keys('trebuchet')).toEqual(expect.arrayContaining(['unit.fact.buildingsOnly', 'unit.fact.setUp', 'unit.fact.minRange']));
+    expect(keys('siege_cannon')).not.toContain('unit.fact.setUp');
+    expect(strongAgainst(by('trebuchet'))).toContain('building');
+    expect(strongAgainst(by('light_cavalry'))).toContain('siege');
+  });
+
   it('every nation has a name, a description and a flag', () => {
     expect(NATIONS.length).toBe(8);
     for (const n of NATIONS) {

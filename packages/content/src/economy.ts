@@ -27,7 +27,9 @@ export type PlacementRule =
   /** At least `forestTiles` forest tiles within `radius` of the footprint edge. */
   | { readonly kind: 'forestNearby'; readonly radius: number; readonly forestTiles: number }
   /** The footprint must cover a mine site. */
-  | { readonly kind: 'mineSite' };
+  | { readonly kind: 'mineSite' }
+  /** On the shore: land, next to open water of at least HARBOR.minSeaTiles (decision 0069). */
+  | { readonly kind: 'coast' };
 
 export interface WorkerSlots {
   readonly max: number;
@@ -65,6 +67,8 @@ export interface BuildingKind {
   readonly trains?: readonly string[];
   /** Shoots at enemies in range on its own (towers, forts, city centres). */
   readonly attack?: BuildingAttack;
+  /** Age id from which the building can be placed (missing = the first age; decision 0072). */
+  readonly age?: string;
 }
 
 export interface BuildingAttack {
@@ -73,7 +77,7 @@ export interface BuildingAttack {
   /** Reach from the footprint edge, in tiles. */
   readonly rangeTiles: number;
   /** Damage multiplier per target class, per mille (missing = 1000). */
-  readonly bonus: Partial<Record<'infantry' | 'ranged' | 'cavalry' | 'civilian' | 'building', number>>;
+  readonly bonus: Partial<Record<'infantry' | 'ranged' | 'cavalry' | 'civilian' | 'building' | 'naval' | 'siege', number>>;
 }
 
 /** Order is the kind index used in state and snapshots. Append only. */
@@ -82,7 +86,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
     cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, sightTiles: 16, terraceMilli: 250,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 16, trains: ['citizen', 'scout'],
-    attack: { damage: 6, attackTicks: 30, rangeTiles: 6, bonus: { building: 0 } },
+    attack: { damage: 6, attackTicks: 30, rangeTiles: 6, bonus: { building: 0, siege: 400 } },
   },
   {
     id: 'farm', nameKey: 'building.farm.name', category: 'economy', size: 2,
@@ -115,7 +119,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'fort', nameKey: 'building.fort.name', category: 'military', size: 3,
     cost: { timber: 150, metal: 100 }, buildTicks: 1000, hp: 2500, sightTiles: 10, terraceMilli: 200,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 8,
-    attack: { damage: 14, attackTicks: 30, rangeTiles: 8, bonus: { building: 0 } },
+    attack: { damage: 14, attackTicks: 30, rangeTiles: 8, bonus: { building: 0, siege: 800 } },
     // A frontier base: everything the Barracks and the Stable train.
     trains: ['spearman', 'archer', 'swordsman', 'musketeer', 'light_cavalry', 'heavy_cavalry'],
   },
@@ -138,7 +142,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'tower', nameKey: 'building.tower.name', category: 'military', size: 2,
     cost: { timber: 100, metal: 40 }, buildTicks: 600, hp: 1000, sightTiles: 9, terraceMilli: 150,
     needsEconomicRadius: false, perCity: 0,
-    attack: { damage: 10, attackTicks: 30, rangeTiles: 7, bonus: { building: 0 } },
+    attack: { damage: 10, attackTicks: 30, rangeTiles: 7, bonus: { building: 0, siege: 500 } },
   },
   {
     id: 'culture_center', nameKey: 'building.culture_center.name', category: 'civic', size: 3,
@@ -149,6 +153,21 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'police_station', nameKey: 'building.police_station.name', category: 'civic', size: 2,
     cost: { timber: 90, wealth: 30 }, buildTicks: 500, hp: 900, sightTiles: 6, terraceMilli: 100,
     needsEconomicRadius: true, perCity: 1,
+  },
+  // Decision 0069: sea trade brings Wealth; ships are built here. Its towers come with its levels (content HARBOR).
+  {
+    id: 'harbor', nameKey: 'building.harbor.name', category: 'economy', size: 3,
+    cost: { timber: 160, wealth: 40 }, buildTicks: 900, hp: 1600, sightTiles: 10, terraceMilli: 150,
+    needsEconomicRadius: true, perCity: 1, placement: { kind: 'coast' }, passiveIncome: { resource: 'wealth', perMin: 15 },
+    trains: ['fishing_boat', 'transport_ship', 'archer_ship', 'bombard_ship'],
+    attack: { damage: 7, attackTicks: 30, rangeTiles: 7, bonus: { building: 0, naval: 1200, siege: 500 } },
+  },
+  // Decision 0072: siege engines are built here, from the Classical age. Its levels (BUILDING_UPGRADES.siege_workshop) speed up the work.
+  {
+    id: 'siege_workshop', nameKey: 'building.siege_workshop.name', category: 'military', size: 3,
+    cost: { timber: 180, metal: 80, wealth: 40 }, buildTicks: 900, hp: 1500, sightTiles: 6, terraceMilli: 150,
+    needsEconomicRadius: true, perCity: 1, age: 'classical',
+    trains: ['ram', 'catapult', 'trebuchet', 'siege_cannon'],
   },
 ];
 
@@ -163,6 +182,13 @@ export interface EconomyConfig {
   readonly farmsPerCity: number;
   /** City centres may not stand closer than this to another city centre (tiles, centre to centre). */
   readonly minCityDistance: number;
+  /**
+   * A new city may also stand on unclaimed land, its centre at most this many
+   * tiles past the border reach of one of the side's finished cities (decision 0070).
+   */
+  readonly foundingReach: number;
+  /** Founding a city clears the forest within this many tiles of its centre (decision 0070). */
+  readonly cityClearing: number;
   /** Production queue length per building. */
   readonly queueLength: number;
   /** Idle citizens look for work after this many ticks (smart citizens). */
@@ -185,6 +211,8 @@ export const ECONOMY: EconomyConfig = {
   startingCityLimit: 2,
   farmsPerCity: 6,
   minCityDistance: 12,
+  foundingReach: 6,
+  cityClearing: 4,
   queueLength: 5,
   smartIdleTicks: 60,
   smartSearchTiles: 14,

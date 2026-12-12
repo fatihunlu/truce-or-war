@@ -2,24 +2,36 @@
  * The build bar: a dock along the bottom of the screen with one tab per building category,
  * icon tiles for the buildings in the open tab, and a detail tooltip on hover or focus.
  */
-import { BUILDING_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS } from '@truce-or-war/content';
 import type { BuildOption, DigestMessage } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
-import { BuildingIcon } from './icons.js';
+import { ActionIcon, BuildingIcon } from './icons.js';
 import { BUILD_CATEGORIES, buildingFacts, descriptionKey, kindsInCategory } from './build-facts.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, affordable, useDockTip, type TipAt } from './dock-tip.js';
 
+/** A building that opens in a later age shows, greyed and locked, until then (decision 0072). */
+export function isLocked(option: BuildOption): boolean {
+  return option.code === 'place.age';
+}
+
+function ageName(option: BuildOption): string {
+  return t(AGES[option.age]?.nameKey ?? '');
+}
+
 function BuildTip({ option, stock, at }: { option: BuildOption; stock: readonly number[]; at: TipAt }) {
   const k = BUILDING_KINDS[option.building]!;
-  const ok = affordable(stock, option.price);
+  const locked = isLocked(option);
+  const ok = !locked && affordable(stock, option.price);
   return (
     <TipFrame at={at} testId="build-tooltip">
       <TipHead icon={<BuildingIcon id={k.id} className="tow-icon tow-tip-icon" />} name={t(k.nameKey)} kicker={t(`build.category.${k.category}`)} />
       <div className="tow-tip-desc">{t(descriptionKey(k))}</div>
       <TipCost price={option.price} stock={stock} />
       <TipFacts facts={buildingFacts(k)} />
-      <div className={ok ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>{t(ok ? 'build.clickToPlace' : 'build.cannotAfford')}</div>
+      <div className={ok ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'} data-testid={locked ? 'build-locked' : undefined}>
+        {locked ? t('build.needsAge', { age: ageName(option) }) : t(ok ? 'build.clickToPlace' : 'build.cannotAfford')}
+      </div>
     </TipFrame>
   );
 }
@@ -35,7 +47,7 @@ export function BuildBar({ e }: { e: DigestMessage }) {
     <div className="tow-panel tow-dock tow-buildbar" data-testid="build-menu" ref={dock.host} onMouseLeave={dock.hide}>
       <div className="tow-buildtabs" role="tablist">
         {tabs.map(({ cat, kinds }) => {
-          const ready = kinds.filter((i) => affordable(e.stock, options.get(i)!.price)).length;
+          const ready = kinds.filter((i) => !isLocked(options.get(i)!) && affordable(e.stock, options.get(i)!.price)).length;
           return (
             <button
               key={cat}
@@ -57,15 +69,16 @@ export function BuildBar({ e }: { e: DigestMessage }) {
         {open?.kinds.map((i) => {
           const k = BUILDING_KINDS[i]!;
           const o = options.get(i)!;
-          const ok = affordable(e.stock, o.price);
+          const locked = isLocked(o);
+          const ok = !locked && affordable(e.stock, o.price);
           return (
             <button
               key={k.id}
               type="button"
-              className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
+              className={ok ? 'tow-tile' : locked ? 'tow-tile tow-tile-off tow-tile-locked' : 'tow-tile tow-tile-off'}
               data-testid={`build-${k.id}`}
               aria-disabled={!ok}
-              aria-label={t(k.nameKey)}
+              aria-label={locked ? `${t(k.nameKey)} · ${t('build.locked', { age: ageName(o) })}` : t(k.nameKey)}
               onClick={() => {
                 if (ok) hudActions.startPlacing?.(i);
               }}
@@ -73,9 +86,14 @@ export function BuildBar({ e }: { e: DigestMessage }) {
               onFocus={(ev) => dock.show(i, ev.currentTarget)}
               onBlur={dock.hide}
             >
+              {locked && (
+                <span className="tow-tile-lock" data-testid={`build-lock-${k.id}`}>
+                  <ActionIcon id="lock" className="tow-icon tow-action-icon" />
+                </span>
+              )}
               <BuildingIcon id={k.id} className="tow-icon tow-tile-icon" />
               <span className="tow-tile-name">{t(k.nameKey)}</span>
-              <TilePrice price={o.price} stock={e.stock} />
+              <TilePrice price={o.price} stock={e.stock} compact />
             </button>
           );
         })}

@@ -25,6 +25,8 @@ import { createGhost } from './ghost.js';
 import { createTerrain } from './terrain.js';
 import { createUnits } from './units.js';
 import { createWatch } from './watch.js';
+import { createSeaScenery } from './harbor.js';
+import { WATER_LEVEL } from './water.js';
 
 export type Backend = 'webgpu' | 'webgl2';
 /** The player's graphics setting: a fixed level, or 'auto' (by device, stepping down while frames stay slow). */
@@ -59,6 +61,8 @@ export interface GameView {
   frame(dt: number, prev: Snapshot, cur: Snapshot, alpha: number, selected: ReadonlySet<number>, selectedBuilding: number): number;
   /** Owner per tile (255 = none). */
   setTerritory(owners: Uint8Array): void;
+  /** New tile bytes as the player knows them (a city's clearing; decision 0070). Updates the array the view was created with. */
+  setTiles(tiles: Uint8Array): void;
   /** Placement ghost for building `kind` at a footprint origin; kind -1 hides it. */
   setGhost(kind: number, tileX: number, tileY: number, valid: boolean): void;
   /** The selected building's rally flag (from the digest), or null to hide it. */
@@ -132,6 +136,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null);
   const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
   const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
+  const sea = createSeaScenery(unitGroup, init.tiles, width, height, opts.cosmeticSeed);
 
   const cam = new CameraController(canvas, width, height, opts.overview);
   const home = init.starts[init.humanPlayer];
@@ -177,6 +182,9 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   resize();
   applyLevel(level);
 
+  /** Height of what the eye sees at (x, z): the ground, or the water where the sea bed lies below it (ships ride there). */
+  const surfaceAt = (x: number, z: number): number => Math.max(terrain.heightfield.sample(x, z), WATER_LEVEL);
+
   return {
     backend,
     software,
@@ -214,6 +222,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       const view = cam.state();
       leaves.update(time, view.x, view.z, dist);
       buildings.update(cur.ents, cur.count, selectedBuilding, time);
+      sea.update(cur.ents, cur.count, time);
       watch.commit();
       capitalFlags.update(cur.ents, cur.count, time);
       rally.update(time);
@@ -222,6 +231,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     },
     setFog: (fog) => terrain.setFog(fog),
     setTerritory: (owners) => terrain.setTerritory(owners),
+    setTiles: (tiles) => terrain.setTiles(tiles),
     setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
     setRally: (info) => rally.set(info),
     setHover: (handle, tone) => buildings.setHover(handle, tone),
@@ -233,7 +243,7 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       const o = ray.ray.origin;
       const d = ray.ray.direction;
       if (d.y >= 0) return null;
-      // Intersect the height-adjusted ground: refine the plane height a few times.
+      // Intersect the surface the eye sees (the ground, or the water over the sea bed): refine the plane height a few times.
       let h = 0;
       let x = 0;
       let z = 0;
@@ -241,14 +251,14 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
         const t = (h - o.y) / d.y;
         x = o.x + d.x * t;
         z = o.z + d.z * t;
-        h = terrain.heightfield.sample(x, z);
+        h = surfaceAt(x, z);
       }
       if (x < 0 || z < 0 || x >= width || z >= height) return null;
       return { x, z };
     },
     toScreen(x, z) {
       const r = canvas.getBoundingClientRect();
-      tmp.set(x, terrain.heightfield.sample(x, z), z).project(cam.camera);
+      tmp.set(x, surfaceAt(x, z), z).project(cam.camera);
       return { x: r.left + ((tmp.x + 1) / 2) * r.width, y: r.top + ((1 - tmp.y) / 2) * r.height, inFront: tmp.z < 1 };
     },
     viewCorners() {

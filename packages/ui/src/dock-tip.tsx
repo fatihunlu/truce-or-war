@@ -7,6 +7,9 @@ import { RESOURCES, resourceNameKey } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { ResourceIcon } from './icons.js';
 import { pricedResources, type Fact } from './build-facts.js';
+import { useGame } from './game-store.js';
+import { HoverTip } from './hover-tip.js';
+import { secondsUntil, waitClock } from './tip-place.js';
 
 export const TIP_WIDTH = 288;
 
@@ -114,16 +117,73 @@ export function TipFacts({ facts }: { facts: readonly Fact[] }) {
   );
 }
 
-/** Compact price for a tile: resource icon and amount, red where the stock falls short. */
-export function TilePrice({ price, stock }: { price: readonly number[]; stock: readonly number[] }) {
+/**
+ * A price: one chip per resource, its coloured icon and the amount, red where
+ * the stock falls short. Each chip explains itself on hover (cost, stock,
+ * shortfall and the wait at the current income). `compact` is for the dock
+ * tiles, which have a tooltip of their own: plain icons and amounts, no chips.
+ */
+export function TilePrice({ price, stock, compact = false }: { price: readonly number[]; stock: readonly number[]; compact?: boolean }) {
   return (
-    <span className="tow-tile-price">
-      {pricedResources(price).map((r) => (
-        <span key={RESOURCES[r]} className={(stock[r] ?? 0) >= price[r]! ? undefined : 'tow-short'} title={t(resourceNameKey(RESOURCES[r]!))}>
-          <ResourceIcon id={RESOURCES[r]!} />
-          {formatNumber(price[r]!)}
-        </span>
-      ))}
+    <span className={compact ? 'tow-tile-price' : 'tow-tile-price tow-chips'}>
+      {pricedResources(price).map((r) => {
+        const id = RESOURCES[r]!;
+        const need = price[r]!;
+        const have = stock[r] ?? 0;
+        const cls = `tow-price tow-price-${id}${have >= need ? '' : ' tow-short'}`;
+        const body = (
+          <>
+            <ResourceIcon id={id} className="tow-icon tow-price-icon" />
+            <span className="tow-price-n">{formatNumber(need)}</span>
+          </>
+        );
+        return compact ? (
+          <span key={id} className={cls}>
+            {body}
+          </span>
+        ) : (
+          <HoverTip key={id} className={cls} testId={`price-${id}`} content={() => <CostTip resource={r} need={need} have={have} />}>
+            {body}
+          </HoverTip>
+        );
+      })}
     </span>
+  );
+}
+
+/** One resource of a price, explained: what it costs, what is in stock, and how long the rest takes at the current income. */
+export function CostTip({ resource, need, have }: { resource: number; need: number; have: number }) {
+  const id = RESOURCES[resource]!;
+  const rate = useGame((s) => s.economy?.rates[resource] ?? 0);
+  const missing = need - have;
+  const wait = secondsUntil(missing, rate);
+  return (
+    <div className={`tow-htip-res tow-price-${id}`}>
+      <div className="tow-htip-head">
+        <span className="tow-htip-medal">
+          <ResourceIcon id={id} className="tow-icon" />
+        </span>
+        <span className="tow-htip-name">{t(resourceNameKey(id))}</span>
+      </div>
+      <dl className="tow-htip-rows">
+        <dt>{t('costTip.cost')}</dt>
+        <dd>{formatNumber(need)}</dd>
+        <dt>{t('costTip.stock')}</dt>
+        <dd className={missing > 0 ? 'tow-short' : 'tow-ok'}>{formatNumber(have)}</dd>
+        {missing > 0 && (
+          <>
+            <dt>{t('costTip.short')}</dt>
+            <dd className="tow-short">{formatNumber(missing)}</dd>
+          </>
+        )}
+      </dl>
+      <div className={missing > 0 ? 'tow-htip-foot' : 'tow-htip-foot tow-ok'}>
+        {missing <= 0
+          ? t('costTip.enough')
+          : wait === null
+            ? t('costTip.noIncome')
+            : t('costTip.wait', { time: waitClock(wait), rate: formatNumber(rate) })}
+      </div>
+    </div>
   );
 }

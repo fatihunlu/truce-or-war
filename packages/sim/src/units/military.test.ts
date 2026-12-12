@@ -46,8 +46,9 @@ function ownUnits(w: World, kind: number): number[] {
 }
 
 describe('military roster', () => {
-  it('has 6-8 military roles across the four ages, each with a class', () => {
-    const military = UNIT_KINDS.filter((k) => k.role === 'military');
+  it('has 6-8 military roles on land across the four ages, each with a class', () => {
+    // Siege engines (decision 0072) are counted apart, like ships.
+    const military = UNIT_KINDS.filter((k) => k.role === 'military' && !k.naval && k.unitClass !== 'siege');
     expect(military.length).toBeGreaterThanOrEqual(6);
     expect(military.length).toBeLessThanOrEqual(8);
     expect(new Set(military.map((k) => k.age))).toEqual(new Set(AGES.map((a) => a.id)));

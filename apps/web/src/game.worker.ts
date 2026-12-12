@@ -10,7 +10,7 @@ import {
   ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, matchWinner, step, submitCommand, writeRenderSnapshot, type World,
 } from '@truce-or-war/sim';
 import { deleteResume, writeResume } from './saves.js';
-import { Sight } from './sight.js';
+import { Sight, seeTiles } from './sight.js';
 
 interface WorkerScope {
   postMessage(message: WorkerToMain, transfer?: Transferable[]): void;
@@ -52,6 +52,8 @@ let resumeQueued = false;
 let resumeQueue: Promise<void> = Promise.resolve();
 let inspected = 0;
 let territorySum = -1;
+/** Tile bytes as the player knows them: forest cleared out of sight stands until it is seen (decision 0070). */
+let knownTiles: Uint8Array | null = null;
 let reveal = false;
 let paused = false;
 let nextTickAt = 0;
@@ -82,10 +84,18 @@ function postFog(w: World): void {
   const fog = takeFog(w);
   if (reveal) fog.fill(2);
   else fogBytes(w, HUMAN, fog);
+  postTiles(w, fog);
   sight?.updateTiles(fog, w.territory);
   scope.postMessage({ type: 'fog', tick: w.tick, fog }, [fog.buffer]);
   // What the player knows of the borders changes with what they see.
   if (sight) postTerritory(w);
+}
+
+/** Sends the land as the player knows it when a tile in sight has changed (a city's clearing). */
+function postTiles(w: World, fog: Uint8Array): void {
+  if (!knownTiles || !seeTiles(knownTiles, w.terrain.tiles, fog)) return;
+  const copy = knownTiles.slice();
+  scope.postMessage({ type: 'tiles', tiles: copy }, [copy.buffer]);
 }
 
 function territoryChecksum(owners: Uint8Array): number {
@@ -149,8 +159,9 @@ function endResume(): void {
 
 function postInit(w: World, setup: MatchSetup): void {
   const tiles = w.terrain.tiles.slice();
+  knownTiles = w.terrain.tiles.slice();
   scope.postMessage(
-    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: w.playerCount, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity },
+    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: w.playerCount, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity, ...(setup.map ? { mapType: setup.map } : {}) },
     [tiles.buffer],
   );
 }
@@ -230,6 +241,7 @@ scope.onmessage = (e) => {
         ...(msg.difficulty ? { difficulties: Array.from({ length: players }, (_, p) => (p === HUMAN ? 'normal' as const : msg.difficulty!)) } : {}),
         ...(msg.teams && msg.teams.length === players ? { teams: msg.teams } : {}),
         ...(msg.nations ? { nations: msg.nations.slice(0, players) } : {}),
+        ...(msg.map ? { map: msg.map } : {}),
       };
       const w = createMatch(setup).world;
       const options = msg.warMinute === undefined ? DEFAULT_AI : { ...DEFAULT_AI, warAtTick: msg.warMinute * 60 * 20 };

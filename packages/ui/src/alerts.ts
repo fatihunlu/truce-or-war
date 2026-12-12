@@ -11,8 +11,9 @@ import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING,
-  extraAttacking, extraHpMilli, metaFlags, metaInside, metaOwner,
+  extraAttacking, extraHpMilli, metaFlags, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
+import { UNIT_KINDS } from '@truce-or-war/content';
 import { t } from './i18n/index.js';
 
 /** A point on the map in tile units (x east, z south), as the camera and minimap use them. */
@@ -161,6 +162,66 @@ export class AttackWatch {
       if (this.recent.some((r) => (r.x - h.x) ** 2 + (r.z - h.z) ** 2 <= a2)) continue;
       this.recent.push({ x: h.x, z: h.z, at: now });
       out.push(h);
+    }
+    return out;
+  }
+}
+
+/* ---------------------------------------------------------------- siege */
+
+/** Unit kinds that are siege engines (decision 0072). */
+const ENGINE = UNIT_KINDS.map((k) => k.unitClass === 'siege');
+
+export interface SiegeWatchOptions {
+  /** Hostile engines this close (tiles) to one of the player's buildings raise the alarm. */
+  readonly radius: number;
+  /** No new alarm this close (tiles) to an earlier one within the cooldown. */
+  readonly areaRadius: number;
+  readonly cooldownMs: number;
+}
+
+export const SIEGE_WATCH: SiegeWatchOptions = { radius: 16, areaRadius: 24, cooldownMs: 45000 };
+
+/** Feed lines for siege alarms. */
+export function siegeItems(places: readonly Place[]): FeedItem[] {
+  return places.map((p) => ({ text: t('siege.alert'), tone: 'danger', place: p }));
+}
+
+/**
+ * Notices hostile siege engines in sight near the player's buildings, before
+ * they strike: engines outrange towers, so the alarm must come early. One
+ * alarm per area per cooldown, at the engine nearest a building.
+ */
+export class SiegeWatch {
+  private recent: { x: number; z: number; at: number }[] = [];
+
+  constructor(private readonly opts: SiegeWatchOptions = SIEGE_WATCH) {}
+
+  update(ents: Int32Array, count: number, player: number, hostile: (owner: number) => boolean, now: number): Place[] {
+    const engines: number[] = [];
+    const buildings: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const o = i * ENT_STRIDE;
+      if (ents[o + ENT_HANDLE] === 0) continue;
+      const meta = ents[o + ENT_META]!;
+      const owner = metaOwner(meta);
+      const building = (metaFlags(meta) & META_FLAG_BUILDING) !== 0;
+      if (building && owner === player) buildings.push(ents[o + ENT_X]! / FX_ONE, ents[o + ENT_Y]! / FX_ONE);
+      else if (!building && owner !== player && ENGINE[metaKind(meta)] && hostile(owner)) engines.push(ents[o + ENT_X]! / FX_ONE, ents[o + ENT_Y]! / FX_ONE);
+    }
+    if (engines.length === 0 || buildings.length === 0) return [];
+    this.recent = this.recent.filter((r) => now - r.at < this.opts.cooldownMs);
+    const r2 = this.opts.radius * this.opts.radius;
+    const a2 = this.opts.areaRadius * this.opts.areaRadius;
+    const out: Place[] = [];
+    for (let e = 0; e < engines.length; e += 2) {
+      const x = engines[e]!;
+      const z = engines[e + 1]!;
+      let near = false;
+      for (let b = 0; b < buildings.length && !near; b += 2) near = (buildings[b]! - x) ** 2 + (buildings[b + 1]! - z) ** 2 <= r2;
+      if (!near || this.recent.some((r) => (r.x - x) ** 2 + (r.z - z) ** 2 <= a2)) continue;
+      this.recent.push({ x, z, at: now });
+      out.push({ x, z });
     }
     return out;
   }

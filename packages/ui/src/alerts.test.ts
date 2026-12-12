@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, type CityStatus, type DigestMessage } from '@truce-or-war/protocol';
-import { AttackWatch, FEED_MAX, FEED_MS, PING_MS, attackItems, feedStore, pruneFeed, pushFeed } from './alerts.js';
+import { AttackWatch, FEED_MAX, FEED_MS, PING_MS, SiegeWatch, attackItems, feedStore, pruneFeed, pushFeed } from './alerts.js';
+import { unitKindIndex } from '@truce-or-war/content';
 import { digestEvents } from './WarHud.js';
 
 interface Ent {
@@ -11,6 +12,7 @@ interface Ent {
   hp?: number;
   attacking?: boolean;
   building?: boolean;
+  kind?: number;
 }
 
 function snapshot(ents: readonly Ent[]): Int32Array {
@@ -20,7 +22,7 @@ function snapshot(ents: readonly Ent[]): Int32Array {
     out[o] = e.handle;
     out[o + 1] = e.x * FX_ONE;
     out[o + 2] = e.z * FX_ONE;
-    out[o + 3] = packMeta(e.owner, 0, e.building ? META_FLAG_BUILDING : 0);
+    out[o + 3] = packMeta(e.owner, e.kind ?? 0, e.building ? META_FLAG_BUILDING : 0);
     out[o + 4] = packExtra(e.hp ?? 1000, 0, e.attacking ?? false);
   });
   return out;
@@ -143,5 +145,27 @@ describe('city events point at the city', () => {
     const ev = digestEvents(before, digest([city(2, 'calm', 60)]));
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ tone: 'danger', place: { x: 30.5, z: 20.5 } });
+  });
+});
+
+describe('siege watch (decision 0072)', () => {
+  const RAM = unitKindIndex('ram');
+  const SPEAR = unitKindIndex('spearman');
+  const look = (w: SiegeWatch, ents: readonly Ent[], now: number) => w.update(snapshot(ents), ents.length, 0, atWar, now);
+  const home: Ent = { handle: 1, owner: 0, x: 10, z: 10, building: true };
+
+  it('raises the alarm when a hostile engine comes near an own building, before it strikes', () => {
+    const w = new SiegeWatch();
+    expect(look(w, [home, { handle: 2, owner: 1, x: 50, z: 10, kind: RAM }], 0)).toEqual([]);
+    expect(look(w, [home, { handle: 2, owner: 1, x: 22, z: 10, kind: RAM }], 50)).toEqual([{ x: 22, z: 10 }]);
+  });
+
+  it('ignores soldiers, engines of sides at peace, and repeats within the cooldown', () => {
+    const w = new SiegeWatch({ radius: 16, areaRadius: 24, cooldownMs: 1000 });
+    expect(look(w, [home, { handle: 2, owner: 1, x: 14, z: 10, kind: SPEAR }], 0)).toEqual([]);
+    expect(look(w, [home, { handle: 3, owner: 2, x: 14, z: 10, kind: RAM }], 0)).toEqual([]);
+    expect(look(w, [home, { handle: 4, owner: 1, x: 14, z: 10, kind: RAM }], 0)).toHaveLength(1);
+    expect(look(w, [home, { handle: 4, owner: 1, x: 15, z: 10, kind: RAM }], 500)).toEqual([]);
+    expect(look(w, [home, { handle: 4, owner: 1, x: 15, z: 10, kind: RAM }], 1500)).toHaveLength(1);
   });
 });
