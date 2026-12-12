@@ -53,6 +53,16 @@ function levelSum(w: World, player: number, kind: number, stat: 'hp' | 'attack' 
   return sum;
 }
 
+/** Reach of a unit kind in per mille tiles, with the side's levels (siege engines reach further each level; decision 0072). */
+export function unitRange(w: World, player: number, kind: number): number {
+  const k = UNIT_KINDS[kind];
+  if (!k) return 0;
+  const n = w.sides.unitLevel[player * UNIT_KINDS.length + kind]!;
+  let tenths = 0;
+  for (let i = 0; i < n; i++) tenths += LEVELS[kind]![i]!.rangeTenths ?? 0;
+  return k.rangeMilli + tenths * 100;
+}
+
 /** Armor of a unit: taken off each hit it receives. */
 export function unitArmor(w: World, player: number, kind: number): number {
   return levelSum(w, player, kind, 'armor');

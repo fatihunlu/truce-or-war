@@ -39,18 +39,23 @@ export class Minimap {
     this.ctx = this.canvas.getContext('2d')!;
     this.image = this.ctx.createImageData(width, height);
     this.base = new Uint8ClampedArray(width * height * 3);
-    for (let i = 0; i < width * height; i++) {
+    this.setTiles(tiles);
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas.addEventListener('pointerdown', (e) => this.pointer(e, true));
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (e.buttons & 1) this.pointer(e, false);
+    });
+  }
+
+  /** Recolours the land from tile bytes (a new city clears the forest around it; decision 0070). */
+  setTiles(tiles: Uint8Array): void {
+    for (let i = 0; i < this.width * this.height; i++) {
       const b = tiles[i]!;
       const [r, g, bl] = rgb((b & TILE_MINE_SITE) !== 0 ? MINE_SITE_COLOR : TILE_COLORS[b & TILE_TYPE_MASK]!);
       this.base[i * 3] = r;
       this.base[i * 3 + 1] = g;
       this.base[i * 3 + 2] = bl;
     }
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.canvas.addEventListener('pointerdown', (e) => this.pointer(e, true));
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (e.buttons & 1) this.pointer(e, false);
-    });
   }
 
   setHandlers(h: MinimapHandlers): void {

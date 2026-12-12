@@ -24,6 +24,15 @@ describe('falling leaves', () => {
     expect(picked.length).toBeLessThanOrEqual(MAX_LEAVES);
   });
 
+  it('drops no leaves from a felled tree (decision 0070)', () => {
+    const picked = leafTrees(trees, cells, 60, 60, 1);
+    const own = trees.map((t) => ({ ...t }));
+    own[picked[0]!]!.felled = true;
+    const after = leafTrees(own, cells, 60, 60, 1);
+    expect(after).not.toContain(picked[0]);
+    expect(after).toEqual(picked.slice(1));
+  });
+
   it('falls from the crown to the ground, only at close zoom and when enabled', () => {
     const parent = new Group();
     const leaves = createLeaves(parent, trees, () => 0.5, 1);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TILE, TILE_MINE_SITE } from '@truce-or-war/content';
-import { InstancedMesh, type Mesh, PerspectiveCamera } from 'three/webgpu';
+import { InstancedMesh, Matrix4, type Mesh, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { Heightfield, bakeAmbient, createTerrain, mineCrags } from './terrain.js';
 
 const W = 64;
@@ -95,6 +95,50 @@ describe('terrain', () => {
     for (let i = 0; i < 400; i++) t.update(camera, 0.1, 0);
     expect(near()).toBe(0);
     expect(canopies()).toBeGreaterThan(0);
+  });
+
+  it("fells the trees and bushes on a city's cleared tiles and keeps them felled when the ground is re-read (decision 0070)", () => {
+    const forest = new Uint8Array(W * W).fill(TILE.forest);
+    const t = createTerrain(W, W, forest, 1, null);
+    const meshes = t.group.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh && c.userData.receiveOnly !== true);
+    // Without models the trees are cones; trees and bushes share their material.
+    const treeMat = meshes.find((m) => m.geometry.type === 'ConeGeometry')!.material;
+    const m4 = new Matrix4();
+    const pos = new Vector3();
+    const cleared = (x: number, z: number): boolean => (x - 32) ** 2 + (z - 32) ** 2 <= 16;
+    /** Standing instances of the given material, inside and outside the cleared disc. */
+    const standing = (wood: boolean): { inside: number; outside: number } => {
+      const out = { inside: 0, outside: 0 };
+      for (const m of meshes) {
+        if ((m.material === treeMat) !== wood) continue;
+        for (let i = 0; i < m.count; i++) {
+          m.getMatrixAt(i, m4);
+          // A hidden instance has a zero scale (decompose reports 1 for it, so read the column).
+          if (pos.setFromMatrixColumn(m4, 0).length() === 0) continue;
+          pos.setFromMatrixPosition(m4);
+          if (cleared(Math.floor(pos.x) + 0.5, Math.floor(pos.z) + 0.5)) out.inside++;
+          else out.outside++;
+        }
+      }
+      return out;
+    };
+    const woodBefore = standing(true);
+    const floorBefore = standing(false);
+    expect(woodBefore.inside).toBeGreaterThan(0);
+    const next = forest.slice();
+    for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) if (cleared(x + 0.5, z + 0.5)) next[z * W + x] = TILE.open;
+    t.setTiles(next);
+    // The view's own tile array follows (input and the minimap read it).
+    expect(forest[32 * W + 32]).toBe(TILE.open);
+    expect(standing(true)).toEqual({ inside: 0, outside: woodBefore.outside });
+    // Stumps and fallen logs stay, as in a fresh clearing.
+    expect(standing(false)).toEqual(floorBefore);
+    // Felled leafy trees drop no more leaves.
+    expect(t.leafyTrees.filter((lt) => cleared(Math.floor(lt.x) + 0.5, Math.floor(lt.z) + 0.5)).every((lt) => lt.felled === true)).toBe(true);
+    expect(t.leafyTrees.some((lt) => !lt.felled)).toBe(true);
+    // Levelling a building in the clearing re-reads the ground there; the felled trees stay down.
+    t.flatten(31.5, 31.5, 1.5);
+    expect(standing(true).inside).toBe(0);
   });
 
   it('does not let a later neighbour tilt an earlier levelled footprint', () => {

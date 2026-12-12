@@ -22,6 +22,7 @@ import { GUARD_HEIGHT, type Watch } from './watch.js';
 import { dutyPose, newPose, walkPose } from './watch-beat.js';
 import { WORKER_HEIGHT, createCrew } from './workers.js';
 import { NO_TOOL, blendPose, furrowHeading, idlePose, toolFor, workPose as actWork } from './work-motion.js';
+import { WATER_LEVEL } from './water.js';
 
 /** Geometry per content kind index (order matches UNIT_KINDS). Base sits at y = 0. */
 function kindGeometries(): BufferGeometry[] {
@@ -38,7 +39,27 @@ function kindGeometries(): BufferGeometry[] {
     // rebel, police officer
     new IcosahedronGeometry(0.36, 0).translate(0, 0.36, 0),
     new CylinderGeometry(0.16, 0.2, 0.78, 6).translate(0, 0.39, 0),
+    // fishing boat, transport, archer ship, bombard ship: plain hulls, waterline at y = 0
+    new BoxGeometry(0.42, 0.3, 1.0).translate(0, 0, 0),
+    new BoxGeometry(0.8, 0.4, 1.9).translate(0, 0, 0),
+    new BoxGeometry(0.62, 0.4, 1.8).translate(0, 0, 0),
+    new BoxGeometry(0.84, 0.46, 2.1).translate(0, 0, 0),
+    // ram, catapult, trebuchet, siege cannon (decision 0072): low wagons, the trebuchet tall
+    new BoxGeometry(0.7, 0.7, 1.4).translate(0, 0.35, 0),
+    new BoxGeometry(0.8, 0.6, 1.3).translate(0, 0.3, 0),
+    new BoxGeometry(0.9, 1.5, 1.5).translate(0, 0.75, 0),
+    new BoxGeometry(0.6, 0.45, 1.2).translate(0, 0.22, 0),
   ];
+}
+
+/**
+ * A plain shape per unit kind in content order, drawn when models are
+ * missing. A kind without its own shape gets a small box, so no unit is ever
+ * left undrawn (or uncounted) for want of one.
+ */
+export function unitShapes(): BufferGeometry[] {
+  const shapes = kindGeometries();
+  return UNIT_KINDS.map((_, k) => shapes[k] ?? new BoxGeometry(0.5, 0.5, 0.5).translate(0, 0.25, 0));
 }
 
 interface KindMeshes {
@@ -82,6 +103,11 @@ const AGE_SCALE = 0.06;
 const WALK_BLEND_RATE = 5;
 const WORK_BLEND_RATE = 3;
 const TURN_RATE = 7;
+/** Ships (decision 0069): they ride the swell, and the ring under them is wider. */
+const NAVAL = UNIT_KINDS.map((k) => k.naval === true);
+const SHIP_RING = 2.1;
+/** A sunk ship settles this fast (tiles per second) after it heels over. */
+const SHIP_SINK_RATE = 0.22;
 /** Crest colour per age: none, bronze, iron, steel. */
 const AGE_CREST: readonly number[] = [0x000000, 0xb87333, 0x8a8f96, 0xdfe6ee];
 
@@ -154,7 +180,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   const capacity = unitCapacity + MAX_CORPSES;
   const material = new MeshLambertNodeMaterial({ flatShading: true });
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
-  const meshes = kindGeometries().map((g, k): KindMeshes => {
+  const meshes = unitShapes().map((g, k): KindMeshes => {
     const model = models?.get(`unit:${UNIT_KINDS[k]?.id ?? ''}`);
     if (!model) {
       const body = newMesh(g, material, capacity, parent);
@@ -262,7 +288,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
       const h = cur[o + ENT_HANDLE]!;
       const meta = cur[o + ENT_META]!;
       const flags = meta >>> META_FLAG_SHIFT;
-      if (h === 0 || (flags & META_FLAG_BUILDING) !== 0 || (flags & META_FLAG_WORKING) === 0 || metaWork(meta) !== WORK_FARM) continue;
+      if (h === 0 || (flags & META_FLAG_BUILDING) !== 0 || (flags & META_FLAG_WORKING) === 0 || metaWork(meta) !== WORK_FARM || NAVAL[metaKind(meta)]) continue;
       const x = cur[o + ENT_X]! * inv;
       const z = cur[o + ENT_Y]! * inv;
       let best = -1;
@@ -345,6 +371,12 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           tilt = 0.22;
           bob = 0.03 * Math.abs(Math.sin(time * 1.6 * TAU + phase));
           lift = 0.06 * b; // on the field's soil
+        } else if (NAVAL[k]) {
+          // A ship rides the swell; a fishing boat at work turns slowly about its nets.
+          const phase = (h % 89) * 0.53;
+          tilt = 0.035 * Math.sin(time * 1.1 + phase);
+          bob = 0.035 * Math.sin(time * 1.7 + phase * 1.3);
+          if (((meta >>> META_FLAG_SHIFT) & META_FLAG_WORKING) !== 0) heading[i] = heading[i]! + dt * 0.12;
         } else if (((meta >>> META_FLAG_SHIFT) & META_FLAG_WORKING) !== 0) {
           // Face the work: snapshot facing is 0 along +x; heading is measured from +z.
           heading[i] = Math.PI / 2 - metaFacing(meta);
@@ -419,7 +451,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           drawn++;
           continue;
         }
-        const y = hf.sample(x, z) + bob + lift;
+        const y = (NAVAL[k] ? WATER_LEVEL : hf.sample(x, z)) + bob + lift;
         const col = colors[metaOwner(meta) % colors.length]!;
         const slot = place(k, x, y, z, heading[i]! + turn, tilt, scale, col);
         const e = mesh.instanceMatrix.array as Float32Array;
@@ -441,9 +473,10 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         if (hp < 1000 || selected.has(h)) bars.add(x, top + 0.3, z, 0.8, hp);
         if (selected.has(h)) {
           const r = ringCount++ * 16;
+          const ring = NAVAL[k] ? RING_SCALE * SHIP_RING : RING_SCALE;
           re.fill(0, r, r + 16);
-          re[r] = RING_SCALE; re[r + 5] = 1; re[r + 10] = RING_SCALE;
-          re[r + 12] = x; re[r + 13] = y + 0.06; re[r + 14] = z; re[r + 15] = 1;
+          re[r] = ring; re[r + 5] = 1; re[r + 10] = ring;
+          re[r + 12] = x; re[r + 13] = (NAVAL[k] ? WATER_LEVEL : y) + 0.06; re[r + 14] = z; re[r + 15] = 1;
         }
         drawn++;
       }
@@ -466,6 +499,11 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         }
         const scale = (military[c.kind] ? 1 + c.age * AGE_SCALE : 1) * UNIT_SCALE;
         fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55);
+        if (NAVAL[c.kind]) {
+          // A ship heels over and goes down.
+          place(c.kind, c.x, WATER_LEVEL - since * SHIP_SINK_RATE, c.z, c.heading, c.side * 0.5 * k, scale, fallen);
+          continue;
+        }
         place(c.kind, c.x, hf.sample(c.x, c.z) + 0.04 - sink, c.z, c.heading, tilt, scale, fallen);
       }
       meshes.forEach((p, k) => {

@@ -26,6 +26,9 @@ const COMBAT_FILES: Readonly<Record<CombatSound, readonly string[]>> = {
   musket: [],
   cannon: [],
   blast: [],
+  // Siege (decision 0072).
+  thump: ['thump1', 'thump2'],
+  crash: ['crash1', 'crash2'],
 };
 /** The same sound does not restart within this many milliseconds. */
 const MIN_GAP_MS = 70;

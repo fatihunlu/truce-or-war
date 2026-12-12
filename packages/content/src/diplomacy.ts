@@ -14,12 +14,19 @@ export interface DifficultyConfig {
   readonly incomeMilli: number;
   /** Scouts the AI keeps exploring. It still sees only what its units see. */
   readonly scouts: number;
+  /** Share of its population cap the AI keeps as soldiers in peace, and at war, per mille (decision 0071). */
+  readonly armyPeaceMilli: number;
+  readonly armyWarMilli: number;
+  /** Siege (decision 0072): the age index from which the AI builds a Siege Workshop when at war, how many it keeps, and engines per soldier, per mille. */
+  readonly siegeFromAge: number;
+  readonly siegeWorkshops: number;
+  readonly siegeShareMilli: number;
 }
 
 export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyConfig>> = {
-  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1 },
-  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1 },
-  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3 },
+  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1, armyPeaceMilli: 100, armyWarMilli: 250, siegeFromAge: 2, siegeWorkshops: 1, siegeShareMilli: 100 },
+  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 1, siegeShareMilli: 160 },
+  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 2, siegeShareMilli: 200 },
 };
 
 /** What one side can offer another. Order is the stored index. Append only. */

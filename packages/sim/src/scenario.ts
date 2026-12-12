@@ -1,17 +1,21 @@
 /**
  * Match setup helpers shared by the Worker, the headless runner and tests.
  */
-import { AGES, BUILDING_KINDS, ECONOMY, POLICE, RESOURCES, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, ECONOMY, POLICE, RESOURCES, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
-import { fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
+import { FX_ONE, fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
 import { rngInt, rngRange } from './math/rng.js';
 import { passable, spiralPassable, tileCenter } from './nav/grid.js';
-import { buildingKindIndex, spawnBuilding } from './buildings/buildings.js';
+import { fxLength } from './math/isqrt.js';
+import { buildingKindIndex, maxHp, spawnBuilding } from './buildings/buildings.js';
+import { HARBOR_KIND, harborBoats } from './systems/harbor.js';
+import { startFishing } from './systems/fishing.js';
+import { embark } from './systems/transport.js';
 import { checkPlacement } from './buildings/placement.js';
 import { captureCity } from './systems/capture.js';
 import { MILLI, RELATION_WAR, setRelation } from './sides.js';
 import { unitSpeed } from './units/stats.js';
-import { C_BUILDING, C_CAPITAL } from './ecs/columns.js';
+import { C_BUILDING, C_CAPITAL, C_CARRIED } from './ecs/columns.js';
 import { handleOf, slotOf } from './ecs/entities.js';
 import { recomputeTerritory } from './systems/territory.js';
 import { spawnUnit, type World } from './world.js';
@@ -200,4 +204,158 @@ const TUTORIAL_STOCK: Readonly<Record<string, number>> = { food: 900, timber: 12
 /** The guided first match: only the learner's stock differs from a normal start. */
 export function setupTutorial(w: World): void {
   RESOURCES.forEach((r, i) => (w.sides.stock[i] = (TUTORIAL_STOCK[r] ?? 0) * MILLI));
+}
+
+/** Stock the sea scenario gives every side, so a Harbor level or Sea Trade can be started at once. */
+const SEA_STOCK: Readonly<Record<string, number>> = { food: 600, timber: 900, metal: 300, knowledge: 200, wealth: 900, culture: 0 };
+
+/** The spot for a Harbor nearest a start, on the shore, or null. */
+function harborSpot(w: World, p: number, x: number, y: number): [number, number] | null {
+  for (let r = 3; r <= 22; r++) {
+    for (let ty = y - r; ty <= y + r; ty++) {
+      for (let tx = x - r; tx <= x + r; tx++) {
+        if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) === r && checkPlacement(w, p, HARBOR_KIND, tx, ty).code === 'ok') return [tx, ty];
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * The sea showcase (decision 0069), for a sea land such as Sapphire Isles:
+ * every side gets a finished Harbor on its shore, side 0 at the top level and
+ * each next side one level lower, with its fishing boats at work, two archer
+ * galleys, a gunship and a transport with three soldiers aboard.
+ */
+export function setupHarborScenario(w: World): void {
+  const CITY = buildingKindIndex('city_center');
+  const levels = BUILDING_UPGRADES['harbor']![0]!.levels.length;
+  const ship = (p: number, kind: number, tile: number): number => {
+    const x = tile % w.map.width;
+    return slotOf(spawnUnit(w, { kind, owner: p, x: tileCenter(x), y: tileCenter((tile - x) / w.map.width), speed: unitSpeed(w, p, kind) }));
+  };
+  for (let p = 0; p < w.playerCount; p++) {
+    RESOURCES.forEach((r, i) => (w.sides.stock[p * RESOURCES.length + i] = (SEA_STOCK[r] ?? 0) * MILLI));
+    const home = w.terrain.starts[p];
+    if (!home) continue;
+    let city = 0;
+    for (let s = 0; s < w.entities.highWater; s++) {
+      if (w.entities.alive[s] === 1 && w.cols.kind[s] === CITY && w.cols.owner[s] === p && (w.cols.mask[s]! & C_BUILDING) !== 0) city = handleOf(w.entities, s);
+    }
+    const spot = harborSpot(w, p, home.x, home.y);
+    if (!spot) continue;
+    const harbor = spawnBuilding(w, p, HARBOR_KIND, spot[0], spot[1], { complete: true, city });
+    const b = slotOf(harbor);
+    // As if its works were done: the Harbor Works path (index 0) at this level.
+    w.cols.upTier[b] = Math.max(0, levels - p);
+    if (w.cols.upTier[b]! > 0) w.cols.upPath[b] = 1;
+    w.cols.hp[b] = maxHp(w, b);
+    // The fleet rides at anchor off the Harbor, the boats head out to the shoals.
+    const size = BUILDING_KINDS[HARBOR_KIND]!.size;
+    const water = spiralPassable(w.nav.sea, spot[0] + (size >> 1), spot[1] + (size >> 1), 12, 12);
+    if (water.length < 6) continue;
+    for (let i = 0; i < harborBoats(w, b); i++) startFishing(w, ship(p, unitKindIndex('fishing_boat'), water[i % water.length]!), harbor);
+    ship(p, unitKindIndex('archer_ship'), water[water.length - 1]!);
+    ship(p, unitKindIndex('archer_ship'), water[water.length - 2]!);
+    ship(p, unitKindIndex('bombard_ship'), water[water.length - 3]!);
+    const t = ship(p, unitKindIndex('transport_ship'), water[water.length - 4]!);
+    const spear = unitKindIndex('spearman');
+    for (const tile of spiralPassable(w.nav.grid, home.x + 3, home.y + 3, 3)) {
+      const s = slotOf(spawnUnit(w, { kind: spear, owner: p, x: tileCenter(tile % w.map.width), y: tileCenter(Math.floor(tile / w.map.width)), speed: unitSpeed(w, p, spear) }));
+      embark(w, s, t);
+      if ((w.cols.mask[s]! & C_CARRIED) === 0) throw new Error('scenario: could not board');
+    }
+  }
+  recomputeTerritory(w);
+}
+
+/** Stock the siege showcase gives side 0, so more engines and the Workshop's levels can be had at once. */
+const SIEGE_STOCK: Readonly<Record<string, number>> = { food: 800, timber: 1500, metal: 900, knowledge: 300, wealth: 900, culture: 0 };
+
+/** The capital slot of side `p`, or -1. */
+function capitalOf(w: World, p: number): number {
+  const CITY = buildingKindIndex('city_center');
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && w.cols.kind[s] === CITY && w.cols.owner[s] === p && (w.cols.mask[s]! & C_BUILDING) !== 0) return s;
+  }
+  return -1;
+}
+
+/** Places a finished building of `kind` for side `p` at the free spot nearest (x, y); returns its slot or -1. */
+function placeNear(w: World, p: number, kind: number, x: number, y: number, city: number): number {
+  const half = Math.floor(BUILDING_KINDS[kind]!.size / 2);
+  for (let r = 0; r <= 6; r++) {
+    for (let ty = y - r; ty <= y + r; ty++) {
+      for (let tx = x - r; tx <= x + r; tx++) {
+        if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r || checkPlacement(w, p, kind, tx - half, ty - half).code !== 'ok') continue;
+        const h = spawnBuilding(w, p, kind, tx - half, ty - half, { complete: true, city });
+        return h === 0 ? -1 : slotOf(h);
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * The siege showcase (decision 0072): side 0 is in the Gunpowder age with a
+ * top-level Siege Workshop at home, and a siege column (two of each engine
+ * but the cannon, one Siege Cannon, and an escort) halfway to side 1, at war
+ * with it. Side 1 holds a tower and a barracks before its capital, and a few
+ * spearmen. The column marches on the field 13 tiles before side 1's capital:
+ * on the way its engines bring down the outworks, then the capital, which waits
+ * for the player's soldiers to take it. Returns the column's slots.
+ */
+export function setupSiegeScenario(w: World): number[] {
+  const home = w.terrain.starts[0];
+  const foe = w.terrain.starts[1];
+  if (!home || !foe) throw new Error('scenario: needs two starts');
+  const top = AGES.findIndex((a) => a.id === 'gunpowder');
+  for (let a = 1; a <= top; a++) applyEffects(w, 0, AGES[a]!.effects, () => (w.sides.age[0] = a));
+  RESOURCES.forEach((r, i) => (w.sides.stock[i] = (SIEGE_STOCK[r] ?? 0) * MILLI));
+  setRelation(w.sides, 0, 1, RELATION_WAR);
+  const capital = capitalOf(w, 0);
+  const foeCapital = capitalOf(w, 1);
+  if (capital < 0 || foeCapital < 0) throw new Error('scenario: needs two capitals');
+  // The Workshop in front of the capital (toward the camera), its Siege Works done.
+  const stepX = Math.sign(foe.x - home.x);
+  const stepY = Math.sign(foe.y - home.y);
+  const WORKSHOP = buildingKindIndex('siege_workshop');
+  const shop = placeNear(w, 0, WORKSHOP, home.x, home.y + 6, handleOf(w.entities, capital));
+  if (shop >= 0) {
+    w.cols.upTier[shop] = BUILDING_UPGRADES['siege_workshop']![0]!.levels.length;
+    w.cols.upPath[shop] = 1;
+    w.cols.hp[shop] = maxHp(w, shop);
+  }
+  // Along the line from side 1's capital toward home: r tiles out, and `side` tiles across it.
+  const dx = home.x - foe.x;
+  const dy = home.y - foe.y;
+  const len = Math.max(1, fxLength(fxFromInt(dx), fxFromInt(dy)));
+  const along = (r: number, side = 0): [number, number] => [
+    foe.x + Math.trunc(((dx * r - dy * side) * FX_ONE) / len),
+    foe.y + Math.trunc(((dy * r + dx * side) * FX_ONE) / len),
+  ];
+  // Side 1's outworks: a tower and a barracks before the capital, toward the column.
+  const foeCity = handleOf(w.entities, foeCapital);
+  const [towerX, towerY] = along(5, -2);
+  const [barracksX, barracksY] = along(6, 3);
+  placeNear(w, 1, buildingKindIndex('tower'), towerX, towerY, foeCity);
+  placeNear(w, 1, buildingKindIndex('barracks'), barracksX, barracksY, foeCity);
+  recomputeTerritory(w);
+  const [guardX, guardY] = along(4);
+  spawnGroup(w, 1, unitKindIndex('spearman'), guardX, guardY, 4);
+  // The column, halfway between the capitals.
+  const mx = (home.x + foe.x) >> 1;
+  const my = (home.y + foe.y) >> 1;
+  const column = [
+    ...spawnGroup(w, 0, unitKindIndex('ram'), mx, my, 2),
+    ...spawnGroup(w, 0, unitKindIndex('catapult'), mx - stepX * 2, my - stepY * 2, 2),
+    ...spawnGroup(w, 0, unitKindIndex('trebuchet'), mx - stepX * 4, my - stepY * 4, 2),
+    ...spawnGroup(w, 0, unitKindIndex('siege_cannon'), mx - stepX * 3, my - stepY * 3, 1),
+    ...spawnGroup(w, 0, unitKindIndex('musketeer'), mx + stepX * 2, my + stepY * 2, 6),
+    ...spawnGroup(w, 0, unitKindIndex('swordsman'), mx + stepX * 2, my + stepY * 2, 4),
+  ];
+  // The field 13 tiles before the capital: the outworks are within the engines' reach, the engines beyond the tower's.
+  const [fieldX, fieldY] = along(13);
+  commandMove(w, column, tileCenter(fieldX), tileCenter(fieldY), true, false);
+  return column;
 }

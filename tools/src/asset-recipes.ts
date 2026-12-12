@@ -315,8 +315,268 @@ const CITY_CENTRES: readonly Recipe[] = [
   },
 ];
 
+
+/*
+ * The sea (decision 0069). The packs have no ships or quays, so the hulls,
+ * masts and sails are code-built boxes, crewed by the mini characters.
+ * Ships face +z with their waterline at y = 0: the renderer floats them on
+ * the water. Sails take the side's colour.
+ */
+
+const HULL = '#6b4a2f';
+const HULL_DARK = '#4a3322';
+const DECK = '#b08a5a';
+const MAST = '#5a3e26';
+const ROPE = '#d9cba8';
+
+/** A hull `len` long and `beam` wide, `depth` above the water, with a pointed bow and a raised stern. Faces +z. */
+function hull(len: number, beam: number, depth: number, stern = 0.18): Part[] {
+  const bow = beam * 0.71;
+  return [
+    // Below the waterline, then the sides, the bow (a square turned 45 degrees) and the stern castle.
+    { box: [beam * 0.62, 0.16, len * 0.78], color: HULL_DARK, p: [0, -0.16, -len * 0.04] },
+    { box: [beam, depth, len * 0.7], color: HULL, p: [0, -0.04, -len * 0.08] },
+    { box: [bow, depth, bow], color: HULL, p: [0, -0.04, len * 0.27], ry: 45 },
+    { box: [bow * 0.55, depth * 0.5, bow * 0.55], color: HULL_DARK, p: [0, depth - 0.04, len * 0.33], ry: 45 },
+    { box: [beam * 0.9, 0.03, len * 0.62], color: DECK, p: [0, depth - 0.06, -len * 0.08] },
+    { box: [beam * 0.96, depth * 0.55 + 0.06, len * stern], color: HULL_DARK, p: [0, depth - 0.05, -len * (0.43 - stern / 2)] },
+    { box: [beam * 0.9, 0.025, len * stern * 0.92], color: DECK, p: [0, depth * 1.55 + 0.01, -len * (0.43 - stern / 2)] },
+    // Rails along both sides.
+    ...[-1, 1].map((x): Part => ({ box: [0.03, 0.07, len * 0.62], color: HULL_DARK, p: [x * beam * 0.47, depth - 0.04, -len * 0.08] })),
+  ];
+}
+
+/** A mast at z with a square sail across the ship (team colour), its yard and a crow's nest on tall masts. */
+function squareRig(z: number, mast: number, sailW: number, sailH: number, base: number, nest = false): Part[] {
+  const out: Part[] = [
+    { box: [0.06, mast, 0.06], color: MAST, p: [0, base, z] },
+    { box: [sailW + 0.08, 0.04, 0.04], color: MAST, p: [0, base + mast - 0.12, z] },
+    { box: [sailW, sailH, 0.025], color: '#ffffff', p: [0, base + mast - 0.12 - sailH, z + 0.04], team: true },
+    { box: [0.012, mast * 0.9, 0.012], color: ROPE, p: [0, base, z + 0.42] },
+  ];
+  if (nest) out.push({ box: [0.16, 0.08, 0.16], color: HULL_DARK, p: [0, base + mast - 0.02, z] });
+  return out;
+}
+
+/** A sailor or soldier standing on deck at (x, y, z), turned ry degrees. */
+function crew(model: string, x: number, y: number, z: number, ry: number, held: readonly Part[] = []): Part[] {
+  return [{ glb: `mini:${model}`, pose: 'idle', p: [x, y, z], s: 0.5, ry, team: 'cloth' }, ...held];
+}
+
+const SHIPS: readonly Recipe[] = [
+  {
+    // A small open boat with a lugsail, a fisher and the net over the side.
+    id: 'unit:fishing_boat',
+    parts: [
+      ...hull(1.05, 0.44, 0.2, 0.14),
+      { box: [0.05, 0.72, 0.05], color: MAST, p: [0, 0.14, 0.1] },
+      { box: [0.025, 0.5, 0.42], color: '#ffffff', p: [0.02, 0.32, -0.08], team: true },
+      ...crew('character-worker', 0.06, 0.15, -0.26, 200),
+      { box: [0.34, 0.02, 0.3], color: '#3f5a4a', p: [-0.3, 0.06, -0.12] },
+      { box: [0.1, 0.1, 0.1], color: '#8b6a45', p: [0.13, 0.14, 0.16] },
+    ],
+  },
+  {
+    // Broad and deep for an army: two masts with full sails, cargo lashed amidships.
+    id: 'unit:transport_ship',
+    parts: [
+      ...hull(1.95, 0.82, 0.3, 0.2),
+      ...squareRig(0.32, 1.25, 0.74, 0.62, 0.24, true),
+      ...squareRig(-0.3, 1.05, 0.64, 0.5, 0.24),
+      ...[[-0.18, 0.02], [0.18, 0.02], [0, -0.06]].map(([x, z]): Part => ({ box: [0.2, 0.16, 0.2], color: '#8b6a45', p: [x!, 0.26, z!] })),
+      { box: [0.06, 0.06, 0.06], color: '#ffd76a', p: [0, 0.72, -0.78] },
+    ],
+  },
+  {
+    // A swift war galley: one tall mast, shields along the rails, archers on deck.
+    id: 'unit:archer_ship',
+    parts: [
+      ...hull(1.85, 0.64, 0.28, 0.2),
+      ...squareRig(0.1, 1.3, 0.62, 0.6, 0.22, true),
+      ...[-1, 1].flatMap((x) => [-0.42, -0.16, 0.1, 0.36].map((z): Part => ({ glb: 'mini:shield-round', p: [x * 0.33, 0.12, z], s: 0.42, ry: x * 90, team: 'roof' }))),
+      ...crew('character-female-b', -0.14, 0.24, 0.42, 0, [{ glb: 'mini:weapon-bow', p: [-0.23, 0.33, 0.45], s: 0.55 }]),
+      ...crew('character-female-b', 0.14, 0.24, -0.3, 20, [{ glb: 'mini:weapon-bow', p: [0.05, 0.33, -0.27], s: 0.55 }]),
+      ...crew('character-female-b', 0, 0.52, -0.72, 180, [{ glb: 'mini:weapon-bow', p: [0.09, 0.61, -0.75], s: 0.55 }]),
+      { glb: 'castle:flag-pennant', p: [0, 1.5, 0.1], s: 0.6, team: true },
+    ],
+  },
+  {
+    // A heavy gunship: two masts, a high stern and a battery of guns on each side.
+    id: 'unit:bombard_ship',
+    parts: [
+      ...hull(2.15, 0.86, 0.36, 0.24),
+      ...squareRig(0.34, 1.4, 0.78, 0.66, 0.3, true),
+      ...squareRig(-0.34, 1.15, 0.66, 0.52, 0.3),
+      ...[-1, 1].flatMap((x) => [-0.5, -0.18, 0.14, 0.46].flatMap((z): Part[] => [
+        { box: [0.12, 0.1, 0.1], color: '#2b2118', p: [x * 0.43, 0.1, z] },
+        { box: [0.2, 0.06, 0.06], color: '#3b3632', p: [x * 0.5, 0.12, z] },
+      ])),
+      { glb: 'castle:flag-banner-short', p: [0, 0.72, -1.02], ry: 90, s: 0.7, team: true },
+      { glb: 'castle:flag-pennant', p: [0, 1.7, 0.34], s: 0.65, team: true },
+    ],
+  },
+];
+
+/** A small archers' tower at a Harbor's corner (x, z); stone and roofed at the top level. */
+function harborTower(x: number, z: number, level: number, facing: number): Part[] {
+  const s = 0.6;
+  const parts: Part[] = [
+    { glb: 'castle:tower-square-base', p: [x, 0, z], s, team: 'roof' },
+    { glb: level >= 3 ? 'castle:tower-square-mid-windows' : 'castle:tower-square-mid', p: [x, 1.01 * s, z], s: s * 0.94, team: 'roof' },
+    { glb: 'castle:tower-square-top', p: [x, 2.0 * s, z], s: s * 1.1, team: 'roof' },
+    ...towerArcher(x, 2.0 * s + 0.03, z, facing).map((p): Part => ('glb' in p ? { ...p, s: (p.s ?? 1) * 0.75 } : p)),
+  ];
+  if (level >= 4) parts.push({ glb: 'castle:tower-square-top-roof', p: [x, 2.0 * s + 0.75, z], s: s * 1.15, team: 'roof' });
+  return parts;
+}
+
+/**
+ * The Harbor on its 3 x 3 footprint: a stone quay, a timber warehouse at the
+ * back, a crane over the fish market and stacked goods. The pier out over the
+ * water is drawn by the renderer toward the sea (packages/render/src/harbor.ts).
+ */
+function harbor(level: number): Part[] {
+  const parts: Part[] = [
+    { box: [2.9, 0.1, 2.9], color: '#9d927f' },
+    ...room(-0.55, -0.6, 1.3, ['wall-wood-window-shutters', 'wall-wood', 'wall-wood-window-small', 'wall-wood-doorway-square-wide'], 'roof-gable', 1, 0.1),
+    ...roomChimney(-0.55, -0.6, 1.3, 'roof-gable', 1, 0.1),
+    { glb: 'town:stall-red', p: [0.75, 0.1, 0.7], s: 0.9, ry: 180 },
+    // The crane: a post, a jib and a rope with a load.
+    { box: [0.1, 1.45, 0.1], color: MAST, p: [0.85, 0.1, -0.55] },
+    { box: [0.08, 0.08, 1.0], color: MAST, p: [0.85, 1.5, -0.2] },
+    { box: [0.015, 0.6, 0.015], color: ROPE, p: [0.85, 0.95, 0.24] },
+    { box: [0.2, 0.16, 0.2], color: '#8b6a45', p: [0.85, 0.8, 0.24] },
+    ...[[-0.95, 0.8], [-0.7, 0.95], [-0.82, 0.62]].map(([x, z], i): Part => ({ box: [0.24, 0.22, 0.24], color: i === 1 ? '#7a5634' : '#8b6a45', p: [x!, 0.1 + (i === 2 ? 0.22 : 0), z!] })),
+    ...[[-0.15, 0.95], [0.05, 1.05]].map(([x, z]): Part => ({ box: [0.16, 0.24, 0.16], color: '#6b4d35', p: [x!, 0.1, z!] })),
+    { glb: 'town:lantern', p: [0.3, 0.1, 1.15], s: 0.5 },
+    { glb: 'town:banner-red', p: [-1.25, 0.5, -0.6], s: 1.1, ry: 180, team: true },
+  ];
+  // Corner towers by level (content HARBOR_WORKS): two at the back, then the front ones.
+  const corners: readonly (readonly [number, number, number])[] = [[-1.15, -1.15, 200], [1.15, -1.15, 160], [1.15, 1.15, 20], [-1.15, 1.15, 340]];
+  const towers = level === 0 ? 0 : Math.min(4, level + 1);
+  for (const [x, z, ry] of corners.slice(0, towers)) parts.push(...harborTower(x, z, level, ry));
+  if (level >= 4) parts.push({ glb: 'castle:flag', p: [0, 1.9, -0.6], s: 1.1, team: true });
+  return parts;
+}
+
+const HARBORS: readonly Recipe[] = [
+  { id: 'building:harbor', parts: harbor(0) },
+  ...[1, 2, 3, 4].map((level): Recipe => ({ id: `building:harbor:harbor_works@${level}`, parts: harbor(level) })),
+];
+
+/*
+ * Siege engines and their Workshop (decision 0072). The Castle Kit's engines
+ * lie along x; turned to face +z like every unit. A crew in the side's
+ * colours works each one (one figure: they are drawn many times), and a coloured base shows the side from above.
+ * The kit has no gun: the Siege Cannon is code-built on the kit's wheels.
+ */
+
+const TIMBER = '#7a5634';
+const BRONZE = '#8a6a3a';
+const IRON = '#3b3632';
+
+/** One of an engine's crew, standing at (x, z) and facing ry degrees. */
+function engineHand(x: number, z: number, ry: number): Part {
+  return { glb: 'mini:character-soldier', pose: 'idle', p: [x, 0, z], s: 0.85, ry, team: 'cloth' };
+}
+
+/** A gun on a two-wheeled carriage, its muzzle toward +z. */
+function siegeCannon(): Part[] {
+  return [
+    // The trail rests on the ground behind; the axle carries the wheels.
+    { box: [0.24, 0.12, 0.9], color: TIMBER, p: [0, 0.06, -0.3] },
+    { box: [0.66, 0.07, 0.08], color: IRON, p: [0, 0.2, 0.05] },
+    { glb: 'town:wheel', p: [0.02, 0, 0.05], s: 0.95 },
+    { glb: 'town:wheel', p: [-0.02, 0, 0.05], s: 0.95, ry: 180 },
+    { box: [0.3, 0.12, 0.5], color: TIMBER, p: [0, 0.24, 0.02] },
+    // The bronze barrel with its reinforcing rings, the muzzle swell and the breech.
+    { box: [0.17, 0.17, 1.0], color: BRONZE, p: [0, 0.34, 0.12] },
+    ...[-0.2, 0.12, 0.42].map((z): Part => ({ box: [0.21, 0.21, 0.05], color: '#6e5530', p: [0, 0.32, z] })),
+    { box: [0.22, 0.22, 0.08], color: '#6e5530', p: [0, 0.31, 0.6] },
+    { box: [0.1, 0.1, 0.1], color: BRONZE, p: [0, 0.37, -0.42] },
+    // Shot and a powder keg by the trail; the side's colour on the carriage.
+    ...[[-0.34, -0.5], [-0.42, -0.42], [-0.3, -0.38]].map(([x, z]): Part => ({ box: [0.09, 0.09, 0.09], color: '#1e1f22', p: [x!, 0, z!] })),
+    { box: [0.16, 0.2, 0.16], color: '#6b4d35', p: [0.36, 0, -0.5] },
+    { box: [0.32, 0.06, 0.52], color: '#ffffff', p: [0, 0.3, 0.02], team: true },
+  ];
+}
+
+const ENGINES: readonly Recipe[] = [
+  {
+    // A roofed ram: the crew push from behind, the iron head toward the gate.
+    id: 'unit:ram',
+    parts: [{ disc: 0.66, color: '#ffffff', team: true }, { glb: 'castle:siege-ram', ry: -90, s: 0.74, team: 'roof' }, engineHand(0.12, -0.96, 0)],
+  },
+  {
+    // The arm lies cocked toward the back; it throws over the crossbar at the front.
+    id: 'unit:catapult',
+    parts: [{ disc: 0.7, color: '#ffffff', team: true }, { glb: 'castle:siege-catapult', p: [0, 0.1, 0.12], ry: -90, s: 0.76, team: 'roof' }, engineHand(0.62, -0.36, 0)],
+  },
+  {
+    // Tall, with the counterweight toward the front: the sling sweeps over the top toward it.
+    id: 'unit:trebuchet',
+    parts: [{ disc: 0.78, color: '#ffffff', team: true }, { glb: 'castle:siege-trebuchet', p: [0, 0, -0.16], ry: 90, s: 0.88, team: 'roof' }, engineHand(0.7, -0.05, 340)],
+  },
+  {
+    id: 'unit:siege_cannon',
+    parts: [{ disc: 0.66, color: '#ffffff', team: true }, ...siegeCannon(), engineHand(0.5, -0.55, 10)],
+  },
+];
+
+/**
+ * The Siege Workshop on its 3 x 3 footprint, one look per Siege Works level:
+ * a timber shed and a yard with an engine on the stocks; then a crane over the
+ * yard; then a stone forge with its chimney; then a powder store under the
+ * side's flag. The shed's wide doors face the camera (+z).
+ */
+function siegeWorkshop(level: number): Part[] {
+  const parts: Part[] = [
+    { box: [2.9, 0.08, 2.9], color: '#8f7a5e' },
+    ...room(-0.55, -0.55, 1.4, ['wall-wood', 'wall-wood-window-small', 'wall-wood-side', 'wall-wood-doorway-square-wide'], 'roof-gable', 1, 0.08),
+    { glb: 'town:banner-red', p: [-1.27, 0.55, -0.55], s: 1.2, ry: 180, team: true },
+    // An engine on the stocks, timber and spare wheels.
+    { glb: 'castle:siege-ballista', p: [0.62, 0.08, 0.62], s: 0.55, ry: -60, team: 'roof' },
+    { glb: 'castle:tree-log', p: [-0.95, 0.08, 0.95], s: 0.8 },
+    { glb: 'castle:tree-log', p: [-0.75, 0.08, 0.95], s: 0.8 },
+    { glb: 'castle:tree-log', p: [-0.85, 0.22, 0.95], s: 0.8 },
+    { glb: 'town:wheel', p: [0.15, 0.08, -0.05], s: 0.9, ry: 90 },
+    { glb: 'town:wheel', p: [0.15, 0.08, 0.12], s: 0.9, ry: 90 },
+  ];
+  if (level >= 1) {
+    // A crane over the yard, with a beam on its rope.
+    parts.push(
+      { box: [0.1, 1.55, 0.1], color: MAST, p: [1.15, 0.08, -0.05] },
+      { box: [0.08, 0.08, 0.95], color: MAST, p: [1.15, 1.6, 0.3] },
+      { box: [0.08, 0.5, 0.08], color: MAST, p: [1.15, 1.2, 0.05], ry: 0 },
+      { box: [0.015, 0.7, 0.015], color: ROPE, p: [1.15, 0.95, 0.7] },
+      { box: [0.6, 0.08, 0.08], color: TIMBER, p: [1.1, 0.88, 0.7] },
+    );
+  }
+  if (level >= 2) {
+    // The forge: iron for the gearing and the barrels.
+    parts.push(...room(0.75, -0.8, 0.85, ['wall-window-stone', 'wall', 'wall', 'wall-doorway-square'], 'roof-gable', 1, 0.08), ...roomChimney(0.75, -0.8, 0.85, 'roof-gable', 1, 0.08, 90));
+    parts.push({ box: [0.2, 0.22, 0.14], color: IRON, p: [0.45, 0.08, -0.2] });
+  }
+  if (level >= 3) {
+    // The powder store, apart from the forge, with kegs by its door; the side's flag over the yard.
+    parts.push(
+      ...room(-1.0, 0.98, 0.62, ['wall', 'wall', 'wall-window-small', 'wall-door'], 'roof-point', 1, 0.08),
+      ...[[-0.55, 1.2], [-0.55, 1.0], [-0.38, 1.12]].map(([x, z]): Part => ({ box: [0.16, 0.2, 0.16], color: '#6b4d35', p: [x!, 0.08, z!] })),
+      { glb: 'castle:flag', p: [0.05, 0.08, 1.2], s: 1.1, team: true },
+    );
+  }
+  return parts;
+}
+
+const SIEGE_WORKSHOPS: readonly Recipe[] = [
+  { id: 'building:siege_workshop', parts: siegeWorkshop(0) },
+  ...[1, 2, 3].map((level): Recipe => ({ id: `building:siege_workshop:siege_works@${level}`, parts: siegeWorkshop(level) })),
+];
+
 const BUILDINGS: readonly Recipe[] = [
   ...CITY_CENTRES,
+  ...HARBORS,
+  ...SIEGE_WORKSHOPS,
   {
     id: 'building:farm',
     // Fills its 2x2 footprint. Farmers walk the furrows at x = -0.44 and +0.44 (units.ts).
@@ -458,6 +718,8 @@ const UNITS: readonly Recipe[] = [
   soldier('rebel', 'character-raider', [{ glb: 'mini:weapon-sword', p: right, s: 1 }]),
   // Officers are drawn with the guard rig below; this whole model is only its fallback.
   soldier('officer', 'character-soldier', [...GUARD_SPEAR_FALLBACK, { glb: 'mini:shield-round', p: [0.36, 0.22, 0.1], s: 0.95, team: 'roof' }]),
+  ...SHIPS,
+  ...ENGINES,
 ];
 
 /** What a city guard wears and holds in one age (decision 0053). */
@@ -636,6 +898,11 @@ export const SOUNDS: Readonly<Record<string, readonly [string, string]>> = {
   arrowHit1: ['kenney_impact-sounds', 'impactWood_light_000.ogg'],
   arrowHit2: ['kenney_impact-sounds', 'impactSoft_medium_000.ogg'],
   fall: ['kenney_impact-sounds', 'impactSoft_heavy_001.ogg'],
+  // Siege (decision 0072): a ram's blow or an engine's arm striking home, and a stone crashing into a wall.
+  thump1: ['kenney_impact-sounds', 'impactWood_heavy_000.ogg'],
+  thump2: ['kenney_impact-sounds', 'impactWood_heavy_002.ogg'],
+  crash1: ['kenney_impact-sounds', 'impactMining_000.ogg'],
+  crash2: ['kenney_impact-sounds', 'impactMining_003.ogg'],
   notice: ['kenney_interface-sounds', 'confirmation_001.ogg'],
   // A new age and a finished research are made in code (apps/web/src/audio.ts).
   war: ['kenney_impact-sounds', 'impactBell_heavy_000.ogg'],

@@ -12,7 +12,7 @@
  * - Effects are typed content data, applied once on completion.
  */
 import { AGES, BUILDING_KINDS, RESEARCH, RESOURCES, RESOURCE_COUNT, TECHS, type TechEffect } from '@truce-or-war/content';
-import { C_BUILDING, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
+import { C_BUILDING, C_CARRIED, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
 import { handleOf } from '../ecs/entities.js';
 import { unitMaxHp, unitSpeed } from '../units/stats.js';
 import { buildingSlot, isBuilding, isComplete, maxHp } from '../buildings/buildings.js';
@@ -263,7 +263,8 @@ export function applyEffects(w: World, player: number, effects: readonly TechEff
   const own: number[] = [];
   const before: number[] = [];
   for (let s = 0; s < w.entities.highWater; s++) {
-    if (w.entities.alive[s] !== 1 || c.owner[s] !== player || (c.mask[s]! & (C_BUILDING | C_UNIT)) === 0) continue;
+    // Units aboard a transport (decision 0069) count as units here.
+    if (w.entities.alive[s] !== 1 || c.owner[s] !== player || (c.mask[s]! & (C_BUILDING | C_UNIT | C_CARRIED)) === 0) continue;
     own.push(s);
     before.push(entityMaxHp(w, s));
   }
@@ -274,7 +275,7 @@ export function applyEffects(w: World, player: number, effects: readonly TechEff
   for (const e of effects) territory = applyEffect(w, player, e) || territory;
   own.forEach((s, i) => {
     c.hp[s] = Math.max(1, c.hp[s]! + entityMaxHp(w, s) - before[i]!);
-    if ((c.mask[s]! & C_UNIT) !== 0) c.speed[s] = unitSpeed(w, player, c.kind[s]!);
+    if ((c.mask[s]! & (C_UNIT | C_CARRIED)) !== 0) c.speed[s] = unitSpeed(w, player, c.kind[s]!);
   });
   if (territory) recomputeTerritory(w);
 }

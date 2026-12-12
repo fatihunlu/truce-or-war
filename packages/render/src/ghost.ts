@@ -1,7 +1,9 @@
 /**
  * Placement ghost: the building's own model, see-through and tinted green
  * when the Worker reports the spot valid (red otherwise), over a faint
- * footprint plate. Without models, a tinted box. Cosmetic only.
+ * footprint plate. Without models, a tinted box. Trees and hills in front
+ * do not hide it: the plate and a faint silhouette of the shape draw over
+ * them, so the verdict reads in a forest too (decision 0070). Cosmetic only.
  */
 import { BUILDING_KINDS } from '@truce-or-war/content';
 import { BoxGeometry, type BufferGeometry, Color, Group, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial } from 'three/webgpu';
@@ -15,6 +17,8 @@ const INVALID = 0xe0523f;
 const TINT = 0.45;
 const MODEL_OPACITY = 0.6;
 const PLATE_OPACITY = 0.3;
+/** Opacity of the silhouette drawn over whatever stands in front of the ghost. */
+export const THROUGH_OPACITY = 0.3;
 
 export interface Ghost {
   /** Shows `kind` with its footprint origin at (tileX, tileY), or hides with kind -1. */
@@ -28,8 +32,11 @@ export function createGhost(parent: Group, hf: Heightfield, models: Models | nul
   modelMat.colorNode = mix(vertexColor(), tint, TINT);
   const boxMat = new MeshBasicNodeMaterial({ transparent: true, opacity: 0.45, depthWrite: false });
   boxMat.colorNode = tint;
-  const plateMat = new MeshBasicNodeMaterial({ transparent: true, opacity: PLATE_OPACITY, depthWrite: false });
+  // Drawn over trees and hills: the footprint, and the shape faintly.
+  const plateMat = new MeshBasicNodeMaterial({ transparent: true, opacity: PLATE_OPACITY, depthWrite: false, depthTest: false });
   plateMat.colorNode = tint;
+  const throughMat = new MeshBasicNodeMaterial({ transparent: true, opacity: THROUGH_OPACITY, depthWrite: false, depthTest: false });
+  throughMat.colorNode = tint;
 
   const root = new Group();
   root.visible = false;
@@ -53,11 +60,18 @@ export function createGhost(parent: Group, hf: Heightfield, models: Models | nul
         const m = new Mesh(geo, modelMat);
         m.renderOrder = 11;
         g.add(m);
+        const through = new Mesh(geo, throughMat);
+        through.renderOrder = 12;
+        g.add(through);
       }
     } else {
-      const m = new Mesh(new BoxGeometry(k.size, 0.9, k.size).translate(0, 0.45, 0), boxMat);
+      const geo = new BoxGeometry(k.size, 0.9, k.size).translate(0, 0.45, 0);
+      const m = new Mesh(geo, boxMat);
       m.renderOrder = 11;
       g.add(m);
+      const through = new Mesh(geo, throughMat);
+      through.renderOrder = 12;
+      g.add(through);
     }
     g.visible = false;
     root.add(g);

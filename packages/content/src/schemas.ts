@@ -6,15 +6,20 @@
  */
 import { z } from 'zod';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
-import { FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MOVEMENT, TILE, TILE_TYPES } from './map.js';
+import { DEFAULT_MAP, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, START_LAYOUTS, TILE, TILE_TYPES, mapGenFor } from './map.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { BATCH, NATIONS } from './nations.js';
 import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
 import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 import { POLICE, STABILITY } from './stability.js';
-import { BUILDING_UPGRADES, UNIT_UPGRADES } from './upgrades.js';
+import { BUILDING_UPGRADES, UNIT_UPGRADES, buildingAge } from './upgrades.js';
 import { DIFFICULTIES, DIPLOMACY } from './diplomacy.js';
+import { HARBOR, SEA_TRADE, TRANSPORT } from './naval.js';
+import { SIEGE } from './siege.js';
+
+/** The territory radius of a city centre: a start's Harbor must fit inside it (decision 0069). */
+const CITY_TERRITORY = BUILDING_KINDS.find((k) => k.category === 'city')?.territoryRadius ?? 0;
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'ids are lower_snake_case');
 const translationKey = z.string().regex(/^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)+$/, 'keys are dotted lowerCamel/snake segments');
@@ -29,7 +34,7 @@ const perResource = z.record(resource, nonNegInt.max(1000000));
 export const UnitKindSchema = z.object({
   id,
   nameKey: translationKey,
-  role: z.enum(['citizen', 'scout', 'military', 'police']),
+  role: z.enum(['citizen', 'scout', 'military', 'police', 'fisher', 'transport']),
   speedMilli: posInt.max(20000),
   sightTiles: posInt.max(32),
   cost: CostSchema,
@@ -44,6 +49,16 @@ export const UnitKindSchema = z.object({
   bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
   age: id,
   matchInfantryMilli: posInt.max(1000).optional(),
+  naval: z.boolean().optional(),
+  fishPerMin: posInt.max(1000).optional(),
+  carry: posInt.max(40).optional(),
+  splashTenths: posInt.max(80).optional(),
+  splashMilli: posInt.max(1000).optional(),
+  buildingsOnly: z.boolean().optional(),
+  minRangeMilli: posInt.max(32000).optional(),
+  flightTicks: posInt.max(200).optional(),
+  deployTicks: posInt.max(1000).optional(),
+  packTicks: posInt.max(1000).optional(),
 });
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/, 'flag colours are #rrggbb');
@@ -92,6 +107,7 @@ export const BuildingKindSchema = z.object({
     .discriminatedUnion('kind', [
       z.object({ kind: z.literal('forestNearby'), radius: posInt.max(10), forestTiles: posInt }),
       z.object({ kind: z.literal('mineSite') }),
+      z.object({ kind: z.literal('coast') }),
     ])
     .optional(),
   workers: z.object({ max: posInt.max(20), resource, ratePerMin: posInt }).optional(),
@@ -107,6 +123,7 @@ export const BuildingKindSchema = z.object({
       bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt.max(10000)),
     })
     .optional(),
+  age: id.optional(),
 });
 
 export const EconomySchema = z
@@ -118,6 +135,8 @@ export const EconomySchema = z
     startingCityLimit: posInt.max(32),
     farmsPerCity: posInt.max(255),
     minCityDistance: posInt,
+    foundingReach: nonNegInt.max(32),
+    cityClearing: nonNegInt.max(16),
     queueLength: posInt.max(5),
     smartIdleTicks: posInt,
     smartSearchTiles: posInt.max(64),
@@ -161,11 +180,31 @@ export const MapGenSchema = z
     fairnessMaxRatioMilli: z.number().int().min(1000),
     minStartDistance: posInt,
     maxAttempts: posInt,
+    sea: z.object({ radiusMilli: posInt.max(400), depth: posInt.max(65535) }).optional(),
+    ridged: z.boolean().optional(),
+    naval: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('islands'), radius: posInt.max(64), shift: nonNegInt.max(32), wobble: nonNegInt.max(16), isletAbove: threshold }),
+        z.object({ kind: z.literal('channels'), halfWidth: posInt.max(32), wobble: nonNegInt.max(16), bayInner: posInt.max(32), bayHalfWidth: posInt.max(8), basinRadius: posInt.max(12) }),
+      ])
+      .optional(),
+    homeLandRadius: posInt.optional(),
+    fishEvery: posInt,
+    fishSpacing: posInt.max(16),
+    fishPerStart: nonNegInt.max(32),
+    fishReach: posInt.max(64),
+    coastMaxTiles: nonNegInt.max(64),
   })
   .refine((m) => m.noiseCells.length === m.noiseWeights.length, 'noiseCells and noiseWeights differ in length')
   .refine((m) => m.lakeBelow < m.hillsAbove && m.hillsAbove < m.mountainAbove, 'elevation thresholds out of order')
   .refine((m) => m.forestMin <= m.forestMax, 'forestMin above forestMax')
-  .refine((m) => m.startClearRadius < m.mineRingMin && m.mineRingMin <= m.mineRingMax && m.mineRingMax < m.resourceRadius, 'start radii out of order');
+  // A start may land anywhere in the forest range, so the range itself must be fair.
+  .refine((m) => m.forestMax * 1000 <= m.forestMin * m.fairnessMaxRatioMilli, 'forest range wider than the fairness ratio')
+  .refine((m) => m.startClearRadius < m.mineRingMin && m.mineRingMin <= m.mineRingMax && m.mineRingMax < m.resourceRadius, 'start radii out of order')
+  // Mines stand on the home's own land.
+  .refine((m) => m.homeLandRadius === undefined || (m.homeLandRadius > m.mineRingMax && m.homeLandRadius <= m.resourceRadius), 'home land radius out of order')
+  .refine((m) => !m.naval || m.coastMaxTiles > 0, 'a naval land must bring the sea near every start')
+  .refine((m) => m.coastMaxTiles <= CITY_TERRITORY - 2, 'a Harbor near the start must fit inside the city territory');
 
 export const MovementSchema = z.object({
   flowGroupThreshold: posInt,
@@ -268,24 +307,40 @@ function uniqueIds(list: readonly { id: string }[], what: string): void {
 /** Validates every content table; throws a descriptive error on the first problem. */
 /** Upgrade data: known kinds, one level per age at most, sane values. */
 function validateUpgrades(): void {
-  const level = z.object({ hp: nonNegInt, attack: nonNegInt, armor: nonNegInt.max(50), cost: CostSchema, ticks: posInt.max(65535) });
+  const level = z.object({ hp: nonNegInt, attack: nonNegInt, armor: nonNegInt.max(50), cost: CostSchema, ticks: posInt.max(65535), catchMilli: nonNegInt.max(1000).optional(), rangeTenths: nonNegInt.max(20).optional() });
   for (const [id, levels] of Object.entries(UNIT_UPGRADES)) {
     const k = UNIT_KINDS.find((u) => u.id === id);
-    if (!k || k.role !== 'military') throw new Error(`content: upgrades for unknown or non-military unit "${id}"`);
+    if (!k || (k.role !== 'military' && k.naval !== true)) throw new Error(`content: upgrades for unknown or non-military unit "${id}"`);
     z.array(level).min(1).max(AGES.length).parse(levels);
   }
   const buildingLevel = z.object({
     cost: CostSchema, ticks: posInt.max(65535), damage: z.number().int().min(-1000).max(1000), rangeTiles: z.number().int().min(-8).max(8),
     attackTicks: z.number().int().min(-1000).max(1000), hp: nonNegInt, splashTenths: nonNegInt.max(80), splashMilli: nonNegInt.max(1000),
     bonus: z.partialRecord(z.enum(TARGET_CLASSES), nonNegInt).optional(),
+    towers: nonNegInt.max(4).optional(),
+    boats: nonNegInt.max(8).optional(),
+    trade: nonNegInt.max(500).optional(),
+    trainMilli: nonNegInt.max(500).optional(),
+    priceMilli: nonNegInt.max(500).optional(),
+    repairMilli: nonNegInt.max(100).optional(),
+    siegeDamageMilli: nonNegInt.max(1000).optional(),
   });
   for (const [id, paths] of Object.entries(BUILDING_UPGRADES)) {
-    const b = BUILDING_KINDS.find((x) => x.id === id);
-    if (!b?.attack) throw new Error(`content: upgrade paths for "${id}", which is not a building that attacks`);
+    const kind = BUILDING_KINDS.findIndex((x) => x.id === id);
+    const b = BUILDING_KINDS[kind];
+    if (!b) throw new Error(`content: upgrade paths for unknown building "${id}"`);
     if (paths.length < 1 || paths.length > 7) throw new Error(`content: building "${id}" needs 1-7 upgrade paths`);
     uniqueIds(paths, `upgrade path of ${id}`);
     for (const p of paths) {
-      z.array(buildingLevel).min(1).max(AGES.length).parse(p.levels);
+      // One level per age, from the age the building opens in (decision 0072).
+      z.array(buildingLevel).min(1).max(AGES.length - buildingAge(kind)).parse(p.levels);
+      // A building that does not shoot cannot gain a weapon from its levels.
+      if (!b.attack) {
+        if (p.levels.some((l) => l.damage !== 0 || l.rangeTiles !== 0 || l.attackTicks !== 0 || l.splashTenths !== 0 || l.splashMilli !== 0 || l.bonus || l.towers)) {
+          throw new Error(`content: path "${p.id}" of "${id}" arms a building that does not shoot`);
+        }
+        continue;
+      }
       let ticks = b.attack.attackTicks;
       let range = b.attack.rangeTiles;
       for (const l of p.levels) {
@@ -317,9 +372,23 @@ export function validateContent(): void {
   uniqueIds(MATCH_FORMATS, 'match format');
   for (const f of MATCH_FORMATS) {
     if (f.players < 2 || f.players > MAP_GEN.starts) throw new Error(`content: format "${f.id}" needs ${f.players} starts`);
+    if (START_LAYOUTS[f.players]?.length !== f.players) throw new Error(`content: no start layout for ${f.players} sides`);
+    const size = MAP_SIZE_BY_PLAYERS[f.players];
+    // Fixed point math holds on maps up to 256 tiles.
+    if (size === undefined || size > 256) throw new Error(`content: no map size for ${f.players} sides`);
     if (f.teams && (f.teams.length !== f.players || new Set(f.teams).size < 2)) throw new Error(`content: format "${f.id}" has bad teams`);
   }
   if (!MATCH_FORMATS.some((f) => f.id === DEFAULT_FORMAT)) throw new Error('content: default match format missing');
+  uniqueIds(MAP_TYPES, 'map type');
+  if (!MAP_TYPES.some((m) => m.id === DEFAULT_MAP)) throw new Error('content: default map type missing');
+  for (const m of MAP_TYPES) {
+    translationKey.parse(m.nameKey);
+    translationKey.parse(m.descKey);
+    for (const f of MATCH_FORMATS) MapGenSchema.parse(mapGenFor(m.id, f.players));
+  }
+  for (const [n, layout] of Object.entries(START_LAYOUTS)) {
+    if (layout.length !== Number(n) || layout.some(([x, y]) => x <= 0 || y <= 0 || x >= 1000 || y >= 1000)) throw new Error(`content: bad start layout for ${n} sides`);
+  }
 
   z.array(BuildingKindSchema).min(1).max(255).parse(BUILDING_KINDS);
   uniqueIds(BUILDING_KINDS, 'building kind');
@@ -336,6 +405,57 @@ export function validateContent(): void {
   }
   validateResearch();
   validateMilitary();
+  validateNaval();
+  validateSiege();
+}
+
+/** Siege (decision 0072): engines are of the siege class, trained only where buildings open in a later age allow; sane reach and timings. */
+function validateSiege(): void {
+  for (const b of BUILDING_KINDS) {
+    if (b.age !== undefined && !AGES.some((a) => a.id === b.age)) throw new Error(`content: building "${b.id}" has unknown age "${b.age}"`);
+    if (b.category === 'city' && b.age !== undefined) throw new Error('content: city centres open in the first age');
+    for (const u of b.trains ?? []) {
+      const k = UNIT_KINDS.find((x) => x.id === u)!;
+      if (AGES.findIndex((a) => a.id === k.age) < buildingAge(BUILDING_KINDS.indexOf(b))) throw new Error(`content: "${b.id}" trains "${u}" before the building opens`);
+    }
+  }
+  for (const k of UNIT_KINDS) {
+    const engine = k.unitClass === 'siege';
+    const siegeOnly = k.buildingsOnly || k.minRangeMilli !== undefined || k.flightTicks !== undefined || k.deployTicks !== undefined || k.packTicks !== undefined;
+    if (siegeOnly && !engine) throw new Error(`content: unit "${k.id}" has siege settings but is no engine`);
+    if (!engine) continue;
+    if (k.naval) throw new Error(`content: engine "${k.id}" cannot be a ship`);
+    if (k.minRangeMilli !== undefined && k.minRangeMilli >= k.rangeMilli) throw new Error(`content: engine "${k.id}" has a minimum reach beyond its reach`);
+    if ((k.deployTicks === undefined) !== (k.packTicks === undefined)) throw new Error(`content: engine "${k.id}" needs both set-up and pack-up times`);
+    if (!BUILDING_KINDS.some((b) => b.trains?.includes(k.id))) throw new Error(`content: engine "${k.id}" is not trained anywhere`);
+    if (BUILDING_KINDS.some((b) => b.trains?.includes(k.id) && b.category !== 'military')) throw new Error(`content: engine "${k.id}" is trained at a building that is not military`);
+  }
+  z.object({ hitTenths: posInt.max(30), repairEveryTicks: posInt.max(1200) }).parse(SIEGE);
+}
+
+/** The sea (decision 0069): ships are trained at the Harbor only, which needs the shore; sane settings. */
+function validateNaval(): void {
+  const harbors = BUILDING_KINDS.filter((b) => b.placement?.kind === 'coast');
+  for (const k of UNIT_KINDS) {
+    if (k.naval !== true) {
+      if (k.fishPerMin || k.carry || k.role === 'fisher' || k.role === 'transport') throw new Error(`content: unit "${k.id}" fishes or carries but is no ship`);
+      continue;
+    }
+    for (const b of BUILDING_KINDS) if (b.trains?.includes(k.id) && b.placement?.kind !== 'coast') throw new Error(`content: ship "${k.id}" trained away from the shore at "${b.id}"`);
+    if (!harbors.some((b) => b.trains?.includes(k.id))) throw new Error(`content: ship "${k.id}" is not trained anywhere`);
+    if ((k.role === 'fisher') !== (k.fishPerMin !== undefined)) throw new Error(`content: fishing boat "${k.id}" needs a catch`);
+    if ((k.role === 'transport') !== (k.carry !== undefined)) throw new Error(`content: transport "${k.id}" needs a hold`);
+    if (k.role === 'military' && k.unitClass !== 'naval') throw new Error(`content: warship "${k.id}" must be of the naval class`);
+  }
+  for (const b of harbors) {
+    if (!b.trains?.length) throw new Error(`content: harbor "${b.id}" trains nothing`);
+    const path = BUILDING_UPGRADES[b.id];
+    if (!path || path.length !== 1) throw new Error(`content: harbor "${b.id}" needs exactly one upgrade path`);
+  }
+  if (HARBOR.boats < 1 || HARBOR.boatsPerShoal < 1 || HARBOR.minSeaTiles < 1 || HARBOR.fishRadiusTiles < 4 || HARBOR.stayTicks < 1) throw new Error('content: bad harbor settings');
+  if (TRANSPORT.boardTiles < 1 || TRANSPORT.unloadTiles < 1) throw new Error('content: bad transport settings');
+  const trade = z.object({ cost: CostSchema, ticks: posInt.max(65535), tradeMilli: nonNegInt.max(5000), commerce: nonNegInt.max(1000) });
+  z.array(trade).min(1).max(AGES.length).parse(SEA_TRADE);
 }
 
 export const VictorySchema = z
@@ -373,7 +493,8 @@ function validateMilitary(): void {
   }
   if (STABILITY.revoltBelow >= STABILITY.calmAt) throw new Error('content: stability thresholds out of order');
   if (DIPLOMACY.proposalTicks <= 0 || DIPLOMACY.proposalCooldownTicks < DIPLOMACY.proposalTicks) throw new Error('content: a proposal must lapse before its cooldown ends');
-  for (const d of Object.values(DIFFICULTIES)) if (d.thinkEveryTicks <= 0 || d.incomeMilli <= 0 || d.scouts < 0) throw new Error('content: bad difficulty');
+  for (const d of Object.values(DIFFICULTIES)) if (d.siegeFromAge < 1 || d.siegeFromAge >= AGES.length || d.siegeWorkshops < 1 || d.siegeShareMilli < 0 || d.siegeShareMilli > 500) throw new Error('content: bad difficulty siege settings');
+  for (const d of Object.values(DIFFICULTIES)) if (d.thinkEveryTicks <= 0 || d.incomeMilli <= 0 || d.scouts < 0 || d.armyPeaceMilli < 0 || d.armyWarMilli < d.armyPeaceMilli || d.armyWarMilli > 1000) throw new Error('content: bad difficulty');
   if (POLICE.tiers.length !== 3) throw new Error('content: police need three tiers');
   POLICE.tiers.forEach((tier, i) => {
     const prev = POLICE.tiers[i - 1];

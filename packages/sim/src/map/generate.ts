@@ -1,22 +1,26 @@
 /**
  * Seeded land-map generation, integer math only.
  *
- * 1. Elevation and moisture from multi-octave value noise on a hash lattice.
+ * 1. Elevation and moisture from multi-octave value noise on a hash lattice;
+ *    a map with a sea sinks the elevation toward its centre.
  * 2. Tiles by threshold: lake < low elevation, hills and impassable mountains
  *    at high elevation, forest where moist; natural mine sites on hills.
- * 3. Start areas near the quadrant centres: a clearing of open ground, then
+ * 3. Start areas at the layout points for the side count: a clearing of open ground, then
  *    forest and mine sites within the resource radius normalised to the same
  *    targets for every side, so fairness holds by construction.
- * 4. Corridors are carved if a start cannot reach the others.
- * 5. validateMap() re-checks everything; a failing attempt is regenerated
+ * 4. Corridors are carved if a start cannot reach the others. A naval land
+ *    (decision 0069) is shaped by its sea first and never joined by land.
+ * 5. Fish shoals on open water, the same number near every start where asked.
+ * 6. validateMap() re-checks everything; a failing attempt is regenerated
  *    from the next value of the map stream.
  */
-import { CRAG, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection, inCragCore, type MapGenConfig } from '@truce-or-war/content';
+import { CRAG, START_LAYOUTS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection, inCragCore, type MapGenConfig } from '@truce-or-war/content';
 import { rngRange, rngU32, type Rng } from '../math/rng.js';
 import { ANGLE_FULL, fxCos, fxSin } from '../math/trig.js';
 import { FX_SHIFT } from '../math/fixed.js';
-import { floodPassable, forEachInRadius, inBounds, type Terrain, type TilePos } from './terrain.js';
+import { floodPassable, forEachInRadius, inBounds, isPassableByte, type Terrain, type TilePos } from './terrain.js';
 import { validateMap, type MapReport } from './validate.js';
+import { placeFish, shapeNaval } from './sea.js';
 
 export interface GeneratedMap {
   readonly terrain: Terrain;
@@ -77,8 +81,40 @@ function fractal(cfg: MapGenConfig, seed: number): Uint16Array {
 
 /* ------------------------------ generation ------------------------------ */
 
+/**
+ * Sinks the elevation into a bowl around the map centre (decision 0068):
+ * `depth` at the centre, nothing from the radius outward, in a smooth curve,
+ * so the noise still shapes the shore, bays and islands.
+ */
+function sinkSea(elev: Uint16Array, cfg: MapGenConfig): void {
+  if (!cfg.sea) return;
+  const r = Math.trunc((cfg.width * cfg.sea.radiusMilli) / 1000);
+  const r2 = r * r;
+  const cx = cfg.width >> 1;
+  const cy = cfg.height >> 1;
+  for (let y = Math.max(0, cy - r); y <= Math.min(cfg.height - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(cfg.width - 1, cx + r); x++) {
+      const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d2 >= r2) continue;
+      // (1 - d²/r²)², at most depth; the products stay far below 2^53, so they are exact.
+      const f = Math.trunc(((r2 - d2) * 1024) / r2);
+      const sink = Math.trunc((cfg.sea.depth * f * f) / (1024 * 1024));
+      const i = y * cfg.width + x;
+      elev[i] = Math.max(0, elev[i]! - sink);
+    }
+  }
+}
+
+/** Folds elevation around its middle into ridges: 65535 on the middle contour, 0 at the extremes. */
+function foldRidges(elev: Uint16Array, cfg: MapGenConfig): void {
+  if (!cfg.ridged) return;
+  for (let i = 0; i < elev.length; i++) elev[i] = Math.max(0, 65535 - 2 * Math.abs(elev[i]! - 32768));
+}
+
 function baseTiles(cfg: MapGenConfig, seed: number): Uint8Array {
   const elev = fractal(cfg, seed);
+  foldRidges(elev, cfg);
+  sinkSea(elev, cfg);
   const moist = fractal(cfg, seed ^ 0x6d6f6973);
   const tiles = new Uint8Array(cfg.width * cfg.height);
   for (let i = 0; i < tiles.length; i++) {
@@ -112,16 +148,12 @@ function placeNaturalMines(t: Terrain, cfg: MapGenConfig, seed: number): void {
 }
 
 function pickStarts(cfg: MapGenConfig, rng: Rng): TilePos[] {
-  const starts: TilePos[] = [];
-  for (let i = 0; i < cfg.starts; i++) {
-    const qx = i % 2 === 0 ? 1 : 3;
-    const qy = i < 2 ? 1 : 3;
-    starts.push({
-      x: Math.trunc((cfg.width * qx) / 4) + rngRange(rng, 'map', -cfg.startJitter, cfg.startJitter),
-      y: Math.trunc((cfg.height * qy) / 4) + rngRange(rng, 'map', -cfg.startJitter, cfg.startJitter),
-    });
-  }
-  return starts;
+  const layout = START_LAYOUTS[cfg.starts];
+  if (!layout) throw new RangeError(`no start layout for ${cfg.starts} starts`);
+  return layout.map(([px, py]) => ({
+    x: Math.trunc((cfg.width * px) / 1000) + rngRange(rng, 'map', -cfg.startJitter, cfg.startJitter),
+    y: Math.trunc((cfg.height * py) / 1000) + rngRange(rng, 'map', -cfg.startJitter, cfg.startJitter),
+  }));
 }
 
 /** A point at a random angle and ring distance from (cx, cy). */
@@ -171,14 +203,17 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
     t.tiles[i] = TILE.open;
   });
   // No obstacles inside the home area: lakes and mountains become open ground.
-  forEachInRadius(t, s.x, s.y, cfg.resourceRadius, (i) => {
+  // A naval home keeps its shore: only lakes within homeLandRadius fill in.
+  const land2 = (cfg.homeLandRadius ?? cfg.resourceRadius) * (cfg.homeLandRadius ?? cfg.resourceRadius);
+  forEachInRadius(t, s.x, s.y, cfg.resourceRadius, (i, _x, _y, d2) => {
     const type = t.tiles[i]! & TILE_TYPE_MASK;
-    if (type === TILE.lake || type === TILE.mountain) t.tiles[i] = TILE.open;
+    if ((type === TILE.lake && d2 <= land2) || type === TILE.mountain) t.tiles[i] = TILE.open;
   });
 
   // Mine sites: exactly minesPerStart within the resource radius, all within
   // mineRingMax of the start so they lie well inside the home borders.
   const mines: number[] = [];
+  const clear2 = cfg.startClearRadius * cfg.startClearRadius;
   const ringMax2 = cfg.mineRingMax * cfg.mineRingMax;
   forEachInRadius(t, s.x, s.y, cfg.resourceRadius, (i, _x, _y, d2) => {
     if ((t.tiles[i]! & TILE_MINE_SITE) === 0) return;
@@ -194,8 +229,9 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
     // Flooring can push a point slightly past the ring; keep it strictly inside.
     const pd2 = (p.x - s.x) * (p.x - s.x) + (p.y - s.y) * (p.y - s.y);
     if (pd2 > ringMax2 || !inBounds(t, p.x, p.y) || hasMineWithin(t, p.x, p.y, 3)) continue;
-    // A small hill with the site in its centre.
-    forEachInRadius(t, p.x, p.y, 2, (i) => {
+    // A small hill with the site in its centre; flooring can bring the point near the clearing, which stays open.
+    forEachInRadius(t, p.x, p.y, 2, (i, x, y) => {
+      if ((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) <= clear2) return;
       if ((t.tiles[i]! & TILE_MINE_SITE) === 0) t.tiles[i] = TILE.hills;
     });
     const c = p.y * t.width + p.x;
@@ -214,16 +250,23 @@ function normaliseStart(t: Terrain, cfg: MapGenConfig, rng: Rng, s: TilePos): vo
     });
   };
   collectForest();
-  const clear2 = cfg.startClearRadius * cfg.startClearRadius;
   const r2 = cfg.resourceRadius * cfg.resourceRadius;
-  for (let guard = 0; forest.length < cfg.forestMin && guard < 64; guard++) {
-    const p = ringPoint(rng, s.x, s.y, cfg.startClearRadius + 4, cfg.resourceRadius - 3);
-    forEachInRadius(t, p.x, p.y, 3, (i, x, y) => {
-      const d2 = (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y);
-      if (d2 > clear2 && d2 <= r2 && (t.tiles[i]! & TILE_TYPE_MASK) === TILE.open) t.tiles[i] = TILE.forest;
-    });
-    collectForest();
-  }
+  // Groves on open ground; where that is not enough (a hilly home), on bare hills too, away from the mine sites.
+  const plant = (onHills: boolean): void => {
+    for (let guard = 0; forest.length < cfg.forestMin && guard < 64; guard++) {
+      const p = ringPoint(rng, s.x, s.y, cfg.startClearRadius + 4, cfg.resourceRadius - 3);
+      forEachInRadius(t, p.x, p.y, 3, (i, x, y) => {
+        const d2 = (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y);
+        if (d2 <= clear2 || d2 > r2) return;
+        const b = t.tiles[i]!;
+        const type = b & TILE_TYPE_MASK;
+        if (type === TILE.open || (onHills && type === TILE.hills && (b & TILE_MINE_SITE) === 0 && !hasMineWithin(t, x, y, 2))) t.tiles[i] = TILE.forest;
+      });
+      collectForest();
+    }
+  };
+  plant(false);
+  if (forest.length < cfg.forestMin) plant(true);
   if (forest.length > cfg.forestMax) {
     // Thin the forest nearest the start first, keeping the clearing roomy.
     forest.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -269,16 +312,127 @@ function connectStarts(t: Terrain): void {
   }
 }
 
+/** Valleys at least this large get a pass to the rest of the land on ridged maps. */
+const PASS_MIN_VALLEY = 120;
+
+/** 1 for every tile in the rock face behind some mine site (decision 0046), which a pass must not cut. */
+function cragMask(t: Terrain): Uint8Array {
+  const mask = new Uint8Array(t.tiles.length);
+  for (const site of mineSites(t)) {
+    const sx = site % t.width;
+    const sy = Math.trunc(site / t.width);
+    const [ax, ay] = cragDirection(sx, sy, site, t.starts);
+    forEachInRadius(t, sx, sy, CRAG.reachTiles, (i, x, y) => {
+      if (inCragCore(x - sx, y - sy, ax, ay)) mask[i] = 1;
+    });
+  }
+  return mask;
+}
+
+/**
+ * Opens a pass into every walled-in valley of a ridged map (decision 0068):
+ * the shortest way through the ridge from the valley to land the first start
+ * reaches becomes a 3-wide strip of hills. Small pockets stay closed.
+ */
+function openPasses(t: Terrain): void {
+  const n = t.tiles.length;
+  const crag = cragMask(t);
+  const queue = new Int32Array(n);
+  const from = new Int32Array(n);
+  const first = t.starts[0]!;
+  // Valleys no pass can reach (walled in by crags): left as they are.
+  const closed = new Uint8Array(n);
+  for (let guard = 0; guard < 64; guard++) {
+    const reach = floodPassable(t, first.x, first.y);
+    // The first large valley the first start cannot reach.
+    const seen = closed.slice();
+    let valley: number[] | null = null;
+    for (let i = 0; i < n && !valley; i++) {
+      if (reach[i] === 1 || seen[i] === 1 || !isPassableByte(t.tiles[i]!)) continue;
+      const region = floodRegion(t, i, reach, seen, queue);
+      if (region.length >= PASS_MIN_VALLEY) valley = region;
+    }
+    if (!valley) return;
+    // Breadth-first from the valley through rock (not crags) until reached land.
+    from.fill(-1);
+    let head = 0;
+    let tail = 0;
+    for (const i of valley) {
+      from[i] = i;
+      queue[tail++] = i;
+    }
+    let end = -1;
+    while (head < tail && end < 0) {
+      const i = queue[head++]!;
+      const x = i % t.width;
+      const y = (i - x) / t.width;
+      for (const [dx, dy] of NEIGHBOURS) {
+        if (!inBounds(t, x + dx, y + dy)) continue;
+        const j = i + dy * t.width + dx;
+        if (from[j] !== -1) continue;
+        if (reach[j] === 1) {
+          from[j] = i;
+          end = j;
+          break;
+        }
+        if (isPassableByte(t.tiles[j]!) || crag[j] === 1) continue;
+        from[j] = i;
+        queue[tail++] = j;
+      }
+    }
+    if (end < 0) {
+      for (const i of valley) closed[i] = 1;
+      continue;
+    }
+    for (let i = from[end]!; from[i] !== i; i = from[i]!) {
+      const x = i % t.width;
+      const y = (i - x) / t.width;
+      forEachInRadius(t, x, y, 1, (j) => {
+        if (!isPassableByte(t.tiles[j]!) && crag[j] === 0) t.tiles[j] = TILE.hills;
+      });
+    }
+  }
+}
+
+const NEIGHBOURS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/** The passable tiles 4-connected to `start` that `reach` does not hold; marks them in `seen`. */
+function floodRegion(t: Terrain, start: number, reach: Uint8Array, seen: Uint8Array, queue: Int32Array): number[] {
+  const out: number[] = [];
+  let head = 0;
+  let tail = 0;
+  queue[tail++] = start;
+  seen[start] = 1;
+  while (head < tail) {
+    const i = queue[head++]!;
+    out.push(i);
+    const x = i % t.width;
+    const y = (i - x) / t.width;
+    for (const [dx, dy] of NEIGHBOURS) {
+      if (!inBounds(t, x + dx, y + dy)) continue;
+      const j = i + dy * t.width + dx;
+      if (seen[j] === 0 && reach[j] === 0 && isPassableByte(t.tiles[j]!)) {
+        seen[j] = 1;
+        queue[tail++] = j;
+      }
+    }
+  }
+  return out;
+}
+
 export function generateMap(cfg: MapGenConfig, rng: Rng): GeneratedMap {
   let last: GeneratedMap | null = null;
   for (let attempt = 1; attempt <= cfg.maxAttempts; attempt++) {
     const noiseSeed = rngU32(rng, 'map') | 0;
     const terrain: Terrain = { width: cfg.width, height: cfg.height, tiles: baseTiles(cfg, noiseSeed), starts: pickStarts(cfg, rng) };
+    shapeNaval(terrain, cfg, valueNoise, cfg.naval?.kind === 'islands' ? fractal(cfg, noiseSeed ^ 0x69736c65) : null, noiseSeed);
     placeNaturalMines(terrain, cfg, noiseSeed);
     for (const s of terrain.starts) normaliseStart(terrain, cfg, rng, s);
     // Every site, also those outside the home areas; a later start may have cleared part of an earlier one's crag.
     raiseCrags(terrain, cfg, mineSites(terrain));
-    connectStarts(terrain);
+    if (!cfg.naval) connectStarts(terrain);
+    if (cfg.ridged) openPasses(terrain);
+    placeFish(terrain, cfg, rng, lattice, noiseSeed);
     const report = validateMap(terrain, cfg);
     last = { terrain, report, attempt };
     if (report.issues.length === 0) return last;

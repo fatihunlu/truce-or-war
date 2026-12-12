@@ -3,7 +3,7 @@
  * snapshots cover it completely. Anything not reachable from World is not
  * gameplay state.
  */
-import type { MapGenConfig } from '@truce-or-war/content';
+import { UNIT_KINDS, type MapGenConfig } from '@truce-or-war/content';
 import type { MapInfo, ScheduledCommand } from '@truce-or-war/protocol';
 import { C_MOVER, C_OWNED, C_POSITION, C_UNIT, clearSlot, createColumns, type Columns } from './ecs/columns.js';
 import { allocSlot, createEntityStore, freeSlot, handleOf, isAlive, slotOf, type EntityStore, type Handle } from './ecs/entities.js';
@@ -46,6 +46,11 @@ export interface World {
   readonly nextSeq: Uint32Array;
   /** Pending commands, kept sorted by (tick, player, seq). */
   readonly commands: ScheduledCommand[];
+  /**
+   * Siege shots in flight (decision 0072), SHOT_STRIDE integers each in the
+   * order they were loosed: see systems/siege.ts for the layout.
+   */
+  readonly shots: number[];
 }
 
 /** The rebel side's index: one past the last player. It issues no commands and has no fog. */
@@ -102,6 +107,7 @@ export function createWorld(opts: WorldOptions): World {
     territory: new Uint8Array(map.width * map.height).fill(NO_OWNER),
     nextSeq: new Uint32Array(opts.playerCount),
     commands: [],
+    shots: [],
   };
 }
 export interface UnitSpec {
@@ -131,6 +137,12 @@ export function spawnUnit(w: World, spec: UnitSpec): Handle {
 export function despawn(w: World, h: Handle): void {
   if (!isAlive(w.entities, h)) return;
   const slot = slotOf(h);
+  // A transport that goes down takes everyone aboard with it (decision 0069).
+  if ((w.cols.mask[slot]! & C_UNIT) !== 0 && UNIT_KINDS[w.cols.kind[slot]!]?.carry) {
+    for (let s = 0; s < w.entities.highWater; s++) {
+      if (s !== slot && w.entities.alive[s] === 1 && w.cols.carrier[s] === h) despawn(w, handleOf(w.entities, s));
+    }
+  }
   releaseNav(w, slot);
   clearSlot(w.cols, slot);
   freeSlot(w.entities, slot);

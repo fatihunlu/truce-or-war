@@ -3,9 +3,9 @@
  * from the render snapshot and a CPU tile grid, never per-instance raycasts.
  * Only the local side's units are selectable.
  */
-import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, TILE, TILE_TYPE_MASK, UNIT_KINDS } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraHpMilli, extraRemembered, metaInside, metaKind, metaOwner,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraCargo, extraHpMilli, extraRemembered, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
 
 export interface SnapshotView {
@@ -38,6 +38,14 @@ export function forEachOwnUnit(snap: SnapshotView, owner: number, fn: (handle: n
   }
 }
 
+/** Ships are long: a click this many times farther out still picks one (decision 0069). */
+export const SHIP_PICK_SCALE = 1.6;
+
+/** How far out a click picks a unit of this kind, as a multiple of the pick radius. */
+export function pickReach(kind: number): number {
+  return UNIT_KINDS[kind]?.naval ? SHIP_PICK_SCALE : 1;
+}
+
 /**
  * Tile-bucket grid over unit positions for click picking. Rebuilt on demand
  * from a snapshot; cost is linear in the unit count.
@@ -48,6 +56,8 @@ export class UnitGrid {
   private readonly handles: Int32Array;
   private readonly xs: Float64Array;
   private readonly zs: Float64Array;
+  /** Squared pick reach of each unit (ships reach further). */
+  private readonly reach2: Float64Array;
   private n = 0;
 
   constructor(private readonly width: number, private readonly height: number, capacity: number) {
@@ -56,34 +66,39 @@ export class UnitGrid {
     this.handles = new Int32Array(capacity);
     this.xs = new Float64Array(capacity);
     this.zs = new Float64Array(capacity);
+    this.reach2 = new Float64Array(capacity);
   }
 
   build(snap: SnapshotView, owner: number): void {
     this.head.fill(-1);
     this.n = 0;
-    forEachOwnUnit(snap, owner, (h, _k, x, z) => {
+    forEachOwnUnit(snap, owner, (h, kind, x, z) => {
       const tx = Math.min(this.width - 1, Math.max(0, Math.floor(x)));
       const tz = Math.min(this.height - 1, Math.max(0, Math.floor(z)));
       const i = this.n++;
       this.handles[i] = h;
       this.xs[i] = x;
       this.zs[i] = z;
+      this.reach2[i] = pickReach(kind) ** 2;
       this.next[i] = this.head[tz * this.width + tx]!;
       this.head[tz * this.width + tx] = i;
     }, true);
   }
 
-  /** Handle of the unit nearest (x, z) within `radius` tiles, or 0. Ties go to the lower handle. */
+  /**
+   * Handle of the unit nearest (x, z) within `radius` tiles (ships within their
+   * longer reach), or 0. Distance is measured against each unit's reach. Ties go to the lower handle.
+   */
   nearest(x: number, z: number, radius: number): number {
     let best = 0;
     let bestD = radius * radius;
-    const r = Math.ceil(radius);
+    const r = Math.ceil(radius * SHIP_PICK_SCALE);
     const tx = Math.floor(x);
     const tz = Math.floor(z);
     for (let y = Math.max(0, tz - r); y <= Math.min(this.height - 1, tz + r); y++) {
       for (let xx = Math.max(0, tx - r); xx <= Math.min(this.width - 1, tx + r); xx++) {
         for (let i = this.head[y * this.width + xx]!; i !== -1; i = this.next[i]!) {
-          const d = (this.xs[i]! - x) ** 2 + (this.zs[i]! - z) ** 2;
+          const d = ((this.xs[i]! - x) ** 2 + (this.zs[i]! - z) ** 2) / this.reach2[i]!;
           const h = this.handles[i]!;
           if (d < bestD || (d === bestD && best !== 0 && h < best)) {
             best = h;
@@ -207,6 +222,31 @@ export function pickBuilding(snap: SnapshotView, owner: number, x: number, z: nu
 }
 
 /**
+ * Another side's unit nearest a ground point within `radius` tiles (ships
+ * further out), for the side window (decision 0071); null if none. Units
+ * inside buildings and remembered things are left out.
+ */
+export function foreignUnitAt(snap: SnapshotView, owner: number, x: number, z: number, radius: number): { handle: number; owner: number; kind: number } | null {
+  let best: { handle: number; owner: number; kind: number } | null = null;
+  let bestD = radius * radius;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    if (h === 0) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta) || extraRemembered(snap.ents[o + ENT_EXTRA]!)) continue;
+    const dx = snap.ents[o + ENT_X]! / FX_ONE - x;
+    const dz = snap.ents[o + ENT_Y]! / FX_ONE - z;
+    const d = (dx * dx + dz * dz) / pickReach(metaKind(meta)) ** 2;
+    if (d <= bestD) {
+      best = { handle: h, owner: metaOwner(meta), kind: metaKind(meta) };
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/**
  * The entity of another side under a ground point: the nearest unit within
  * `radius` tiles, else a building whose footprint covers the point. 0 if none.
  */
@@ -221,7 +261,8 @@ export function pickOther(snap: SnapshotView, owner: number, x: number, z: numbe
     if (metaOwner(meta) === owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue;
     const dx = snap.ents[o + ENT_X]! / FX_ONE - x;
     const dz = snap.ents[o + ENT_Y]! / FX_ONE - z;
-    const d = dx * dx + dz * dz;
+    // Measured against the unit's reach: a ship is picked further out.
+    const d = (dx * dx + dz * dz) / pickReach(metaKind(meta)) ** 2;
     if (d <= bestD) {
       best = h;
       bestD = d;
@@ -333,4 +374,55 @@ export function citizenTarget(
     return { handle, kind, action: place.workers < place.slots ? 'work' : 'full', workers: place.workers, slots: place.slots };
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ the sea (decision 0069) */
+
+/** An own transport ship within `radius` tiles of a ground point (nearest), or 0. */
+export function ownTransportAt(snap: SnapshotView, owner: number, x: number, z: number, radius: number): number {
+  let best = 0;
+  let bestD = radius * radius;
+  forEachOwnUnit(snap, owner, (h, kind, ux, uz) => {
+    if ((UNIT_KINDS[kind]?.carry ?? 0) === 0) return;
+    const d = (ux - x) * (ux - x) + (uz - z) * (uz - z);
+    if (d <= bestD) {
+      best = h;
+      bestD = d;
+    }
+  });
+  return best;
+}
+
+/** Selected ships and land units, and how many units ride in the selected transports. */
+export function seaSelection(snap: SnapshotView, owner: number, selection: ReadonlySet<number>): { ships: number[]; land: number[]; loaded: number[]; aboard: number; hold: number } {
+  const out = { ships: [] as number[], land: [] as number[], loaded: [] as number[], aboard: 0, hold: 0 };
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    if (h === 0 || !selection.has(h)) continue;
+    const meta = snap.ents[o + ENT_META]!;
+    if (metaOwner(meta) !== owner || ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0) continue;
+    const k = UNIT_KINDS[metaKind(meta)];
+    if (!k) continue;
+    if (!k.naval) {
+      out.land.push(h);
+      continue;
+    }
+    out.ships.push(h);
+    if ((k.carry ?? 0) > 0) {
+      const n = extraCargo(snap.ents[o + ENT_EXTRA]!);
+      out.hold += k.carry ?? 0;
+      out.aboard += n;
+      if (n > 0) out.loaded.push(h);
+    }
+  }
+  return out;
+}
+
+/** True when the tile under a ground point is land (not lake). */
+export function isLandAt(tiles: Uint8Array, width: number, height: number, x: number, z: number): boolean {
+  const tx = Math.floor(x);
+  const tz = Math.floor(z);
+  if (tx < 0 || tz < 0 || tx >= width || tz >= height) return false;
+  return (tiles[tz * width + tx]! & TILE_TYPE_MASK) !== TILE.lake;
 }

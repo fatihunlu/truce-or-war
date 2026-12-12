@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
 import {
-  C_BUILDING, C_COMPLETE, C_UNIT, buildingLevelPrice, buildingPath, buildingPaths, checkBuildingUpgrade, checkUnitUpgrade, handleOf, stockOf, unitLevel, unitLevelPrice,
+  C_BUILDING, C_COMPLETE, C_UNIT, HARBOR_KIND, SIEGE_WORKSHOP_KIND, checkSeaTrade, seaTradePrice, buildingLevelPrice, buildingPath, buildingPaths, checkBuildingUpgrade, checkUnitUpgrade, handleOf, stockOf, unitLevel, unitLevelPrice,
 } from '@truce-or-war/sim';
 import type { Ctx } from './context.js';
 
@@ -13,6 +13,7 @@ import type { Ctx } from './context.js';
 const SPARE_MILLI = 1800;
 /** A kind needs this many soldiers in the field before it is worth a level. */
 const MIN_SOLDIERS = 4;
+const MIN_ENGINES = 2;
 
 function spare(c: Ctx, price: readonly number[]): boolean {
   return price.every((v, r) => stockOf(c.w.sides, c.p, r) * 1000 >= v * SPARE_MILLI);
@@ -27,7 +28,10 @@ export function upgradeManager(c: Ctx): void {
     if (w.entities.alive[s] === 1 && (cols.mask[s]! & C_UNIT) !== 0 && cols.owner[s] === p) fielded[cols.kind[s]!] = (fielded[cols.kind[s]!] ?? 0) + 1;
   }
   // Soldiers: the most fielded kind first.
-  const kinds = UNIT_KINDS.map((_, k) => k).filter((k) => fielded[k]! >= MIN_SOLDIERS).sort((a, b) => fielded[b]! - fielded[a]! || a - b);
+  // Siege engines come in fewer numbers, so fewer earn a level (decision 0072).
+  const kinds = UNIT_KINDS.map((_, k) => k)
+    .filter((k) => fielded[k]! >= (UNIT_KINDS[k]!.unitClass === 'siege' ? MIN_ENGINES : MIN_SOLDIERS))
+    .sort((a, b) => fielded[b]! - fielded[a]! || a - b);
   for (const k of kinds) {
     const price = unitLevelPrice(k, unitLevel(w, p, k) + 1);
     if (!price || !spare(c, price)) continue;
@@ -39,11 +43,23 @@ export function upgradeManager(c: Ctx): void {
       return;
     }
   }
-  // Towers: keep to the path taken; a new tower alternates paths by slot, so defences mix.
+  // Sea Trade: one level serves every Harbor (decision 0069).
+  const trade = seaTradePrice(w.sides.seaTrade[p]! + 1);
+  if (trade && spare(c, trade)) {
+    for (let s = 0; s < w.entities.highWater; s++) {
+      if (w.entities.alive[s] !== 1 || cols.kind[s] !== HARBOR_KIND || (cols.mask[s]! & C_BUILDING) === 0 || cols.owner[s] !== p) continue;
+      const h = handleOf(w.entities, s);
+      if (checkSeaTrade(w, p, h) !== 'ok') continue;
+      out.push({ kind: 'upgradeSeaTrade', units: [], building: h });
+      return;
+    }
+  }
+  // Towers (and Harbors): keep to the path taken; a new tower alternates paths by slot, so defences mix.
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) !== (C_BUILDING | C_COMPLETE) || cols.owner[s] !== p) continue;
     const paths = buildingPaths(cols.kind[s]!);
-    if (paths.length === 0 || !BUILDING_KINDS[cols.kind[s]!]?.attack) continue;
+    // Buildings that shoot, and the Siege Workshop's works (decision 0072).
+    if (paths.length === 0 || (!BUILDING_KINDS[cols.kind[s]!]?.attack && cols.kind[s] !== SIEGE_WORKSHOP_KIND)) continue;
     const path = buildingPath(w, s) >= 0 ? buildingPath(w, s) : s % paths.length;
     const price = buildingLevelPrice(cols.kind[s]!, path, cols.upTier[s]! + 1);
     const h = handleOf(w.entities, s);

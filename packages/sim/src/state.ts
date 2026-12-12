@@ -16,8 +16,8 @@ import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
-/** 7: rally points on training buildings. 11: formation facing per unit (decision 0063). */
-export const SNAPSHOT_VERSION = 11;
+/** 7: rally points on training buildings. 11: formation facing per unit (decision 0063). 13: siege set-up and shots in flight (decision 0072). */
+export const SNAPSHOT_VERSION = 13;
 
 type Sink = (v: number) => void;
 
@@ -108,6 +108,10 @@ function visitState(w: World, out: Sink): void {
   for (let i = 0; i < terr.length; i += 4) {
     out(terr[i]! | ((terr[i + 1] ?? 0) << 8) | ((terr[i + 2] ?? 0) << 16) | ((terr[i + 3] ?? 0) << 24));
   }
+
+  // Siege shots in flight (decision 0072).
+  out(w.shots.length);
+  for (const v of w.shots) out(v);
 }
 
 /* ------------------------------- hashing -------------------------------- */
@@ -266,6 +270,8 @@ export function restoreWorld(bytes: Uint8Array, teams?: readonly number[]): Worl
     if (i + 2 < terr.length) terr[i + 2] = (v >>> 16) & 0xff;
     if (i + 3 < terr.length) terr[i + 3] = v >>> 24;
   }
+  const shots = u32();
+  for (let i = 0; i < shots; i++) w.shots.push(i32());
   if (p !== count) throw new RangeError('snapshot: trailing data');
   return w;
 }

@@ -486,6 +486,10 @@ interface Prop {
   readonly y: number | undefined;
   /** How far the base sinks into the ground, so slopes never show a gap. */
   readonly sink: number;
+  /** A tree or bush, felled when its tile is cleared (decision 0070). */
+  readonly fellable: boolean;
+  /** Felled: hidden for good, wherever the ground is re-read. */
+  felled: boolean;
 }
 
 export interface Seed {
@@ -806,6 +810,12 @@ export interface Terrain {
   setFog(fog: Uint8Array): void;
   /** Levels the ground under a building footprint centred on (x, z) with half-edge `half`. Repeat calls are free. */
   flatten(x: number, z: number, half: number): void;
+  /**
+   * Takes new tile bytes as the player knows them. Forest tiles that are no
+   * longer forest lose their trees, bushes and far canopy; stumps and fallen
+   * logs stay, as in a fresh clearing (decision 0070).
+   */
+  setTiles(next: Uint8Array): void;
   /** Picks scenery detail by distance from the camera, and lowers it if frames stay slow. Call once per frame with its length in seconds and the animation clock. */
   update(camera: Camera, dt: number, time: number): void;
   /**
@@ -1206,7 +1216,7 @@ export function createTerrain(
         mesh.setColorAt(index, tmpColor(sd.tint, tint));
         let list2 = props.get(sd.tile);
         if (!list2) props.set(sd.tile, (list2 = []));
-        list2.push({ mesh, index, ...pr });
+        list2.push({ mesh, index, ...pr, fellable: kind === 'tree' || kind === 'bush', felled: false });
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -1303,7 +1313,7 @@ export function createTerrain(
     for (let tz = Math.max(0, Math.floor(z0) - 1); tz < Math.min(height, Math.ceil(z1) + 1); tz++) {
       for (let tx = Math.max(0, Math.floor(x0) - 1); tx < Math.min(width, Math.ceil(x1) + 1); tx++) {
         for (const pr of props.get(tz * width + tx) ?? []) {
-          place(pr.mesh, pr.index, pr, isLocked(pr.x, pr.z));
+          place(pr.mesh, pr.index, pr, pr.felled || isLocked(pr.x, pr.z));
           touched.add(pr.mesh);
         }
       }
@@ -1427,6 +1437,39 @@ export function createTerrain(
       trodden.tread(x, z, half);
       troddenTex.needsUpdate = true;
       cover.invalidate();
+    },
+    setTiles(next) {
+      const cleared: number[] = [];
+      for (let i = 0; i < tiles.length; i++) {
+        if (tiles[i] === next[i]) continue;
+        if (typeOf(tiles[i]!) === TILE.forest && typeOf(next[i]!) !== TILE.forest) cleared.push(i);
+        tiles[i] = next[i]!;
+      }
+      if (cleared.length === 0) return;
+      const touched = new Set<InstancedMesh>();
+      const farChunks = new Set<number>();
+      for (const i of cleared) {
+        const tx = i % width;
+        const tz = (i - tx) / width;
+        for (const pr of props.get(i) ?? []) {
+          if (!pr.fellable || pr.felled) continue;
+          pr.felled = true;
+          place(pr.mesh, pr.index, pr, true);
+          touched.add(pr.mesh);
+        }
+        if (canopy) clearCanopy(canopy.grid, tx + 0.5, tz + 0.5, 0.5);
+        else openings.push([tx + 0.5, tz + 0.5, 0.5]);
+        farChunks.add(Math.floor(tz / CHUNK_TILES) * chunksX + Math.floor(tx / CHUNK_TILES));
+      }
+      for (const m of touched) m.instanceMatrix.needsUpdate = true;
+      const gone = new Set(cleared);
+      for (const lt of leafyTrees) if (gone.has(Math.floor(lt.z) * width + Math.floor(lt.x))) lt.felled = true;
+      for (const key of farChunks) {
+        const far = sceneryChunks.get(key)?.far;
+        if (!far) continue;
+        far.geometry.dispose();
+        far.geometry = canopyFor(key % chunksX, Math.floor(key / chunksX)) ?? new BufferGeometry();
+      }
     },
     setWaterDetail: (full) => water.setDetail(full),
     setGroundDetail(full) {

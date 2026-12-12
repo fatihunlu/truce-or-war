@@ -4,8 +4,9 @@
  * level gives, and the tower's path choice and levels. Values come from the
  * digest, which reads them from content.
  */
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, POLICE, UNIT_KINDS } from '@truce-or-war/content';
-import type { BuildingInfo, BuildingLevelInfo, DigestMessage, PoliceInfo, TrainOption, UnitUpgradeInfo } from '@truce-or-war/protocol';
+import { useState } from 'react';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, POLICE, SEA_TRADE, UNIT_KINDS } from '@truce-or-war/content';
+import type { BuildingInfo, BuildingLevelInfo, DigestMessage, HarborInfo, PoliceInfo, TrainOption, UnitUpgradeInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions } from './game-store.js';
 import { ActionIcon, UnitIcon, type ActionIconId } from './icons.js';
@@ -65,6 +66,7 @@ function unitGains(n: NonNullable<UnitUpgradeInfo['next']>): string[] {
     n.hp > 0 ? t('upgrade.hp', { value: formatNumber(n.hp) }) : '',
     n.attack > 0 ? t('upgrade.attack', { value: formatNumber(n.attack) }) : '',
     n.armor > 0 ? t('upgrade.armor', { value: formatNumber(n.armor) }) : '',
+    n.catchMilli > 0 ? t('upgrade.catch', { percent: percent.format(n.catchMilli / 1000) }) : '',
   ].filter(Boolean);
 }
 
@@ -244,7 +246,7 @@ export function BuildingUpgrades({ b, e }: { b: BuildingInfo; e: DigestMessage }
                 {o.next && <span className="tow-tile-key">{formatNumber(o.next.level)}</span>}
                 <ActionIcon id={PATH_ICON[p.id] ?? 'upgrade'} className="tow-icon tow-action-icon tow-cmd-icon" />
                 <span className="tow-tile-name">{t(p.nameKey)}</span>
-                {o.next && <TilePrice price={o.next.price} stock={e.stock} />}
+                {o.next && <TilePrice price={o.next.price} stock={e.stock} compact />}
               </button>
             );
           })}
@@ -273,6 +275,272 @@ export function BuildingUpgrades({ b, e }: { b: BuildingInfo; e: DigestMessage }
             <div className="tow-tip-foot tow-ok">{t('upgrade.top')}</div>
           )}
         </TipFrame>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------- the sea */
+
+const HARBOR_LEVELS = BUILDING_UPGRADES['harbor']?.[0]?.levels ?? [];
+
+/** What one Harbor level adds, as short words. */
+function harborGains(i: number): string {
+  const l = HARBOR_LEVELS[i]!;
+  return [
+    (l.towers ?? 0) > 0 ? t('harbor.gainTowers', { value: formatNumber(l.towers ?? 0) }) : '',
+    (l.boats ?? 0) > 0 ? t('harbor.gainBoats', { value: formatNumber(l.boats ?? 0) }) : '',
+    (l.trade ?? 0) > 0 ? t('harbor.gainTrade', { value: formatNumber(l.trade ?? 0) }) : '',
+    (l.towers ?? 0) === 0 && l.damage > 0 ? t('harbor.gainArms') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** One rung of a ladder: done, next or later, with its name and what it gives. */
+function Rung({ n, state, icon, name, gives }: { n: number; state: string; icon: ActionIconId; name: string; gives: string }) {
+  return (
+    <li className={`tow-watch-step ${state}`}>
+      <ActionIcon id={icon} className="tow-icon tow-action-icon tow-watch-icon" />
+      <span className="tow-watch-text">
+        <span className="tow-watch-name">{name}</span>
+        <span className="tow-watch-gives">{gives}</span>
+      </span>
+      <span className="tow-watch-num">{formatNumber(n)}</span>
+    </li>
+  );
+}
+
+/**
+ * The Harbor's works (decision 0069): its four levels as a ladder, each with
+ * the towers, boats and trade it adds, and the next level as a tile with its
+ * price; a bar while the works go on.
+ */
+export function HarborUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
+  const up = b.upgrades!;
+  const option = up.options[0];
+  const next = option?.next ?? null;
+  const ok = option?.code === 'ok';
+  return (
+    <div className="tow-harbor-pane" role="tabpanel" data-testid="harbor-upgrades">
+      <ol className="tow-watch-ladder">
+        {HARBOR_LEVELS.map((_, i) => {
+          const n = i + 1;
+          const state = n <= up.level ? 'is-done' : n === up.level + 1 ? 'is-next' : 'is-later';
+          return <Rung key={n} n={n} state={state} icon={i === HARBOR_LEVELS.length - 1 ? 'archery' : 'harborWorks'} name={t(`harbor.stepName.${n}`)} gives={harborGains(i)} />;
+        })}
+      </ol>
+      {up.upgrading ? (
+        <div className="tow-upgrade-working" data-testid="harbor-upgrading">
+          <div className="tow-row tow-hint">{t('harbor.upgrading', { percent: percent.format(up.progressMilli / 1000) })}</div>
+          <div className="tow-bar">
+            <span className="tow-bar-fill tow-bar-build" style={{ width: `${up.progressMilli / 10}%` }} />
+          </div>
+          <button type="button" className="tow-stop" data-testid="cancel-harbor-upgrade" onClick={() => hudActions.cancelBuildingUpgrade?.()}>
+            <ActionIcon id="stop" />
+            {t('upgrade.stop')}
+          </button>
+        </div>
+      ) : next ? (
+        <button
+          type="button"
+          className={ok ? 'tow-watch-raise' : 'tow-watch-raise is-off'}
+          data-testid="upgrade-harbor"
+          aria-disabled={!ok}
+          aria-label={t('harbor.raise', { level: formatNumber(next.level) })}
+          title={ok ? harborGains(next.level - 1) : option?.code === 'upgrade.age' ? t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') }) : t(option?.code ?? 'upgrade.none')}
+          onClick={() => {
+            if (ok) hudActions.upgradeBuilding?.(0);
+          }}
+        >
+          <ActionIcon id="upgrade" className="tow-icon tow-action-icon tow-watch-raise-icon" />
+          <span className="tow-watch-raise-text">
+            <span className="tow-watch-raise-name">{t('harbor.raise', { level: formatNumber(next.level) })}</span>
+            <span className="tow-hint">{t('harbor.raiseTime', { seconds: seconds(next.ticks) })}</span>
+          </span>
+          <TilePrice price={next.price} stock={e.stock} />
+        </button>
+      ) : (
+        <div className="tow-hint tow-ok">{t('harbor.top')}</div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A Harbor's own column (decision 0069): its works and the nation's Sea Trade
+ * as two tabs, so the dock keeps its width; each tab shows its level.
+ */
+export function HarborTabs({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
+  const h = b.harbor!;
+  const works = b.upgrades !== undefined;
+  const [tab, setTab] = useState<'works' | 'trade'>('works');
+  const shown = works ? tab : 'trade';
+  const tabs: { id: 'works' | 'trade'; label: string; level: number; levels: number; busy: boolean }[] = [
+    ...(works ? [{ id: 'works' as const, label: t('harbor.tabWorks'), level: b.upgrades!.level, levels: HARBOR_LEVELS.length, busy: b.upgrades!.upgrading }] : []),
+    { id: 'trade', label: t('seaTrade.title'), level: h.seaTrade.level, levels: SEA_TRADE.length, busy: h.seaTrade.upgrading },
+  ];
+  return (
+    <div className="tow-dock-col tow-dock-watch tow-dock-harbor">
+      <div className="tow-buildtabs tow-harbor-tabs" role="tablist">
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={shown === x.id}
+            className={shown === x.id ? 'tow-buildtab tow-buildtab-on' : 'tow-buildtab'}
+            data-testid={`harbor-tab-${x.id}`}
+            title={`${x.id === 'works' ? t('harbor.works') : t('seaTrade.title')}: ${t('harbor.tabLevel', { level: formatNumber(x.level), levels: formatNumber(x.levels) })}`}
+            onClick={() => setTab(x.id)}
+          >
+            <span>{x.label}</span>
+            <span className={x.busy ? 'tow-buildtab-count tow-buildtab-ready' : 'tow-buildtab-count'}>{`${formatNumber(x.level)}/${formatNumber(x.levels)}`}</span>
+          </button>
+        ))}
+      </div>
+      {shown === 'works' ? <HarborUpgrade b={b} e={e} /> : <SeaTradeUpgrade h={h} e={e} />}
+    </div>
+  );
+}
+
+/** The nation's Sea Trade (decision 0069): studied at any Harbor, it raises every Harbor's trade. */
+export function SeaTradeUpgrade({ h, e }: { h: HarborInfo; e: DigestMessage }) {
+  const st = h.seaTrade;
+  const next = st.next;
+  const ok = next?.code === 'ok';
+  return (
+    <div className="tow-harbor-pane" role="tabpanel" data-testid="sea-trade">
+      <ol className="tow-watch-ladder">
+        {SEA_TRADE.map((l, i) => {
+          const n = i + 1;
+          const state = n <= st.level ? 'is-done' : n === st.level + 1 ? 'is-next' : 'is-later';
+          return (
+            <Rung
+              key={n}
+              n={n}
+              state={state}
+              icon="seaTrade"
+              name={t(`seaTrade.stepName.${n}`)}
+              gives={t('seaTrade.stepGives', { percent: percent.format(l.tradeMilli / 1000), commerce: formatNumber(l.commerce) })}
+            />
+          );
+        })}
+      </ol>
+      {st.upgrading ? (
+        <div className="tow-upgrade-working" data-testid="sea-trade-upgrading">
+          <div className="tow-row tow-hint">
+            {st.here ? t('seaTrade.upgrading', { percent: percent.format(st.progressMilli / 1000) }) : t('seaTrade.elsewhere', { percent: percent.format(st.progressMilli / 1000) })}
+          </div>
+          <div className="tow-bar">
+            <span className="tow-bar-fill tow-bar-build" style={{ width: `${st.progressMilli / 10}%` }} />
+          </div>
+          <button type="button" className="tow-stop" data-testid="cancel-sea-trade" onClick={() => hudActions.cancelSeaTrade?.()}>
+            <ActionIcon id="stop" />
+            {t('upgrade.stop')}
+          </button>
+        </div>
+      ) : next ? (
+        <button
+          type="button"
+          className={ok ? 'tow-watch-raise' : 'tow-watch-raise is-off'}
+          data-testid="upgrade-sea-trade"
+          aria-disabled={!ok}
+          aria-label={t('seaTrade.raise', { level: formatNumber(next.level) })}
+          title={ok ? t('seaTrade.hint') : next.code === 'upgrade.age' ? t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') }) : t(next.code)}
+          onClick={() => {
+            if (ok) hudActions.upgradeSeaTrade?.();
+          }}
+        >
+          <ActionIcon id="seaTrade" className="tow-icon tow-action-icon tow-watch-raise-icon" />
+          <span className="tow-watch-raise-text">
+            <span className="tow-watch-raise-name">{t('seaTrade.raise', { level: formatNumber(next.level) })}</span>
+            <span className="tow-hint">{t('seaTrade.raiseTime', { seconds: seconds(next.ticks) })}</span>
+          </span>
+          <TilePrice price={next.price} stock={e.stock} />
+        </button>
+      ) : (
+        <div className="tow-hint tow-ok">{t('seaTrade.top')}</div>
+      )}
+      <div className="tow-hint">{t('seaTrade.hint')}</div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------- siege */
+
+const SIEGE_LEVELS = BUILDING_UPGRADES['siege_workshop']?.[0]?.levels ?? [];
+
+/** What one Siege Works level adds (decision 0072), as short words. */
+export function siegeGains(i: number): string {
+  const l = SIEGE_LEVELS[i];
+  if (!l) return '';
+  return [
+    (l.trainMilli ?? 0) > 0 ? t('siege.gainTrain', { percent: percent.format((l.trainMilli ?? 0) / 1000) }) : '',
+    (l.repairMilli ?? 0) > 0 ? t('siege.gainRepair', { percent: percent.format((l.repairMilli ?? 0) / 1000) }) : '',
+    (l.priceMilli ?? 0) > 0 ? t('siege.gainPrice', { percent: percent.format((l.priceMilli ?? 0) / 1000) }) : '',
+    (l.siegeDamageMilli ?? 0) > 0 ? t('siege.gainHeavyShot', { percent: percent.format((l.siegeDamageMilli ?? 0) / 1000) }) : '',
+    l.hp > 0 ? t('siege.gainHp', { hp: formatNumber(l.hp) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * The Siege Workshop's works (decision 0072): its levels as a ladder, one per
+ * age from the Classical, each with what it adds, and the next level as a
+ * tile with its price; a bar while the works go on.
+ */
+export function SiegeWorksUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
+  const up = b.upgrades!;
+  const option = up.options[0];
+  const next = option?.next ?? null;
+  const ok = option?.code === 'ok';
+  return (
+    <div className="tow-dock-col tow-dock-watch tow-dock-siege" data-testid="siege-upgrades">
+      <div className="tow-dock-label">{t('upgrade.path.siege_works.name')}</div>
+      <ol className="tow-watch-ladder">
+        {SIEGE_LEVELS.map((_, i) => {
+          const n = i + 1;
+          const state = n <= up.level ? 'is-done' : n === up.level + 1 ? 'is-next' : 'is-later';
+          return <Rung key={n} n={n} state={state} icon="siegeWorks" name={t(`siege.levelName${n}`)} gives={siegeGains(i)} />;
+        })}
+      </ol>
+      {up.upgrading ? (
+        <div className="tow-upgrade-working" data-testid="siege-upgrading">
+          <div className="tow-row tow-hint">{t('harbor.upgrading', { percent: percent.format(up.progressMilli / 1000) })}</div>
+          <div className="tow-bar">
+            <span className="tow-bar-fill tow-bar-build" style={{ width: `${up.progressMilli / 10}%` }} />
+          </div>
+          <button type="button" className="tow-stop" data-testid="cancel-siege-upgrade" onClick={() => hudActions.cancelBuildingUpgrade?.()}>
+            <ActionIcon id="stop" />
+            {t('upgrade.stop')}
+          </button>
+        </div>
+      ) : next ? (
+        <button
+          type="button"
+          className={ok ? 'tow-watch-raise' : 'tow-watch-raise is-off'}
+          data-testid="upgrade-siege"
+          aria-disabled={!ok}
+          aria-label={t('harbor.raise', { level: formatNumber(next.level) })}
+          title={ok ? siegeGains(next.level - 1) : option?.code === 'upgrade.age' ? t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') }) : t(option?.code ?? 'upgrade.none')}
+          onClick={() => {
+            if (ok) hudActions.upgradeBuilding?.(0);
+          }}
+        >
+          <ActionIcon id="siegeWorks" className="tow-icon tow-action-icon tow-watch-raise-icon" />
+          <span className="tow-watch-raise-text">
+            <span className="tow-watch-raise-name">{t(`siege.levelName${next.level}`)}</span>
+            <span className="tow-hint">
+              {t('harbor.raiseTime', { seconds: seconds(next.ticks) })}
+              {option?.code === 'upgrade.age' && ` · ${t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') })}`}
+            </span>
+          </span>
+          <TilePrice price={next.price} stock={e.stock} />
+        </button>
+      ) : (
+        <div className="tow-hint tow-ok">{t('harbor.top')}</div>
       )}
     </div>
   );

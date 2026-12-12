@@ -54,6 +54,17 @@ export function ageProgress(ageId: string, status: readonly string[]): AgeProgre
   return { done, total, open, fields };
 }
 
+/**
+ * Techs the side can start right now: in its age, prerequisites met, a
+ * Library free and the price in stock (the sim's 'ok'). The tech tree button
+ * shows this count and glows while it is above zero.
+ */
+export function readyTechs(status: readonly string[]): number {
+  let n = 0;
+  for (const code of status) if (code === 'ok') n += 1;
+  return n;
+}
+
 /** An age as seen from the side's current age: behind it, the current one, the next one, or further on. */
 export type AgeState = 'past' | 'now' | 'next' | 'future';
 

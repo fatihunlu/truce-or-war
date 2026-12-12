@@ -14,20 +14,22 @@
  * All distances are integer: Q16.16 differences squared stay below 2^53 on
  * maps up to 256 tiles.
  */
-import { BUILDING_KINDS, COMBAT, FORMATIONS, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
+import { BUILDING_KINDS, COMBAT, FORMATIONS, SIEGE, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
 import { FX_ONE, floorDiv, fxFromInt, type Fx } from '../math/fixed.js';
 import { tileCenter as tileCenterFx, tileOfFx } from '../nav/grid.js';
-import { NAV_DIRECT, NAV_FLOW, NAV_PATH, goalTile, orderMove, orderSpots, releaseNav } from '../nav/orders.js';
+import { NAV_DIRECT, NAV_FLOW, NAV_PATH, goalTile, isShip, orderMove, orderSpots, releaseNav } from '../nav/orders.js';
 import { DEFAULT_FACING, planFormation } from '../nav/formation.js';
 import { distanceToFootprint, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
-import { unitArmor, unitAttack } from '../units/stats.js';
+import { unitArmor, unitAttack, unitRange } from '../units/stats.js';
+import { SHOT_DAMAGE, SHOT_KIND, SHOT_LAND, SHOT_OWNER, SHOT_STRIDE, SHOT_TARGET, SHOT_X, SHOT_Y, looseShot, packStep, setUpStep, siegeDamageOnBuilding } from './siege.js';
 import { buildingAttack, type EffectiveAttack } from './upgrades.js';
 import { despawn, type World } from '../world.js';
 import { isExplored, isVisible } from './fog.js';
 import { isSheltered } from './tasks.js';
+import { HARBOR_KIND, harborTowers } from './harbor.js';
 
 export const ORDER_IDLE = 0;
 export const ORDER_MOVE = 1;
@@ -35,6 +37,12 @@ export const ORDER_ATTACK = 2;
 export const ORDER_ATTACK_MOVE = 3;
 /** Scouts: walk to the nearest unexplored land, again and again. */
 export const ORDER_EXPLORE = 4;
+/** Walking to board a transport (target = the transport; systems/transport.ts, decision 0069). */
+export const ORDER_BOARD = 5;
+/** A transport sailing to put its cargo ashore at (destX, destY) (systems/transport.ts). */
+export const ORDER_UNLOAD = 6;
+/** Units that reach no further than this cannot hit a ship on the water (per mille tiles). */
+const SHIP_REACH_MILLI = 2000;
 
 /** Explore: candidate tiles are sampled on rings this far apart (tiles). */
 const EXPLORE_STEP = 4;
@@ -69,7 +77,10 @@ function isBuildingSlot(w: World, slot: number): boolean {
 
 export function targetClass(w: World, slot: number): TargetClass {
   if ((w.cols.mask[slot]! & C_BUILDING) !== 0) return 'building';
-  return UNIT_KINDS[w.cols.kind[slot]!]?.unitClass ?? 'civilian';
+  const k = UNIT_KINDS[w.cols.kind[slot]!];
+  // Every ship counts as naval, armed or not (decision 0069).
+  if (k?.naval) return 'naval';
+  return k?.unitClass ?? 'civilian';
 }
 
 /** Whether `slot` is something side `player` may fight: a unit or building of a side at war. */
@@ -150,11 +161,23 @@ function ordersEnd(w: World, s: number): [Fx, Fx] {
  * waypoint, so it returns there after a fight. A lone unit goes to the point.
  */
 export function commandMove(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove: boolean, queue: boolean, formation = 0): void {
+  // Ships and land units each go their own way: ships to the water nearest the point, without formation (decision 0069).
+  const ships = slots.filter((s) => isShip(w, s));
+  if (ships.length > 0) {
+    if (ships.length < slots.length) commandMove(w, slots.filter((s) => !isShip(w, s)), x, y, attackMove, queue, formation);
+    moveGroup(w, ships, x, y, attackMove, queue, -1);
+    return;
+  }
+  moveGroup(w, slots, x, y, attackMove, queue, formation);
+}
+
+/** commandMove for one kind of ground; formation -1 lines nobody up. */
+function moveGroup(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove: boolean, queue: boolean, formation: number): void {
   const c = w.cols;
   const n = slots.length;
   const destX = new Array<Fx>(n).fill(x);
   const destY = new Array<Fx>(n).fill(y);
-  const goal = n >= 2 ? goalTile(w, x, y) : -1;
+  const goal = n >= 2 && formation >= 0 ? goalTile(w, x, y) : -1;
   let face = 0;
   if (goal >= 0) {
     const width = w.map.width;
@@ -280,8 +303,12 @@ export function commandAttack(w: World, player: number, slots: readonly number[]
   if (!isHostileTo(w, player, t)) return false;
   const c = w.cols;
   if (!isVisible(w, player, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) return false;
+  const building = (c.mask[t]! & C_BUILDING) !== 0;
   for (const s of slots) {
-    if ((UNIT_KINDS[c.kind[s]!]?.attack ?? 0) === 0) continue;
+    const k = UNIT_KINDS[c.kind[s]!];
+    if ((k?.attack ?? 0) === 0) continue;
+    // Rams and trebuchets take no order against a unit (decision 0072).
+    if (k?.buildingsOnly && !building) continue;
     clearOrders(w, s);
     c.order[s] = ORDER_ATTACK;
     c.target[s] = target;
@@ -324,7 +351,7 @@ function buildGrid(w: World): Grid {
  * Nearest enemy of `player` within `radius` of (x, y): units first, then
  * buildings (when allowed). Ties go to the lower slot. Returns -1 if none.
  */
-function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: Fx, buildings: boolean): number {
+function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: Fx, buildings: boolean, ships = true): number {
   const c = w.cols;
   const cell = COMBAT.gridCellTiles;
   const reachCells = Math.floor(radius / FX_ONE / cell) + 1;
@@ -341,6 +368,7 @@ function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: F
         const building = (c.mask[s]! & C_BUILDING) !== 0;
         if (building && (!buildings || c.hp[s]! <= 0)) continue;
         if (!building && isSheltered(w, s)) continue;
+        if (!ships && !building && isShip(w, s)) continue;
         let d: number;
         if (building) {
           const e = distanceToFootprint(w, s, x, y);
@@ -453,21 +481,34 @@ function unitCombat(w: World, g: Grid, s: number): void {
   const k = UNIT_KINDS[c.kind[s]!]!;
   const owner = c.owner[s]!;
   if (c.cooldown[s]! > 0) c.cooldown[s] = c.cooldown[s]! - 1;
+  // A siege engine that is packing up does nothing else (decision 0072).
+  if (k.deployTicks && packStep(w, s)) return;
   const order = c.order[s]!;
+  // Boarding and unloading are run by the transport system.
+  if (order === ORDER_BOARD || order === ORDER_UNLOAD) return;
+  const engine = k.unitClass === 'siege';
+  const range = engine ? unitRange(w, owner, c.kind[s]!) : k.rangeMilli;
 
   // Validate the current target.
   let t = -1;
   if (c.target[s] !== 0) {
     if (isAlive(w.entities, c.target[s]!)) t = slotOf(c.target[s]!);
     if (t >= 0 && (!isHostileTo(w, owner, t) || (isBuildingSlot(w, t) && c.hp[t]! <= 0))) t = -1;
+    // Rams and trebuchets strike buildings only.
+    if (t >= 0 && k.buildingsOnly && !isBuildingSlot(w, t)) t = -1;
     if (t >= 0) {
       if (order === ORDER_ATTACK) {
         if (!isVisible(w, owner, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) t = -1;
+      } else if (engine && order === ORDER_IDLE) {
+        // Idle engines do not chase (decision 0072).
+        if (!inReach(w, s, t, range)) t = -1;
       } else if (k.role !== 'police') {
         // Officers are kept inside their city by the police system instead.
         const leash = (k.sightTiles + COMBAT.leashTiles) * FX_ONE;
         if (dist2(c.posX[s]!, c.posY[s]!, c.posX[t]!, c.posY[t]!) > leash * leash) t = -1;
       }
+      // An engine on its own leaves a target that came too close for another; under orders it waits.
+      if (t >= 0 && engine && order !== ORDER_ATTACK && tooClose(w, s, t, k.minRangeMilli)) t = -1;
     }
     if (t < 0) {
       c.target[s] = 0;
@@ -485,7 +526,14 @@ function unitCombat(w: World, g: Grid, s: number): void {
   if (t < 0 && canFight && (w.tick + s) % COMBAT.acquireEveryTicks === 0) {
     const auto = (order === ORDER_IDLE && k.role === 'military') || order === ORDER_ATTACK_MOVE;
     if (auto) {
-      t = nearestEnemy(w, g, owner, c.posX[s]!, c.posY[s]!, k.sightTiles * FX_ONE, order === ORDER_ATTACK_MOVE);
+      if (engine) {
+        // Engines take buildings first, and when idle look only as far as they reach (decision 0072).
+        const radius = order === ORDER_ATTACK_MOVE ? k.sightTiles * FX_ONE : reachFx(range) + UNIT_RADIUS;
+        t = nearestSiegeTarget(w, g, s, radius, order === ORDER_IDLE ? range : 0);
+      } else {
+        // Swords and spears cannot reach a ship on the water, so they do not go looking for one.
+        t = nearestEnemy(w, g, owner, c.posX[s]!, c.posY[s]!, k.sightTiles * FX_ONE, order === ORDER_ATTACK_MOVE, k.naval === true || k.rangeMilli >= SHIP_REACH_MILLI);
+      }
       if (t >= 0) {
         c.target[s] = handleOf(w.entities, t);
         c.repath[s] = 0;
@@ -494,12 +542,25 @@ function unitCombat(w: World, g: Grid, s: number): void {
   }
 
   if (t >= 0) {
-    if (inReach(w, s, t, k.rangeMilli)) {
+    if (inReach(w, s, t, range)) {
       stopMoving(w, s);
       c.repath[s] = 0;
+      // Too close for an engine that throws: it waits, helpless.
+      if (tooClose(w, s, t, k.minRangeMilli)) return;
+      // A trebuchet sets up before it shoots.
+      if (k.deployTicks && !setUpStep(w, s)) return;
       if (c.cooldown[s] === 0) {
         c.cooldown[s] = k.attackTicks;
-        if (dealDamage(w, owner, unitAttack(w, owner, c.kind[s]!), k.bonus, t)) c.target[s] = 0;
+        const damage = unitAttack(w, owner, c.kind[s]!);
+        if (k.flightTicks) {
+          // The shot flies, and lands where the target stands now (systems/siege.ts).
+          looseShot(w, owner, c.kind[s]!, damage, c.posX[t]!, c.posY[t]!, c.target[s]!);
+          return;
+        }
+        const hit = engine && isBuildingSlot(w, t) ? siegeDamageOnBuilding(w, owner, damage) : damage;
+        // A bombard ship's shell bursts among the enemies around the target (decision 0069).
+        if (k.splashTenths && k.splashMilli) splash(w, g, owner, damage, { splashTenths: k.splashTenths, splashMilli: k.splashMilli, bonus: k.bonus }, c.posX[t]!, c.posY[t]!, t);
+        if (dealDamage(w, owner, hit, k.bonus, t)) c.target[s] = 0;
       }
     } else {
       chase(w, s, t);
@@ -528,12 +589,105 @@ function unitCombat(w: World, g: Grid, s: number): void {
   }
 }
 
-/** A bombard's blast (decision 0051): enemy units around the target take a share of the damage. */
-function splash(w: World, g: Grid, owner: number, damage: number, atk: EffectiveAttack, t: number): void {
+/* -------------------------------------------------------------------- siege */
+
+/** Whether `t` is closer to `s` than an engine's minimum reach (decision 0072). */
+function tooClose(w: World, s: number, t: number, minMilli: number | undefined): boolean {
+  if (!minMilli) return false;
+  const c = w.cols;
+  const min = reachFx(minMilli);
+  if ((c.mask[t]! & C_BUILDING) !== 0) return distanceToFootprint(w, t, c.posX[s]!, c.posY[s]!) < min;
+  const r = min + UNIT_RADIUS;
+  return dist2(c.posX[s]!, c.posY[s]!, c.posX[t]!, c.posY[t]!) < r * r;
+}
+
+/**
+ * The target an engine at `s` picks on its own (decision 0072): the nearest
+ * building it sees within `radius`, else the nearest unit it may strike.
+ * Never anything inside its minimum reach, nor a unit for an engine that
+ * strikes buildings only. With `reach` > 0, only what it can strike from
+ * where it stands. Ties go to the lower slot. Returns -1 if none.
+ */
+function nearestSiegeTarget(w: World, g: Grid, s: number, radius: Fx, reach: number): number {
+  const c = w.cols;
+  const k = UNIT_KINDS[c.kind[s]!]!;
+  const player = c.owner[s]!;
+  const x = c.posX[s]!;
+  const y = c.posY[s]!;
+  const cell = COMBAT.gridCellTiles;
+  const reachCells = Math.floor(radius / FX_ONE / cell) + 1;
+  const cx = Math.floor(tileOfFx(x) / cell);
+  const cy = Math.floor(tileOfFx(y) / cell);
+  const r2 = radius * radius;
+  let best = -1;
+  let bestScore = 0;
+  for (let gy = Math.max(0, cy - reachCells); gy <= Math.min(g.cellsH - 1, cy + reachCells); gy++) {
+    for (let gx = Math.max(0, cx - reachCells); gx <= Math.min(g.cellsW - 1, cx + reachCells); gx++) {
+      for (let o = g.head[gy * g.cellsW + gx]!; o !== -1; o = g.next[o]!) {
+        if (w.entities.alive[o] !== 1 || !atWar(w.sides, player, c.owner[o]!)) continue;
+        const building = (c.mask[o]! & C_BUILDING) !== 0;
+        if (building ? c.hp[o]! <= 0 : k.buildingsOnly || isSheltered(w, o)) continue;
+        let d: number;
+        if (building) {
+          const e = distanceToFootprint(w, o, x, y);
+          d = e * e;
+        } else d = dist2(x, y, c.posX[o]!, c.posY[o]!);
+        if (d > r2) continue;
+        if (tooClose(w, s, o, k.minRangeMilli) || (reach > 0 && !inReach(w, s, o, reach))) continue;
+        // An engine reaches further than it sees: it shoots only at what its side can see.
+        if (!isVisible(w, player, tileOfFx(c.posX[o]!), tileOfFx(c.posY[o]!))) continue;
+        const score = building ? d : d + BUILDING_PENALTY;
+        if (best < 0 || score < bestScore || (score === bestScore && o < best)) {
+          best = o;
+          bestScore = score;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Lands the shots that come down this tick (decision 0072), in the order they
+ * were loosed. A building it was aimed at is always hit; a unit only if it
+ * still stands within SIEGE.hitTenths of the landing spot. The blast catches
+ * enemy units around the spot either way.
+ */
+function landShots(w: World, g: Grid): void {
+  const shots = w.shots;
+  if (shots.length === 0) return;
+  const c = w.cols;
+  let kept = 0;
+  for (let i = 0; i < shots.length; i += SHOT_STRIDE) {
+    if (shots[i + SHOT_LAND]! > w.tick) {
+      for (let j = 0; j < SHOT_STRIDE; j++) shots[kept + j] = shots[i + j]!;
+      kept += SHOT_STRIDE;
+      continue;
+    }
+    const owner = shots[i + SHOT_OWNER]!;
+    const k = UNIT_KINDS[shots[i + SHOT_KIND]!]!;
+    const damage = shots[i + SHOT_DAMAGE]!;
+    const x = shots[i + SHOT_X]!;
+    const y = shots[i + SHOT_Y]!;
+    const h = shots[i + SHOT_TARGET]!;
+    let t = isAlive(w.entities, h) ? slotOf(h) : -1;
+    if (t >= 0 && !isHostileTo(w, owner, t)) t = -1;
+    if (t >= 0 && isBuildingSlot(w, t)) {
+      if (c.hp[t]! <= 0) t = -1;
+    } else if (t >= 0) {
+      const hit = floorDiv(SIEGE.hitTenths * FX_ONE, 10) + UNIT_RADIUS;
+      if (dist2(x, y, c.posX[t]!, c.posY[t]!) > hit * hit) t = -1;
+    }
+    if (k.splashTenths && k.splashMilli) splash(w, g, owner, damage, { splashTenths: k.splashTenths, splashMilli: k.splashMilli, bonus: k.bonus }, x, y, t);
+    if (t >= 0) dealDamage(w, owner, isBuildingSlot(w, t) ? siegeDamageOnBuilding(w, owner, damage) : damage, k.bonus, t);
+  }
+  shots.length = kept;
+}
+
+/** A bombard's blast (decision 0051): enemy units around (x, y), other than `t`, take a share of the damage. */
+function splash(w: World, g: Grid, owner: number, damage: number, atk: Pick<EffectiveAttack, 'splashTenths' | 'splashMilli' | 'bonus'>, x: Fx, y: Fx, t: number): void {
   if (atk.splashTenths <= 0 || atk.splashMilli <= 0) return;
   const c = w.cols;
-  const x = c.posX[t]!;
-  const y = c.posY[t]!;
   const radius = floorDiv(atk.splashTenths * FX_ONE, 10);
   const r2 = radius * radius;
   const cell = COMBAT.gridCellTiles;
@@ -560,6 +714,9 @@ function buildingCombat(w: World, g: Grid, s: number): void {
   const c = w.cols;
   const atk = buildingAttack(w, s);
   if (!atk || (c.mask[s]! & C_COMPLETE) === 0 || c.hp[s]! <= 0) return;
+  // A Harbor shoots only from the towers its levels raise, all of them in one volley (decision 0069).
+  const volley = c.kind[s] === HARBOR_KIND ? harborTowers(w, s) : 1;
+  if (volley === 0) return;
   if (c.cooldown[s]! > 0) c.cooldown[s] = c.cooldown[s]! - 1;
   const owner = c.owner[s]!;
   const reach = atk.rangeTiles * FX_ONE;
@@ -582,14 +739,15 @@ function buildingCombat(w: World, g: Grid, s: number): void {
   if (c.cooldown[s] === 0) {
     c.cooldown[s] = atk.attackTicks;
     // The blast lands around the target before the hit, which may remove it.
-    splash(w, g, owner, atk.damage, atk, t);
-    if (dealDamage(w, owner, atk.damage, atk.bonus, t)) c.target[s] = 0;
+    splash(w, g, owner, atk.damage * volley, atk, c.posX[t]!, c.posY[t]!, t);
+    if (dealDamage(w, owner, atk.damage * volley, atk.bonus, t)) c.target[s] = 0;
   }
 }
 
 export function combatSystem(w: World): void {
   const g = buildGrid(w);
   const c = w.cols;
+  landShots(w, g);
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1) continue;
     if ((c.mask[s]! & C_UNIT) !== 0) unitCombat(w, g, s);

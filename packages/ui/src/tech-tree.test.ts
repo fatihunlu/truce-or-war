@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGES, RESEARCH_FIELDS, TECHS } from '@truce-or-war/content';
-import { ageIndices, ageProgress, ageState, cardState, centredScrollTop, fieldProgress, techIndex, techsAt } from './tech-tree.js';
+import { ageIndices, ageProgress, ageState, cardState, centredScrollTop, fieldProgress, readyTechs, techIndex, techsAt } from './tech-tree.js';
 
 describe('tech tree layout', () => {
   it('places every tech in exactly one age band and field column', () => {
@@ -75,5 +75,16 @@ describe('centring an age', () => {
   it('stays within the scroll range', () => {
     expect(centredScrollTop({ top: 40, height: 100, view: 600, header: 40, max: 5000 })).toBe(0);
     expect(centredScrollTop({ top: 4000, height: 100, view: 600, header: 40, max: 800 })).toBe(800);
+  });
+});
+
+describe('tech tree button count', () => {
+  it('counts only techs the side can start now', () => {
+    expect(readyTechs([])).toBe(0);
+    expect(readyTechs(['ok', 'research.cannotAfford', 'ok', 'research.done', 'research.busy', 'research.requires', 'research.age', 'research.underway'])).toBe(2);
+  });
+
+  it('shows nothing while every Library is busy, even when techs are affordable', () => {
+    expect(readyTechs(['research.busy', 'research.busy'])).toBe(0);
   });
 });

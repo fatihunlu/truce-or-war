@@ -78,7 +78,8 @@ function CommandCard() {
   const attackMove = useGame((s) => s.attackMove);
   if (sel.count === 0) return null;
   const scouts = sel.byKind.some(([k]) => k === SCOUT);
-  const soldiers = sel.byKind.some(([k]) => UNIT_KINDS[k]?.role === 'military');
+  const soldiers = sel.byKind.some(([k]) => UNIT_KINDS[k]?.role === 'military' && !UNIT_KINDS[k]?.naval);
+  const loaded = (sel.aboard ?? 0) > 0;
   return (
     <div className="tow-cmd-card" data-testid="command-palette">
       <div className="tow-cmd-row">
@@ -88,6 +89,7 @@ function CommandCard() {
             <CommandTile id="cmd-attack-move" icon="attackMove" label={t('cmd.attackMove')} hint={t('cmd.attackMoveHint')} active={attackMove} onClick={() => hudActions.attackMoveMode?.()} />
             <CommandTile id="cmd-stop" icon="stop" label={t('cmd.stop')} hint={t('cmd.stopHint')} shortcut="H" onClick={() => hudActions.stop?.()} />
             {scouts && <CommandTile id="cmd-explore" icon="explore" label={t('cmd.explore')} hint={t('cmd.exploreHint')} shortcut="X" onClick={() => hudActions.explore?.()} />}
+            {loaded && <CommandTile id="cmd-unload" icon="unload" label={t('cmd.unload')} hint={t('cmd.unloadHint')} onClick={() => hudActions.unload?.()} />}
           </div>
         </div>
         {soldiers && <FormationPicker />}
@@ -115,6 +117,11 @@ function SelectionPanel() {
             <span className="tow-selection-n">{formatNumber(n)}</span>
           </div>
         ))}
+        {(sel.hold ?? 0) > 0 && (
+          <div className="tow-selection-row tow-selection-aboard" data-testid="selection-aboard">
+            <span className="tow-selection-kind">{t('selection.aboard', { count: formatNumber(sel.aboard ?? 0), max: formatNumber(sel.hold ?? 0) })}</span>
+          </div>
+        )}
       </div>
       <CommandCard />
     </div>

@@ -55,8 +55,8 @@ export function fieldNameKey(f: ResearchField): string {
   return `research.field.${f}`;
 }
 
-/** Unit classes that stat modifiers can target. */
-export const UNIT_CLASSES = ['infantry', 'ranged', 'cavalry'] as const;
+/** Unit classes that stat modifiers can target. Warships are 'naval' (decision 0069), engines 'siege' (decision 0072). Append only. */
+export const UNIT_CLASSES = ['infantry', 'ranged', 'cavalry', 'naval', 'siege'] as const;
 export type UnitClass = (typeof UNIT_CLASSES)[number];
 export type UnitStat = 'hp' | 'attack' | 'speed';
 

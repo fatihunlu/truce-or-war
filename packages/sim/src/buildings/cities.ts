@@ -76,6 +76,20 @@ export function cityCovering(w: World, player: number, x: Fx, y: Fx): number {
   return bestD <= reach * reach ? best : -1;
 }
 
+/**
+ * True when a new city centred at (x, y) lies within founding reach (decision
+ * 0070): at most ECONOMY.foundingReach tiles past the border reach (territory
+ * radius with the side's border bonus) of one of the side's finished cities.
+ */
+export function withinFoundingReach(w: World, player: number, x: Fx, y: Fx): boolean {
+  for (const s of citySlots(w, player)) {
+    if ((w.cols.mask[s]! & C_COMPLETE) === 0) continue;
+    const reach = ((BUILDING_KINDS[w.cols.kind[s]!]?.territoryRadius ?? 0) + w.sides.borderBonus[player]! + ECONOMY.foundingReach) * FX_ONE;
+    if (distSq(w.cols.posX[s]!, w.cols.posY[s]!, x, y) <= reach * reach) return true;
+  }
+  return false;
+}
+
 function countInCity(w: World, city: Handle, kind: number): number {
   let n = 0;
   for (let s = 0; s < w.entities.highWater; s++) {

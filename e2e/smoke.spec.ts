@@ -202,6 +202,72 @@ test('stability and police: the conquered-city scenario shows a city under press
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
 });
 
+test('the sea: a Harbor at its top level with its towers, boats at work and the Sea Trade ladder', async ({ page }, info) => {
+  test.slow(); // the harbor is found by clicking across the screen
+  const errors = await collectErrors(page);
+  await page.goto('/?scenario=harbor&noai&map=sapphire_isles&format=duel&seed=3');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  // The Harbor stands on the shore near the capital, which is in the middle of the view.
+  const panel = page.getByTestId('harbor-panel');
+  outer: for (let r = 1; r <= 9; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        await page.mouse.click(640 + dx * 40, 360 + dy * 32);
+        if (await panel.isVisible()) break outer;
+      }
+    }
+  }
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('harbor-level')).toContainText('4');
+  await expect(page.getByTestId('harbor-boats')).toBeVisible();
+  await expect(page.getByTestId('harbor-trade')).toBeVisible();
+  // The Harbor's works and the nation's Sea Trade share one column as two tabs.
+  await expect(page.getByTestId('harbor-upgrades')).toBeVisible();
+  await expect(page.getByTestId('harbor-tab-works')).toContainText('4/4');
+  await page.screenshot({ path: info.outputPath('harbor.png') });
+  await page.getByTestId('harbor-tab-trade').click();
+  await expect(page.getByTestId('sea-trade')).toBeVisible();
+  await expect(page.getByTestId('upgrade-sea-trade')).toHaveAttribute('aria-disabled', 'false');
+  await page.getByTestId('upgrade-sea-trade').click();
+  await expect(page.getByTestId('sea-trade-upgrading')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('harbor-tab-trade')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('sea-trade.png') });
+  expect(errors).toEqual([]);
+});
+
+test('siege: the Workshop is locked in the first age; the siege scenario opens it, at its top level (decision 0072)', async ({ page }, info) => {
+  test.slow(); // the Workshop is found by clicking across the screen
+  const errors = await collectErrors(page);
+  await page.goto('/?noai&format=duel&seed=1');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await page.getByTestId('build-tab-military').click();
+  await expect(page.getByTestId('build-lock-siege_workshop')).toBeVisible();
+
+  await page.goto('/?scenario=siege&noai&format=duel&seed=1');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await page.getByTestId('build-tab-military').click();
+  await expect(page.getByTestId('build-siege_workshop')).toBeVisible();
+  await expect(page.getByTestId('build-lock-siege_workshop')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1500);
+  // The Workshop stands in front of the capital, which is in the middle of the view: below it on screen.
+  const panel = page.getByTestId('siege-panel');
+  outer: for (let dy = 2; dy <= 12; dy++) {
+    for (const dx of [0, -1, 1, -2, 2]) {
+      await page.mouse.click(640 + dx * 40, 360 + dy * 24);
+      if (await panel.isVisible()) break outer;
+    }
+  }
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('siege-level')).toContainText('Arsenal');
+  await page.screenshot({ path: info.outputPath('siege-workshop.png') });
+  expect(errors).toEqual([]);
+});
+
 test('alerts: an attack on the conquered city shows a located event and a minimap ping', async ({ page }) => {
   test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   const errors = await collectErrors(page);
@@ -258,14 +324,40 @@ test('main menu: choose a nation and difficulty, start, and return', async ({ pa
   await page.getByTestId('menu-side-1-nation').click();
   await page.getByTestId('menu-side-1-nation-france').click();
   await expect(page.getByTestId('menu-side-1-nation')).toContainText('France');
+  // The land: its character, and its size for a duel (decision 0068).
+  // It starts as random; the window lists every land and shows the focused one in full.
+  await expect(page.getByTestId('menu-map-name')).toHaveText('Random land');
+  await expect(page.getByTestId('menu-map-pool')).toContainText('Iron Ridges');
+  await page.getByTestId('menu-map-change').click();
+  await expect(page.getByTestId('map-picker-random')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('map-picker-iron_ridges').click();
+  await expect(page.getByTestId('map-picker-metal')).toHaveAttribute('data-level', '3');
+  // Escape leaves the window without choosing, and keeps the skirmish screen.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('map-picker')).toBeHidden();
+  await expect(page.getByTestId('menu-map-name')).toHaveText('Random land');
+  await page.getByTestId('menu-map-open').click();
+  await page.getByTestId('map-picker-silver_sea').click();
+  await expect(page.getByTestId('map-picker-desc')).toContainText('sea in the middle');
+  await page.getByTestId('map-picker-choose').click();
+  await expect(page.getByTestId('map-picker')).toBeHidden();
+  await expect(page.getByTestId('menu-map-name')).toHaveText('Silver Sea');
+  await expect(page.getByTestId('menu-map-water')).toHaveAttribute('data-level', '3');
+  await expect(page.getByTestId('menu-map-size')).toContainText('192 × 192 tiles for 2 sides');
   await page.getByTestId('menu-start').click();
-  await page.waitForURL(/play.*nation=england.*difficulty=hard.*format=duel.*ai=france/);
+  await page.waitForURL(/play.*nation=england.*difficulty=hard.*format=duel.*map=silver_sea.*ai=france/);
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('debug-overlay')).toBeHidden();
   // A duel: one other side in the relations list.
   await expect(page.getByTestId('relations').locator('.tow-side')).toHaveCount(1);
   await expect(page.getByTestId('relations')).toContainText('France');
 
+  // The game menu: the land at a glance; Stay closes it, Leave goes back to the main menu.
+  await page.getByTestId('open-saves').click();
+  await expect(page.getByTestId('game-menu-map')).toHaveText('Silver Sea');
+  await page.getByTestId('main-menu').click();
+  await page.getByTestId('game-menu-stay').click();
+  await expect(page.getByTestId('game-menu')).toBeHidden();
   await page.getByTestId('open-saves').click();
   await page.getByTestId('main-menu').click();
   await page.getByTestId('confirm-main-menu').click();
@@ -294,6 +386,7 @@ test('graphics quality: auto picks a level, each level renders, and the choice i
   // Auto: software rendering (CI) starts low, WebGPU on a real GPU high.
   if (info.project.name === 'webgpu-chrome') await expect(level).toHaveText('High');
   await page.getByTestId('open-saves').click();
+  await page.getByTestId('game-menu-settings').click();
   await expect(page.getByTestId('setting-graphics-auto')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('setting-graphics-hint')).toContainText('on this device');
   // High (ambient occlusion, the large shadow map) is far too slow for software rendering; it runs on the real-GPU project.

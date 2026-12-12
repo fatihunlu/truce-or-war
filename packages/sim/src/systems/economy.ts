@@ -7,7 +7,7 @@
  * side's commerce limit. Income is added in milli units with an exact
  * remainder (`carry`), so per-minute rates never lose fractions.
  */
-import { BUILDING_KINDS, DIPLOMACY, ECONOMY, RESOURCES, RESOURCE_COUNT } from '@truce-or-war/content';
+import { BUILDING_KINDS, DIPLOMACY, ECONOMY, RESOURCES, RESOURCE_COUNT, UNIT_KINDS } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { C_BUILDING, C_COMPLETE, C_MOVING } from '../ecs/columns.js';
 import { handleOf } from '../ecs/entities.js';
@@ -17,7 +17,10 @@ import { buildingSlot, distanceToFootprint, isBuilding, isComplete, kindOf } fro
 import type { World } from '../world.js';
 import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
 import { trading } from './diplomacy.js';
-import { TASK_GATHER, TASK_NONE, isCitizen, setTask, taskFor } from './tasks.js';
+import { TASK_FISH, TASK_GATHER, TASK_NONE, isCitizen, setTask, taskFor } from './tasks.js';
+import { HARBOR_KIND, harborCatchMilli, harborTrade } from './harbor.js';
+import { isFishing } from './fishing.js';
+import { unitCatchMilli } from './upgrades.js';
 
 const TICKS_PER_MIN = TICK_RATE * 60;
 const RESOURCE_INDEX = new Map<string, number>(RESOURCES.map((r, i) => [r, i]));
@@ -54,6 +57,17 @@ export function rawRates(w: World): Int32Array {
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(slots.resource)!;
     rate[i] = rate[i]! + Math.floor((slots.ratePerMin * cityOutputMilli(w, b)) / 1000);
   }
+  // Fishing boats at a shoal (decision 0069): the boat's catch, raised by its Harbor's level and its own upgrades.
+  const food = RESOURCE_INDEX.get('food')!;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (c.task[s] !== TASK_FISH || w.entities.alive[s] !== 1 || !isFishing(w, s)) continue;
+    const b = buildingSlot(w, c.taskTarget[s]!);
+    if (b < 0 || !isComplete(w, b) || c.owner[b] !== c.owner[s] || isAssimilating(w, b)) continue;
+    const base = UNIT_KINDS[c.kind[s]!]?.fishPerMin ?? 0;
+    const raise = harborCatchMilli(w, b) + unitCatchMilli(w, c.owner[s]!, c.kind[s]!);
+    const i = c.owner[s]! * RESOURCE_COUNT + food;
+    rate[i] = rate[i]! + Math.floor((Math.floor((base * (1000 + raise)) / 1000) * cityOutputMilli(w, b)) / 1000);
+  }
   // Research bonuses scale worker output (not passive income).
   for (let i = 0; i < rate.length; i++) {
     const bonus = w.sides.gatherBonus[i]!;
@@ -65,7 +79,9 @@ export function rawRates(w: World): Int32Array {
     const income = BUILDING_KINDS[c.kind[s]!]?.passiveIncome;
     if (!income || isAssimilating(w, s)) continue;
     const i = c.owner[s]! * RESOURCE_COUNT + RESOURCE_INDEX.get(income.resource)!;
-    rate[i] = rate[i]! + Math.floor((income.perMin * cityOutputMilli(w, s)) / 1000);
+    // A Harbor's trade grows with its levels and the side's sea trade (decision 0069).
+    const perMin = c.kind[s] === HARBOR_KIND ? harborTrade(w, s) : income.perMin;
+    rate[i] = rate[i]! + Math.floor((perMin * cityOutputMilli(w, s)) / 1000);
   }
   // Each trade pact pays both sides.
   const wealth = RESOURCE_INDEX.get('wealth')!;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group } from 'three/webgpu';
 import { BUILDING_KINDS, BUILDING_UPGRADES, TILE, UNIT_KINDS } from '@truce-or-war/content';
-import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, withCombat, withUpgrade } from '@truce-or-war/protocol';
+import { DEPLOY_SETTING_UP, DEPLOY_SET_UP, ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, withCombat, withDeploy, withUpgrade } from '@truce-or-war/protocol';
 import { createCombatFx, type Motion } from './combat.js';
 import { Heightfield } from './terrain.js';
 
@@ -89,5 +89,45 @@ describe('combat on screen', () => {
     archers.update(3);
     // A volley of two from the second level on.
     expect(sounds(archers)).toEqual(['arrowHit', 'arrowHit']);
+  });
+
+  it('a catapult lobs a stone that stays in the air as long as the simulation\'s shot, then crashes (decision 0072)', () => {
+    const CATAPULT = UNIT_KINDS.findIndex((k) => k.id === 'catapult');
+    const flight = UNIT_KINDS[CATAPULT]!.flightTicks! / 20;
+    const fx = createCombatFx(new Group(), hf);
+    fx.observe(snap(CATAPULT, false, 1000, 24), 1, 0);
+    fx.observe(snap(CATAPULT, true, 1000, 24), 1, 1);
+    expect(sounds(fx)).toEqual(['thump']);
+    fx.update(1 + flight - 0.05);
+    expect(sounds(fx)).toEqual([]);
+    fx.update(1 + flight + 0.01);
+    expect(sounds(fx)).toEqual(['crash']);
+  });
+
+  it('a ram strikes with a heavy blow; a siege cannon fires a ball that bursts', () => {
+    const RAM = UNIT_KINDS.findIndex((k) => k.id === 'ram');
+    const ram = createCombatFx(new Group(), hf);
+    ram.observe(snap(RAM, false), 1, 0);
+    ram.observe(snap(RAM, true), 1, 1);
+    expect(sounds(ram)).toEqual([]);
+    ram.update(1.3);
+    expect(sounds(ram)).toEqual(['thump']);
+
+    const GUN = UNIT_KINDS.findIndex((k) => k.id === 'siege_cannon');
+    const gun = createCombatFx(new Group(), hf);
+    gun.observe(snap(GUN, false, 1000, 24), 1, 0);
+    gun.observe(snap(GUN, true, 1000, 24), 1, 1);
+    expect(sounds(gun)).toEqual(['cannon']);
+    gun.update(1 + UNIT_KINDS[GUN]!.flightTicks! / 20 + 0.01);
+    expect(sounds(gun)).toEqual(['blast']);
+  });
+
+  it('a trebuchet rocks while it sets up, and stands still once set up', () => {
+    const TREB = UNIT_KINDS.findIndex((k) => k.id === 'trebuchet');
+    const fx = createCombatFx(new Group(), hf);
+    fx.observe(snap(TREB, false), 1, 0);
+    const m: Motion = { tilt: 0, bob: 0, turn: 0, lunge: 0 };
+    expect(fx.motion(5, TREB, withDeploy(snap(TREB, false)[4]!, DEPLOY_SETTING_UP), 3.3, m)).toBe(true);
+    expect(fx.motion(5, TREB, withDeploy(snap(TREB, false)[4]!, DEPLOY_SET_UP), 3.3, m)).toBe(false);
   });
 });

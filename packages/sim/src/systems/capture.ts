@@ -51,7 +51,9 @@ function strengthAround(w: World, city: number): Int32Array {
   const r2 = r * r;
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0) continue;
-    if (UNIT_KINDS[c.kind[s]!]?.role !== 'military') continue;
+    // Ships cannot take a city, nor can siege engines: only soldiers on land count (decisions 0069, 0072).
+    const k = UNIT_KINDS[c.kind[s]!];
+    if (k?.role !== 'military' || k.naval || k.unitClass === 'siege') continue;
     const dx = c.posX[s]! - c.posX[city]!;
     const dy = c.posY[s]! - c.posY[city]!;
     if (dx * dx + dy * dy > r2) continue;

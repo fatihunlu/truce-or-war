@@ -7,13 +7,13 @@
  * hashed; flow-field directions, the grid and A* scratch are derived from
  * terrain and rebuilt on restore.
  */
-import { MOVEMENT } from '@truce-or-war/content';
-import { C_MOVING } from '../ecs/columns.js';
+import { MOVEMENT, isNavalKind } from '@truce-or-war/content';
+import { C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { FX_ONE, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
 import { AstarScratch, findPath, smoothPath } from './astar.js';
-import { buildFlowField } from './flowfield.js';
-import { NO_DIR, buildNavGrid, spiralPassable, tileCenter, tileOfFx, type NavGrid } from './grid.js';
+import { buildFlow } from './flowfield.js';
+import { NO_DIR, buildNavGrid, buildSeaGrid, regionAt, spiralPassable, tileCenter, tileOfFx, type NavGrid } from './grid.js';
 import type { Terrain } from '../map/terrain.js';
 
 export const NAV_NONE = 0;
@@ -27,10 +27,15 @@ export interface FlowEntry {
   refs: number;
   /** Derived from the nav grid and goal; not hashed. Rebuilt when the grid changes. */
   dirs: Uint8Array;
+  /** Each tile's cost to the goal along the field (derived with `dirs`). */
+  dist: Int32Array;
 }
 
 export interface NavState {
+  /** Where land units walk (terrain plus building footprints). */
   readonly grid: NavGrid;
+  /** Where ships sail (decision 0069): open water only. */
+  readonly sea: NavGrid;
   readonly scratch: AstarScratch;
   /** Waypoint tile indices per slot while in NAV_PATH mode. */
   readonly paths: (Int32Array | null)[];
@@ -43,6 +48,7 @@ export function createNavState(terrain: Terrain, capacity: number): NavState {
   const grid = buildNavGrid(terrain);
   return {
     grid,
+    sea: buildSeaGrid(terrain),
     scratch: new AstarScratch(grid.width * grid.height),
     paths: new Array<Int32Array | null>(capacity).fill(null),
     flows: [],
@@ -52,7 +58,7 @@ export function createNavState(terrain: Terrain, capacity: number): NavState {
 
 /** Rebuilds every active flow field after the nav grid changed (a building appeared or vanished). */
 export function refreshFlows(nav: NavState): void {
-  for (const f of nav.flows) f.dirs = buildFlowField(nav.grid, f.goal);
+  for (const f of nav.flows) Object.assign(f, buildFlow(nav.grid, f.goal));
 }
 
 export function findFlow(nav: NavState, id: number): FlowEntry | undefined {
@@ -61,13 +67,13 @@ export function findFlow(nav: NavState, id: number): FlowEntry | undefined {
 
 /** Recreates a flow entry during restore. */
 export function restoreFlow(nav: NavState, id: number, goal: number, refs: number): void {
-  nav.flows.push({ id, goal, refs, dirs: buildFlowField(nav.grid, goal) });
+  nav.flows.push({ id, goal, refs, ...buildFlow(nav.grid, goal) });
 }
 
 function acquireFlow(nav: NavState, goal: number): FlowEntry {
   const existing = nav.flows.find((f) => f.goal === goal);
   if (existing) return existing;
-  const entry: FlowEntry = { id: nav.nextFlowId++, goal, refs: 0, dirs: buildFlowField(nav.grid, goal) };
+  const entry: FlowEntry = { id: nav.nextFlowId++, goal, refs: 0, ...buildFlow(nav.grid, goal) };
   nav.flows.push(entry);
   return entry;
 }
@@ -95,9 +101,18 @@ function tileIndexOf(w: World, x: Fx, y: Fx): number {
   return tileOfFx(y) * w.map.width + tileOfFx(x);
 }
 
+/** True for a ship (decision 0069): it moves on the sea grid. */
+export function isShip(w: World, slot: number): boolean {
+  return (w.cols.mask[slot]! & C_UNIT) !== 0 && isNavalKind(w.cols.kind[slot]!);
+}
+
+/** The grid a unit moves on: the sea for ships, the land for everyone else. */
+export function gridOf(w: World, slot: number): NavGrid {
+  return isShip(w, slot) ? w.nav.sea : w.nav.grid;
+}
+
 /** The open tile a move toward (x, y) heads for: its own tile, or the nearest open one; -1 when there is none. */
-export function goalTile(w: World, x: Fx, y: Fx): number {
-  const g = w.nav.grid;
+export function goalTile(w: World, x: Fx, y: Fx, g: NavGrid = w.nav.grid): number {
   const tx = tileOfFx(x);
   const ty = tileOfFx(y);
   if (g.cost[ty * w.map.width + tx]! > 0) return ty * w.map.width + tx;
@@ -106,27 +121,58 @@ export function goalTile(w: World, x: Fx, y: Fx): number {
   return near.length === 0 ? -1 : near[0]!;
 }
 
-/** Orders units (slots, any order) to move toward (x, y), clamped inside the map. */
+/** Orders units (slots, any order) to move toward (x, y), clamped inside the map. Land units and ships each head for their own ground. */
 export function orderMove(w: World, unitSlots: readonly number[], x: Fx, y: Fx): void {
   if (unitSlots.length === 0) return;
   const slots = [...unitSlots].sort((a, b) => a - b);
+  const land = slots.filter((s) => !isShip(w, s));
+  const sea = slots.filter((s) => isShip(w, s));
+  if (land.length > 0) orderGroup(w, land, x, y, w.nav.grid);
+  if (sea.length > 0) orderGroup(w, sea, x, y, w.nav.sea);
+  dropUnusedFlows(w.nav);
+}
+
+/**
+ * The open tile nearest (x, y) in one region of a grid (spiral up to 64
+ * tiles), or -1. Ships aim for their own sea, not a lake ashore (decision 0069).
+ */
+export function goalTileIn(w: World, x: Fx, y: Fx, g: NavGrid, region: number): number {
+  const tx = tileOfFx(x);
+  const ty = tileOfFx(y);
+  for (let r = 0; r <= 64; r++) {
+    for (let yy = ty - r; yy <= ty + r; yy++) {
+      for (let xx = tx - r; xx <= tx + r; xx++) {
+        if (Math.max(Math.abs(xx - tx), Math.abs(yy - ty)) === r && regionAt(g, xx, yy) === region) return yy * w.map.width + xx;
+      }
+    }
+  }
+  return -1;
+}
+
+function orderGroup(w: World, slots: readonly number[], x: Fx, y: Fx, g: NavGrid): void {
   const width = w.map.width;
-  const goal = goalTile(w, x, y);
-  if (goal < 0) return;
+  const lead = slots[0]!;
+  const region = g === w.nav.grid ? -1 : regionAt(g, tileOfFx(w.cols.posX[lead]!), tileOfFx(w.cols.posY[lead]!));
+  const goal = region >= 0 ? goalTileIn(w, x, y, g, region) : goalTile(w, x, y, g);
+  if (goal < 0) {
+    // Nowhere to go on this grid: stand still.
+    for (const s of slots) releaseNav(w, s);
+    return;
+  }
   const goalX = goal % width;
   const goalY = (goal - goalX) / width;
   const exact = goal === tileIndexOf(w, x, y);
 
   // Destination spots: the exact point for the first unit, tile centres around it for the rest.
-  const spots = slots.length === 1 ? [goal] : spiralPassable(w.nav.grid, goalX, goalY, slots.length);
-  const flow = groupFlow(w, slots, goal);
+  const spots = slots.length === 1 ? [goal] : region >= 0 ? spiralPassable(g, goalX, goalY, slots.length * 4).filter((i) => regionAt(g, i % width, Math.floor(i / width)) === region).slice(0, slots.length) : spiralPassable(g, goalX, goalY, slots.length);
+  // Ships never share flow fields: fleets are small and each plans its own way.
+  const flow = g === w.nav.grid ? groupFlow(w, slots, goal) : (slots.forEach((s) => releaseNav(w, s)), null);
   slots.forEach((slot, k) => {
     const spot = spots[k % spots.length]!;
     const sx = spot % width;
     const sy = (spot - sx) / width;
-    planUnit(w, slot, k === 0 && exact ? x : tileCenter(sx), k === 0 && exact ? y : tileCenter(sy), spot, goal, flow);
+    planUnit(w, slot, k === 0 && exact ? x : tileCenter(sx), k === 0 && exact ? y : tileCenter(sy), spot, goal, flow, g);
   });
-  dropUnusedFlows(w.nav);
 }
 
 /**
@@ -152,10 +198,9 @@ function groupFlow(w: World, slots: readonly number[], goal: number): FlowEntry 
 }
 
 /** Sets one unit moving to (destX, destY) on tile `spot`: direct, along the group's flow field, or by its own A* path. */
-function planUnit(w: World, slot: number, destX: Fx, destY: Fx, spot: number, goal: number, flow: FlowEntry | null): void {
+function planUnit(w: World, slot: number, destX: Fx, destY: Fx, spot: number, goal: number, flow: FlowEntry | null, g: NavGrid = w.nav.grid): void {
   const c = w.cols;
   const nav = w.nav;
-  const g = nav.grid;
   const width = w.map.width;
   releaseNav(w, slot);
   c.stuck[slot] = 0;
@@ -177,6 +222,10 @@ function planUnit(w: World, slot: number, destX: Fx, destY: Fx, spot: number, go
   }
   const raw = findPath(g, nav.scratch, here, spot, MOVEMENT.maxAstarExpansions);
   if (raw.length === 0) {
+    // No tile nearer the spot can be reached: the unit already stands as near as it gets (the spot is
+    // across water or rock). It stops here instead of walking in place against the shore for ever.
+    c.moveX[slot] = c.posX[slot]!;
+    c.moveY[slot] = c.posY[slot]!;
     c.navMode[slot] = NAV_DIRECT;
     return;
   }

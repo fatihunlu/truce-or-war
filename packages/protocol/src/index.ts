@@ -199,6 +199,33 @@ export interface CancelBuildingUpgradeCommand {
   readonly building: number;
 }
 
+/** Sends own land units to board an own transport ship (decision 0069). */
+export interface BoardCommand {
+  readonly kind: 'board';
+  readonly units: readonly number[];
+  readonly target: number;
+}
+
+/** Sails own transports to a shore point and lands their cargo there (Q16.16). */
+export interface UnloadCommand {
+  readonly kind: 'unload';
+  readonly units: readonly number[];
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Starts the side's next Sea Trade level at an own Harbor; one level serves every Harbor. */
+export interface UpgradeSeaTradeCommand {
+  readonly kind: 'upgradeSeaTrade';
+  readonly units: readonly number[];
+  readonly building: number;
+}
+
+export interface CancelSeaTradeCommand {
+  readonly kind: 'cancelSeaTrade';
+  readonly units: readonly number[];
+}
+
 /** Offers peace, an alliance or a trade pact to another side. */
 export interface ProposeCommand {
   readonly kind: 'propose';
@@ -272,7 +299,11 @@ export type Command =
   | CancelUnitUpgradeCommand
   | UpgradeBuildingCommand
   | CancelBuildingUpgradeCommand
-  | FormationCommand;
+  | FormationCommand
+  | BoardCommand
+  | UnloadCommand
+  | UpgradeSeaTradeCommand
+  | CancelSeaTradeCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -373,6 +404,18 @@ export function extraRemembered(extra: number): boolean {
   return (extra & EXTRA_REMEMBERED_BIT) !== 0;
 }
 
+/**
+ * A transport's cargo (units aboard, up to 63) in the distance bits, which
+ * an unarmed ship never uses (decision 0069).
+ */
+export function withCargo(extra: number, cargo: number): number {
+  return extra | (Math.min(EXTRA_DIST_MASK, Math.max(0, cargo | 0)) << EXTRA_DIST_SHIFT);
+}
+
+export function extraCargo(extra: number): number {
+  return (extra >>> EXTRA_DIST_SHIFT) & EXTRA_DIST_MASK;
+}
+
 const EXTRA_PATH_SHIFT = 25;
 const EXTRA_LEVEL_SHIFT = 28;
 
@@ -388,6 +431,21 @@ export function extraPath(extra: number): number {
 
 export function extraLevel(extra: number): number {
   return (extra >>> EXTRA_LEVEL_SHIFT) & 7;
+}
+
+/** Siege engine set-up (decision 0072), for units only: they use the bits buildings keep their path in. */
+export const DEPLOY_PACKED = 0;
+export const DEPLOY_SETTING_UP = 1;
+export const DEPLOY_SET_UP = 2;
+export const DEPLOY_PACKING = 3;
+
+export function withDeploy(extra: number, state: number): number {
+  return extra | ((state & 3) << EXTRA_PATH_SHIFT);
+}
+
+/** A unit's set-up state (DEPLOY_*). */
+export function extraDeploy(extra: number): number {
+  return (extra >>> EXTRA_PATH_SHIFT) & 3;
 }
 export const META_OWNER_MASK = 0xff;
 export const META_KIND_SHIFT = 8;
@@ -416,6 +474,8 @@ export const WORK_INSIDE = 6;
  * the formation's way in the facing bits.
  */
 export const WORK_FORMATION = 7;
+/** A fishing boat at its shoal (decision 0069): ships use the farm work type for their nets. */
+export const WORK_FISH = WORK_FARM;
 
 export function metaFlags(meta: number): number {
   return meta >>> META_FLAG_SHIFT;
@@ -478,6 +538,8 @@ export interface InitMessage {
   readonly seed: number;
   /** Entity slot capacity; snapshot buffers hold capacity * ENT_STRIDE ints. */
   readonly capacity: number;
+  /** The match's map type id (MatchSetup.map); missing = the default land. */
+  readonly mapType?: string;
 }
 
 /** Per-tick render snapshot. `ents` is transferred. */
@@ -523,6 +585,7 @@ export type WorkerToMain =
   | FogMessage
   | ReplayMessage
   | TerritoryMessage
+  | TilesMessage
   | DigestMessage
   | PlacementMessage
   | SaveDataMessage
@@ -545,7 +608,7 @@ export interface StartMessage {
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege';
   /** The opponents' difficulty; omitted = Normal. */
   readonly difficulty?: 'easy' | 'normal' | 'hard';
   /** Save automatically every two minutes (off while benchmarking). */
@@ -558,6 +621,8 @@ export interface StartMessage {
   readonly nations?: readonly number[];
   /** Keep a resume save of this match under this id, so a page reload continues it (omitted for tests and benchmarks). */
   readonly resumeId?: string;
+  /** Map type id (see MatchSetup.map). */
+  readonly map?: string;
 }
 
 export interface CommandMessage {
@@ -635,7 +700,7 @@ export interface MatchSetup {
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege';
   /** Difficulty per side, by side index; missing sides are Normal. */
   readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
   /** Team id per side: teammates start allied and stay so. Missing = every side for itself. */
@@ -645,6 +710,8 @@ export interface MatchSetup {
    * means side 0 uses `playerNation` and any other side a seed-derived nation.
    */
   readonly nations?: readonly number[];
+  /** Map type id (content MAP_TYPES); missing or unknown = the default land. */
+  readonly map?: string;
 }
 
 /** A scheduled command plus the tick it was issued on. */
@@ -686,6 +753,11 @@ export interface AiSave {
     readonly waveMin: number;
     readonly thinkEveryTicks: number;
     readonly scouts: number;
+    readonly armyPeaceMilli: number;
+    readonly armyWarMilli: number;
+    readonly siegeFromAge: number;
+    readonly siegeWorkshops: number;
+    readonly siegeShareMilli: number;
   };
   readonly memory: readonly number[];
 }
@@ -733,6 +805,16 @@ export interface TerritoryMessage {
   readonly owners: Uint8Array;
 }
 
+/**
+ * Tile bytes as the player knows them, sent when they change: a new city
+ * clears the forest around it, seen once it is in sight (decision 0070).
+ * Transferred.
+ */
+export interface TilesMessage {
+  readonly type: 'tiles';
+  readonly tiles: Uint8Array;
+}
+
 /** A unit kind's upgrade levels for the side (decision 0050). */
 export interface UnitUpgradeInfo {
   readonly level: number;
@@ -751,6 +833,8 @@ export interface UnitUpgradeInfo {
     readonly ticks: number;
     readonly age: number;
     readonly code: string;
+    /** Fishing boats: the catch raise the level adds, per mille. */
+    readonly catchMilli: number;
   } | null;
   /** A level is being worked out (here or at another building), 0..1000. */
   readonly upgrading: boolean;
@@ -770,6 +854,63 @@ export interface BuildingLevelInfo {
   readonly splashMilli: number;
   readonly price: readonly number[];
   readonly ticks: number;
+  /** Harbor levels (decision 0069): corner towers, fishing boats and trade (wealth per minute) the level adds. */
+  readonly towers: number;
+  readonly boats: number;
+  readonly trade: number;
+  /** Siege Workshop levels (decision 0072), per mille: training time and price taken off here, field repair a second and heavy shot for the side. */
+  readonly trainMilli: number;
+  readonly priceMilli: number;
+  readonly repairMilli: number;
+  readonly siegeDamageMilli: number;
+}
+
+/** A Siege Workshop's own gains and its side's (decision 0072), per mille. */
+export interface SiegeWorkshopInfo {
+  readonly level: number;
+  readonly levels: number;
+  /** Taken off training time and price here. */
+  readonly trainMilli: number;
+  readonly priceMilli: number;
+  /** The side's best Workshop: field repair a second, and heavy shot against buildings. */
+  readonly repairMilli: number;
+  readonly siegeDamageMilli: number;
+}
+
+/** A Harbor's own state and the side's Sea Trade (decision 0069). */
+export interface HarborInfo {
+  readonly level: number;
+  /** Towers on its corners (0 = it does not shoot). */
+  readonly towers: number;
+  /** Fishing boats working for it, and how many it keeps. */
+  readonly boats: number;
+  readonly boatSlots: number;
+  /** Wealth per minute its trade brings, with Sea Trade, before the city's output. */
+  readonly tradePerMin: number;
+  /** Catch raise of its levels, per mille. */
+  readonly catchMilli: number;
+  readonly seaTrade: SeaTradeInfo;
+}
+
+export interface SeaTradeInfo {
+  readonly level: number;
+  readonly levels: number;
+  /** Raise of every Harbor's trade, per mille. */
+  readonly tradeMilli: number;
+  /** The next level, its raise, the commerce limit it adds, price, time and age, and 'ok' or an upgrade.* code; null at the top. */
+  readonly next: {
+    readonly level: number;
+    readonly tradeMilli: number;
+    readonly commerce: number;
+    readonly price: readonly number[];
+    readonly ticks: number;
+    readonly age: number;
+    readonly code: string;
+  } | null;
+  /** A level is being worked out, at this Harbor (`here`) or another. */
+  readonly upgrading: boolean;
+  readonly here: boolean;
+  readonly progressMilli: number;
 }
 
 /** A building's upgrade paths (decision 0051). */
@@ -901,6 +1042,10 @@ export interface BuildingInfo {
   readonly police: PoliceInfo | null;
   /** Own finished buildings with upgrade paths (towers). */
   readonly upgrades: BuildingUpgradeInfo | null;
+  /** Own finished Harbor only. */
+  readonly harbor: HarborInfo | null;
+  /** Own finished Siege Workshop only (decision 0072). */
+  readonly siege: SiegeWorkshopInfo | null;
   /** Whether this (own, training) building takes a rally point. */
   readonly rallyable: boolean;
   /** Its rally point and the building's centre, Q16.16 tiles; null when none is set. */
@@ -1016,6 +1161,10 @@ export interface BuildOption {
   readonly building: number;
   /** Current terraced price, whole units per resource. */
   readonly price: readonly number[];
+  /** 'ok', or 'place.age' while the building is locked until a later age (decision 0072). */
+  readonly code: string;
+  /** Age index the building opens in. */
+  readonly age: number;
 }
 
 /** One queued production anywhere on the side, in building order then queue order. */

@@ -15,6 +15,8 @@ export type TileTypeId = keyof typeof TILE;
 
 /** Bit flag on a tile byte: a mine can be built here. Only on hills. */
 export const TILE_MINE_SITE = 1 << 3;
+/** Bit flag on a tile byte: a shoal of fish, for fishing boats (decision 0069). Only on lakes. */
+export const TILE_FISH = 1 << 4;
 export const TILE_TYPE_MASK = 0b111;
 
 export interface TileType {
@@ -49,7 +51,7 @@ export interface MapGenConfig {
   /** One natural mine site per this many hill tiles, at least `mineSpacing` apart. */
   readonly naturalMineEvery: number;
   readonly mineSpacing: number;
-  /** Start areas: quadrant centres moved by up to `startJitter` tiles. */
+  /** Start areas: the START_LAYOUTS points for this many starts, moved by up to `startJitter` tiles. */
   readonly startJitter: number;
   readonly startClearRadius: number;
   /** Radius around a start in which resources are normalised and checked. */
@@ -64,7 +66,44 @@ export interface MapGenConfig {
   readonly fairnessMaxRatioMilli: number;
   readonly minStartDistance: number;
   readonly maxAttempts: number;
+  /**
+   * A sea in the middle of the map (decision 0068): elevation sinks by up to
+   * `depth` toward the centre, within `radiusMilli` per mille of the map width.
+   */
+  readonly sea?: { readonly radiusMilli: number; readonly depth: number };
+  /**
+   * Folds the elevation into ridges (decision 0068): high along the middle
+   * contour of the noise, low away from it, so mountains run in long chains
+   * with passes where the chain dips.
+   */
+  readonly ridged?: boolean;
+  /**
+   * Seas the land is split by (decision 0069): every home on its own island,
+   * or the land cut in two or four by channels, one part per side, each home
+   * with a bay. Sides then reach each other only by ship.
+   */
+  readonly naval?: NavalLand;
+  /** Lakes within this many tiles of a start become land (missing: the whole resource radius). */
+  readonly homeLandRadius?: number;
+  /** Fish shoals: one per this many open-water tiles, at least `fishSpacing` apart. */
+  readonly fishEvery: number;
+  readonly fishSpacing: number;
+  /** Shoals each start gets within `fishReach` tiles (0 = only the natural ones). */
+  readonly fishPerStart: number;
+  readonly fishReach: number;
+  /**
+   * A Harbor must fit at every start from the first minute: on its own land,
+   * its centre within this many tiles, beside the shared sea (0 = not checked).
+   * At most the city's territory radius less 2, so the footprint stays inside it.
+   */
+  readonly coastMaxTiles: number;
 }
+
+export type NavalLand =
+  /** An island around each start, centred `shift` tiles away from the map centre, of `radius` tiles give or take `wobble`; islets rise from the sea where its noise exceeds `isletAbove`. */
+  | { readonly kind: 'islands'; readonly radius: number; readonly shift: number; readonly wobble: number; readonly isletAbove: number }
+  /** Channels `halfWidth` (give or take `wobble`) wide between the sides' lands, and a bay from each start's coast in to `bayInner` tiles of it, ending in a basin of `basinRadius`. */
+  | { readonly kind: 'channels'; readonly halfWidth: number; readonly wobble: number; readonly bayInner: number; readonly bayHalfWidth: number; readonly basinRadius: number };
 
 export const MAP_GEN: MapGenConfig = {
   width: 256,
@@ -90,7 +129,141 @@ export const MAP_GEN: MapGenConfig = {
   fairnessMaxRatioMilli: 1300,
   minStartDistance: 96,
   maxAttempts: 8,
+  fishEvery: 26,
+  fishSpacing: 4,
+  fishPerStart: 0,
+  fishReach: 26,
+  coastMaxTiles: 0,
 };
+
+/**
+ * Map size, tiles per edge, by the number of sides: about the same land for
+ * each side, from 192 for two sides to 256 for four (decision 0068). Fixed
+ * point math holds on maps up to 256 tiles.
+ */
+export const MAP_SIZE_BY_PLAYERS: Readonly<Record<number, number>> = { 2: 192, 3: 224, 4: 256 };
+
+/**
+ * Start areas by side count, as [x, y] in per mille of the map's edge, in
+ * side order with the human first. Two sides face each other across the
+ * diagonal; three stand in a triangle; four take the quadrants, so 2 v 2
+ * teammates (sides 0 and 1, 2 and 3) are neighbours.
+ */
+export const START_LAYOUTS: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
+  2: [[250, 250], [750, 750]],
+  3: [[250, 250], [780, 380], [380, 800]],
+  4: [[250, 250], [750, 250], [250, 750], [750, 750]],
+};
+
+/** What a map type may change of MAP_GEN; size and starts follow the side count. */
+export type MapTuning = Partial<
+  Pick<
+    MapGenConfig,
+    | 'noiseCells' | 'noiseWeights' | 'lakeBelow' | 'hillsAbove' | 'mountainAbove' | 'forestMoistureAbove' | 'naturalMineEvery' | 'mineSpacing' | 'forestMin' | 'forestMax' | 'minesPerStart' | 'openMin' | 'sea' | 'ridged'
+    | 'naval' | 'homeLandRadius' | 'fishPerStart' | 'coastMaxTiles'
+  >
+>;
+
+export interface MapType {
+  readonly id: string;
+  readonly nameKey: string;
+  readonly descKey: string;
+  readonly tuning: MapTuning;
+}
+
+/**
+ * The lands a match can be played on (decision 0068). Every start of a map
+ * gets the same mine sites and forest and open ground within the fairness
+ * ratio; the lands differ in how much there is and what lies between.
+ */
+export const MAP_TYPES: readonly MapType[] = [
+  // The standard land: rolling fields, scattered woods and a few lakes.
+  { id: 'heartland', nameKey: 'map.heartland.name', descKey: 'map.heartland.desc', tuning: {} },
+  // Deep forest everywhere: timber is plenty, metal scarce, and armies slow.
+  {
+    id: 'wildwood',
+    nameKey: 'map.wildwood.name',
+    descKey: 'map.wildwood.desc',
+    tuning: { forestMoistureAbove: 31000, lakeBelow: 17000, naturalMineEvery: 70, forestMin: 150, forestMax: 185, minesPerStart: 2, openMin: 460 },
+  },
+  // A sea in the middle and lakes around it: the shore is the way around.
+  {
+    id: 'silver_sea',
+    nameKey: 'map.silver_sea.name',
+    descKey: 'map.silver_sea.desc',
+    tuning: { sea: { radiusMilli: 290, depth: 36000 }, lakeBelow: 22000, forestMoistureAbove: 40000, forestMin: 80, forestMax: 104, openMin: 500 },
+  },
+  // Mountain chains with passes between the valleys: rich in metal, poor in timber, almost dry.
+  {
+    id: 'iron_ridges',
+    nameKey: 'map.iron_ridges.name',
+    descKey: 'map.iron_ridges.desc',
+    tuning: { ridged: true, hillsAbove: 55500, mountainAbove: 61800, lakeBelow: 5000, forestMoistureAbove: 43500, naturalMineEvery: 48, forestMin: 56, forestMax: 72, minesPerStart: 4, openMin: 500 },
+  },
+  // Every home on its own island, with islets between: wars are fought at sea (decision 0069).
+  {
+    id: 'sapphire_isles',
+    nameKey: 'map.sapphire_isles.name',
+    descKey: 'map.sapphire_isles.desc',
+    tuning: {
+      naval: { kind: 'islands', radius: 30, shift: 16, wobble: 3, isletAbove: 43500 },
+      lakeBelow: 14000, forestMoistureAbove: 38000, forestMin: 80, forestMax: 104, openMin: 460, homeLandRadius: 13, fishPerStart: 6, coastMaxTiles: 14,
+    },
+  },
+  // Wide lands cut apart by the sea, in two or in four by the number of sides; every home has a bay (decision 0069).
+  {
+    id: 'sundered_realms',
+    nameKey: 'map.sundered_realms.name',
+    descKey: 'map.sundered_realms.desc',
+    tuning: {
+      naval: { kind: 'channels', halfWidth: 7, wobble: 3, bayInner: 12, bayHalfWidth: 3, basinRadius: 6 },
+      lakeBelow: 17000, openMin: 430, homeLandRadius: 12, fishPerStart: 5, coastMaxTiles: 14,
+    },
+  },
+];
+
+export const DEFAULT_MAP = 'heartland';
+
+/** The map type with this id; a missing or unknown id gives the default. */
+export function mapType(id: string | null | undefined): MapType {
+  return MAP_TYPES.find((m) => m.id === id) ?? MAP_TYPES.find((m) => m.id === DEFAULT_MAP)!;
+}
+
+/** Generation settings for a map type and side count: MAP_GEN, the type's tuning, the size and the starts. */
+export function mapGenFor(id: string | null | undefined, players: number): MapGenConfig {
+  const size = MAP_SIZE_BY_PLAYERS[players] ?? MAP_GEN.width;
+  return { ...MAP_GEN, ...mapType(id).tuning, width: size, height: size, starts: players };
+}
+
+/** How a land compares with the standard one: 1 less, 2 the same, 3 more. */
+export type TraitLevel = 1 | 2 | 3;
+
+export interface MapTraits {
+  readonly forest: TraitLevel;
+  readonly water: TraitLevel;
+  readonly metal: TraitLevel;
+  /** Mine sites in every home area. */
+  readonly minesPerStart: number;
+  /** The sides' lands are apart: armies cross by ship (decision 0069). */
+  readonly naval: boolean;
+}
+
+function compare(value: number, standard: number): TraitLevel {
+  return value < standard ? 1 : value > standard ? 3 : 2;
+}
+
+/** Forest, water and metal of a map type against Heartland, read from its tuning (shown on the menu). */
+export function mapTraits(type: MapType): MapTraits {
+  const g = { ...MAP_GEN, ...type.tuning };
+  return {
+    forest: compare(g.forestMin, MAP_GEN.forestMin),
+    // A sea is always more water; otherwise the lake threshold decides.
+    water: g.sea || g.naval ? 3 : compare(g.lakeBelow, MAP_GEN.lakeBelow),
+    metal: compare(g.minesPerStart, MAP_GEN.minesPerStart),
+    minesPerStart: g.minesPerStart,
+    naval: g.naval !== undefined,
+  };
+}
 
 /**
  * The rock face behind every mine site (decision 0046). The simulation turns

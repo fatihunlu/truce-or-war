@@ -187,6 +187,21 @@ describe('move orders on a generated map', () => {
     expect(w.nav.paths.every((p) => p === null)).toBe(true);
   });
 
+  it('walks a long way round, away from the destination, without giving up (flow and path; regression, decision 0068)', () => {
+    // A cup open to the west: from inside, the way east first leads 25 tiles west.
+    const rows = Array.from({ length: 64 }, (_, y) =>
+      Array.from({ length: 64 }, (_, x) => ((x === 40 && y >= 10 && y <= 54) || ((y === 10 || y === 54) && x >= 10 && x <= 40) ? '#' : '.')).join(''),
+    );
+    for (const count of [18, 3]) {
+      const w = createWorld({ seed: 1, map: { width: 64, height: 64 }, playerCount: 1, terrain: ascii(rows) });
+      const units = Array.from({ length: count }, (_, i) => spawnUnit(w, { kind: 0, owner: 0, x: fxFromInt(28 + (i % 6)), y: fxFromInt(30 + Math.floor(i / 6)), speed: FX_ONE >> 3 }));
+      submitCommand(w, 0, { kind: 'move', units, x: fxFromInt(56), y: fxFromInt(32) });
+      for (let t = 0; t < 4000 && !(t > 3 && allStopped(w, units)); t++) step(w);
+      expect(allStopped(w, units)).toBe(true);
+      for (const h of units) expect(tileOfFx(w.cols.posX[slotOf(h)]!)).toBeGreaterThan(48);
+    }
+  });
+
   it('stop releases flow references', () => {
     const w = generated(13);
     const units = spawnGroup(w, 8, 0);

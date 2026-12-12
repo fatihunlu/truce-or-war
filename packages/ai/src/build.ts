@@ -7,8 +7,9 @@ import { BUILDING_KINDS, RESOURCES, type ResourceId } from '@truce-or-war/conten
 import {
   C_BUILDING, C_COMPLETE, buildingPrice, canAfford, cappedRate, citySlots, countBuildings, handleOf, idleCitizens, isCitizen, popCap, rawRates, stockOf,
 } from '@truce-or-war/sim';
-import { B, findSpot, takeBuilders, type Ctx } from './context.js';
+import { B, findSpot, siteRegion, takeBuilders, type Ctx } from './context.js';
 import { wantsSlots } from './economy.js';
+import { nearSea, overseas } from './naval.js';
 
 /** A construction site with no progress for this long is demolished (ticks). */
 const SITE_TIMEOUT = 20 * 60;
@@ -62,7 +63,7 @@ function tendSites(c: Ctx): boolean {
     let builders = 0;
     for (let u = 0; u < w.entities.highWater; u++) if (isCitizen(w, u) && cols.taskTarget[u] === h) builders++;
     if (builders > 0) continue;
-    const crew = takeBuilders(c, 2);
+    const crew = takeBuilders(c, 2, siteRegion(w, cols.tileX[s]!, cols.tileY[s]!, BUILDING_KINDS[cols.kind[s]!]!.size));
     if (crew.length === 0) return false;
     out.push({ kind: 'work', units: crew, target: h });
     return true;
@@ -83,15 +84,19 @@ function place(c: Ctx, kind: number, city: number): 'placed' | 'noSpot' | 'noBui
   const id = BUILDING_KINDS[kind]!.id;
   const spot = findSpot(c, city, kind);
   if (!spot) return 'noSpot';
-  const units = takeBuilders(c, BUILDERS[id] ?? 2);
+  const units = takeBuilders(c, BUILDERS[id] ?? 2, siteRegion(c.w, spot[0], spot[1], BUILDING_KINDS[kind]!.size));
   if (units.length === 0) return 'noBuilders';
   c.out.push({ kind: 'build', building: kind, tileX: spot[0], tileY: spot[1], units });
   return 'placed';
 }
 
+/** On a land apart from every enemy the Harbor comes in the opening, after the Market (decision 0069). */
+const SEA_OPENING: readonly (readonly [string, number])[] = OPENING.flatMap((step) => (step[0] === 'market' ? [step, ['harbor', 1] as const] : [step]));
+
 /** The next opening step, or null when the opening is done. */
 function openingStep(c: Ctx): number | null {
-  for (const [id, n] of OPENING) if (countBuildings(c.w, c.p, B(id)) < n) return B(id);
+  const opening = overseas(c) && nearSea(c, c.home) ? SEA_OPENING : OPENING;
+  for (const [id, n] of opening) if (countBuildings(c.w, c.p, B(id)) < n) return B(id);
   return null;
 }
 
@@ -113,6 +118,10 @@ function choices(c: Ctx): Choice[] {
     }
   }
 
+  // A Harbor in every city by the sea: trade and fish, and on a land apart the way to war (decision 0069).
+  const sea = overseas(c);
+  for (const city of cities) if (inCity(c, city, B('harbor')) === 0 && nearSea(c, city)) out.push({ kind: B('harbor'), city, score: sea ? 66 : 33 });
+
   for (const city of cities) {
     const calm = !unsettled.includes(city);
     if (inCity(c, city, B('culture_center')) === 0) out.push({ kind: B('culture_center'), city, score: calm ? (count('culture_center') === 0 ? 62 : 35) : 85 });
@@ -128,6 +137,13 @@ function choices(c: Ctx): Choice[] {
   if (age >= 1 && count('stable') === 0) out.push({ kind: B('stable'), city: home, score: warFooting ? 70 : 45 });
   else if (age >= 2 && count('stable') < 2) out.push({ kind: B('stable'), city: home, score: 26 });
   if (warFooting && count('tower') < cities.length) out.push({ kind: B('tower'), city: cities[count('tower') % cities.length]!, score: 38 });
+  // Siege (decision 0072): a Workshop once at war from the difficulty's age, with a Barracks to escort its engines; a second, where the difficulty allows, from the Medieval age.
+  const siege = c.options;
+  if (warFooting && age >= siege.siegeFromAge && count('barracks') > 0) {
+    const want = age >= 2 ? siege.siegeWorkshops : 1;
+    const city = cities.find((x) => inCity(c, x, B('siege_workshop')) === 0);
+    if (count('siege_workshop') < want && city !== undefined) out.push({ kind: B('siege_workshop'), city, score: count('siege_workshop') === 0 ? 48 : 27 });
+  }
 
   // Expansion: a new city whenever the limit allows, once the home economy stands.
   if (age >= 1 && citySlots(w, p).length < w.sides.cityLimit[p]!) out.push({ kind: B('city_center'), city: home, score: 58 });

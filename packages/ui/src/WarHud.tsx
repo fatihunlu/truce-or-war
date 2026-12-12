@@ -9,13 +9,14 @@ import { AGES, NATIONS, TECHS, VICTORY } from '@truce-or-war/content';
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
-import { SavesPanel } from './SavesPanel.js';
+import { GameMenu } from './GameMenu.js';
 import { AgeIcon, MenuGlyph, NationFlag } from './menu-icons.js';
 import { ActionIcon, BuildingIcon, ResourceIcon, UnitIcon } from './icons.js';
 import { ModalClose } from './modal.js';
 import { TilePrice } from './dock-tip.js';
 import { TechTree } from './TechTree.js';
-import { DiplomacyPanel } from './Diplomacy.js';
+import { readyTechs } from './tech-tree.js';
+import { DiplomacyPanel, SideView } from './Diplomacy.js';
 import { codeText, costOf, effectText, percent } from './research-text.js';
 import { feedStore, pruneFeed, pushFeed, useFeed, type FeedItem, type Place } from './alerts.js';
 
@@ -150,10 +151,7 @@ function MatchPanel({ e }: { e: DigestMessage }) {
       )}
 
       <div className="tow-match-actions">
-        <button type="button" data-testid="open-tech-tree" title={t('hud.techTreeKey')} onClick={() => gameStore.setState({ modal: 'tech' })}>
-          <MenuGlyph id="tree" className="tow-icon tow-match-action-icon" />
-          <span>{t('hud.techTree')}</span>
-        </button>
+        <TechTreeButton e={e} />
         <button type="button" data-testid="open-score" title={t('hud.scoreKey')} onClick={() => gameStore.setState({ modal: 'score' })}>
           <MenuGlyph id="trophy" className="tow-icon tow-match-action-icon" />
           <span>{t('hud.score')}</span>
@@ -204,6 +202,25 @@ function MatchPanel({ e }: { e: DigestMessage }) {
 }
 
 /** One-click age advancement on the main screen; the tooltip lists what is still missing. */
+/** Opens the tech tree. While techs can be started now, a gold badge counts them and the button glows. */
+function TechTreeButton({ e }: { e: DigestMessage }) {
+  const ready = readyTechs(e.research.status);
+  const hint = ready > 0 ? `${t('hud.techTreeKey')}\n${t('hud.techReady', { count: ready, value: formatNumber(ready) })}` : t('hud.techTreeKey');
+  return (
+    <button type="button" className={ready > 0 ? 'tow-tech-open tow-tech-ready' : 'tow-tech-open'} data-testid="open-tech-tree" title={hint} onClick={() => gameStore.setState({ modal: 'tech' })}>
+      <span className="tow-tech-glyph">
+        <MenuGlyph id="tree" className="tow-icon tow-match-action-icon" />
+        {ready > 0 && (
+          <span className="tow-tech-badge" data-testid="tech-ready-count" aria-label={t('hud.techReady', { count: ready, value: formatNumber(ready) })}>
+            {formatNumber(ready)}
+          </span>
+        )}
+      </span>
+      <span>{t('hud.techTree')}</span>
+    </button>
+  );
+}
+
 function QuickAdvance({ e }: { e: DigestMessage }) {
   const a = e.ageInfo;
   const next = AGES[a.age + 1];
@@ -548,7 +565,8 @@ export function WarHud() {
       {modal === 'tech' && <TechTree e={e} />}
       {modal === 'score' && <ScoreView e={e} />}
       {modal === 'diplomacy' && <DiplomacyPanel e={e} />}
-      {modal === 'saves' && <SavesPanel />}
+      {modal === 'side' && <SideView e={e} />}
+      {modal === 'saves' && <GameMenu e={e} />}
       {e.match.winner >= 0 && <EndScreen e={e} />}
     </>
   );

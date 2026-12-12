@@ -15,6 +15,7 @@ import type { AiOptions, Ctx, Memory } from './context.js';
 import { citizensManager, laborManager, scoutManager } from './economy.js';
 import { armyManager, intruder, trainManager } from './military.js';
 import { researchManager } from './research.js';
+import { navalManager } from './naval.js';
 import { upgradeManager } from './upgrades.js';
 
 export const DEFAULT_AI: AiOptions = {
@@ -24,6 +25,11 @@ export const DEFAULT_AI: AiOptions = {
   waveMin: 10,
   thinkEveryTicks: 20,
   scouts: 1,
+  armyPeaceMilli: 200,
+  armyWarMilli: 450,
+  siegeFromAge: 1,
+  siegeWorkshops: 1,
+  siegeShareMilli: 160,
 };
 
 /** Delay between one opponent's war declaration and the next one's. */
@@ -86,6 +92,7 @@ export class AiPlayer {
     scoutManager(c);
     buildManager(c);
     laborManager(c);
+    navalManager(c);
     policeManager(c);
     researchManager(c);
     upgradeManager(c);
@@ -114,10 +121,13 @@ export class AiPlayer {
   }
 }
 
-/** The same AI at a difficulty: only decision frequency and scouting change here (income is set in the match setup). */
+/** The same AI at a difficulty: decision frequency, scouting and army size change here (income is set in the match setup). */
 export function withDifficulty(options: AiOptions, difficulty: DifficultyId): AiOptions {
   const d = DIFFICULTIES[difficulty];
-  return { ...options, thinkEveryTicks: d.thinkEveryTicks, scouts: d.scouts };
+  return {
+    ...options, thinkEveryTicks: d.thinkEveryTicks, scouts: d.scouts, armyPeaceMilli: d.armyPeaceMilli, armyWarMilli: d.armyWarMilli,
+    siegeFromAge: d.siegeFromAge, siegeWorkshops: d.siegeWorkshops, siegeShareMilli: d.siegeShareMilli,
+  };
 }
 
 /**

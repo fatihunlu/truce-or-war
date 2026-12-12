@@ -54,7 +54,8 @@ export interface GameUiState {
   /** The graphics level in use during a match (what "auto" chose); null in the menu. */
   readonly graphicsLevel: GraphicsLevel | null;
   /** Selected unit count and per-kind counts as [kindIndex, count]. */
-  readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[] };
+  /** `aboard` and `hold`: units riding in the selected transports and their room (decision 0069). */
+  readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[]; readonly aboard?: number; readonly hold?: number };
   /** Box-selection rectangle in client pixels while dragging. */
   readonly drag: DragRect | null;
   /** Latest economy digest from the Worker. */
@@ -62,7 +63,11 @@ export interface GameUiState {
   /** Building placement mode: kind being placed and the latest placement code. */
   readonly placing: { readonly building: number; readonly code: string } | null;
   /** Open modal panel, if any. */
-  readonly modal: 'tech' | 'score' | 'diplomacy' | 'saves' | null;
+  readonly modal: 'tech' | 'score' | 'diplomacy' | 'saves' | 'side' | null;
+  /** The other side's unit clicked last, for the side window (decision 0071). */
+  readonly sideView: { readonly player: number; readonly kind: number } | null;
+  /** The match's map type id (content MAP_TYPES); null = the default land. */
+  readonly mapType: string | null;
   /** Saved games, newest first. */
   readonly saves: readonly SaveSummary[];
   /** The match the menu offers to continue, if any. */
@@ -112,6 +117,8 @@ export const gameStore = createStore<GameUiState>(() => ({
   economy: null,
   placing: null,
   modal: null,
+  sideView: null,
+  mapType: null,
   saves: [],
   resume: null,
   saveNotice: null,
@@ -137,6 +144,8 @@ export function useGame<T>(selector: (s: GameUiState) => T): T {
 /** HUD actions the app wires up; the UI never talks to the Worker directly. */
 /** The menu's "let the seed decide" choice for an opponent's nation. */
 export const RANDOM_NATION = 'random';
+/** The menu's "let the seed decide" choice for the land; the app settles it before the match starts. */
+export const RANDOM_MAP = 'random';
 
 export interface HudActions {
   selectIdle?: (all: boolean) => void;
@@ -161,12 +170,17 @@ export interface HudActions {
   setFormation?: (formation: number) => void;
   stop?: () => void;
   explore?: () => void;
+  /** Loaded transports in the selection put their army ashore where they lie (decision 0069). */
+  unload?: () => void;
+  /** The side's next Sea Trade level at the selected Harbor, and stopping it. */
+  upgradeSeaTrade?: () => void;
+  cancelSeaTrade?: () => void;
   demolish?: (handle: number) => void;
   upgradePolice?: () => void;
   saveGame?: () => void;
   sound?: (id: SoundId) => void;
-  /** `opponents`: nation id per other side in side order, or RANDOM_NATION. */
-  startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[]) => void;
+  /** `opponents`: nation id per other side in side order, or RANDOM_NATION. `map`: a land's id, or RANDOM_MAP. */
+  startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[], map: string) => void;
   startTutorial?: () => void;
   /** Upgrades (decisions 0050, 0051): a soldier kind's next level at the selected building, and the selected tower's path. */
   upgradeUnit?: (unit: number) => void;
