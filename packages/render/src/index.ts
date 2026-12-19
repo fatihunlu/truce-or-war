@@ -14,7 +14,9 @@ import { createCapitalFlags } from './flags.js';
 import { createCombatFx, type CombatEvent } from './combat.js';
 import { CameraController, type CameraState } from './camera.js';
 import { SKY_COLOR } from './palette.js';
-import { createBuildings, type HoverTone } from './buildings.js';
+import { BUILDING_KINDS, HERO_HALL_KIND } from '@truce-or-war/content';
+import { createBuildings, hallLook, type HoverTone } from './buildings.js';
+import { createHeroes } from './heroes.js';
 import { createSmoke } from './smoke.js';
 import { createBirds } from './birds.js';
 import { createLeaves } from './leaves.js';
@@ -69,7 +71,7 @@ export interface GameView {
   setRally(rally: RallyInfo | null): void;
   /** Highlights the building under the cursor that the selection can act on (0 = none). */
   setHover(handle: number, tone: HoverTone): void;
-  /** Nation index per side (from the digest); capitals fly their owner's flag. */
+  /** Nation index per side (from the digest); capitals fly their owner's flag, and heroes and their Halls wear their nation's look. */
   setNations(nations: readonly number[]): void;
   /** Ground point (tile units) under a client-space pixel, or null if the ray misses the map. */
   pickGround(clientX: number, clientY: number): { x: number; z: number } | null;
@@ -130,10 +132,13 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const combat = createCombatFx(unitGroup, terrain.heightfield);
   // The city watch: Guardhouse rounds and officers on duty, one rig (decision 0053).
   const watch = createWatch(unitGroup, terrain.heightfield, opts.models ?? null, { width, height, tiles: init.tiles });
-  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch);
+  const heroes = createHeroes(unitGroup, terrain.heightfield, opts.models ?? null, init.capacity);
+  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch, heroes);
   const smoke = createSmoke(unitGroup);
   const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch, smoke);
-  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null);
+  let nations: readonly number[] = [];
+  // The Hall of Heroes is shown in its nation's manner before it is placed, too.
+  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null, (kind) => (kind === HERO_HALL_KIND ? hallLook(nations[init.humanPlayer] ?? 0, 0) : `building:${BUILDING_KINDS[kind]!.id}`));
   const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
   const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
   const sea = createSeaScenery(unitGroup, init.tiles, width, height, opts.cosmeticSeed);
@@ -235,7 +240,12 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
     setRally: (info) => rally.set(info),
     setHover: (handle, tone) => buildings.setHover(handle, tone),
-    setNations: (nations) => capitalFlags.setNations(nations),
+    setNations(next) {
+      nations = next;
+      capitalFlags.setNations(next);
+      buildings.setNations(next);
+      heroes?.setNations(next);
+    },
     pickGround(clientX, clientY) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);

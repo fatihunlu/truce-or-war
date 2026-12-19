@@ -2,7 +2,7 @@
  * Military manager: trains the soldier that best answers what the side has
  * seen, defends its land, and sends waves at the weakest nearby enemy city.
  */
-import { BUILDING_KINDS, UNIT_KINDS, type TargetClass } from '@truce-or-war/content';
+import { BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, UNIT_KINDS, type TargetClass } from '@truce-or-war/content';
 import {
   C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, ORDER_IDLE, atWar, batchSize, isShip, slotOf, canAfford, checkTrain, handleOf, isCityCentre, isVisible, popCap, popUsed, queueBatches, queueKinds, queueLength, regionSize, unitAge, unitPrice,
 } from '@truce-or-war/sim';
@@ -101,10 +101,29 @@ function unitScore(unit: number, seen: Map<TargetClass, number>): number {
   return score;
 }
 
+/**
+ * A side without a hero trains one as soon as its Hall stands and it can pay
+ * (decision 0076), whatever the army's share: one hero helps every soldier
+ * around it. It marches with the waves like any other soldier.
+ */
+function trainHero(c: Ctx, reserve: readonly number[] | null): void {
+  const { w, p, out } = c;
+  const cols = w.cols;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (cols.mask[s]! & (C_BUILDING | C_COMPLETE)) !== (C_BUILDING | C_COMPLETE) || cols.owner[s] !== p || cols.kind[s] !== HERO_HALL_KIND) continue;
+    const h = handleOf(w.entities, s);
+    if (checkTrain(w, p, h, HERO_KIND) !== 'ok') return;
+    if (reserve && !canAfford(w.sides, p, unitPrice(w, p, HERO_KIND).map((v, i) => v + reserve[i]!))) return;
+    out.push({ kind: 'train', units: [], building: h, unit: HERO_KIND, count: 1 });
+    return;
+  }
+}
+
 export function trainManager(c: Ctx, reserve: readonly number[] | null): void {
   const { w, p, out } = c;
   const cols = w.cols;
   if (popUsed(w, p) + 2 > popCap(w, p)) return;
+  trainHero(c, reserve);
   // The share of the population cap kept as soldiers follows the difficulty (decision 0071).
   const share = c.warFooting ? c.options.armyWarMilli : c.options.armyPeaceMilli;
   // Soldiers already in training count too, so the army does not overshoot its share.

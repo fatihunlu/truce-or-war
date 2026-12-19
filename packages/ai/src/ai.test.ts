@@ -3,6 +3,7 @@ import { DIFFICULTIES, DIPLOMACY, TECHS, UNIT_KINDS, resourceIndex } from '@truc
 import { C_UNIT, ReplayRecorder, allied, handleOf, popCap, atWar, buildingKindIndex, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
 import { lastAnswer, pendingProposal, trading } from '@truce-or-war/sim';
 import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
+import { OFFER_TURN_TICKS, firstTradeOffer } from './diplomacy.js';
 import { siteRegion, takeBuilders, type AiOptions, type Ctx } from './context.js';
 
 const MIN = 20 * 60;
@@ -134,8 +135,8 @@ describe('scripted opponent', () => {
 
 describe('AI diplomacy', () => {
   const W = 9;
-  function setup(tick = 0): { w: World; ai: AiPlayer; play: (ticks: number) => void; offer: (proposal: 'peace' | 'alliance' | 'trade') => void; trust: (v: number) => void } {
-    const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+  function setup(tick = 0, playerCount = 4): { w: World; ai: AiPlayer; play: (ticks: number) => void; offer: (proposal: 'peace' | 'alliance' | 'trade') => void; trust: (v: number) => void } {
+    const { world: w } = createMatch({ seed: 1, playerCount, unitsPerSide: 0 });
     w.tick = tick;
     const ai = new AiPlayer(1, { ...DEFAULT_AI, warAtTick: 200 * MIN });
     const play = (ticks: number): void => {
@@ -212,52 +213,57 @@ describe('AI diplomacy', () => {
     expect(pendingProposal(s.w.sides, 1, 0)).toBe('peace');
   });
 
-  it('offers trade once the match is under way', () => {
-    const s = setup(2 * MIN);
-    s.play(25);
-    expect(pendingProposal(s.w.sides, 1, 0)).toBe('trade');
-  });
+  /** By now the slowest nation offers trade on Normal. */
+  const LATE = 7 * MIN;
+  /** Plays up to `ticks`, until side 1 has a trade offer out to the player. */
+  const pendingIn = (s: ReturnType<typeof setup>, ticks: number): boolean => {
+    for (let i = 0; i < ticks; i += 20) {
+      s.play(20);
+      if (pendingProposal(s.w.sides, 1, 0) === 'trade') return true;
+    }
+    return false;
+  };
+
+  it('offers trade once its time has come, not before', () => {
+    const early = setup(0, 2);
+    const first = firstTradeOffer(early.w, 1, DEFAULT_AI.tradeFromTicks);
+    expect(pendingIn(early, first - 20)).toBe(false);
+    expect(pendingIn(early, 2 * 2 * OFFER_TURN_TICKS)).toBe(true);
+  }, 60_000);
 
   describe('after a refused offer', () => {
-    const pendingIn = (s: ReturnType<typeof setup>, ticks: number): boolean => {
-      for (let i = 0; i < ticks; i += 20) {
-        s.play(20);
-        if (pendingProposal(s.w.sides, 1, 0) === 'trade') return true;
-      }
-      return false;
-    };
     const decline = (s: ReturnType<typeof setup>): void => {
       submitCommand(s.w, 0, { kind: 'respondProposal', units: [], target: 1, accept: false });
       s.play(25);
     };
 
     it('does not ask again when the cooldown ends, only after a longer wait', () => {
-      const s = setup(2 * MIN);
-      expect(pendingIn(s, 40)).toBe(true);
+      const s = setup(LATE, 2);
+      expect(pendingIn(s, 2 * OFFER_TURN_TICKS)).toBe(true);
       decline(s);
       expect(pendingIn(s, 2 * MIN)).toBe(false); // well past the 60 s cooldown
-      expect(pendingIn(s, 3 * MIN)).toBe(true);
+      expect(pendingIn(s, 4 * MIN)).toBe(true);
     }, 60_000);
 
     it('waits longer after each refusal in a row', () => {
-      const s = setup(2 * MIN);
-      expect(pendingIn(s, 40)).toBe(true);
+      const s = setup(LATE, 2);
+      expect(pendingIn(s, 2 * OFFER_TURN_TICKS)).toBe(true);
       decline(s);
-      expect(pendingIn(s, 5 * MIN)).toBe(true);
+      expect(pendingIn(s, 6 * MIN)).toBe(true);
       decline(s);
       expect(pendingIn(s, 5 * MIN)).toBe(false); // the second wait is at least 6 minutes
     }, 60_000);
 
     it('takes silence as a refusal', () => {
-      const s = setup(2 * MIN);
-      expect(pendingIn(s, 40)).toBe(true);
+      const s = setup(LATE, 2);
+      expect(pendingIn(s, 2 * OFFER_TURN_TICKS)).toBe(true);
       s.play(DIPLOMACY.proposalTicks + 40);
       expect(pendingIn(s, 2 * MIN)).toBe(false);
     }, 60_000);
 
     it('carries what it learned through a saved game', () => {
-      const s = setup(2 * MIN);
-      expect(pendingIn(s, 40)).toBe(true);
+      const s = setup(LATE, 2);
+      expect(pendingIn(s, 2 * OFFER_TURN_TICKS)).toBe(true);
       decline(s);
       const copy = new AiPlayer(1, s.ai.options);
       copy.loadMemory(s.ai.saveMemory());
@@ -303,7 +309,7 @@ describe('difficulty', () => {
     // Easy keeps a much smaller army (decision 0071).
     expect(easy!.armyWarMilli).toBeLessThan(normal!.armyWarMilli);
     expect(easy!.armyPeaceMilli).toBeLessThan(normal!.armyPeaceMilli);
-    const rest = { thinkEveryTicks: 0, scouts: 0, armyPeaceMilli: 0, armyWarMilli: 0, siegeFromAge: 0, siegeWorkshops: 0, siegeShareMilli: 0 };
+    const rest = { thinkEveryTicks: 0, scouts: 0, armyPeaceMilli: 0, armyWarMilli: 0, siegeFromAge: 0, siegeWorkshops: 0, siegeShareMilli: 0, tradeFromTicks: 0, tradeGapTicks: 0 };
     expect({ ...hard!, ...rest }).toEqual({ ...easy!, ...rest });
     expect(DIFFICULTIES.easy.incomeMilli).toBeLessThan(DIFFICULTIES.normal.incomeMilli);
     expect(DIFFICULTIES.hard.incomeMilli).toBeGreaterThan(DIFFICULTIES.normal.incomeMilli);

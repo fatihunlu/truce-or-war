@@ -2,7 +2,7 @@
  * Main menu artwork: nation flags, difficulty marks and small card glyphs.
  * Flags come from the content layers; everything else is our own.
  */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { FLAG_HEIGHT, FLAG_WIDTH, NATIONS, starPoints, type FlagLayer, type MatchFormat } from '@truce-or-war/content';
 
 function Glyph({ children, className }: { children: ReactNode; className?: string | undefined }) {
@@ -73,43 +73,141 @@ export function DifficultyIcon({ level, className }: { level: number; className?
   );
 }
 
+const INK = '#241a0c';
+type Stops = readonly [top: string, bottom: string];
+const GOLD: Stops = ['#ffe9a6', '#c48a1c'];
+const BRASS: Stops = ['#c19560', '#6a4724'];
+const LEAF: Stops = ['#b6d67e', '#4f7c31'];
+const CRIMSON: Stops = ['#e8705c', '#8c2a20'];
+
+/** A top-to-bottom shade for one drawing; `id` must be unique on the page. */
+function Shade({ id, stops }: { id: string; stops: Stops }) {
+  return (
+    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor={stops[0]} />
+      <stop offset="1" stopColor={stops[1]} />
+    </linearGradient>
+  );
+}
+
+/** A gold band with a dark edge, as a curved line. */
+function Band({ d, width }: { d: string; width: number }) {
+  return (
+    <>
+      <path d={d} fill="none" stroke={INK} strokeWidth={width + 2.4} strokeLinecap="round" />
+      <path d={d} fill="none" stroke="#e8b94a" strokeWidth={width} strokeLinecap="round" />
+    </>
+  );
+}
+
+function ArmillaryArt() {
+  const id = useId();
+  const [gold, brass] = [`url(#${id}g)`, `url(#${id}b)`];
+  const edge = { stroke: INK, strokeWidth: 1.6, strokeLinejoin: 'round' } as const;
+  return (
+    <>
+      <defs>
+        <Shade id={`${id}g`} stops={GOLD} />
+        <Shade id={`${id}b`} stops={BRASS} />
+      </defs>
+      <path d="M14 44h20l-3-4H17zM22 34h4v7h-4z" fill={brass} {...edge} />
+      <Band d="M24 4a16 16 0 1 0 .01 0z" width={3} />
+      <Band d="M8.5 24c4 6 27 6 31 0" width={2.4} />
+      <Band d="M14 8c9 6 16 20 19 29" width={2.4} />
+      <circle cx="24" cy="20" r="6.5" fill="#5b8fd6" {...edge} />
+      <path d="M20 18c3 1 5-2 8 0" fill="none" stroke="#cfe2ff" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="24" cy="4" r="2.6" fill={gold} {...edge} />
+    </>
+  );
+}
+
+/** Leaves of one side of the wreath: where each pair grows and how it leans. */
+const WREATH: readonly (readonly [number, number, number])[] = [[15, 40, 200], [10, 35, 235], [7, 28, 262], [7, 21, 285], [10, 14, 310]];
+
+function LaurelArt() {
+  const id = useId();
+  const [gold, leaf, red] = [`url(#${id}g)`, `url(#${id}l)`, `url(#${id}r)`];
+  const edge = { stroke: INK, strokeLinejoin: 'round' } as const;
+  const side = WREATH.flatMap(([x, y, turn]) => [`translate(${x} ${y}) rotate(${turn})`, `translate(${x + 1} ${y - 1}) rotate(${turn + 62})`]).map((at) => (
+    <path key={at} transform={at} d="M0 0C3-3 7-3 10 0 7 3 3 3 0 0z" fill={leaf} strokeWidth="1.2" {...edge} />
+  ));
+  return (
+    <>
+      <defs>
+        <Shade id={`${id}g`} stops={GOLD} />
+        <Shade id={`${id}l`} stops={LEAF} />
+        <Shade id={`${id}r`} stops={CRIMSON} />
+      </defs>
+      {side}
+      <g transform="translate(48 0) scale(-1 1)">{side}</g>
+      <path d="M24 8l4.4 9.5 10.4 1.2-7.7 7 2.1 10.3L24 30.8 14.8 36l2.1-10.3-7.7-7 10.4-1.2z" fill={gold} strokeWidth="1.6" {...edge} />
+      <path d="M18 41h12l-2 5-4-3-4 3z" fill={red} strokeWidth="1.6" {...edge} />
+    </>
+  );
+}
+
+const PARCHMENT: Stops = ['#fff8e4', '#d3ba8c'];
+
+function GateArt() {
+  const id = useId();
+  const [gold, brass, stone] = [`url(#${id}g)`, `url(#${id}b)`, `url(#${id}p)`];
+  const edge = { stroke: INK, strokeWidth: 1.6, strokeLinejoin: 'round' } as const;
+  return (
+    <>
+      <defs>
+        <Shade id={`${id}g`} stops={GOLD} />
+        <Shade id={`${id}b`} stops={BRASS} />
+        <Shade id={`${id}p`} stops={PARCHMENT} />
+      </defs>
+      <path d="M4 45V17l4-3V7h7v5h5V5h8v7h5V7h7v7l4 3v28z" fill={stone} {...edge} />
+      <path d="M12 45V28c0-7 5-12 12-12s12 5 12 12v17z" fill={brass} {...edge} />
+      <path d="M18 19v26M24 16v29M30 19v26" fill="none" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M12 27h24v4H12zM12 37h24v4H12z" fill={gold} {...edge} strokeWidth="1.1" />
+      {[29, 39].flatMap((y) => [16, 32].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.7" fill={gold} {...edge} strokeWidth="0.9" />))}
+    </>
+  );
+}
+
 const GLYPHS: Record<string, ReactNode> = {
+  // A compass rose in a brass ring: the guided match shows the way.
   compass: (
     <>
-      <circle className="tow-ic-b" cx="24" cy="24" r="18" />
-      <circle className="tow-ic-a" cx="24" cy="24" r="14" />
-      <path className="tow-ic-c" d="M24 10l4 12-4 12-4-12z" />
-      <path className="tow-ic-b" d="M24 24l4-2-4-12z" />
-      <circle className="tow-ic-b" cx="24" cy="24" r="2" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="21" />
+      <circle className="tow-ic-a" cx="24" cy="24" r="17" />
+      <path className="tow-ic-b" d="M35 13l-7.5 11L24 20.5zM35 35l-11-7.5 3.5-3.5zM13 35l7.5-11 3.5 3.5zM13 13l11 7.5-3.5 3.5z" />
+      <path className="tow-ic-c" d="M24 4l5 20h-5zM44 24l-20 5v-5zM24 44l-5-20h5zM4 24l20-5v5z" />
+      <path className="tow-ic-b" d="M24 4l-5 20h5zM44 24l-20-5v5zM24 44l5-20h-5zM4 24l20 5v-5z" />
+      <circle className="tow-ic-c" cx="24" cy="24" r="3.6" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="1.6" />
     </>
   ),
+  // A rolled charter under a wax seal: the saved matches.
   scroll: (
     <>
-      <path className="tow-ic-b" d="M10 10h26v6H10z" />
-      <path className="tow-ic-a" d="M12 12h24v28H12z" />
-      <path className="tow-ic-c" d="M16 20h16v2H16zM16 26h16v2H16zM16 32h10v2H16z" />
-      <path className="tow-ic-b" d="M10 36h28v4H10z" />
+      <path className="tow-ic-a" d="M11 10h26v30H11z" />
+      <path className="tow-ic-b" d="M16 17h16v2.4H16zM16 23h16v2.4H16zM16 29h9v2.4h-9z" />
+      <rect className="tow-ic-c" x="6" y="5" width="36" height="8" rx="4" />
+      <circle className="tow-ic-b" cx="10" cy="9" r="2" />
+      <circle className="tow-ic-b" cx="38" cy="9" r="2" />
+      <rect className="tow-ic-c" x="8" y="37" width="28" height="7" rx="3.5" />
+      <path className="tow-ic-s" d="M31 37l-3 10 4-2 2 3 3-9zM37 37l3 10-4-2-2 3-1-9z" />
+      <circle className="tow-ic-s" cx="35" cy="34" r="8" />
+      <circle className="tow-ic-c" cx="35" cy="34" r="3.4" />
     </>
   ),
-  // Three bars: the in-game menu (saves, settings, leaving the match).
-  menu: (
-    <>
-      <rect className="tow-ic-a" x="7" y="10" width="34" height="5" rx="2.5" />
-      <rect className="tow-ic-a" x="7" y="21.5" width="34" height="5" rx="2.5" />
-      <rect className="tow-ic-a" x="7" y="33" width="34" height="5" rx="2.5" />
-      <circle className="tow-ic-c" cx="9.5" cy="12.5" r="2.5" />
-      <circle className="tow-ic-c" cx="9.5" cy="24" r="2.5" />
-      <circle className="tow-ic-c" cx="9.5" cy="35.5" r="2.5" />
-    </>
-  ),
+  // A barred castle gate between its towers: the way out to the in-game menu.
+  menu: <GateArt />,
+  // A millwright's cogwheel with square teeth and four spokes: the settings.
   gear: (
     <>
-      <path
-        className="tow-ic-a"
-        d="M21 4h6l1 5 3 1 4-3 4 4-3 4 1 3 5 1v6l-5 1-1 3 3 4-4 4-4-3-3 1-1 5h-6l-1-5-3-1-4 3-4-4 3-4-1-3-5-1v-6l5-1 1-3-3-4 4-4 4 3 3-1z"
-      />
-      <circle className="tow-ic-b" cx="24" cy="24" r="7" />
-      <circle className="tow-ic-c" cx="24" cy="24" r="3" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((turn) => (
+        <rect key={turn} className="tow-ic-c" x="20" y="2.5" width="8" height="10" rx="1.2" transform={`rotate(${turn} 24 24)`} />
+      ))}
+      <circle className="tow-ic-c" cx="24" cy="24" r="16" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="11.5" />
+      <path className="tow-ic-a" d="M22 12.5h4v23h-4zM12.5 22h23v4h-23z" />
+      <circle className="tow-ic-a" cx="24" cy="24" r="5.5" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="2.2" />
     </>
   ),
   speaker: (
@@ -151,10 +249,39 @@ const GLYPHS: Record<string, ReactNode> = {
       <path className="tow-ic-b" d="M21 31l-3 9 6.5-7.5z" />
     </>
   ),
+  // A shield split in two: the match is lost.
+  fallen: (
+    <>
+      <path className="tow-ic-c" d="M4 6h18l-4 11 6 7-6 9 3 12C11 40 4 33 4 24z" />
+      <path className="tow-ic-b" d="M8 10h9l-3 8 6 6-6 9 1 6C10 35 8 30 8 24z" />
+      <g transform="rotate(9 34 40)">
+        <path className="tow-ic-c" d="M27 5h18v18c0 9-7 17-18 22l-3-12 6-9-6-7z" />
+        <path className="tow-ic-b" d="M30 9h11v14c0 7-4 12-11 16l-1-6 6-9-6-7z" />
+      </g>
+    </>
+  ),
+  // Two crossed swords: a skirmish.
   sword: (
     <>
-      <path className="tow-ic-a" d="M34 6l6 6-18 20-6-6z" />
-      <path className="tow-ic-c" d="M14 28l6 6-3 3-6-6zM10 36l4 4-4 4-4-4z" />
+      {[45, -45].map((turn) => (
+        <g key={turn} transform={`rotate(${turn} 24 24)`}>
+          <path className="tow-ic-a" d="M21 8l3-7 3 7v25h-6z" />
+          <path className="tow-ic-b" d="M23.2 9h1.6v22h-1.6z" />
+          <rect className="tow-ic-c" x="15" y="32" width="18" height="4" rx="2" />
+          <path className="tow-ic-b" d="M22 36h4v6h-4z" />
+          <circle className="tow-ic-c" cx="24" cy="44" r="3" />
+        </g>
+      ))}
+    </>
+  ),
+  // A war banner on its lance, flying onward: continue the march.
+  resume: (
+    <>
+      <path className="tow-ic-b" d="M9 9h4v37H9z" />
+      <path className="tow-ic-c" d="M11 1l4.5 6L11 11 6.500 7z" />
+      <path className="tow-ic-a" d="M13 10h31l-8 11 8 11H13z" />
+      <path className="tow-ic-c" d="M13 10h31l-2.200 3H13zM13 29h28.800l2.200 3H13z" />
+      <path className="tow-ic-b" d="M21 14.500L33 21l-12 6.500z" />
     </>
   ),
 };
@@ -217,28 +344,10 @@ Object.assign(GLYPHS, {
       <path className="tow-ic-a" d="M14 6l26 18-26 18z" />
     </>
   ),
-  // A branching tree of knowledge.
-  tree: (
-    <>
-      <path className="tow-ic-b" d="M23 44V22h2v22z" />
-      <path className="tow-ic-l" d="M24 24l-10-8M24 24l10-8M14 16l-6-4M14 16l-2-8M34 16l6-4M34 16l2-8" />
-      <circle className="tow-ic-c" cx="24" cy="26" r="4" />
-      <circle className="tow-ic-a" cx="14" cy="16" r="3" />
-      <circle className="tow-ic-a" cx="34" cy="16" r="3" />
-      <circle className="tow-ic-a" cx="8" cy="12" r="2.2" />
-      <circle className="tow-ic-a" cx="12" cy="8" r="2.2" />
-      <circle className="tow-ic-a" cx="40" cy="12" r="2.2" />
-      <circle className="tow-ic-a" cx="36" cy="8" r="2.2" />
-    </>
-  ),
-  trophy: (
-    <>
-      <path className="tow-ic-c" d="M14 6h20v12c0 7-4 12-10 12S14 25 14 18z" />
-      <path className="tow-ic-l" d="M14 10H8c0 7 3 11 8 12M34 10h6c0 7-3 11-8 12" />
-      <path className="tow-ic-b" d="M22 30h4v6h-4z" />
-      <path className="tow-ic-a" d="M16 36h16v4H16zM14 40h20v3H14z" />
-    </>
-  ),
+  // An armillary sphere, the scholar's model of the heavens: the tech tree.
+  tree: <ArmillaryArt />,
+  // A star in a victor's laurel: the score.
+  trophy: <LaurelArt />,
   // Two clasped rings: a pact.
   pact: (
     <>
@@ -247,14 +356,14 @@ Object.assign(GLYPHS, {
       <circle className="tow-ic-c" cx="24" cy="24" r="2.5" />
     </>
   ),
-  // Two figures side by side: other players.
+  // Two shields side by side: the other players.
   players: (
     <>
-      <circle className="tow-ic-b" cx="31" cy="15" r="6" />
-      <path className="tow-ic-b" d="M20 40c0-9 5-14 11-14s11 5 11 14z" />
-      <circle className="tow-ic-a" cx="18" cy="17" r="7" />
-      <path className="tow-ic-a" d="M5 42c0-10 6-16 13-16s13 6 13 16z" />
-      <path className="tow-ic-c" d="M14 33h8v3h-8z" />
+      <path className="tow-ic-c" d="M22 3h23v19c0 9-5 15-11.500 18C27 37 22 31 22 22z" />
+      <path className="tow-ic-b" d="M25 6h17v16c0 7-3.500 11.500-8.500 14.500-5-3-8.500-7.500-8.500-14.500z" />
+      <path className="tow-ic-c" d="M3 11h25v20c0 9-5.500 14-12.500 16C8.500 45 3 40 3 31z" />
+      <path className="tow-ic-a" d="M6 14h19v17c0 7-4 11-9.500 13C10 42 6 38 6 31z" />
+      <path className="tow-ic-b" d="M6 33l9.500-10L25 33v-7l-9.500-10L6 26z" />
     </>
   ),
   // A folded map.

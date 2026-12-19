@@ -6,6 +6,7 @@ import { BuildBar } from './BuildBar.js';
 import { BuildingDock } from './BuildingDock.js';
 import { ResourceIcon, UnitIcon } from './icons.js';
 import { HoverTip } from './hover-tip.js';
+import { HeroButton, ownNation, unitTitleKey } from './hero-ui.js';
 
 const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
 
@@ -58,6 +59,7 @@ function ResourceBar({ e }: { e: DigestMessage }) {
         <span className="tow-resource-name">{t('hud.cities')}</span>
         <span className="tow-resource-stock">{t('hud.citiesValue', { count: formatNumber(e.cities), limit: formatNumber(e.cityLimit) })}</span>
       </div>
+      <HeroButton e={e} />
       <IdleButton e={e} />
     </div>
   );
@@ -144,7 +146,7 @@ function ProductionStrip({ e }: { e: DigestMessage }) {
       {[...groups.entries()].sort((a, b) => a[0] - b[0]).map(([unit, g]) => {
         const u = UNIT_KINDS[unit]!;
         return (
-          <span key={unit} className="tow-production-item" data-testid={`production-${u.id}`} title={t('hud.productionItem', { count: formatNumber(g.units), name: t(u.nameKey), buildings: formatNumber(g.buildings.size) })}>
+          <span key={unit} className="tow-production-item" data-testid={`production-${u.id}`} title={t('hud.productionItem', { count: formatNumber(g.units), name: t(unitTitleKey(unit, ownNation(e))), buildings: formatNumber(g.buildings.size) })}>
             <UnitIcon id={u.id} className="tow-icon tow-production-icon" />
             <span className="tow-production-count">{t('hud.productionCount', { count: formatNumber(g.units) })}</span>
             <span className="tow-production-bar">

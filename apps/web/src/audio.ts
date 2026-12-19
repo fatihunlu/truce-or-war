@@ -8,10 +8,19 @@
  * code, because the sound packs have nothing that fits. So are the two
  * milestone sounds, a new age and a finished research: warm and full, not
  * loud (made once, on the first click).
+ *
+ * The mixer (decision 0075): effects, battle and music each have their own
+ * level from the settings. `BattleMix` picks which of a battle's sounds are
+ * heard; the music steps back while something important sounds.
  */
-import type { CombatSound } from '@truce-or-war/render';
+import type { CombatEvent, CombatSound } from '@truce-or-war/render';
 import { gameStore, type SoundId } from '@truce-or-war/ui';
-import { ageBuffer, researchBuffer } from './synth.js';
+import { BattleMix, type Corner, type Voice } from './battle-mix.js';
+import { record } from './music/instruments.js';
+import { MusicPlayer } from './music/player.js';
+import { songsFor } from './music/songs.js';
+import { ageBuffer, murmurBuffer, researchBuffer } from './synth.js';
+import type { Mood } from './music/notes.js';
 
 /** Sounds loaded from files; the rest of SoundId is made in code (MADE). */
 const SOUNDS: readonly SoundId[] = ['click', 'order', 'build', 'notice', 'war', 'alarm', 'victory', 'defeat'];
@@ -30,10 +39,19 @@ const COMBAT_FILES: Readonly<Record<CombatSound, readonly string[]>> = {
   thump: ['thump1', 'thump2'],
   crash: ['crash1', 'crash2'],
 };
-/** The same sound does not restart within this many milliseconds. */
+/** The same sound does not restart within this many milliseconds; the ones that call for attention much longer. */
 const MIN_GAP_MS = 70;
-/** Combat sounds of one kind are spaced at least this far apart; louder when several fall together. */
-const COMBAT_GAP_MS = 55;
+const GAPS_MS: Readonly<Partial<Record<SoundId, number>>> = { notice: 500, war: 4000, alarm: 12_000 };
+/** While these sound, the music and the battle step back for so many milliseconds. */
+const STEP_BACK_MS: Readonly<Partial<Record<SoundId, number>>> = { war: 3000, alarm: 1800, age: 4000, research: 1600, victory: 6000, defeat: 6000 };
+const MUSIC_BACK = 0.35;
+const BATTLE_BACK = 0.6;
+/** How loud the battle murmur gets, beside the single blows. */
+const MURMUR_GAIN = 0.3;
+/** The music turns calm again this long after the last fighting. */
+const BATTLE_MOOD_MS = 25_000;
+/** The music's loudness at 100%. */
+const MUSIC_GAIN = 2.6;
 const VARIANTS = 3;
 
 /** Seeded noise for the made-up sounds (cosmetic, no game state). */
@@ -119,15 +137,26 @@ function boomBuffer(ctx: AudioContext, variant: number, crack: number, thumpHz: 
 /** Sounds made in code instead of loaded. */
 const MADE: Readonly<Partial<Record<SoundId, (ctx: AudioContext) => AudioBuffer>>> = { age: ageBuffer, research: researchBuffer };
 
+/** A volume setting as loudness: the ear hears the square as even steps. */
+const loudness = (percent: number): number => (percent / 100) ** 2;
+
 export class SoundBoard {
   private ctx: AudioContext | null = null;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly lastAt = new Map<string, number>();
   private readonly made = new Map<CombatSound, AudioBuffer[]>();
+  private readonly battle = new BattleMix();
+  private buses: { effects: GainNode; battle: GainNode; battleBack: GainNode; murmur: GainNode; music: GainNode; musicBack: GainNode } | null = null;
+  private player: MusicPlayer | null = null;
+  private foughtAt = -1e9;
 
-  constructor(private readonly base: string) {
+  /** `song`: play only this one of the list (docs/music.md); 0 plays them all. */
+  constructor(private readonly base: string, private readonly song = 0) {
     window.addEventListener('pointerdown', () => this.unlock(), { capture: true });
     window.addEventListener('keydown', () => this.unlock(), { capture: true });
+    gameStore.subscribe((s, before) => { if (s.settings !== before.settings) this.applySettings(); });
+    // No music from a tab nobody is looking at.
+    document.addEventListener('visibilitychange', () => this.applySettings());
   }
 
   private unlock(): void {
@@ -141,6 +170,8 @@ export class SoundBoard {
       return;
     }
     const ctx = this.ctx;
+    this.buses = this.wire(ctx);
+    this.applySettings();
     const files = [...SOUNDS, ...Object.values(COMBAT_FILES).flat()];
     for (const id of files) {
       fetch(`${this.base}audio/${id}.ogg`)
@@ -156,47 +187,127 @@ export class SoundBoard {
     // Made just after the click that unlocked sound, not during it.
     setTimeout(() => {
       for (const [id, make] of Object.entries(MADE)) this.buffers.set(id, make(ctx));
+      this.startMurmur(ctx);
+      void this.startMusic(ctx);
     }, 0);
   }
 
-  private start(buffer: AudioBuffer, gain: number, rate: number): void {
-    const ctx = this.ctx!;
+  /** effects, battle and music, each with its level, into one limiter so nothing ever clips. */
+  private wire(ctx: AudioContext): NonNullable<SoundBoard['buses']> {
+    const bus = (into: AudioNode, level = 1): GainNode => {
+      const g = ctx.createGain();
+      g.gain.value = level;
+      g.connect(into);
+      return g;
+    };
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 4;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
+    // The limiter adds gain of its own; this takes it off again.
+    limiter.connect(bus(ctx.destination, 0.7));
+    const battle = bus(limiter, 0);
+    const battleBack = bus(battle);
+    const music = bus(limiter, 0);
+    return { effects: bus(limiter, 0), battle, battleBack, murmur: bus(battleBack, 0), music, musicBack: bus(music) };
+  }
+
+  private startMurmur(ctx: AudioContext): void {
     const source = ctx.createBufferSource();
-    const amp = ctx.createGain();
-    amp.gain.value = gain;
-    source.buffer = buffer;
-    source.playbackRate.value = rate;
-    source.connect(amp).connect(ctx.destination);
+    source.buffer = murmurBuffer(ctx);
+    source.loop = true;
+    source.connect(this.buses!.murmur);
     source.start();
   }
 
-  private ready(): number {
-    const volume = gameStore.getState().settings.volume / 100;
-    return this.ctx && this.ctx.state === 'running' ? volume : 0;
+  private async startMusic(ctx: AudioContext): Promise<void> {
+    const samples = await record(ctx, () => new Promise((done) => setTimeout(done, 30)));
+    this.player = new MusicPlayer(ctx, samples, this.buses!.musicBack, () => this.mood(), songsFor(this.song));
+    this.applySettings();
+  }
+
+  private mood(): Mood {
+    return performance.now() - this.foughtAt < BATTLE_MOOD_MS ? 'battle' : 'calm';
+  }
+
+  private applySettings(): void {
+    const { ctx, buses } = this;
+    if (!ctx || !buses) return;
+    const { sound, volume, battleVolume, music, musicVolume } = gameStore.getState().settings;
+    const now = ctx.currentTime;
+    const effects = sound ? volume / 100 : 0;
+    buses.effects.gain.setTargetAtTime(effects, now, 0.03);
+    buses.battle.gain.setTargetAtTime(effects * loudness(battleVolume), now, 0.03);
+    buses.music.gain.setTargetAtTime(loudness(musicVolume) * MUSIC_GAIN, now, 0.05);
+    this.player?.set(music && musicVolume > 0 && !document.hidden);
+  }
+
+  private ready(): boolean {
+    const { sound, volume } = gameStore.getState().settings;
+    return this.ctx !== null && this.ctx.state === 'running' && sound && volume > 0;
+  }
+
+  /** The music and the battle make room for something important. */
+  private stepBack(ms: number): void {
+    const { ctx, buses } = this;
+    if (!ctx || !buses) return;
+    for (const [bus, level] of [[buses.musicBack, MUSIC_BACK], [buses.battleBack, BATTLE_BACK]] as const) {
+      bus.gain.cancelScheduledValues(ctx.currentTime);
+      bus.gain.setTargetAtTime(level, ctx.currentTime, 0.08);
+      bus.gain.setTargetAtTime(1, ctx.currentTime + ms / 1000, 0.6);
+    }
   }
 
   /** Plays a sound at `gain` (0..1) times the volume setting. */
   play(id: SoundId, gain = 1): void {
-    const volume = this.ready();
     const buffer = this.buffers.get(id);
-    if (!buffer || volume <= 0) return;
+    if (!buffer || !this.ready()) return;
     const now = performance.now();
-    if (now - (this.lastAt.get(id) ?? -1e9) < MIN_GAP_MS) return;
+    if (now - (this.lastAt.get(id) ?? -1e9) < (GAPS_MS[id] ?? MIN_GAP_MS)) return;
     this.lastAt.set(id, now);
-    this.start(buffer, volume * gain, 1);
+    const source = this.ctx!.createBufferSource();
+    const amp = this.ctx!.createGain();
+    amp.gain.value = gain;
+    source.buffer = buffer;
+    source.connect(amp).connect(this.buses!.effects);
+    source.start();
+    const back = STEP_BACK_MS[id];
+    if (back) this.stepBack(back);
   }
 
-  /** Plays a combat sound: a random variant at a slightly random pitch. `gain` 0..1. */
-  combat(sound: CombatSound, gain: number): void {
-    const volume = this.ready();
-    if (volume <= 0 || gain <= 0) return;
-    const now = performance.now();
-    if (now - (this.lastAt.get(sound) ?? -1e9) < COMBAT_GAP_MS) return;
-    const made = this.made.get(sound);
-    const pool = made && made.length > 0 ? made : COMBAT_FILES[sound].map((id) => this.buffers.get(id)).filter((b): b is AudioBuffer => !!b);
+  /** There is fighting, on screen or against the player elsewhere: the music may darken. */
+  fighting(): void {
+    this.foughtAt = performance.now();
+  }
+
+  /** One frame of the fighting on screen (none while the match is paused). See `BattleMix`. */
+  battleFrame(events: readonly CombatEvent[], corners: readonly Corner[], cameraDist: number): void {
+    if (!this.ready()) return;
+    const voices = this.battle.update(events, corners, cameraDist, performance.now());
+    if (this.battle.murmur > 0.25) this.fighting();
+    this.buses!.murmur.gain.setTargetAtTime(this.battle.murmur * MURMUR_GAIN, this.ctx!.currentTime, 0.5);
+    for (const v of voices) this.strike(v);
+  }
+
+  /** Plays a combat sound: a random variant at a slightly random pitch, from its side of the screen. */
+  private strike(v: Voice): void {
+    const made = this.made.get(v.sound);
+    const pool = made && made.length > 0 ? made : COMBAT_FILES[v.sound].map((id) => this.buffers.get(id)).filter((b): b is AudioBuffer => !!b);
     if (pool.length === 0) return;
-    this.lastAt.set(sound, now);
-    const buffer = pool[Math.floor(Math.random() * pool.length)]!;
-    this.start(buffer, volume * Math.min(1, gain), 0.92 + Math.random() * 0.16);
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    source.buffer = pool[Math.floor(Math.random() * pool.length)]!;
+    source.playbackRate.value = 0.92 + Math.random() * 0.16;
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = v.cutoff;
+    const amp = ctx.createGain();
+    amp.gain.value = v.gain;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = v.pan;
+    source.connect(soft).connect(amp).connect(pan).connect(this.buses!.battleBack);
+    source.start();
   }
 }

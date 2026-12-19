@@ -1,4 +1,47 @@
 /*
+ * Cursors (decision 0077): the steel, gold and red gem of the logo. The browser
+ * draws them, so they never lag behind the hand. The numbers are the hot spot.
+ * Text fields keep the system's text cursor.
+ */
+:root {
+  --cursor-arrow: url('./cursors/arrow.svg') 3 2, default;
+  --cursor-pointer: url('./cursors/pointer.svg') 11 2, pointer;
+  --cursor-blocked: url('./cursors/blocked.svg') 3 2, not-allowed;
+  --cursor-help: url('./cursors/help.svg') 3 2, help;
+  --cursor-aim: url('./cursors/aim.svg') 16 16, crosshair;
+  --cursor-work: url('./cursors/work.svg') 7 6, pointer;
+  --cursor-attack: url('./cursors/attack.svg') 16 16, crosshair;
+  --cursor-attack-move: url('./cursors/attack-move.svg') 16 16, crosshair;
+  cursor: var(--cursor-arrow);
+}
+
+/* Browsers give these a cursor of their own, so they do not inherit the arrow. */
+:where(a[href], button, label, summary, select, input[type='range'], input[type='checkbox']) {
+  cursor: var(--cursor-pointer);
+}
+
+:where(button, select, input):disabled {
+  cursor: var(--cursor-arrow);
+}
+
+/* Over the map: what a click would do (apps/web/src/scene-cursor.ts) */
+canvas[data-cursor='work'] {
+  cursor: var(--cursor-work);
+}
+
+canvas[data-cursor='blocked'] {
+  cursor: var(--cursor-blocked);
+}
+
+canvas[data-cursor='attack'] {
+  cursor: var(--cursor-attack);
+}
+
+canvas[data-cursor='attack-move'] {
+  cursor: var(--cursor-attack-move);
+}
+
+/*
  * Scrollbars: one look for every scrolling area in the game. A thin dark
  * track and a rounded gold thumb that brightens under the pointer, no arrow
  * buttons. Chromium and Safari use the ::-webkit-scrollbar parts; Firefox,
@@ -103,7 +146,7 @@
   height: 200px;
   display: block;
   image-rendering: pixelated;
-  cursor: crosshair;
+  cursor: var(--cursor-aim);
 }
 
 .tow-selection {
@@ -175,6 +218,17 @@ svg.tow-icon.tow-selection-icon {
   white-space: nowrap;
 }
 
+/* Too narrow to centre it clear of the match panel: centre it between that panel and the stats on the right. */
+@media (min-width: 861px) and (max-width: 1400px) {
+  .tow-resources {
+    left: 300px;
+    right: 216px;
+    width: fit-content;
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
 .tow-resource {
   display: flex;
   flex-direction: column;
@@ -190,7 +244,7 @@ svg.tow-icon.tow-selection-icon {
 /* A resource cell: a faint wash of its colour under the pointer, where its tooltip opens. */
 .tow-resource[class*='tow-price-']:hover {
   background: rgb(var(--res) / 12%);
-  cursor: help;
+  cursor: var(--cursor-help);
 }
 
 .tow-resource-name {
@@ -289,6 +343,28 @@ svg.tow-icon.tow-selection-icon {
   opacity: 1;
 }
 
+/* The hero beside the idle citizens (decision 0076): gold frame, its health under the helmet. */
+.tow-panel button.tow-hero-button {
+  border-color: rgb(232 185 74 / 60%);
+  background: linear-gradient(180deg, rgb(232 200 114 / 16%) 0%, rgb(232 200 114 / 5%) 100%);
+}
+
+.tow-panel button.tow-hero-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgb(232 200 114 / 32%) 0%, rgb(232 200 114 / 12%) 100%);
+}
+
+.tow-hero-hp {
+  display: block;
+  width: 34px;
+  height: 4px;
+  margin: 2px -4px 1px;
+}
+
+.tow-hero-button .tow-resource-name {
+  color: #f2d78a;
+  opacity: 1;
+}
+
 @keyframes tow-idle-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgb(232 185 74 / 0%); }
   50% { box-shadow: 0 0 0 3px rgb(232 185 74 / 28%); }
@@ -307,7 +383,7 @@ svg.tow-icon.tow-selection-icon {
   border: 1px solid rgb(255 255 255 / 18%);
   border-radius: 4px;
   padding: 3px 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   text-align: left;
 }
 
@@ -317,7 +393,7 @@ svg.tow-icon.tow-selection-icon {
 
 .tow-panel button:disabled {
   opacity: 0.45;
-  cursor: default;
+  cursor: var(--cursor-arrow);
 }
 
 
@@ -585,7 +661,7 @@ svg.tow-menu-h2-icon {
   border: 1px solid rgb(255 255 255 / 20%);
   border-radius: 6px;
   padding: 6px 12px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   transition: background 100ms ease, border-color 100ms ease, transform 80ms ease;
 }
 
@@ -901,7 +977,7 @@ button.tow-quality-option {
   font: inherit;
   font-size: 12.5px;
   font-weight: 700;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 button.tow-quality-option:hover {
@@ -929,7 +1005,7 @@ button.tow-quality-option.tow-quality-on {
   gap: 12px;
   padding: 8px 0;
   border-top: 1px solid rgb(255 255 255 / 8%);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .tow-toggle-text {
@@ -953,7 +1029,7 @@ input.tow-switch {
   background: rgb(255 255 255 / 14%);
   border: 1px solid rgb(255 255 255 / 20%);
   position: relative;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   transition: background 120ms ease, border-color 120ms ease;
 }
 
@@ -985,30 +1061,49 @@ input.tow-switch:focus-visible {
   outline-offset: 2px;
 }
 
-.tow-volume {
+/* The sound mixer: a switch, a name, a slider and its value on each line. */
+.tow-mixer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 2px 0 10px;
+  padding: 5px 0;
 }
 
-.tow-volume-head {
-  display: flex;
+.tow-channel {
+  display: grid;
+  grid-template-columns: 40px minmax(76px, 96px) minmax(0, 1fr) 36px;
   align-items: center;
-  gap: 8px;
+  column-gap: 10px;
+  min-height: 34px;
+}
+
+.tow-channel-name {
+  grid-column: 2;
   font-size: 13px;
+  font-weight: 600;
+  color: #f1ece0;
 }
 
-svg.tow-volume-icon {
-  width: 20px;
-  height: 20px;
+.tow-channel-sub .tow-channel-name {
+  font-weight: 400;
+  color: rgb(241 236 224 / 72%);
 }
 
-.tow-volume-value {
-  margin-left: auto;
+.tow-channel input.tow-slider {
+  grid-column: 3;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+
+.tow-channel-value {
+  text-align: right;
   font-variant-numeric: tabular-nums;
   color: rgb(232 200 114 / 85%);
   font-weight: 600;
+}
+
+.tow-channel-off {
+  opacity: 0.4;
 }
 
 input.tow-slider {
@@ -1018,7 +1113,7 @@ input.tow-slider {
   margin: 6px 0;
   border-radius: 3px;
   background: linear-gradient(90deg, #e8b94a 0%, #e8b94a var(--tow-fill, 50%), rgb(255 255 255 / 14%) var(--tow-fill, 50%), rgb(255 255 255 / 14%) 100%);
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 input.tow-slider::-webkit-slider-thumb {
@@ -1100,7 +1195,7 @@ input.tow-slider::-moz-range-thumb {
   background: rgb(255 255 255 / 10%);
   border: 1px solid rgb(255 255 255 / 25%);
   border-radius: 4px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 
@@ -1187,6 +1282,13 @@ input.tow-slider::-moz-range-thumb {
   pointer-events: none;
 }
 
+/* Here the resource bar reaches under the feed's corner, and the feed covered the Idle button. */
+@media (min-width: 861px) and (max-width: 1400px) {
+  .tow-feed {
+    top: 94px;
+  }
+}
+
 .tow-feed.is-below-stats {
   top: 176px;
 }
@@ -1212,7 +1314,7 @@ input.tow-slider::-moz-range-thumb {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 4px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   pointer-events: auto;
 }
 
@@ -1325,12 +1427,12 @@ input.tow-slider::-moz-range-thumb {
   border: 1px solid rgb(255 255 255 / 18%);
   border-radius: 4px;
   padding: 3px 8px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
   text-align: left;
 }
 
 .tow-modal button:disabled {
-  cursor: default;
+  cursor: var(--cursor-arrow);
 }
 
 .tow-effects {
@@ -1358,19 +1460,6 @@ input.tow-slider::-moz-range-thumb {
 
 .tow-score tr.tow-self {
   background: rgb(255 255 255 / 8%);
-}
-
-.tow-end {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 45%);
-  pointer-events: auto;
-  z-index: 10;
-}
-
-.tow-end-title {
-  font-size: 28px;
-  font-weight: 700;
 }
 
 /* ------------------------------------------------------------ build bar */
@@ -1430,7 +1519,7 @@ input.tow-slider::-moz-range-thumb {
 }
 
 .tow-panel button.tow-tile.tow-tile-off {
-  cursor: not-allowed;
+  cursor: var(--cursor-blocked);
 }
 
 .tow-panel button.tow-tile.tow-tile-off .tow-icon:not(.tow-price-icon) {
@@ -1486,6 +1575,8 @@ input.tow-slider::-moz-range-thumb {
 .tow-ic-a { fill: #e9dcc3; }
 .tow-ic-b { fill: #9c7f55; }
 .tow-ic-c { fill: #e8b94a; }
+.tow-ic-s { fill: #b8453a; }
+.tow-ic-g { fill: #6f9a4a; }
 .tow-ic-l { fill: none; stroke: #e8b94a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
 .tow-short .tow-ic-a { fill: #f0a39b; }
@@ -1570,7 +1661,7 @@ svg.tow-price-icon {
   color: #f6efdf;
   font-size: 11.5px;
   line-height: 15px;
-  cursor: help;
+  cursor: var(--cursor-help);
   transition: box-shadow 0.12s ease, background-color 0.12s ease;
 }
 
@@ -1709,6 +1800,7 @@ svg.tow-price-icon {
 
 .tow-tip {
   position: fixed;
+  box-sizing: border-box;
   z-index: 40;
   padding: 10px 12px 9px;
   border-radius: 8px;
@@ -2593,7 +2685,7 @@ svg.tow-format-icon {
   padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid transparent;
-  cursor: pointer;
+  cursor: var(--cursor-pointer);
 }
 
 .tow-npick-option + .tow-npick-option {
@@ -2700,11 +2792,6 @@ svg.tow-flag.tow-flag-xs {
 
 .tow-hover-hint-count {
   color: rgb(232 237 242 / 75%);
-}
-
-/* The game canvas shows a pointer while a right click would put citizens to work */
-canvas.tow-can-act {
-  cursor: pointer;
 }
 
 /* Action glyphs (line icons in the button's text colour) */
@@ -3011,11 +3098,7 @@ svg.tow-action-icon.tow-formation-icon {
   letter-spacing: 0.01em;
 }
 
-/* ------------------------------------------------------- attacking: the cursor and the hint */
-canvas.tow-can-attack {
-  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 48 48' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='%23200c08' stroke-width='9'><path d='M10 10l24 24M38 10L14 34M28 38l10-10M10 28l10 10'/></g><g stroke='%23ff6b5a' stroke-width='4.5'><path d='M10 10l24 24M38 10L14 34'/></g><g stroke='%23f3d27a' stroke-width='4.5'><path d='M28 38l10-10M10 28l10 10'/></g></svg>") 16 16, crosshair;
-}
-
+/* ------------------------------------------------------- attacking: the hint */
 .tow-hover-hint.is-attack {
   border-left-color: #e0523f;
 }
@@ -3111,7 +3194,7 @@ svg.tow-icon.tow-age-tag-icon {
   letter-spacing: 0.04em;
   color: rgb(241 236 224 / 70%);
   border-bottom: 1px solid rgb(255 255 255 / 12%);
-  cursor: help;
+  cursor: var(--cursor-help);
 }
 
 .tow-score-head {
@@ -3137,7 +3220,7 @@ svg.tow-icon.tow-score-icon {
   width: 28px;
   text-align: center;
   color: rgb(241 236 224 / 60%);
-  cursor: default;
+  cursor: var(--cursor-arrow);
 }
 
 svg.tow-icon.tow-score-leader {
@@ -3511,7 +3594,7 @@ svg.tow-watch-icon {
 }
 
 .tow-panel button.tow-watch-raise.is-off {
-  cursor: not-allowed;
+  cursor: var(--cursor-blocked);
   color: rgb(232 237 242 / 60%);
   background: rgb(255 255 255 / 5%);
   border-color: rgb(255 255 255 / 16%);
@@ -4665,8 +4748,8 @@ svg.tow-sub-title-icon {
 }
 
 svg.tow-home-icon {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
 }
 
 .tow-home-text {
@@ -4724,7 +4807,7 @@ svg.tow-home-arrow {
 }
 
 .tow-menu .tow-home-soon button:disabled {
-  cursor: default;
+  cursor: var(--cursor-arrow);
 }
 
 .tow-home-soon .tow-home-tile,
@@ -5625,14 +5708,6 @@ svg.tow-set-head-icon {
 .tow-set-card .tow-toggle,
 .tow-set-card .tow-quality {
   padding: 11px 0;
-}
-
-.tow-set-card .tow-volume {
-  padding: 11px 0 6px;
-}
-
-.tow-set-card .tow-volume-head {
-  align-items: flex-start;
 }
 
 .tow-set-card .tow-toggle-text > span:first-child {
@@ -6838,3 +6913,842 @@ svg.tow-trait-icon {
 .tow-ma-deep { fill: #2f6aa8; }
 .tow-ma-hull { fill: #5a3e26; }
 .tow-ma-sail { fill: #f2ead8; }
+
+/* ------------------------------------------------------- city additions (decision 0073) */
+
+.tow-dock-works {
+  flex: 0 0 auto;
+  width: 346px;
+}
+
+.tow-works-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tow-works-note {
+  color: rgb(232 237 242 / 60%);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+}
+
+.tow-works {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.tow-panel button.tow-work {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 4px 7px 4px 6px;
+  overflow: hidden;
+  text-align: left;
+  color: #e8edf2;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 5%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  transition: border-color 80ms ease, background 80ms ease;
+}
+
+.tow-panel button.tow-work.is-ready {
+  background: linear-gradient(180deg, rgb(232 194 92 / 20%) 0%, rgb(232 194 92 / 6%) 100%);
+  border-color: rgb(232 194 92 / 55%);
+}
+
+.tow-panel button.tow-work:hover,
+.tow-panel button.tow-work:focus-visible {
+  border-color: #e8c25c;
+  outline: none;
+}
+
+.tow-panel button.tow-work.is-done,
+.tow-panel button.tow-work.has-level {
+  background: linear-gradient(90deg, rgb(95 209 107 / 16%) 0%, rgb(95 209 107 / 4%) 100%);
+  border-color: rgb(95 209 107 / 38%);
+}
+
+.tow-panel button.tow-work.is-locked,
+.tow-panel button.tow-work.is-off {
+  cursor: var(--cursor-blocked);
+}
+
+.tow-work.is-done {
+  cursor: var(--cursor-arrow);
+}
+
+.tow-work.is-locked svg.tow-work-icon,
+.tow-work.is-off svg.tow-work-icon {
+  filter: grayscale(0.7);
+  opacity: 0.55;
+}
+
+.tow-work-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgb(232 194 92 / 24%);
+  border-right: 1px solid rgb(232 194 92 / 80%);
+}
+
+svg.tow-work-icon {
+  position: relative;
+  width: 26px;
+  height: 26px;
+}
+
+.tow-work-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.tow-work-name {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.tow-work-level {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 9px;
+  background: #e8c25c;
+  color: #1a1408;
+}
+
+.tow-work-gain {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.tow-work.is-done .tow-work-gain,
+.tow-work.has-level .tow-work-gain {
+  color: #b9f0bf;
+  opacity: 1;
+}
+
+.tow-work-side {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tow-work-side .tow-tile-price {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.tow-work-percent {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f2d78a;
+}
+
+svg.tow-work-mark {
+  width: 14px;
+  height: 14px;
+  color: rgb(232 185 74);
+}
+
+.tow-work.is-done svg.tow-work-mark {
+  color: #8ee59a;
+}
+
+/* ------------------------------------------------------- average city calm */
+
+.tow-panel button.tow-calm-head {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 2px 0 3px;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+
+.tow-panel button.tow-calm-head:hover,
+.tow-panel button.tow-calm-head:focus-visible {
+  background: rgb(255 255 255 / 5%);
+  outline: none;
+}
+
+.tow-calm-head .tow-row {
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.tow-calm-head .tow-meter {
+  display: block;
+}
+
+.tow-match-label.tow-calm-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.tow-calm-arrow {
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentcolor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 120ms ease;
+}
+
+.tow-calm-arrow.is-open {
+  transform: rotate(90deg);
+}
+
+.tow-calm-figures {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tow-calm-value {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tow-calm-value.tow-calm-calm { color: #8ee59a; }
+.tow-calm-value.tow-calm-unrest { color: #f0c24a; }
+.tow-calm-value.tow-calm-revolt { color: #ff8d84; }
+
+.tow-calm-alert {
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1a1408;
+  background: #f0c24a;
+}
+
+.tow-calm-alert.tow-calm-revolt {
+  color: #fff;
+  background: #c8443b;
+}
+
+.tow-calm-cities {
+  margin-top: 5px;
+  padding-left: 11px;
+}
+
+/* A long nation name gives way before the tags do: the panel never scrolls sideways. */
+.tow-match {
+  overflow-x: hidden;
+}
+
+.tow-match .tow-side {
+  gap: 6px;
+}
+
+.tow-match .tow-side-name {
+  min-width: 0;
+}
+
+.tow-match .tow-side-name svg {
+  flex: none;
+}
+
+.tow-side-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tow-match .tow-side-tags {
+  flex: none;
+}
+
+.tow-tag.tow-trade-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  color: #f2d78a;
+  background: rgb(232 194 92 / 22%);
+}
+
+.tow-trade-tag svg.tow-action-icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* On narrower screens an addition is its icon and what it gives; the tooltip has the rest. */
+@media (max-width: 1500px) {
+  .tow-dock-works {
+    width: 198px;
+  }
+
+  /* With a building selected no units are, so the panel beside it is at its narrowest. */
+  .tow-dock:has(.tow-dock-works) {
+    left: 466px;
+  }
+
+  .tow-panel button.tow-work {
+    gap: 5px;
+    padding: 4px 4px 4px 5px;
+  }
+
+  .tow-work-name,
+  .tow-work-side .tow-tile-price {
+    display: none;
+  }
+
+  .tow-work-side {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+  }
+
+  svg.tow-work-mark {
+    width: 11px;
+    height: 11px;
+  }
+}
+
+/* ------------------------------------------- the age and the next one, side by side */
+
+.tow-age-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.tow-age-row .tow-age-banner {
+  flex: 0 0 76px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 3px;
+  text-align: center;
+}
+
+/* The last age has nothing to advance to: its card takes the row. */
+.tow-age-row .tow-age-banner:only-child {
+  flex: 1 1 auto;
+  flex-direction: row;
+  gap: 10px;
+}
+
+.tow-age-row svg.tow-age-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.tow-age-row .tow-age-name {
+  font-size: 12px;
+}
+
+.tow-age-row .tow-age-banner:only-child .tow-age-name {
+  font-size: 15px;
+}
+
+.tow-panel .tow-age-row button.tow-advance-quick,
+.tow-advance-running {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 5px;
+}
+
+.tow-advance-running {
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 6px;
+  gap: 2px;
+}
+
+.tow-advance-running .tow-row,
+.tow-advance-running .tow-bar {
+  align-self: stretch;
+}
+
+.tow-advance-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tow-advance-head svg.tow-advance-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.tow-advance-head .tow-advance-name,
+.tow-advance-running .tow-advance-name {
+  font-size: 12px;
+}
+
+/* Up to five resources: small chips, three to a line. */
+.tow-panel .tow-advance-quick .tow-tile-price.tow-chips {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+}
+
+.tow-panel .tow-advance-quick .tow-chips .tow-price {
+  gap: 2px;
+  padding: 0 4px 0 2px;
+  font-size: 10.5px;
+}
+
+.tow-panel .tow-advance-quick .tow-chips svg.tow-price-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.tow-match-actions svg.tow-match-action-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* Five prices go three and two, four go two and two. */
+.tow-panel .tow-advance-quick .tow-chips:has(> :nth-child(5)) {
+  max-width: 154px;
+}
+
+.tow-panel .tow-advance-quick .tow-chips:has(> :nth-child(4):last-child) {
+  max-width: 108px;
+}
+
+/* ------------------------------------------------------- the result of a match */
+
+.tow-end {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  overflow-y: auto;
+  padding: 40px 12px 16px;
+  pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 30%, rgb(10 12 14 / 62%) 0%, rgb(4 5 7 / 90%) 100%);
+  backdrop-filter: blur(3px);
+}
+
+.tow-result {
+  --accent: #f0c968;
+  position: relative;
+  width: min(940px, 100%);
+  margin: auto;
+  padding: 18px 26px 20px;
+  color: #e9e2d2;
+  font: 13px/1.45 system-ui, 'Segoe UI', sans-serif;
+  text-align: center;
+  border: 1px solid rgb(227 185 85 / 55%);
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 0%, rgb(232 185 74 / 16%) 0%, transparent 55%), linear-gradient(180deg, #232a2c 0%, #12161a 100%);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 60%), inset 0 0 0 4px rgb(0 0 0 / 35%);
+  animation: tow-result-in 0.45s ease-out both;
+}
+
+.tow-result.is-defeat {
+  --accent: #f08a7c;
+  background: radial-gradient(ellipse at 50% 0%, rgb(200 70 59 / 20%) 0%, transparent 55%), linear-gradient(180deg, #262326 0%, #121418 100%);
+}
+
+svg.tow-result-crest {
+  position: absolute;
+  top: -34px;
+  left: calc(50% - 32px);
+  width: 64px;
+  height: 64px;
+}
+
+svg.tow-result-corner {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+}
+
+.tow-result-corner-tl { top: 4px; left: 4px; }
+.tow-result-corner-tr { top: 4px; right: 4px; transform: scaleX(-1); }
+.tow-result-corner-bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+.tow-result-corner-br { bottom: 4px; right: 4px; transform: scale(-1); }
+
+.tow-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+svg.tow-result-emblem {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 55%));
+}
+
+.tow-result.is-defeat svg.tow-result-emblem {
+  filter: grayscale(0.85) brightness(0.8);
+}
+
+.tow-result-headline {
+  text-align: left;
+}
+
+.tow-result-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-shadow: 0 2px 0 rgb(0 0 0 / 55%), 0 0 24px rgb(232 185 74 / 25%);
+}
+
+.tow-result-reason {
+  font-size: 15px;
+}
+
+.tow-result-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.tow-result-chip {
+  padding: 3px 12px;
+  border: 1px solid rgb(232 200 114 / 28%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 28%);
+  font-size: 12px;
+}
+
+.tow-result-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cards), minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.tow-result-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 9px;
+  background: rgb(255 255 255 / 4%);
+  animation: tow-result-in 0.4s ease-out both;
+}
+
+.tow-result-card.is-winner {
+  border-color: #e3b955;
+  background: linear-gradient(180deg, rgb(232 185 74 / 24%) 0%, rgb(232 185 74 / 5%) 100%);
+  box-shadow: 0 0 22px rgb(232 185 74 / 22%);
+}
+
+.tow-result-card.is-self {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tow-result-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tow-result-rank {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  font-family: Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  border: 1px solid rgb(232 200 114 / 35%);
+  border-radius: 50%;
+}
+
+.tow-result-card.is-winner .tow-result-rank {
+  border: 0;
+}
+
+.tow-result-rank svg {
+  width: 34px;
+  height: 34px;
+}
+
+.tow-result-who {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.tow-result-top svg.tow-flag {
+  flex: none;
+}
+
+.tow-result-you {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 6px;
+  font-size: 10px;
+  color: #1d1708;
+  background: #e8b94a;
+  border-radius: 8px;
+}
+
+.tow-result-score {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  padding-bottom: 5px;
+}
+
+.tow-result-total {
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #f3e7c9;
+}
+
+.tow-result-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.tow-result-age svg,
+.tow-result-part svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.tow-result-part {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tow-result-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 9%);
+  overflow: hidden;
+}
+
+.tow-result-bar span {
+  display: block;
+  height: 100%;
+  background: #7fa7bd;
+  transform-origin: left;
+  animation: tow-result-grow 0.8s 0.25s ease-out both;
+}
+
+.tow-result-part.is-best { color: #f7dc92; font-weight: 700; }
+.tow-result-part.is-best .tow-result-bar span { background: #e8b94a; }
+
+.tow-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.tow-result-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 600;
+  color: #e9e2d2;
+  cursor: var(--cursor-pointer);
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(255 255 255 / 7%);
+}
+
+.tow-result-actions button:hover,
+.tow-result-actions button:focus-visible {
+  border-color: #e8c25c;
+}
+
+.tow-result-actions button.tow-result-menu {
+  min-width: 220px;
+  justify-content: center;
+  font-size: 15px;
+  color: #1d1708;
+  border-color: #f2d78a;
+  background: linear-gradient(180deg, #e8c25c 0%, #c9962e 100%);
+}
+
+.tow-result-actions button.tow-result-menu:hover {
+  background: linear-gradient(180deg, #f2d172 0%, #d6a43c 100%);
+}
+
+.tow-result-menu svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tow-result-menu .tow-ic-a { fill: #fff6df; }
+.tow-result-menu .tow-ic-b { fill: #6b4a12; }
+.tow-result-menu .tow-ic-c { fill: #3a2808; }
+
+@keyframes tow-result-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes tow-result-grow {
+  from { transform: scaleX(0); }
+}
+
+@media (max-width: 760px) {
+  .tow-result-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tow-result,
+  .tow-result-card,
+  .tow-result-bar span { animation: none; }
+}
+
+/* A short window: the result keeps its buttons in view. */
+@media (max-height: 640px) {
+  .tow-end { padding: 34px 12px 8px; }
+  .tow-result { padding-top: 14px; padding-bottom: 14px; }
+  .tow-result-head { margin-top: 8px; }
+  svg.tow-result-emblem { width: 58px; height: 58px; }
+  .tow-result-title { font-size: 36px; }
+  .tow-result-chips { margin: 6px 0 8px; }
+  .tow-result-card { gap: 3px; padding: 8px 10px; }
+  .tow-result-total { font-size: 23px; }
+  .tow-result-actions { margin-top: 10px; }
+}
+
+/* The title screen's invitation to star the project, in the top right corner. */
+.tow-star-banner {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 8px;
+  border: 1px solid rgb(232 194 92 / 55%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(44 40 28 / 88%), rgb(20 20 18 / 88%));
+  box-shadow: 0 6px 18px rgb(0 0 0 / 40%), inset 0 0 0 1px rgb(0 0 0 / 45%);
+  color: #f1ece0;
+  text-decoration: none;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tow-star-banner:hover,
+.tow-star-banner:focus-visible {
+  transform: translateY(-1px);
+  border-color: #f2d78a;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 45%), 0 0 16px rgb(232 185 74 / 35%);
+  outline: none;
+}
+
+.tow-star-medal {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe9a6, #c48a1c);
+  border: 1px solid #241a0c;
+}
+
+.tow-star-medal svg {
+  width: 22px;
+  height: 22px;
+  fill: #3a2a0c;
+  animation: tow-star-glint 4s ease-in-out infinite;
+}
+
+.tow-star-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.tow-star-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #f2d78a;
+}
+
+.tow-star-hint {
+  font-size: 11px;
+  color: rgb(241 236 224 / 62%);
+}
+
+.tow-star-arrow::before {
+  content: '↗';
+}
+
+.tow-star-arrow {
+  color: rgb(232 200 114 / 80%);
+  font-size: 14px;
+}
+
+@keyframes tow-star-glint {
+  0%, 80%, 100% { transform: none; }
+  90% { transform: rotate(72deg) scale(1.18); }
+}
+
+/* Too narrow for the corner: it sits above the title instead of over it. */
+@media (max-width: 1100px) {
+  .tow-star-banner {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: max-content;
+    margin: 12px auto 0;
+  }
+
+  .tow-star-banner + .tow-menu-inner {
+    padding-top: 12px;
+    min-height: calc(100vh - 60px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tow-star-banner { transition: none; }
+  .tow-star-medal svg { animation: none; }
+}

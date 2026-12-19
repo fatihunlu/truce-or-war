@@ -25,7 +25,7 @@ export interface Ghost {
   set(kind: number, tileX: number, tileY: number, valid: boolean): void;
 }
 
-export function createGhost(parent: Group, hf: Heightfield, models: Models | null = null): Ghost {
+export function createGhost(parent: Group, hf: Heightfield, models: Models | null = null, modelId: (kind: number) => string = (kind) => `building:${BUILDING_KINDS[kind]!.id}`): Ghost {
   const tint = uniform(new Color(VALID));
   // The model keeps its colours under a light tint; depth writes keep its own faces from showing through each other.
   const modelMat = new MeshLambertNodeMaterial({ transparent: true, opacity: MODEL_OPACITY, depthWrite: true });
@@ -53,7 +53,7 @@ export function createGhost(parent: Group, hf: Heightfield, models: Models | nul
     if (g) return g;
     g = new Group();
     const k = BUILDING_KINDS[kind]!;
-    const model = models?.get(`building:${k.id}`);
+    const model = models?.get(modelId(kind)) ?? models?.get(`building:${k.id}`);
     const parts: BufferGeometry[] = model ? [model.body, ...(model.team ? [model.team] : [])] : [];
     if (parts.length > 0) {
       for (const geo of parts) {

@@ -24,7 +24,7 @@ const UNIT_PRICES = UNIT_LEVELS.map((levels) => levels.map((l) => terracedCost(l
 const PATHS: readonly (readonly BuildingUpgradePath[])[] = BUILDING_KINDS.map((k) => BUILDING_UPGRADES[k.id] ?? []);
 const PATH_PRICES = PATHS.map((paths) => paths.map((p) => p.levels.map((l) => terracedCost(l.cost, 0, 0))));
 
-export const UPGRADE_CODES = ['ok', 'upgrade.notHere', 'upgrade.none', 'upgrade.max', 'upgrade.age', 'upgrade.busy', 'upgrade.otherPath', 'upgrade.cannotAfford'] as const;
+export const UPGRADE_CODES = ['ok', 'upgrade.notHere', 'upgrade.none', 'upgrade.max', 'upgrade.age', 'upgrade.busy', 'upgrade.otherPath', 'upgrade.cannotAfford', 'upgrade.assimilating'] as const;
 export type UpgradeCode = (typeof UPGRADE_CODES)[number];
 
 /* ------------------------------------------------------------------ soldiers */

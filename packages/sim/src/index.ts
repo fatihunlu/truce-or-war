@@ -14,14 +14,14 @@ export { writeRenderSnapshot } from './view.js';
 export { createMatch, matchNations, contentFingerprint, ReplayRecorder, runReplay, verifyReplay, type ReplayResult, type ReplayVerification } from './replay.js';
 export { scriptedOrders } from './scripted.js';
 export { MILLI, SIDE_FIELD_NAMES, addStockMilli, canAfford, pay, refund, stockOf, terracedCost, type Sides } from './sides.js';
-export { setupBases, setupHarborScenario, setupSiegeScenario, setupUnrestScenario, setupWatchScenario } from './scenario.js';
+export { setupBases, setupEndingScenario, setupHarborScenario, setupSiegeScenario, setupUnrestScenario, setupWatchScenario, setupWorksScenario } from './scenario.js';
 export * from './buildings/buildings.js';
 export { checkPlacement, type PlacementCode, type PlacementResult } from './buildings/placement.js';
 export { capitalSlot, citySlots, cityCovering, cityOutputMilli, isAssimilating, isCityCentre } from './buildings/cities.js';
 export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen, isSheltered } from './systems/tasks.js';
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
-export { cappedRate, economySystem, idleCitizens, rawRates } from './systems/economy.js';
+export { cappedRate, commerceLimit, economySystem, idleCitizens, rawRates } from './systems/economy.js';
 export { TRAIN_CODES, checkTrain, popCap, popUsed, queueBatches, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
 export {
@@ -43,6 +43,8 @@ export { DIPLOMACY_CODES, allied, checkBreakAlliance, checkCancelTrade, checkDec
 export { landTileCount, matchWinner, scoreOf, victoryReason, type Score } from './systems/victory.js';
 export { SIEGE_WORKSHOP_KIND, DEPLOY_PACKING, deployState, sideRepairMilli, sideSiegeDamageMilli, trainTicksAt } from './systems/siege.js';
 export { HARBOR_KIND, checkSeaTrade, harborBoats, harborCatchMilli, harborLevel, harborTowers, harborTrade, isHarbor, seaTradeMilli, seaTradePrice } from './systems/harbor.js';
+export { addWorksCommerce, checkCityWork, cityWorkMilli, setWorkLevel, workAge, workGain, workInProgress, workLevel, workPrice } from './systems/city-works.js';
+export { auraAttack, inHeroAura } from './systems/hero.js';
 export { TASK_FISH } from './systems/tasks.js';
 export { assignFishing, fishersAt, isFisher, isFishing, shoalTiles } from './systems/fishing.js';
 export { cargoOf, cargoPop, holdOf } from './systems/transport.js';

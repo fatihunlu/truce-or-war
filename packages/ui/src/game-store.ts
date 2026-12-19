@@ -42,9 +42,17 @@ export interface GameSettings {
   readonly smartCitizens: boolean;
   readonly edgePan: boolean;
   readonly showStats: boolean;
-  /** Sound volume, 0-100. */
+  /** Sound effects on or off, and how loud, 0-100. */
+  readonly sound: boolean;
   readonly volume: number;
+  /** The din of battle, 0-100, under the sound volume. */
+  readonly battleVolume: number;
+  /** Background music, and how loud it is, 0-100. It does not follow the sound volume. */
+  readonly music: boolean;
+  readonly musicVolume: number;
   readonly graphics: GraphicsChoice;
+  /** The match panel lists every city under the average calm. */
+  readonly citiesOpen: boolean;
 }
 
 export type SoundId = 'click' | 'order' | 'build' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
@@ -123,7 +131,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   resume: null,
   saveNotice: null,
   // Smart citizens start off (owner's choice, 2026-11-10): citizens wait for orders or a rally point.
-  settings: { smartCitizens: false, edgePan: true, showStats: false, volume: 60, graphics: 'auto' },
+  settings: { smartCitizens: false, edgePan: true, showStats: false, sound: true, volume: 60, battleVolume: 70, music: true, musicVolume: 50, graphics: 'auto', citiesOpen: false },
   graphicsLevel: null,
   forceStats: false,
   paused: false,
@@ -149,6 +157,8 @@ export const RANDOM_MAP = 'random';
 
 export interface HudActions {
   selectIdle?: (all: boolean) => void;
+  /** Selects the side's hero and moves the camera to it (decision 0076). */
+  selectHero?: () => void;
   startPlacing?: (building: number) => void;
   train?: (unit: number) => void;
   cancelTrain?: (index: number) => void;
@@ -187,6 +197,9 @@ export interface HudActions {
   cancelUnitUpgrade?: (unit: number) => void;
   upgradeBuilding?: (path: number) => void;
   cancelBuildingUpgrade?: () => void;
+  /** The next level of a city work at the selected City Center, and stopping the one in progress (decision 0073). */
+  upgradeCityWork?: (work: number) => void;
+  cancelCityWork?: () => void;
   /** Continues the match the menu offers (GameUiState.resume). */
   continueGame?: () => void;
   mainMenu?: () => void;
@@ -198,7 +211,6 @@ export interface HudActions {
   /** Moves the camera to a point in tile units (event feed, last alert). */
   focus?: (x: number, z: number) => void;
   downloadReplay?: () => void;
-  playAgain?: () => void;
 }
 
 export const hudActions: HudActions = {};

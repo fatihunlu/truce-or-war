@@ -3,6 +3,7 @@
  * frame, like the city guards (watch.ts), and the tool their work needs in
  * the right hand. units.ts poses them (work-motion.ts) and calls draw.
  */
+import { LEVEL, followSlope, type Footing } from './footing.js';
 import { Color, Euler, InstancedMesh, Matrix4, MeshLambertNodeMaterial, Vector3, type BufferGeometry, type Group } from 'three/webgpu';
 import type { Models } from './models.js';
 import type { GuardPose } from './watch-beat.js';
@@ -23,8 +24,8 @@ interface Part {
 export interface Crew {
   /** Starts a frame. */
   begin(): void;
-  /** Draws a citizen standing at (x, y, z) facing `yaw`, in `pose`, holding `tool` (TOOLS index or NO_TOOL). */
-  draw(x: number, y: number, z: number, yaw: number, scale: number, team: Color, pose: GuardPose, tool: number): void;
+  /** Draws a citizen standing at (x, y, z) facing `yaw`, in `pose`, holding `tool` (TOOLS index or NO_TOOL), on the slope `ground`. */
+  draw(x: number, y: number, z: number, yaw: number, scale: number, team: Color, pose: GuardPose, tool: number, ground?: Readonly<Footing>): void;
   commit(): void;
 }
 
@@ -78,10 +79,11 @@ export function createCrew(parent: Group, models: Models | null, capacity: numbe
     begin() {
       for (const p of all) p.count = 0;
     },
-    draw(x, y, z, yaw, scale, team, pose, tool) {
+    draw(x, y, z, yaw, scale, team, pose, tool, ground = LEVEL) {
       root.makeRotationY(yaw);
       if (pose.fall !== 0) root.multiply(r.makeRotationX(pose.fall));
       root.scale(sv.set(scale, scale, scale)).setPosition(x, y, z);
+      followSlope(root.elements, 0, ground);
       put(rig[BASE]!, root, team);
       const tp = rig[TORSO]!.pivot;
       torso.copy(root).multiply(r.makeTranslation(tp.x, tp.y + pose.bob, tp.z)).multiply(rot.makeRotationFromEuler(euler.set(pose.lean, 0, pose.roll, 'XYZ')));

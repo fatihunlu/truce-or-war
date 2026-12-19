@@ -5,8 +5,10 @@
  * adding ages, units or nations is a data change validated here.
  */
 import { z } from 'zod';
+import { CITY_WORKS, MAX_CITY_WORKS, MAX_WORK_LEVELS, WORKS_AGE } from './city-works.js';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
 import { DEFAULT_MAP, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, START_LAYOUTS, TILE, TILE_TYPES, mapGenFor } from './map.js';
+import { HERO, heroDescKey, heroNameKey } from './hero.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { BATCH, NATIONS } from './nations.js';
 import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
@@ -59,6 +61,7 @@ export const UnitKindSchema = z.object({
   flightTicks: posInt.max(200).optional(),
   deployTicks: posInt.max(1000).optional(),
   packTicks: posInt.max(1000).optional(),
+  hero: z.boolean().optional(),
 });
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/, 'flag colours are #rrggbb');
@@ -75,6 +78,7 @@ export const NationSchema = z.object({
   id,
   nameKey: translationKey,
   batch: z.record(id, z.array(z.number().int().min(1).max(3)).length(AGES.length)),
+  tradePaceMilli: posInt.min(500).max(2000),
   /** The first layer must cover the whole flag. */
   flag: z.array(FlagLayerSchema).min(1).refine((f) => f[0]!.kind !== 'rect' && f[0]!.kind !== 'disc' && f[0]!.kind !== 'star', 'a flag starts with a field or stripes'),
 });
@@ -124,6 +128,7 @@ export const BuildingKindSchema = z.object({
     })
     .optional(),
   age: id.optional(),
+  capitalOnly: z.boolean().optional(),
 });
 
 export const EconomySchema = z
@@ -407,6 +412,8 @@ export function validateContent(): void {
   validateMilitary();
   validateNaval();
   validateSiege();
+  validateCityWorks();
+  validateHero();
 }
 
 /** Siege (decision 0072): engines are of the siege class, trained only where buildings open in a later age allow; sane reach and timings. */
@@ -431,6 +438,38 @@ function validateSiege(): void {
     if (BUILDING_KINDS.some((b) => b.trains?.includes(k.id) && b.category !== 'military')) throw new Error(`content: engine "${k.id}" is trained at a building that is not military`);
   }
   z.object({ hitTenths: posInt.max(30), repairEveryTicks: posInt.max(1200) }).parse(SIEGE);
+}
+
+/** Heroes (decision 0076): one kind of land soldier, trained singly in a building of the capital alone, with sane settings. */
+function validateHero(): void {
+  z.object({
+    limit: posInt.max(4),
+    auraTiles: posInt.max(16),
+    auraAttackMilli: nonNegInt.max(500),
+    auraArmor: nonNegInt.max(10),
+    perAge: z.object({ hp: nonNegInt.max(1000), attack: nonNegInt.max(100), armor: nonNegInt.max(10) }),
+  }).parse(HERO);
+  const heroes = UNIT_KINDS.filter((k) => k.hero);
+  if (heroes.length !== 1) throw new Error('content: exactly one hero kind');
+  const k = heroes[0]!;
+  if (k.role !== 'military' || k.naval || k.unitClass === 'siege' || k.unitClass === 'naval') throw new Error('content: a hero is a soldier on land');
+  const halls = BUILDING_KINDS.filter((b) => b.trains?.includes(k.id));
+  if (halls.length !== 1 || !halls[0]!.capitalOnly) throw new Error('content: the hero is trained in one building, of the capital only');
+  for (const b of BUILDING_KINDS) if (b.capitalOnly && (b.category === 'city' || !b.needsEconomicRadius || b.perCity !== 1)) throw new Error(`content: capital building "${b.id}" belongs to a city, one each`);
+  for (const n of NATIONS) if (n.batch[k.id]) throw new Error(`content: nation "${n.id}" trains heroes in batches`);
+}
+
+/** City works (decision 0073): known resources, levels within what a city can hold and no more than one per age. */
+function validateCityWorks(): void {
+  const level = z.object({ outputMilli: posInt.max(1000), commerce: nonNegInt.max(1000), cost: CostSchema, ticks: posInt.max(65535) });
+  if (!AGES.some((a) => a.id === WORKS_AGE)) throw new Error(`content: city works open in unknown age "${WORKS_AGE}"`);
+  if (CITY_WORKS.length > MAX_CITY_WORKS) throw new Error(`content: at most ${MAX_CITY_WORKS} city works`);
+  uniqueIds(CITY_WORKS, 'city work');
+  const ages = AGES.length - AGES.findIndex((a) => a.id === WORKS_AGE);
+  for (const k of CITY_WORKS) {
+    resource.parse(k.resource);
+    z.array(level).min(1).max(Math.min(MAX_WORK_LEVELS, ages)).parse(k.levels);
+  }
 }
 
 /** The sea (decision 0069): ships are trained at the Harbor only, which needs the shore; sane settings. */
@@ -494,6 +533,7 @@ function validateMilitary(): void {
   if (STABILITY.revoltBelow >= STABILITY.calmAt) throw new Error('content: stability thresholds out of order');
   if (DIPLOMACY.proposalTicks <= 0 || DIPLOMACY.proposalCooldownTicks < DIPLOMACY.proposalTicks) throw new Error('content: a proposal must lapse before its cooldown ends');
   for (const d of Object.values(DIFFICULTIES)) if (d.siegeFromAge < 1 || d.siegeFromAge >= AGES.length || d.siegeWorkshops < 1 || d.siegeShareMilli < 0 || d.siegeShareMilli > 500) throw new Error('content: bad difficulty siege settings');
+  for (const d of Object.values(DIFFICULTIES)) if (d.tradeFromTicks <= 0 || d.tradeGapTicks <= 0) throw new Error('content: bad difficulty trade settings');
   for (const d of Object.values(DIFFICULTIES)) if (d.thinkEveryTicks <= 0 || d.incomeMilli <= 0 || d.scouts < 0 || d.armyPeaceMilli < 0 || d.armyWarMilli < d.armyPeaceMilli || d.armyWarMilli > 1000) throw new Error('content: bad difficulty');
   if (POLICE.tiers.length !== 3) throw new Error('content: police need three tiers');
   POLICE.tiers.forEach((tier, i) => {
@@ -516,6 +556,8 @@ export function contentTranslationKeys(): string[] {
     ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
     ...MATCH_FORMATS.flatMap((f) => [f.nameKey, f.descKey]),
     ...FORMATIONS.flatMap((f) => [f.nameKey, f.hintKey]),
+    ...CITY_WORKS.flatMap((k) => [k.nameKey, k.descKey]),
+    ...NATIONS.flatMap((_, i) => [heroNameKey(i), heroDescKey(i)]),
     ...Object.values(BUILDING_UPGRADES).flatMap((paths) => paths.flatMap((p) => [p.nameKey, p.descKey])),
   ];
 }

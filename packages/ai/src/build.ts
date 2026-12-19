@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, RESOURCES, type ResourceId } from '@truce-or-war/content';
 import {
-  C_BUILDING, C_COMPLETE, buildingPrice, canAfford, cappedRate, citySlots, countBuildings, handleOf, idleCitizens, isCitizen, popCap, rawRates, stockOf,
+  C_BUILDING, C_COMPLETE, buildingPrice, canAfford, capitalSlot, cappedRate, citySlots, countBuildings, handleOf, idleCitizens, isCitizen, popCap, rawRates, stockOf,
 } from '@truce-or-war/sim';
 import { B, findSpot, siteRegion, takeBuilders, type Ctx } from './context.js';
 import { wantsSlots } from './economy.js';
@@ -144,6 +144,10 @@ function choices(c: Ctx): Choice[] {
     const city = cities.find((x) => inCity(c, x, B('siege_workshop')) === 0);
     if (count('siege_workshop') < want && city !== undefined) out.push({ kind: B('siege_workshop'), city, score: count('siege_workshop') === 0 ? 48 : 27 });
   }
+
+  // The Hall of Heroes (decision 0076): in the capital, once there are soldiers to lead; from the Classical age, or sooner at war.
+  const capital = capitalSlot(w, p);
+  if (capital >= 0 && count('barracks') > 0 && count('hero_hall') === 0 && (age >= 1 || warFooting)) out.push({ kind: B('hero_hall'), city: capital, score: warFooting ? 52 : 37 });
 
   // Expansion: a new city whenever the limit allows, once the home economy stands.
   if (age >= 1 && citySlots(w, p).length < w.sides.cityLimit[p]!) out.push({ kind: B('city_center'), city: home, score: 58 });

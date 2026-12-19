@@ -4,14 +4,15 @@
  * squat scaffold look while under construction. Rebuilt every frame from
  * the render snapshot.
  */
-import { BUILDING_KINDS, BUILDING_UPGRADES, POLICE } from '@truce-or-war/content';
+import { BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, HERO_HALL_KIND, NATIONS, POLICE } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, extraAge, extraEngaged, extraHpMilli, extraLevel, extraPath, extraRemembered, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
-  metaFacing, metaInside, metaKind, metaOwner,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, extraAge, extraEngaged, extraHpMilli, extraLevel, extraPath, extraRemembered, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
+  metaFacing, metaInside, metaKind, metaOwner, worksLook, worksNow,
 } from '@truce-or-war/protocol';
 import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
 import { noShadow } from './lighting.js';
 import { uniform } from 'three/tsl';
+import { CITY_LOTS, YARDS } from './city-lots.js';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Model, Models } from './models.js';
@@ -98,7 +99,12 @@ export type HoverTone = 'work' | 'help' | 'blocked';
 
 const HOVER_COLORS: Readonly<Record<HoverTone, number>> = { work: 0x5fd16b, help: 0xf2c14e, blocked: 0xe0523f };
 
+/** Id of a nation's Hall of Heroes in the model set (decision 0076). */
+export const hallLook = (nation: number, age: number): string => `hero_hall:${NATIONS[nation]?.id ?? ''}@${Math.min(age, LOOK_AGES - 1)}`;
+
 export interface Buildings {
+  /** Nation index per side, from the digest: the Hall of Heroes is built in its nation's manner. */
+  setNations(nations: readonly number[]): void;
   /** Returns the number of buildings drawn. */
   update(cur: Int32Array, count: number, selected: number, time: number): number;
   /** Highlights one building under the cursor (0 = none). */
@@ -111,6 +117,9 @@ export type LevelGround = (x: number, z: number, half: number) => void;
 /** Below these hit points (per mille) a building smokes, then smokes from two places (decision 0072). */
 export const DAMAGE_SMOKE_HP = 500;
 export const BURNING_HP = 250;
+
+/** Smoke of a city work's small chimney. */
+const WORK_SMOKE = 0.5;
 
 /** Workers inside a building stand within this far of its footprint (the simulation's reach, with room to spare). */
 const INSIDE_REACH = 1.5;
@@ -168,6 +177,23 @@ export function createBuildings(
     return model ? addMesh(model.body, modelMaterial) : addMesh(new BoxGeometry(k.size - 0.3, 1, k.size - 0.3).translate(0, 0.5, 0), material);
   });
   const teams = lookModels.map((model) => (model?.team ? addMesh(model.team, modelMaterial) : null));
+  // What stands on a city's lots (decision 0073): its works by level look, the one being built, and yards on the rest.
+  interface LotMesh { readonly model: Model; readonly body: InstancedMesh; readonly team: InstancedMesh | null; count: number }
+  const lotMeshes: LotMesh[] = [];
+  const lotMesh = (id: string): LotMesh | null => {
+    const model = models?.get(id);
+    if (!model) return null;
+    const m: LotMesh = { model, body: addMesh(model.body, modelMaterial), team: model.team ? addMesh(model.team, modelMaterial) : null, count: 0 };
+    lotMeshes.push(m);
+    return m;
+  };
+  const workMeshes = CITY_WORKS.map((k) => {
+    const looks = [lotMesh(`work:${k.id}`)];
+    for (let level = 2; level <= 3; level++) looks.push(lotMesh(`work:${k.id}@${level}`) ?? looks[level - 2]!);
+    return looks;
+  });
+  const siteMesh = lotMesh('lot:site');
+  const yardMeshes = [0, 1, 2].map((i) => lotMesh(`lot:${i}`));
   const roofMat = new MeshLambertNodeMaterial({ color: 0x8a4b32, flatShading: true });
   const roofs = new InstancedMesh(new ConeGeometry(1.9, 1.1, 4).rotateY(Math.PI / 4).translate(0, 0.55, 0), roofMat, MAX_PER_KIND);
   roofs.count = 0;
@@ -235,8 +261,29 @@ export function createBuildings(
   const memory = new Color(0x6f7782);
   const bars = createHealthBars(parent, MAX_PER_KIND);
   const tmp = new Color();
-  for (const m of [...bodies, ...teams]) m?.setColorAt(0, colors[0]!);
-  const used = new Int32Array(bodies.length);
+  for (const m of [...bodies, ...teams, ...lotMeshes.flatMap((l) => [l.body, l.team])]) m?.setColorAt(0, colors[0]!);
+  const used: number[] = bodies.map(() => 0);
+  let nations: readonly number[] = [];
+  /** The Hall's looks by nation and age, made when first seen; undefined where the model set has none. */
+  const hallLooks = new Map<string, number | undefined>();
+  const hallOf = (nation: number, age: number): number | undefined => {
+    const id = hallLook(nation, age);
+    if (hallLooks.has(id)) return hallLooks.get(id);
+    const model = models?.get(id);
+    let look: number | undefined;
+    if (model) {
+      look = lookModels.length;
+      lookModels.push(model);
+      lookKind.push(HERO_HALL_KIND);
+      bodies.push(addMesh(model.body, modelMaterial));
+      teams.push(model.team ? addMesh(model.team, modelMaterial) : null);
+      bodies[look]!.setColorAt(0, white);
+      teams[look]?.setColorAt(0, white);
+      used.push(0);
+    }
+    hallLooks.set(id, look);
+    return look;
+  };
   const inv = 1 / FX_ONE;
 
   const write = (arr: Float32Array, slot: number, sx: number, sy: number, sz: number, x: number, y: number, z: number): void => {
@@ -305,6 +352,9 @@ export function createBuildings(
   };
 
   return {
+    setNations(n) {
+      nations = n;
+    },
     setHover(handle, tone) {
       hovered = handle;
       hoverTint.value.setHex(HOVER_COLORS[tone]);
@@ -312,6 +362,7 @@ export function createBuildings(
     update(cur, count, selected, time) {
       let hoverShown = false;
       used.fill(0);
+      for (const m of lotMeshes) m.count = 0;
       barricadeCount = 0;
       wallCount = 0;
       postCount = 0;
@@ -348,7 +399,8 @@ export function createBuildings(
         // A tower on a path wears that path's look for its level; otherwise the look of its owner's age.
         const pathLevel = extraLevel(extra);
         const onPath = pathLevel > 0 ? (pathLook[kind]?.[extraPath(extra)]?.[pathLevel - 1] ?? -1) : -1;
-        const look = onPath >= 0 ? onPath : lookOf[kind]?.[Math.min(extraAge(extra), LOOK_AGES - 1)];
+        const hall = kind === HERO_HALL_KIND ? hallOf(nations[metaOwner(meta)] ?? 0, extraAge(extra)) : undefined;
+        const look = hall ?? (onPath >= 0 ? onPath : lookOf[kind]?.[Math.min(extraAge(extra), LOOK_AGES - 1)]);
         const mesh = look === undefined ? undefined : bodies[look];
         if (!k || !mesh || look === undefined || used[look]! >= MAX_PER_KIND) continue;
         const x = cur[o + ENT_X]! * inv;
@@ -369,21 +421,38 @@ export function createBuildings(
         const slot = used[look]!++;
         write(mesh.instanceMatrix.array as Float32Array, slot, 1, model ? squash : height, 1, x, y, z);
         const team = colors[metaOwner(meta) % colors.length]!;
-        const paint = (m: InstancedMesh, base: Color): void => {
+        const paint = (m: InstancedMesh, base: Color, at = slot): void => {
           if (constructing) tmp.copy(base).lerp(scaffold, 0.6);
           else if (fallen) tmp.copy(base).lerp(ash, 0.7);
           else tmp.copy(base);
           if (remembered) tmp.lerp(memory, base === white ? 0.45 : 0.15);
           const ca = m.instanceColor!.array as Float32Array;
-          ca[slot * 3] = tmp.r;
-          ca[slot * 3 + 1] = tmp.g;
-          ca[slot * 3 + 2] = tmp.b;
+          ca[at * 3] = tmp.r;
+          ca[at * 3 + 1] = tmp.g;
+          ca[at * 3 + 2] = tmp.b;
         };
         paint(mesh, model ? white : team);
         const teamMesh = teams[look];
         if (teamMesh) {
           (teamMesh.instanceMatrix.array as Float32Array).set((mesh.instanceMatrix.array as Float32Array).subarray(slot * 16, slot * 16 + 16), slot * 16);
           paint(teamMesh, team);
+        }
+        if (model && k.category === 'city' && !constructing) {
+          const works = cur[o + ENT_WORKS]!;
+          CITY_LOTS.forEach(([lx, lz], lot) => {
+            const built = lot < CITY_WORKS.length ? worksLook(works, lot) : 0;
+            const m = built > 0 ? workMeshes[lot]![built - 1] : worksNow(works) === lot ? siteMesh : yardMeshes[YARDS[lot]!];
+            if (!m || m.count >= MAX_PER_KIND) return;
+            const at = m.count++;
+            write(m.body.instanceMatrix.array as Float32Array, at, 1, squash, 1, x + lx, y, z + lz);
+            paint(m.body, white, at);
+            if (m.team) {
+              write(m.team.instanceMatrix.array as Float32Array, at, 1, squash, 1, x + lx, y, z + lz);
+              paint(m.team, team, at);
+            }
+            // The baker's oven and the furnace smoke as long as the city stands.
+            if (smoke && !fallen && !remembered) for (const [px, py, pz] of m.model.smoke) smoke.add(x + lx + px, y + py, z + lz + pz, WORK_SMOKE, h + lot * 7919, true);
+          });
         }
         // Plain boxes get a roof, taller on a capital. A modelled city is a settlement; its nation's flag marks a capital (flags.ts).
         if (k.category === 'city' && !constructing && roofCount < MAX_PER_KIND && !model) {
@@ -460,6 +529,14 @@ export function createBuildings(
           part.instanceColor!.needsUpdate = true;
         }
       });
+      for (const l of lotMeshes) {
+        for (const part of [l.body, l.team]) {
+          if (!part) continue;
+          part.count = l.count;
+          part.instanceMatrix.needsUpdate = true;
+          part.instanceColor!.needsUpdate = true;
+        }
+      }
       roofs.count = roofCount;
       roofs.instanceMatrix.needsUpdate = true;
       for (const [m, n] of [[barricades, barricadeCount], [walls, wallCount], [posts, postCount]] as const) {

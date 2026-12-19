@@ -4,32 +4,27 @@
  * comes from the catalog; tech effects are rendered from content data so
  * they never drift from the values.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
-import { AGES, NATIONS, TECHS, VICTORY } from '@truce-or-war/content';
+import { useEffect, useRef } from 'react';
+import { AGES, NATIONS, TECHS, VICTORY, heroNameKey } from '@truce-or-war/content';
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
 import { GameMenu } from './GameMenu.js';
+import { EndScreen } from './EndScreen.js';
+import { clock, sideName } from './match-text.js';
+import { ownNation } from './hero-ui.js';
+import { SCORE_PARTS, type ScorePart } from './score-parts.js';
 import { AgeIcon, MenuGlyph, NationFlag } from './menu-icons.js';
-import { ActionIcon, BuildingIcon, ResourceIcon, UnitIcon } from './icons.js';
+import { ActionIcon, BuildingIcon, ResourceIcon } from './icons.js';
 import { ModalClose } from './modal.js';
 import { TilePrice } from './dock-tip.js';
+import { cityCalm } from './city-calm.js';
+import { updateSettings } from './settings.js';
 import { TechTree } from './TechTree.js';
 import { readyTechs } from './tech-tree.js';
 import { DiplomacyPanel, SideView } from './Diplomacy.js';
 import { codeText, costOf, effectText, percent } from './research-text.js';
 import { feedStore, pruneFeed, pushFeed, useFeed, type FeedItem, type Place } from './alerts.js';
-
-const TICKS_PER_SECOND = 20;
-
-function clock(ticks: number): string {
-  const s = Math.floor(ticks / TICKS_PER_SECOND);
-  return t('hud.clockValue', { minutes: formatNumber(Math.floor(s / 60)), seconds: String(s % 60).padStart(2, '0') });
-}
-
-function sideName(s: SideInfo): string {
-  return t('hud.sideName', { side: formatNumber(s.player + 1), nation: t(NATIONS[s.nation]?.nameKey ?? 'nation.turkiye.name') });
-}
 
 /* --------------------------------------------------------------- panels */
 
@@ -83,11 +78,15 @@ function Relations({ e }: { e: DigestMessage }) {
             <div className="tow-row tow-side">
               <span className="tow-side-name">
                 <NationFlag id={NATIONS[s.nation]?.id ?? ''} className="tow-flag tow-flag-sm" />
-                {sideName(s)}
+                <span className="tow-side-label" title={sideName(s)}>{sideName(s)}</span>
               </span>
               <span className="tow-side-tags">
                 <AgeTag age={s.age} />
-                {s.trading && <span className="tow-tag">{t('diplomacy.trading')}</span>}
+                {s.trading && (
+                  <span className="tow-tag tow-trade-tag" title={t('diplomacy.trading')} aria-label={t('diplomacy.trading')}>
+                    <ActionIcon id="trade" />
+                  </span>
+                )}
                 <RelationTag s={s} />
               </span>
             </div>
@@ -116,20 +115,13 @@ function MatchPanel({ e }: { e: DigestMessage }) {
         </button>
       </div>
 
-      <div className={`tow-age-banner tow-age-${age.id}`}>
-        <AgeIcon id={age.id} className="tow-icon tow-age-icon" />
-        <div className="tow-age-text">
-          <div className="tow-match-label">{t('hud.ageLabel')}</div>
+      <div className="tow-age-row">
+        <div className={`tow-age-banner tow-age-${age.id}`}>
+          <AgeIcon id={age.id} className="tow-icon tow-age-icon" />
           <div className="tow-age-name" data-testid="age">{t(age.nameKey)}</div>
         </div>
-        {a.advancing && <span className="tow-age-progress">{percent(a.progressMilli)}</span>}
+        <QuickAdvance e={e} />
       </div>
-      {a.advancing && (
-        <div className="tow-bar tow-bar-thin">
-          <span className="tow-bar-fill tow-bar-build" style={{ width: `${a.progressMilli / 10}%` }} />
-        </div>
-      )}
-      <QuickAdvance e={e} />
 
       {r.active.length > 0 && (
         <div data-testid="researching">
@@ -162,14 +154,7 @@ function MatchPanel({ e }: { e: DigestMessage }) {
         </button>
       </div>
 
-      {e.cityStatus.length > 0 && (
-        <div data-testid="city-list" className="tow-match-section">
-          <div className="tow-match-label">{t('city.title')}</div>
-          {e.cityStatus.map((c, i) => (
-            <CityRow key={c.handle} city={c} index={i} />
-          ))}
-        </div>
-      )}
+      {e.cityStatus.length > 0 && <CitiesCalm cities={e.cityStatus} />}
 
       <div className="tow-match-section">
         <div className="tow-match-label">{t('diplomacy.title')}</div>
@@ -227,8 +212,14 @@ function QuickAdvance({ e }: { e: DigestMessage }) {
   if (!next) return null;
   if (a.advancing) {
     return (
-      <div className="tow-row tow-advance-row">
-        <span className="tow-hint">{t('age.advancingTo', { name: t(next.nameKey) })}</span>
+      <div className="tow-advance-running">
+        <div className="tow-row">
+          <span className="tow-advance-name" title={t('age.advancingTo', { name: t(next.nameKey) })}>{t('age.nextShort', { name: t(`age.${next.id}.short`) })}</span>
+          <span className="tow-age-progress">{percent(a.progressMilli)}</span>
+        </div>
+        <div className="tow-bar tow-bar-thin">
+          <span className="tow-bar-fill tow-bar-build" style={{ width: `${a.progressMilli / 10}%` }} />
+        </div>
         <button type="button" data-testid="quick-cancel-advance" onClick={() => hudActions.cancelAdvance?.()}>
           {t('hud.cancel')}
         </button>
@@ -241,15 +232,58 @@ function QuickAdvance({ e }: { e: DigestMessage }) {
     a.havePrevious < a.needPrevious && t('age.needPreviousValue', { have: formatNumber(a.havePrevious), need: formatNumber(a.needPrevious), age: t(AGES[a.age]!.nameKey) }),
   ].filter((x): x is string => typeof x === 'string');
   const ready = a.code === 'ok';
-  const title = ready ? next.effects.map(effectText).join(' · ') : [codeText(a.code), ...missing].join('\n');
+  const title = [t('age.advanceTo', { name: t(next.nameKey) }), ...(ready ? [next.effects.map(effectText).join(' · ')] : [codeText(a.code), ...missing])].join('\n');
   return (
     <button type="button" className={ready ? 'tow-advance-quick tow-available' : 'tow-advance-quick'} data-testid="quick-advance-age" disabled={!ready} title={title} onClick={() => hudActions.advanceAge?.()}>
-      <AgeIcon id={next.id} className="tow-icon tow-advance-icon" />
-      <span className="tow-advance-text">
-        <span className="tow-advance-name">{t('age.advanceTo', { name: t(next.nameKey) })}</span>
-        <TilePrice price={costOf(next.advance.cost)} stock={e.stock} />
+      <span className="tow-advance-head">
+        <AgeIcon id={next.id} className="tow-icon tow-advance-icon" />
+        <span className="tow-advance-name">{t('age.nextShort', { name: t(`age.${next.id}.short`) })}</span>
       </span>
+      <TilePrice price={costOf(next.advance.cost)} stock={e.stock} />
     </button>
+  );
+}
+
+/**
+ * The cities' calm in one line: the average, with a bar, and how many cities
+ * are restless (so trouble shows while the list is closed). A click opens the
+ * list of cities; the choice is kept.
+ */
+function CitiesCalm({ cities }: { cities: readonly CityStatus[] }) {
+  const open = useGame((s) => s.settings.citiesOpen);
+  const c = cityCalm(cities);
+  return (
+    <div data-testid="city-list" className="tow-match-section tow-calm-section">
+      <button
+        type="button"
+        className="tow-calm-head"
+        data-testid="toggle-cities"
+        aria-expanded={open}
+        title={t(open ? 'city.calmHide' : 'city.calmShow')}
+        onClick={() => updateSettings({ citiesOpen: !open })}
+      >
+        <span className="tow-row">
+          <span className="tow-match-label tow-calm-label">
+            <span className={open ? 'tow-calm-arrow is-open' : 'tow-calm-arrow'} aria-hidden="true" />
+            {t('city.averageCalm')}
+          </span>
+          <span className="tow-calm-figures">
+            {c.restless > 0 && <span className={`tow-calm-alert tow-calm-${c.worst}`} data-testid="restless-cities">{t('city.restless', { count: c.restless, value: formatNumber(c.restless) })}</span>}
+            <span className={`tow-calm-value tow-calm-${c.state}`} data-testid="average-calm">{t('city.calmValue', { value: formatNumber(c.average) })}</span>
+          </span>
+        </span>
+        <span className="tow-meter">
+          <span className={`tow-meter-fill tow-${c.state}`} style={{ width: `${c.average}%` }} />
+        </span>
+      </button>
+      {open && (
+        <div className="tow-calm-cities" data-testid="calm-cities">
+          {cities.map((city, i) => (
+            <CityRow key={city.handle} city={city} index={i} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -261,7 +295,9 @@ function CityRow({ city, index }: { city: CityStatus; index: number }) {
           <BuildingIcon id="city_center" className="tow-icon tow-city-glyph" />
           {city.capital ? t('hud.capital') : t('city.number', { number: formatNumber(index + 1) })}
         </span>
-        <span className={city.state === 'calm' ? 'tow-ok' : 'tow-short'}>{t(`city.state.${city.state}`)}</span>
+        <span className={city.state === 'calm' ? 'tow-ok' : 'tow-short'}>
+          {t(`city.state.${city.state}`)} <span className="tow-hint">{formatNumber(city.stability)}</span>
+        </span>
       </div>
       <div className="tow-meter">
         <span className={`tow-meter-fill tow-${city.state}`} style={{ width: `${city.stability}%` }} />
@@ -273,15 +309,6 @@ function CityRow({ city, index }: { city: CityStatus; index: number }) {
 
 /* --------------------------------------------------------------- modals */
 
-type ScorePart = 'economy' | 'culture' | 'territory' | 'military';
-
-/** The score's parts, each with its emblem and how its points are earned (content VICTORY.score). */
-const SCORE_PARTS: readonly { readonly part: ScorePart; readonly icon: () => ReactNode; readonly hint: () => string }[] = [
-  { part: 'economy', icon: () => <ResourceIcon id="wealth" className="tow-icon tow-score-icon" />, hint: () => t('score.economyHint', { per: formatNumber(VICTORY.score.gatheredPerPoint) }) },
-  { part: 'culture', icon: () => <ResourceIcon id="culture" className="tow-icon tow-score-icon" />, hint: () => t('score.cultureHint', { per: formatNumber(VICTORY.score.culturePerPoint) }) },
-  { part: 'territory', icon: () => <MenuGlyph id="map" className="tow-icon tow-score-icon" />, hint: () => t('score.territoryHint', { per: formatNumber(VICTORY.score.tilesPerPoint) }) },
-  { part: 'military', icon: () => <UnitIcon id="swordsman" className="tow-icon tow-score-icon" />, hint: () => t('score.militaryHint', { per: formatNumber(VICTORY.score.killValuePerPoint) }) },
-];
 
 /** One score figure with a bar against the best in its column. */
 function ScoreCell({ value, best }: { value: number; best: number }) {
@@ -385,32 +412,6 @@ function ScoreView({ e }: { e: DigestMessage }) {
   );
 }
 
-function EndScreen({ e }: { e: DigestMessage }) {
-  const won = e.match.winner === e.player;
-  useEffect(() => hudActions.sound?.(won ? 'victory' : 'defeat'), [won]);
-  const winner = e.sides.find((s) => s.player === e.match.winner);
-  return (
-    <div className="tow-end" data-testid="end-screen">
-      <div className="tow-modal tow-modal-score">
-        <div className={won ? 'tow-end-title tow-ok' : 'tow-end-title tow-short'} data-testid="end-title">
-          {won ? t('end.victory') : t('end.defeat')}
-        </div>
-        <div data-testid="end-reason">{t(`end.reason.${e.match.reason}`, { side: winner ? sideName(winner) : '' })}</div>
-        <div className="tow-hint">{t('end.time', { time: clock(e.tick) })}</div>
-        <ScoreTable e={e} />
-        <div className="tow-buttons">
-          <button type="button" onClick={() => hudActions.downloadReplay?.()}>
-            {t('debug.downloadReplay')}
-          </button>
-          <button type="button" data-testid="play-again" onClick={() => hudActions.playAgain?.()}>
-            {t('end.playAgain')}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------ event feed */
 
 /** Techs that were being researched before and are researched now. */
@@ -422,7 +423,8 @@ function finishedResearch(p: DigestMessage, e: DigestMessage): number[] {
 function eventSound(p: DigestMessage, e: DigestMessage): SoundId {
   const worse = e.cityStatus.some((c) => c.state === 'revolt' && p.cityStatus.find((x) => x.handle === c.handle)?.state !== 'revolt');
   const lost = p.cityStatus.some((x) => !e.cityStatus.some((y) => y.handle === x.handle));
-  if (worse || lost || (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0)) return 'alarm';
+  const heroFell = p.hero !== null && p.hero.handle !== e.hero?.handle;
+  if (worse || lost || heroFell || (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0)) return 'alarm';
   if (e.sides.some((s) => s.relation === 'war' && p.sides.find((x) => x.player === s.player)?.relation !== 'war')) return 'war';
   if (e.ageInfo.age > p.ageInfo.age) return 'age';
   if (finishedResearch(p, e).length > 0) return 'research';
@@ -471,6 +473,9 @@ export function digestEvents(p: DigestMessage, e: DigestMessage): FeedItem[] {
   else if (gone[0]) danger(t('event.cityLost'), cityPlace(gone[0]));
   const gained = e.cityStatus.find((x) => !p.cityStatus.some((y) => y.handle === x.handle));
   if (gained) info(t('event.cityGained'), cityPlace(gained));
+  // The hero (decision 0076): one that takes the field, and one that falls. Aboard a ship it goes down with it.
+  if (e.hero && e.hero.handle !== p.hero?.handle) info(t('event.heroReady', { name: t(heroNameKey(ownNation(e))) }), { x: e.hero.tileX + 0.5, z: e.hero.tileY + 0.5 });
+  if (p.hero && p.hero.handle !== e.hero?.handle) danger(t('event.heroFallen', { name: t(heroNameKey(ownNation(e))) }), { x: p.hero.tileX + 0.5, z: p.hero.tileY + 0.5 });
   // Food short: warn once, while there is still time before the cities lose calm.
   if (e.hungerSeconds > 0 && p.hungerSeconds < 0) danger(t('event.hunger', { seconds: formatNumber(e.hungerSeconds) }), null);
   if (e.match.capitalLostSeconds > 0 && p.match.capitalLostSeconds === 0) {
@@ -535,9 +540,10 @@ export function WarHud() {
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const target = ev.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      if (ev.code === 'Pause' || (ev.code === 'Space' && target?.tagName !== 'BUTTON')) {
+      if (ev.code === 'KeyP' || ev.code === 'Pause' || (ev.code === 'Space' && target?.tagName !== 'BUTTON')) {
         ev.preventDefault();
-        hudActions.togglePause?.();
+        // A key held down pauses once, not on and off.
+        if (!ev.repeat) hudActions.togglePause?.();
         return;
       }
       if (ev.code === 'Backspace') {
@@ -549,7 +555,7 @@ export function WarHud() {
       }
       const current = gameStore.getState().modal;
       if (ev.code === 'KeyT') gameStore.setState({ modal: current === 'tech' ? null : 'tech' });
-      else if (ev.code === 'KeyP') gameStore.setState({ modal: current === 'score' ? null : 'score' });
+      else if (ev.code === 'KeyL') gameStore.setState({ modal: current === 'score' ? null : 'score' });
       else if (ev.code === 'KeyO') gameStore.setState({ modal: current === 'diplomacy' ? null : 'diplomacy' });
       else if (ev.code === 'Escape' && current) gameStore.setState({ modal: null });
     };

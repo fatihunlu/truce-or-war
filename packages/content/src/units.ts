@@ -62,6 +62,8 @@ export interface EntityKind {
   /** Siege: must stand set up this many ticks before it shoots, and takes `packTicks` to pack up before it moves. */
   readonly deployTicks?: number;
   readonly packTicks?: number;
+  /** A hero (decision 0076): few at once, grows with its side's age, steadies the soldiers around it. Settings in hero.ts. */
+  readonly hero?: boolean;
 }
 
 /** Order is the kind index used in snapshots and rendering. Append only. */
@@ -145,6 +147,11 @@ export const UNIT_KINDS: readonly EntityKind[] = [
     id: 'siege_cannon', nameKey: 'unit.siege_cannon.name', role: 'military', unitClass: 'siege', speedMilli: 1200, sightTiles: 10, cost: { timber: 140, metal: 180, wealth: 80 }, trainTicks: 800, pop: 4, terraceMilli: 40,
     hp: 400, attack: 80, attackTicks: 80, rangeMilli: 10000, bonus: { building: 2500, siege: 1500 }, age: 'gunpowder',
     minRangeMilli: 2000, flightTicks: 12, splashTenths: 14, splashMilli: 500,
+  },
+  // The hero (decision 0076): one per side, trained at the Hall of Heroes in the capital.
+  {
+    id: 'hero', nameKey: 'unit.hero.name', role: 'military', unitClass: 'infantry', speedMilli: 2200, sightTiles: 9, cost: { food: 150, metal: 60, wealth: 80 }, trainTicks: 700, pop: 2, terraceMilli: 0,
+    hp: 420, attack: 18, attackTicks: 20, rangeMilli: 800, bonus: { infantry: 1200, cavalry: 1200, building: 700, siege: 1200 }, age: 'ancient', hero: true,
   },
 ];
 

@@ -110,3 +110,52 @@ export function researchBuffer(ctx: AudioContext): AudioBuffer {
   addRoom(buf, 0.28);
   return normalise(buf, 0.62);
 }
+
+/**
+ * A battle heard from a little way off, as a loop: a low rumble of feet and
+ * hooves with muffled knocks far inside it, and nothing sharp. It lies under
+ * the few single blows that are heard (decision 0075).
+ */
+export function murmurBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const rate = SYNTH_RATE;
+  const loop = Math.floor(rate * 7);
+  const overlap = Math.floor(rate * 1);
+  const buf = ctx.createBuffer(2, loop, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    let seed = 0x3c6ef372 ^ (ch * 0x9e37);
+    const rnd = (): number => {
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      return ((seed >>> 0) / 0xffffffff) * 2 - 1;
+    };
+    const long = new Float32Array(loop + overlap);
+    let a = 0;
+    let b = 0;
+    let c = 0;
+    let swell = 0;
+    for (let i = 0; i < long.length; i++) {
+      const x = rnd();
+      a += (x - a) * 0.05;
+      b += (a - b) * 0.05;
+      c += (b - c) * 0.006;
+      swell += (Math.abs(x) - 0.5 - swell) * 0.0004;
+      long[i] = (b - c) * (1 + 18 * swell);
+    }
+    // Muffled knocks, about four a second, each a short low thud.
+    for (let k = 0; k < 32; k++) {
+      const at = Math.floor(((rnd() + 1) / 2) * (long.length - rate * 0.25));
+      const f = 95 + 60 * ((rnd() + 1) / 2);
+      const g = 0.012 + 0.016 * ((rnd() + 1) / 2);
+      for (let i = 0; i < rate * 0.22; i++) {
+        const t = i / rate;
+        long[at + i] = long[at + i]! + Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 26) * Math.min(1, t / 0.006) * g;
+      }
+    }
+    // The end runs into the start, so the loop has no seam.
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < loop; i++) {
+      const w = i < overlap ? i / overlap : 1;
+      d[i] = long[i]! * Math.sqrt(w) + (i < overlap ? long[loop + i]! * Math.sqrt(1 - w) : 0);
+    }
+  }
+  return normalise(buf, 0.8);
+}

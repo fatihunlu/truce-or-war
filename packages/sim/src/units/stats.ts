@@ -3,7 +3,7 @@
  * (bought upgrades, decision 0050) and completed research. Derived on use from hashed side state, so no extra
  * per-unit state is needed (current hit points are stored in `hp`).
  */
-import { AGES, BATCH, BUILDING_KINDS, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, type UnitClass, type UnitStat } from '@truce-or-war/content';
+import { AGES, BATCH, BUILDING_KINDS, HERO, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, type UnitClass, type UnitStat } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { floorDiv, fxFromRatio, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
@@ -40,13 +40,14 @@ function scaled(base: number, milli: number): number {
 
 /** Trainable infantry, oldest first (officers measure themselves against these). */
 const INFANTRY = UNIT_KINDS.map((k, i) => ({ k, age: UNIT_AGE[i]! }))
-  .filter(({ k }) => k.role === 'military' && k.unitClass === 'infantry' && BUILDING_KINDS.some((b) => b.trains?.includes(k.id)))
+  .filter(({ k }) => k.role === 'military' && !k.hero && k.unitClass === 'infantry' && BUILDING_KINDS.some((b) => b.trains?.includes(k.id)))
   .sort((a, b) => a.age - b.age);
 
 const LEVELS = UNIT_KINDS.map((k) => UNIT_UPGRADES[k.id] ?? []);
 
-/** What the side's levels of a unit kind add to one stat. */
+/** What the side's levels of a unit kind add to one stat. A hero has no levels: each age past the first adds to it (decision 0076). */
 function levelSum(w: World, player: number, kind: number, stat: 'hp' | 'attack' | 'armor'): number {
+  if (UNIT_KINDS[kind]?.hero) return HERO.perAge[stat] * (w.sides.age[player] ?? 0);
   const n = w.sides.unitLevel[player * UNIT_KINDS.length + kind]!;
   let sum = 0;
   for (let i = 0; i < n; i++) sum += LEVELS[kind]![i]![stat];
