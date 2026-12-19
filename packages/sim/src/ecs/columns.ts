@@ -111,6 +111,14 @@ export const COLUMN_DEFS = {
    * It does not move while this is not 0.
    */
   deploy: Uint16Array,
+  /**
+   * City centre (decision 0073): levels of its city works, four bits each
+   * (works 0-7, then 8-15), and the work in progress + 1 (0 = none) with the ticks left.
+   */
+  works0: Int32Array,
+  works1: Int32Array,
+  workNow: Uint8Array,
+  workTimer: Uint16Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

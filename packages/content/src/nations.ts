@@ -27,6 +27,8 @@ export interface NationKind {
   readonly nameKey: string;
   /** Soldiers per production, per unit id, one entry per age (missing = 1). */
   readonly batch: Readonly<Record<string, readonly number[]>>;
+  /** How long an AI of this nation waits before it offers trade, per mille of the difficulty's time: below 1000 its merchants are eager, above it they take their time (decision 0074). */
+  readonly tradePaceMilli: number;
   readonly flag: readonly FlagLayer[];
 }
 
@@ -36,7 +38,7 @@ export interface NationKind {
  */
 export const NATIONS: readonly NationKind[] = [
   {
-    id: 'england', nameKey: 'nation.england.name',
+    id: 'england', nameKey: 'nation.england.name', tradePaceMilli: 800,
     // Foot and missile troops: infantry and ranged come in larger batches.
     batch: {
       spearman: [1, 2, 2, 2],
@@ -53,7 +55,7 @@ export const NATIONS: readonly NationKind[] = [
     ],
   },
   {
-    id: 'turkiye', nameKey: 'nation.turkiye.name',
+    id: 'turkiye', nameKey: 'nation.turkiye.name', tradePaceMilli: 750,
     // Horse peoples: cavalry and archers come in larger batches early.
     batch: {
       spearman: [1, 1, 2, 2],
@@ -71,7 +73,7 @@ export const NATIONS: readonly NationKind[] = [
     ],
   },
   {
-    id: 'france', nameKey: 'nation.france.name',
+    id: 'france', nameKey: 'nation.france.name', tradePaceMilli: 1000,
     // Knights: heavy cavalry and swordsmen come in larger batches.
     batch: {
       spearman: [1, 1, 2, 2],
@@ -84,7 +86,7 @@ export const NATIONS: readonly NationKind[] = [
     flag: [{ kind: 'vstripes', colors: ['#0055a4', '#ffffff', '#ef4135'] }],
   },
   {
-    id: 'germany', nameKey: 'nation.germany.name',
+    id: 'germany', nameKey: 'nation.germany.name', tradePaceMilli: 1150,
     // Heavy foot: spearmen and swordsmen come in the largest batches.
     batch: {
       spearman: [1, 2, 2, 3],
@@ -97,7 +99,7 @@ export const NATIONS: readonly NationKind[] = [
     flag: [{ kind: 'hstripes', colors: ['#000000', '#dd0000', '#ffce00'] }],
   },
   {
-    id: 'mongolia', nameKey: 'nation.mongolia.name',
+    id: 'mongolia', nameKey: 'nation.mongolia.name', tradePaceMilli: 700,
     // Steppe riders: light cavalry comes in the largest batches of all (the only 3 in the Medieval Age), archers early.
     batch: {
       spearman: [1, 1, 1, 2],
@@ -122,7 +124,7 @@ export const NATIONS: readonly NationKind[] = [
     ],
   },
   {
-    id: 'china', nameKey: 'nation.china.name',
+    id: 'china', nameKey: 'nation.china.name', tradePaceMilli: 900,
     // Massed ranks: spearmen and archers come in larger batches, musketeers in the largest late.
     batch: {
       spearman: [1, 2, 2, 2],
@@ -143,7 +145,7 @@ export const NATIONS: readonly NationKind[] = [
     ],
   },
   {
-    id: 'japan', nameKey: 'nation.japan.name',
+    id: 'japan', nameKey: 'nation.japan.name', tradePaceMilli: 1400,
     // Archers and swordsmen come in larger batches.
     batch: {
       spearman: [1, 1, 2, 2],
@@ -159,7 +161,7 @@ export const NATIONS: readonly NationKind[] = [
     ],
   },
   {
-    id: 'russia', nameKey: 'nation.russia.name',
+    id: 'russia', nameKey: 'nation.russia.name', tradePaceMilli: 1250,
     // Streltsy and Cossacks: musketeers come in the largest batches, light cavalry late.
     batch: {
       spearman: [1, 1, 2, 2],

@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { AiPlayer, DEFAULT_AI, WAR_STAGGER_TICKS, withDifficulty } from '@truce-or-war/ai';
-import { AGES, BUILDING_KINDS, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, type DifficultyId } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, type DifficultyId } from '@truce-or-war/content';
 import { TICK_RATE, type Command, type MatchSetup } from '@truce-or-war/protocol';
 import {
   MILLI, ReplayRecorder, buildingKindIndex, citySlots, isCityCentre, countBuildings, createMatch, matchWinner, pendingProposal, step, submitCommand, verifyReplay, victoryReason,
@@ -78,10 +78,12 @@ function commandLabel(world: ReturnType<typeof createMatch>['world'], player: nu
     case 'cancelTrade':
     case 'upgradePolice':
       return cmd.kind;
-    // Siege (decision 0072): Workshops placed and engines ordered.
+    // Siege (decision 0072): Workshops placed and engines ordered. Heroes (decision 0076): Halls placed and heroes ordered.
     case 'build':
+      if (cmd.building === HERO_HALL_KIND) return 'hero:hall';
       return BUILDING_KINDS[cmd.building]?.id === 'siege_workshop' ? 'siege:workshop' : null;
     case 'train':
+      if (cmd.unit === HERO_KIND) return 'hero:trained';
       return UNIT_KINDS[cmd.unit]?.unitClass === 'siege' ? `siege:${UNIT_KINDS[cmd.unit]!.id}` : null;
     default:
       return null;
@@ -272,10 +274,11 @@ function report(results: readonly MatchResult[], mirror: boolean): boolean {
   console.log(`culture: ${fixed(avg(ok.map((r) => r.cultureCenters)))} centers and ${fixed(avg(ok.map((r) => r.cultureEarned)), 0)} Culture per match`);
   console.log(`police: ${fixed(avg(ok.map((r) => r.policeStations)))} stations and ${fixed(avg(ok.map((r) => r.commands['upgradePolice'] ?? 0)))} upgrades per match`);
   const all = [...new Set(ok.flatMap((r) => Object.keys(r.commands)))].filter((k) => k !== 'upgradePolice').sort();
-  const keys = all.filter((k) => !k.startsWith('siege:'));
+  const keys = all.filter((k) => !k.startsWith('siege:') && !k.startsWith('hero:'));
   const siege = all.filter((k) => k.startsWith('siege:'));
   console.log(`diplomacy per match: ${keys.map((k) => `${k} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
   console.log(`siege per match: ${siege.length === 0 ? 'none' : siege.map((k) => `${k.slice(6)} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
+  console.log(`heroes per match: ${fixed(avg(ok.map((r) => r.commands['hero:hall'] ?? 0)))} Halls, ${fixed(avg(ok.map((r) => r.commands['hero:trained'] ?? 0)))} heroes`);
   const firsts = ok.map((r) => r.firstCapture).filter((m) => m >= 0).sort((a, b) => a - b);
   const median = firsts.length === 0 ? 0 : firsts[Math.floor(firsts.length / 2)]!;
   console.log(`cities taken: ${fixed(avg(ok.map((r) => r.captures)))} per match; first one at minute ${fixed(median)} (median of ${firsts.length}), ${fixed(avg(firsts))} on average`);

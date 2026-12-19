@@ -5,12 +5,12 @@
  * so the pending-command queue (which is hashed) matches the live run at
  * every checkpoint.
  */
-import { AGES, BUILDING_KINDS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, NATIONS, POLICE, REVOLT, STABILITY, START_LAYOUTS, TECHS, TILE_TYPES, UNIT_KINDS, mapGenFor } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, HERO, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, NATIONS, POLICE, REVOLT, SEA_TRADE, STABILITY, START_LAYOUTS, TECHS, TILE_TYPES, UNIT_KINDS, UNIT_UPGRADES, mapGenFor } from '@truce-or-war/content';
 import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { setupBases, setupHarborScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, spawnStartingUnits } from './scenario.js';
+import { setupBases, setupEndingScenario, setupHarborScenario, setupHeroesScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, setupWorksScenario, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
@@ -35,6 +35,10 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   if (setup.scenario === 'watch') setupWatchScenario(world);
   if (setup.scenario === 'harbor') setupHarborScenario(world);
   if (setup.scenario === 'siege') setupSiegeScenario(world);
+  if (setup.scenario === 'works') setupWorksScenario(world);
+  if (setup.scenario === 'heroes') setupHeroesScenario(world);
+  if (setup.scenario === 'victory') setupEndingScenario(world, 0, 1);
+  if (setup.scenario === 'defeat') setupEndingScenario(world, 1, 0);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
 }
 
@@ -53,7 +57,7 @@ export function matchNations(setup: MatchSetup): number[] {
 
 /** FNV-1a fingerprint of the content tables that affect simulation. */
 export function contentFingerprint(): string {
-  const text = JSON.stringify([MAP_GEN, MAP_TYPES, MAP_SIZE_BY_PLAYERS, START_LAYOUTS, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER]);
+  const text = JSON.stringify([MAP_GEN, MAP_TYPES, MAP_SIZE_BY_PLAYERS, START_LAYOUTS, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER, UNIT_UPGRADES, BUILDING_UPGRADES, SEA_TRADE, CITY_WORKS, HERO]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');

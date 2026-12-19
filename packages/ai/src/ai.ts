@@ -30,6 +30,8 @@ export const DEFAULT_AI: AiOptions = {
   siegeFromAge: 1,
   siegeWorkshops: 1,
   siegeShareMilli: 160,
+  tradeFromTicks: 4200,
+  tradeGapTicks: 2400,
 };
 
 /** Delay between one opponent's war declaration and the next one's. */
@@ -121,12 +123,13 @@ export class AiPlayer {
   }
 }
 
-/** The same AI at a difficulty: decision frequency, scouting and army size change here (income is set in the match setup). */
+/** The same AI at a difficulty: decision frequency, scouting, army size and trade offers change here (income is set in the match setup). */
 export function withDifficulty(options: AiOptions, difficulty: DifficultyId): AiOptions {
   const d = DIFFICULTIES[difficulty];
   return {
     ...options, thinkEveryTicks: d.thinkEveryTicks, scouts: d.scouts, armyPeaceMilli: d.armyPeaceMilli, armyWarMilli: d.armyWarMilli,
     siegeFromAge: d.siegeFromAge, siegeWorkshops: d.siegeWorkshops, siegeShareMilli: d.siegeShareMilli,
+    tradeFromTicks: d.tradeFromTicks, tradeGapTicks: d.tradeGapTicks,
   };
 }
 

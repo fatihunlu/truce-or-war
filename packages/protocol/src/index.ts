@@ -226,6 +226,21 @@ export interface CancelSeaTradeCommand {
   readonly units: readonly number[];
 }
 
+/** Starts the next level of a city work (content CITY_WORKS index) at an own City Center (decision 0073). */
+export interface UpgradeCityWorkCommand {
+  readonly kind: 'upgradeCityWork';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly work: number;
+}
+
+/** Stops the city work in progress at an own City Center and refunds it. */
+export interface CancelCityWorkCommand {
+  readonly kind: 'cancelCityWork';
+  readonly units: readonly number[];
+  readonly building: number;
+}
+
 /** Offers peace, an alliance or a trade pact to another side. */
 export interface ProposeCommand {
   readonly kind: 'propose';
@@ -303,7 +318,9 @@ export type Command =
   | BoardCommand
   | UnloadCommand
   | UpgradeSeaTradeCommand
-  | CancelSeaTradeCommand;
+  | CancelSeaTradeCommand
+  | UpgradeCityWorkCommand
+  | CancelCityWorkCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -315,22 +332,49 @@ export interface ScheduledCommand {
 
 /* ---------------------------------------------------------------------------
  * Render snapshot layout: ENT_STRIDE int32 per entity slot.
- *   [handle, x, y, meta, extra]   handle 0 = empty slot or hidden by fog
+ *   [handle, x, y, meta, extra, works]   handle 0 = empty slot or hidden by fog
  *   meta = owner | kind << 8 | flags << 16
  *   extra = hit points per mille | owner's age << 10 | attacking << 13 | police tier << 14 | police on duty << 16
  *           | engaged << 17 | target distance in quarter tiles << 18 (6 bits) | remembered << 24
  *           | upgrade path + 1 << 25 (3 bits) | upgrade level << 28 (3 bits)   (buildings with paths)
+ *   works = a city centre's city works (decision 0073, see packWorks); 0 for everything else
  *   For units the age field holds the unit kind's upgrade level instead (their look).
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
 
-export const ENT_STRIDE = 5;
+export const ENT_STRIDE = 6;
 export const ENT_HANDLE = 0;
 export const ENT_X = 1;
 export const ENT_Y = 2;
 export const ENT_META = 3;
 export const ENT_EXTRA = 4;
+export const ENT_WORKS = 5;
+
+/*
+ * City works as the renderer draws them (decision 0073): two bits per work
+ * (its look: 0 = not built, 1-3 = levels 1, 2 and 3 or more), for the first
+ * 12, and above them the work in progress + 1 (four bits).
+ */
+const WORKS_NOW_SHIFT = 24;
+
+/** `level` gives a work's levels, `now` is the work in progress (-1 = none). */
+export function packWorks(count: number, level: (work: number) => number, now: number): number {
+  let out = ((now + 1) & 15) << WORKS_NOW_SHIFT;
+  for (let k = 0; k < Math.min(12, count); k++) out |= Math.min(3, level(k)) << (k * 2);
+  return out;
+}
+
+/** The look of a city's work: 0 when it is not built. */
+export function worksLook(works: number, work: number): number {
+  return work < 12 ? (works >>> (work * 2)) & 3 : 0;
+}
+
+/** The work in progress at a city, or -1. */
+export function worksNow(works: number): number {
+  return ((works >>> WORKS_NOW_SHIFT) & 15) - 1;
+}
+
 const EXTRA_AGE_SHIFT = 10;
 const EXTRA_ATTACK_BIT = 1 << 13;
 
@@ -608,7 +652,7 @@ export interface StartMessage {
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'victory' | 'defeat';
   /** The opponents' difficulty; omitted = Normal. */
   readonly difficulty?: 'easy' | 'normal' | 'hard';
   /** Save automatically every two minutes (off while benchmarking). */
@@ -700,7 +744,7 @@ export interface MatchSetup {
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'victory' | 'defeat';
   /** Difficulty per side, by side index; missing sides are Normal. */
   readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
   /** Team id per side: teammates start allied and stay so. Missing = every side for itself. */
@@ -758,6 +802,8 @@ export interface AiSave {
     readonly siegeFromAge: number;
     readonly siegeWorkshops: number;
     readonly siegeShareMilli: number;
+    readonly tradeFromTicks: number;
+    readonly tradeGapTicks: number;
   };
   readonly memory: readonly number[];
 }
@@ -781,7 +827,7 @@ export interface SaveGame {
 export interface SightMemory {
   /** Per tile: 254 never seen, 255 nobody, else the side last seen owning it. */
   readonly owners: Uint8Array;
-  /** Remembered buildings, 6 ints each: snapshot slot, then the render record (handle, x, y, meta, extra). */
+  /** Remembered buildings, 1 + ENT_STRIDE ints each: snapshot slot, then the render record. */
   readonly buildings: Int32Array;
   readonly fog: Uint8Array;
 }
@@ -875,6 +921,26 @@ export interface SiegeWorkshopInfo {
   /** The side's best Workshop: field repair a second, and heavy shot against buildings. */
   readonly repairMilli: number;
   readonly siegeDamageMilli: number;
+}
+
+/** One city work at a City Center, as its panel shows it (decision 0073). */
+export interface CityWorkInfo {
+  /** Content CITY_WORKS index. */
+  readonly work: number;
+  readonly level: number;
+  readonly levels: number;
+  /** What its levels give now: output of this city, per mille, and commerce limit, units per minute. */
+  readonly outputMilli: number;
+  readonly commerce: number;
+  /** The next level, or null at the top. */
+  readonly next: { readonly level: number; readonly age: number; readonly outputMilli: number; readonly commerce: number; readonly price: readonly number[]; readonly ticks: number; readonly code: string } | null;
+}
+
+export interface CityWorksInfo {
+  readonly works: readonly CityWorkInfo[];
+  /** The work in progress, or -1, and its progress, 0..1000. */
+  readonly now: number;
+  readonly progressMilli: number;
 }
 
 /** A Harbor's own state and the side's Sea Trade (decision 0069). */
@@ -1046,6 +1112,8 @@ export interface BuildingInfo {
   readonly harbor: HarborInfo | null;
   /** Own finished Siege Workshop only (decision 0072). */
   readonly siege: SiegeWorkshopInfo | null;
+  /** Own finished City Center only (decision 0073). */
+  readonly works: CityWorksInfo | null;
   /** Whether this (own, training) building takes a rally point. */
   readonly rallyable: boolean;
   /** Its rally point and the building's centre, Q16.16 tiles; null when none is set. */
@@ -1180,6 +1248,22 @@ export interface ProductionEntry {
 }
 
 /** Throttled summary of the local side's economy for the HUD. */
+/** The side's hero while it lives (decision 0076). */
+export interface HeroInfo {
+  readonly handle: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly attack: number;
+  readonly armor: number;
+  /** Own soldiers in its aura now. */
+  readonly steadied: number;
+  /** Aboard a transport: out of reach, and no help to anyone. */
+  readonly aboard: boolean;
+  /** Where it stands, in tiles. */
+  readonly tileX: number;
+  readonly tileY: number;
+}
+
 export interface DigestMessage {
   readonly type: 'digest';
   readonly tick: number;
@@ -1218,6 +1302,8 @@ export interface DigestMessage {
   readonly research: ResearchInfo;
   readonly sides: readonly SideInfo[];
   readonly match: MatchInfo;
+  /** The side's hero, or null while it has none. */
+  readonly hero: HeroInfo | null;
 }
 
 /** Answer to a placement query; `code` is 'ok' or a place.* code. */

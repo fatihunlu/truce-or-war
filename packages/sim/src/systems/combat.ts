@@ -14,7 +14,7 @@
  * All distances are integer: Q16.16 differences squared stay below 2^53 on
  * maps up to 256 tiles.
  */
-import { BUILDING_KINDS, COMBAT, FORMATIONS, SIEGE, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
+import { BUILDING_KINDS, COMBAT, FORMATIONS, HERO, SIEGE, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
 import { FX_ONE, floorDiv, fxFromInt, type Fx } from '../math/fixed.js';
@@ -30,6 +30,7 @@ import { despawn, type World } from '../world.js';
 import { isExplored, isVisible } from './fog.js';
 import { isSheltered } from './tasks.js';
 import { HARBOR_KIND, harborTowers } from './harbor.js';
+import { auraAttack, findHeroes, inHeroAura } from './hero.js';
 
 export const ORDER_IDLE = 0;
 export const ORDER_MOVE = 1;
@@ -407,7 +408,8 @@ export function dealDamage(w: World, killer: number, attack: number, bonus: Part
   let dmg = floorDiv(attack * bonusAgainst(bonus, targetClass(w, t)), 1000);
   if (dmg <= 0) return false;
   // Armor from upgrades (decision 0050) takes some off; a hit always does at least 1.
-  if ((c.mask[t]! & C_UNIT) !== 0) dmg = Math.max(1, dmg - unitArmor(w, c.owner[t]!, c.kind[t]!));
+  // A hero nearby takes a little more (decision 0076).
+  if ((c.mask[t]! & C_UNIT) !== 0) dmg = Math.max(1, dmg - unitArmor(w, c.owner[t]!, c.kind[t]!) - (inHeroAura(w, t) ? HERO.auraArmor : 0));
   c.hp[t] = c.hp[t]! - dmg;
   if (c.hp[t]! > 0) return false;
   if (killer >= 0 && killer < w.playerCount) {
@@ -551,7 +553,7 @@ function unitCombat(w: World, g: Grid, s: number): void {
       if (k.deployTicks && !setUpStep(w, s)) return;
       if (c.cooldown[s] === 0) {
         c.cooldown[s] = k.attackTicks;
-        const damage = unitAttack(w, owner, c.kind[s]!);
+        const damage = auraAttack(w, s, unitAttack(w, owner, c.kind[s]!));
         if (k.flightTicks) {
           // The shot flies, and lands where the target stands now (systems/siege.ts).
           looseShot(w, owner, c.kind[s]!, damage, c.posX[t]!, c.posY[t]!, c.target[s]!);
@@ -747,6 +749,7 @@ function buildingCombat(w: World, g: Grid, s: number): void {
 export function combatSystem(w: World): void {
   const g = buildGrid(w);
   const c = w.cols;
+  findHeroes(w);
   landShots(w, g);
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1) continue;

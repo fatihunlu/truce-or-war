@@ -69,6 +69,8 @@ export interface BuildingKind {
   readonly attack?: BuildingAttack;
   /** Age id from which the building can be placed (missing = the first age; decision 0072). */
   readonly age?: string;
+  /** Stands only in the side's own capital, and falls with it (decision 0076). */
+  readonly capitalOnly?: boolean;
 }
 
 export interface BuildingAttack {
@@ -83,7 +85,7 @@ export interface BuildingAttack {
 /** Order is the kind index used in state and snapshots. Append only. */
 export const BUILDING_KINDS: readonly BuildingKind[] = [
   {
-    id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 3,
+    id: 'city_center', nameKey: 'building.city_center.name', category: 'city', size: 5,
     cost: { timber: 250, food: 100, wealth: 50 }, buildTicks: 1200, hp: 2500, sightTiles: 16, terraceMilli: 250,
     needsEconomicRadius: false, perCity: 0, territoryRadius: 16, trains: ['citizen', 'scout'],
     attack: { damage: 6, attackTicks: 30, rangeTiles: 6, bonus: { building: 0, siege: 400 } },
@@ -169,6 +171,12 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     needsEconomicRadius: true, perCity: 1, age: 'classical',
     trains: ['ram', 'catapult', 'trebuchet', 'siege_cannon'],
   },
+  // The Hall of Heroes (decision 0076): the capital's only, one per side.
+  {
+    id: 'hero_hall', nameKey: 'building.hero_hall.name', category: 'military', size: 3,
+    cost: { timber: 160, food: 60, wealth: 40 }, buildTicks: 900, hp: 1500, sightTiles: 6, terraceMilli: 0,
+    needsEconomicRadius: true, perCity: 1, capitalOnly: true, trains: ['hero'],
+  },
 ];
 
 export interface EconomyConfig {
@@ -212,7 +220,7 @@ export const ECONOMY: EconomyConfig = {
   farmsPerCity: 6,
   minCityDistance: 12,
   foundingReach: 6,
-  cityClearing: 4,
+  cityClearing: 5,
   queueLength: 5,
   smartIdleTicks: 60,
   smartSearchTiles: 14,

@@ -94,6 +94,12 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
   await expect(page.getByTestId('selection-count')).toHaveText(/^\d+ units? selected$/);
   await page.getByTestId('build-farm').click();
   await expect(page.getByTestId('placement-status')).toBeVisible();
+  // The game draws its own cursors (decision 0077): a hammer while placing.
+  const cursor = (selector: string) => page.locator(selector).evaluate((el) => getComputedStyle(el).cursor);
+  await expect(page.locator('#scene')).toHaveAttribute('data-cursor', 'work');
+  expect(await cursor('#scene')).toMatch(/^url\(.+\) 7 6, pointer$/);
+  expect(await cursor('body')).toMatch(/^url\(.+\) 3 2, default$/);
+  expect(await cursor('[data-testid="idle-citizens"]')).toMatch(/^url\(.+\) 11 2, pointer$/);
 
   // Sweep the cursor around the capital (screen centre) until the Worker says the spot is valid.
   let placed: { x: number; y: number } | null = null;
@@ -121,6 +127,7 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
 
   // Select the capital and queue a citizen.
   await page.keyboard.press('Escape');
+  await expect(page.locator('#scene')).toHaveAttribute('data-cursor', '');
   await page.mouse.click(640, 352);
   await expect(page.getByTestId('building-panel')).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('train-citizen').click();
@@ -128,6 +135,7 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
 });
 
 test('ages and war HUD: tech tree, declaring war, score view, command palette', async ({ page }) => {
+  test.slow(); // slow without a graphics card
   await page.goto('/?noai');
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('age')).toHaveText('Ancient Age');
@@ -195,11 +203,42 @@ test('formations: soldiers get a picker; choosing one re-forms them and is kept 
 test('stability and police: the conquered-city scenario shows a city under pressure', async ({ page }) => {
   await page.goto('/?scenario=unrest&noai');
   await expect(page.getByTestId('city-list')).toBeVisible({ timeout: 20_000 });
+  // The list starts folded under the average, which says that a city is restless.
+  await expect(page.getByTestId('average-calm')).toContainText('%');
+  await expect(page.getByTestId('restless-cities')).toBeVisible();
+  await expect(page.getByTestId('city-1')).toHaveCount(0);
+  await page.getByTestId('toggle-cities').click();
+  await expect(page.getByTestId('toggle-cities')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('city-1')).toContainText(/Unrest|Revolt/);
   await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
   await page.getByTestId('build-tab-civic').click();
   await expect(page.getByTestId('build-police_station')).toBeVisible();
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
+});
+
+test('city additions: the City Center shows them, and one can be started and cancelled (decision 0073)', async ({ page }, info) => {
+  test.slow(); // a full city, slow without a graphics card
+  const errors = await collectErrors(page);
+  await page.goto('/?scenario=works&noai');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const panel = page.getByTestId('city-works');
+  for (let dy = 0; dy < 4 && !(await panel.isVisible()); dy++) await page.mouse.click(642, 345 + dy * 12);
+  await expect(panel).toBeVisible();
+  // A full city with none built yet: every one is open.
+  for (const id of ['bakery', 'sawmill', 'foundry', 'printing_house', 'mint', 'playhouse']) await expect(page.getByTestId(`city-work-${id}`)).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('city-work-bakery').hover();
+  await expect(page.getByTestId('city-work-tooltip')).toContainText('+10%');
+  await page.getByTestId('city-work-bakery').click();
+  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-working', { timeout: 10_000 });
+  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('aria-disabled', 'true');
+  await page.screenshot({ path: info.outputPath('city-works.png') });
+  // Cancelling the one under way frees the city for another.
+  await page.getByTestId('city-work-bakery').click();
+  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('aria-disabled', 'false', { timeout: 10_000 });
+  await page.getByTestId('city-work-mint').click();
+  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('data-state', 'is-working', { timeout: 10_000 });
+  expect(errors).toEqual([]);
 });
 
 test('the sea: a Harbor at its top level with its towers, boats at work and the Sea Trade ladder', async ({ page }, info) => {
@@ -234,6 +273,40 @@ test('the sea: a Harbor at its top level with its towers, boats at work and the 
   await expect(page.getByTestId('sea-trade-upgrading')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('harbor-tab-trade')).toBeInViewport();
   await page.screenshot({ path: info.outputPath('sea-trade.png') });
+  expect(errors).toEqual([]);
+});
+
+test('heroes: the resource bar finds the hero, its Hall shows it, and only one can be had (decision 0076)', async ({ page }, info) => {
+  test.slow(); // the Hall is found by clicking across the screen
+  const errors = await collectErrors(page);
+  await page.goto('/?scenario=heroes&noai&nation=turkiye');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  // The button selects the hero and moves the camera to it.
+  await expect(page.getByTestId('hero-button')).toContainText('Alp');
+  await page.getByTestId('hero-button').click();
+  await expect(page.getByTestId('selection-panel')).toContainText('Alp');
+  await expect(page.getByTestId('selection-hero')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('hero.png') });
+  // The Hall stands up and to the left of the hero, which is in the middle of the view.
+  const panel = page.getByTestId('hero-panel');
+  for (const [dx, dy] of [[78, 16], [66, 16], [90, 16], [78, 28], [78, 4]] as const) {
+    await page.mouse.click(640 - dx, 360 - dy);
+    if (await panel.waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
+  }
+  await expect(panel).toBeVisible();
+  // The resource bar keeps clear of the match panel, the hero's button included.
+  const bar = (await page.getByTestId('resource-bar').boundingBox())!;
+  const side = (await page.getByTestId('match-panel').boundingBox())!;
+  expect(bar.x).toBeGreaterThanOrEqual(side.x + side.width);
+  await expect(page.getByTestId('train-hero')).toHaveAttribute('aria-disabled', 'true');
+  await page.getByTestId('train-hero').hover();
+  await expect(page.getByTestId('train-tooltip')).toContainText('You have a hero already');
+  await page.screenshot({ path: info.outputPath('hero-hall.png') });
+  // One Hall, and it stands already.
+  await page.keyboard.press('Escape');
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await page.getByTestId('build-tab-military').click();
+  await expect(page.getByTestId('build-hero_hall')).toHaveAttribute('aria-disabled', 'true');
   expect(errors).toEqual([]);
 });
 
@@ -370,11 +443,24 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
   await expect(page.getByTestId('save-notice')).toContainText('damaged');
   await page.getByTestId('menu-saves-close').click();
   await expect(page.getByTestId('menu-saves')).toBeHidden();
+  await expect(page.getByTestId('menu-star')).toHaveAttribute('href', 'https://github.com/fatihunlu/truce-or-war');
   await page.getByTestId('menu-settings-open').click();
+  await expect(page.getByTestId('menu-star')).toBeHidden();
   await page.getByTestId('setting-edge').uncheck();
+  // Music has a switch and a level of its own (decision 0075); it is on at first.
+  await expect(page.getByTestId('setting-music')).toBeChecked();
+  await expect(page.getByTestId('setting-sound')).toBeChecked();
+  await page.getByTestId('setting-battle-volume').fill('30');
+  await page.getByTestId('setting-music').uncheck();
+  await expect(page.getByTestId('setting-music-volume')).toBeDisabled();
+  await page.getByTestId('setting-sound').uncheck();
+  await expect(page.getByTestId('setting-volume')).toBeDisabled();
   await page.goto('/');
   await page.getByTestId('menu-settings-open').click();
   await expect(page.getByTestId('setting-edge')).not.toBeChecked();
+  await expect(page.getByTestId('setting-music')).not.toBeChecked();
+  await expect(page.getByTestId('setting-sound')).not.toBeChecked();
+  await expect(page.getByTestId('setting-battle-volume')).toHaveValue('30');
 });
 
 test('graphics quality: auto picks a level, each level renders, and the choice is remembered', async ({ page }, info) => {
@@ -420,6 +506,15 @@ test('pause stops the clock', async ({ page }) => {
   await page.getByTestId('toggle-pause').click();
   await expect(page.getByTestId('paused')).toBeHidden();
   await expect(page.getByTestId('debug-tick')).not.toHaveText(before!, { timeout: 5000 });
+  // P and Space do the same; the score has a key of its own.
+  for (const key of ['KeyP', 'Space']) {
+    await page.locator('body').press(key);
+    await expect(page.getByTestId('paused')).toBeVisible();
+    await page.locator('body').press(key);
+    await expect(page.getByTestId('paused')).toBeHidden();
+  }
+  await page.keyboard.press('KeyL');
+  await expect(page.getByTestId('score-view')).toBeVisible();
 });
 
 test('guided match: steps advance, highlight controls and can be skipped', async ({ page }) => {

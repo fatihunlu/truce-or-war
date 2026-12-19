@@ -151,7 +151,7 @@ function Home({ go }: { go: (s: Screen) => void }) {
   const vars = resume && nation ? { nation: t(nation.nameKey), time: matchTime(resume.tick), date: savedDate(resume.savedAt) } : null;
   const items: HomeItem[] = [
     ...(resume && vars
-      ? [{ testId: 'menu-continue-start', rowTestId: 'menu-continue', glyph: 'play', primary: true, label: t('menu.continue'), detail: resume.tutorial ? t('menu.continueTutorial', vars) : t('menu.continueHint', vars), onClick: () => hudActions.continueGame?.() }]
+      ? [{ testId: 'menu-continue-start', rowTestId: 'menu-continue', glyph: 'resume', primary: true, label: t('menu.continue'), detail: resume.tutorial ? t('menu.continueTutorial', vars) : t('menu.continueHint', vars), onClick: () => hudActions.continueGame?.() }]
       : []),
     { testId: 'menu-skirmish', glyph: 'sword', primary: !resume, label: t('menu.skirmish'), detail: t('menu.skirmishHint'), onClick: () => go('skirmish') },
     { testId: 'menu-tutorial', glyph: 'compass', label: t('menu.guided'), detail: t('menu.guidedHint'), onClick: () => hudActions.startTutorial?.() },
@@ -228,6 +228,26 @@ function SubScreen({ glyph, title, testId, backTestId, wide, onBack, children }:
   );
 }
 
+const REPOSITORY_URL = 'https://github.com/fatihunlu/truce-or-war';
+
+/** The title menu's invitation to star the project: a plain link, opened in a new tab. */
+function StarBanner() {
+  return (
+    <a className="tow-star-banner" data-testid="menu-star" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+      <span className="tow-star-medal" aria-hidden="true">
+        <svg viewBox="0 0 48 48" focusable="false">
+          <path d="M24 5l5.6 11.9 13 1.6-9.6 9 2.5 12.9L24 34l-11.5 6.4L15 27.500l-9.600-9 13-1.600z" />
+        </svg>
+      </span>
+      <span className="tow-star-text">
+        <span className="tow-star-title">{t('menu.starTitle')}</span>
+        <span className="tow-star-hint">{t('menu.starHint')}</span>
+      </span>
+      <span className="tow-star-arrow" aria-hidden="true" />
+    </a>
+  );
+}
+
 export function MainMenu() {
   const [format, setFormat] = useState(DEFAULT_FORMAT);
   // The land starts as random: the seed draws it when the match starts.
@@ -273,6 +293,7 @@ export function MainMenu() {
     <main ref={menuRef} className={`tow-menu tow-menu-${screen}`} data-testid="main-menu-screen">
       <TitleScene className="tow-scene" />
       <Embers className="tow-embers" />
+      {screen === 'home' && <StarBanner />}
       <div className="tow-menu-inner">
         {screen === 'home' && <Home go={setScreen} />}
         {screen === 'skirmish' && (

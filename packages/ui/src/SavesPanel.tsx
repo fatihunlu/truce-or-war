@@ -95,6 +95,38 @@ function Toggle({ id, label, hint, setting, onChange }: { id: string; label: str
   );
 }
 
+type VolumeSetting = 'volume' | 'battleVolume' | 'musicVolume';
+
+/**
+ * One line of the sound mixer: a switch (where the channel has one), its name,
+ * a 0 to 100 slider and the value. The hint is the line's tooltip.
+ */
+function Channel({ id, label, hint, setting, toggle, off = false }: { id: string; label: string; hint: string; setting: VolumeSetting; toggle?: { id: string; setting: 'sound' | 'music' }; off?: boolean }) {
+  const value = useGame((s) => s.settings[setting]);
+  const on = useGame((s) => (toggle ? s.settings[toggle.setting] : true));
+  const silent = off || !on;
+  return (
+    <div className={toggle ? 'tow-channel' : 'tow-channel tow-channel-sub'} title={hint}>
+      {toggle && <input type="checkbox" className="tow-switch" data-testid={toggle.id} aria-label={label} checked={on} onChange={(ev) => updateSettings({ [toggle.setting]: ev.target.checked })} />}
+      <span className={silent ? 'tow-channel-name tow-channel-off' : 'tow-channel-name'}>{label}</span>
+      <input
+        type="range"
+        className={silent ? 'tow-slider tow-channel-off' : 'tow-slider'}
+        min={0}
+        max={100}
+        step={5}
+        disabled={silent}
+        data-testid={id}
+        aria-label={label}
+        value={value}
+        style={{ ['--tow-fill' as string]: `${value}%` }}
+        onChange={(ev) => updateSettings({ [setting]: Number(ev.target.value) })}
+      />
+      <span className={silent ? 'tow-channel-value tow-channel-off' : 'tow-channel-value'}>{t('settings.volumeValue', { value: formatNumber(value) })}</span>
+    </div>
+  );
+}
+
 /** A titled group of settings in a card of its own. */
 function SettingsGroup({ glyph, title, children }: { glyph: string; title: string; children: ReactNode }) {
   return (
@@ -110,30 +142,15 @@ function SettingsGroup({ glyph, title, children }: { glyph: string; title: strin
 
 /** Every setting, in groups: sound, play and display. Shared by the main menu and the game menu. */
 export function SettingsSection() {
-  const volume = useGame((s) => s.settings.volume);
+  const sound = useGame((s) => s.settings.sound);
   return (
     <div className="tow-settings" data-testid="settings">
       <SettingsGroup glyph="speaker" title={t('settings.groupSound')}>
-        <label className="tow-volume" title={t('settings.volumeHint')}>
-          <span className="tow-volume-head">
-            <span className="tow-toggle-text">
-              <span>{t('settings.volume')}</span>
-              <span className="tow-hint">{t('settings.volumeHint')}</span>
-            </span>
-            <span className="tow-volume-value">{t('settings.volumeValue', { value: formatNumber(volume) })}</span>
-          </span>
-          <input
-            type="range"
-            className="tow-slider"
-            min={0}
-            max={100}
-            step={5}
-            data-testid="setting-volume"
-            value={volume}
-            style={{ ['--tow-fill' as string]: `${volume}%` }}
-            onChange={(ev) => updateSettings({ volume: Number(ev.target.value) })}
-          />
-        </label>
+        <div className="tow-mixer">
+          <Channel id="setting-volume" label={t('settings.volume')} hint={t('settings.volumeHint')} setting="volume" toggle={{ id: 'setting-sound', setting: 'sound' }} />
+          <Channel id="setting-battle-volume" label={t('settings.battleVolume')} hint={t('settings.battleVolumeHint')} setting="battleVolume" off={!sound} />
+          <Channel id="setting-music-volume" label={t('settings.music')} hint={t('settings.musicHint')} setting="musicVolume" toggle={{ id: 'setting-music', setting: 'music' }} />
+        </div>
       </SettingsGroup>
       <SettingsGroup glyph="map" title={t('settings.groupPlay')}>
         <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />

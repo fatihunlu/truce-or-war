@@ -778,3 +778,27 @@ pnpm dev                     # open the printed URL
 ### 7. Proposed next step
 
 After approval: M1, simulation core. Start with fixed-point math, trig tables, PRNG streams, the ECS and `hashState()`, then the cross-browser hash check in Playwright (Chromium, Firefox, WebKit).
+
+**Release v0.6.0** (started 2026-12-13, branch `feature/heroes-and-trades`, nothing committed until the owner says so). Release notes: `docs/releases/v0.6.0.md`.
+- [x] New Academy, one look per age (`tools/src/academy-recipes.ts`).
+- [x] City works (decision 0073): six additions to a City Center from the Gunpowder Age, a panel on the city, a 5 × 5 City Center with a lot for each, AI use, `?scenario=works`. One level each today; every later age adds one.
+- [x] Battle sounds and music (decision 0075). Levels and tuning are measured; **the owner has to judge it by ear**.
+- [x] Average city calm as a foldable line in the match panel.
+- [x] AI trade offers by nation and difficulty, never two at once; AIs grow restless in a long peace (decision 0074).
+- [x] Fixed: tooltips running off the right edge; long names in Relations.
+- [x] Main menu icons redrawn (owner feedback: the Settings cogwheel looked like a flower).
+- [x] Match panel: age and next age in one row; new Tech tree, Score and Menu icons (owner request).
+- [x] Result screen redesigned, with a Main menu button; Tech tree (armillary sphere) and Score (victor laurel) icons as the owner chose.
+- [x] Sound settings as a compact mixer, with a switch for sound effects.
+- [x] `?scenario=victory` and `?scenario=defeat` to see the result screen.
+- [x] "Star us on GitHub" banner on the title screen only.
+- [x] Fixed: a unit standing under a newly founded building could not be ordered anywhere (path planning started from a blocked tile). Regression test in `systems/trapped-unit.test.ts`; determinism fixture regenerated on purpose.
+- [x] City works rebalanced (decision 0073, "Balance"): cheaper, smaller commerce limits, gentler later levels. New `works-gain` tool; `?scenario=works` now shows before and after; release note rewritten around it.
+- [x] Music in one folder (`apps/web/src/music/`) with a list in [music.md](music.md), `?song=<number>`, and song 2, "Candlelit Court". **The owner has to judge it by ear.**
+- [x] Library and Culture Center redrawn like the Academy, one look per age (`tools/src/library-recipes.ts`, `culture-recipes.ts`); "Building updates" with before and after in the release note (owner request).
+- [x] P pauses (Space still does); Score moved to L (owner request).
+- [x] Heroes (decision 0076, owner request): a Hall of Heroes in the capital alone, one hero at a time with a small aura, 8 nations × 4 ages of looks for both, hero button and panel, AI use, `?scenario=heroes`. Determinism fixture and golden hash regenerated on purpose. The resource bar now keeps clear of the match panel on narrow screens.
+- [x] README: a call to star the project, and a "What's new" section with the last three releases (owner request). v0.6.0 is already listed, so its link works only once the release is published with the tag `v0.6.0`.
+- [x] Cursors (decision 0077, owner request): eight of the game's own in the logo's look; the canvas shows what a click would do, attack-move and placing included.
+- [x] Fixed: bases and selection rings half buried on slopes (owner report, seen on the hero). Every figure now follows the ground under it (`packages/render/src/footing.ts`); drawing only, the simulation is untouched.
+- [ ] Owner review, then commit and release. Once v0.6.0 is published, put it first in the README's "What's new" and drop v0.3.0.

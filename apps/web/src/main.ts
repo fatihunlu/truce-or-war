@@ -11,7 +11,7 @@
  */
 import { MAP_TYPES, NATIONS, mapType, matchFormat } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
-import { createGameView, loadModels, type CombatEvent, type CombatSound, type Snapshot } from '@truce-or-war/render';
+import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
 import { AttackWatch, SiegeWatch, siegeItems, Minimap, RANDOM_MAP, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteResume, deleteSave, latestResume, listSaves, readResume, readSave, writeSave, type ResumeEntry } from './saves.js';
@@ -44,8 +44,10 @@ const flags = {
   opponentNations: params.get('ai')?.split(',').map((id) => NATIONS.findIndex((n) => n.id === id)),
   // In the guided match nobody may choose war.
   warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
-  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : undefined,
+  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : params.get('scenario') === 'works' ? ('works' as const) : params.get('scenario') === 'heroes' ? ('heroes' as const) : params.get('scenario') === 'victory' ? ('victory' as const) : params.get('scenario') === 'defeat' ? ('defeat' as const) : undefined,
   tutorial: params.has('tutorial'),
+  /** Play only this song of the list (docs/music.md). */
+  song: Number(params.get('song')) || 0,
   difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
   /** Sides and teams; an unknown or missing id means the default four-side free-for-all. */
   format: matchFormat(params.get('format')),
@@ -62,28 +64,13 @@ const fromMenu = playsAsFromMenu(plan, params);
 /** How often the camera and guide step are sent to the Worker for the resume save. */
 const RESUME_VIEW_MS = 2000;
 
-/** Loudness of each combat sound; several at once play louder, up to full. */
-const COMBAT_GAIN: Readonly<Record<CombatSound, number>> = { swing: 0.32, clash: 0.5, charge: 0.55, bow: 0.42, musket: 0.6, arrowHit: 0.3, fall: 0.42, cannon: 0.7, blast: 0.55, thump: 0.6, crash: 0.6 };
-
-/** Plays the fighting on screen: each kind of sound once per frame, louder with more of it and quieter from far away. */
-function playCombat(sounds: SoundBoard, events: readonly CombatEvent[], corners: readonly { x: number; z: number }[], cameraDist: number): void {
-  if (events.length === 0 || corners.length !== 4) return;
-  const xs = corners.map((c) => c.x);
-  const zs = corners.map((c) => c.z);
-  const [x0, x1, z0, z1] = [Math.min(...xs) - 2, Math.max(...xs) + 2, Math.min(...zs) - 2, Math.max(...zs) + 2];
-  const counts = new Map<CombatSound, number>();
-  for (const e of events) if (e.x >= x0 && e.x <= x1 && e.z >= z0 && e.z <= z1) counts.set(e.sound, (counts.get(e.sound) ?? 0) + 1);
-  const distance = Math.min(1, Math.max(0.35, 1.25 - cameraDist / 180));
-  for (const [sound, n] of counts) sounds.combat(sound, COMBAT_GAIN[sound] * Math.min(1.8, 0.85 + 0.15 * n) * distance);
-}
-
 /** Watches the player's units and buildings for attacks (event feed and minimap pings). */
 const attackWatch = new AttackWatch();
 /** Watches for enemy siege engines near the player's buildings (decision 0072). */
 const siegeWatch = new SiegeWatch();
 
 /** Feeds one render snapshot to the attack watch; hostile means at war, or a side outside the match list (rebels). */
-function watchAttacks(snap: Snapshot): void {
+function watchAttacks(snap: Snapshot, sounds: SoundBoard): void {
   const digest = gameStore.getState().economy;
   if (!digest) return;
   const hostile = (owner: number): boolean => {
@@ -94,7 +81,8 @@ function watchAttacks(snap: Snapshot): void {
   const alerts = attackWatch.update(snap.ents, snap.count, digest.player, hostile, now);
   const engines = siegeWatch.update(snap.ents, snap.count, digest.player, hostile, now);
   if (alerts.length === 0 && engines.length === 0) return;
-  hudActions.sound?.('alarm');
+  sounds.play('alarm');
+  if (alerts.length > 0) sounds.fighting();
   pushFeed([...siegeItems(engines), ...attackItems(alerts)], now);
 }
 
@@ -156,7 +144,7 @@ async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui')!;
   initSettings({ showStats: import.meta.env.DEV });
-  const sounds = new SoundBoard(import.meta.env.BASE_URL);
+  const sounds = new SoundBoard(import.meta.env.BASE_URL, flags.song);
   hudActions.sound = (id) => sounds.play(id);
   document.addEventListener('click', (e) => {
     if ((e.target as HTMLElement | null)?.closest('button')) sounds.play('click', 0.5);
@@ -251,7 +239,7 @@ async function start(): Promise<void> {
           prev = cur ?? snap;
           cur = snap;
           curAt = performance.now();
-          watchAttacks(snap);
+          watchAttacks(snap, sounds);
           tick = msg.tick;
           if (msg.tick > 1) {
             tickMsSum += msg.tickMs;
@@ -315,6 +303,10 @@ async function start(): Promise<void> {
   placement.listener = (id, code) => input.onPlacementResult(id, code);
   const command = (c: Command): void => send({ type: 'command', command: c });
   hudActions.selectIdle = (all) => input.selectIdle(gameStore.getState().economy?.idle ?? [], all);
+  hudActions.selectHero = () => {
+    const hero = gameStore.getState().economy?.hero;
+    if (hero && !hero.aboard) input.selectIdle([hero.handle], false);
+  };
   hudActions.startPlacing = (building) => input.startPlacing(building);
   hudActions.train = (unit) => {
     if (input.selectedBuilding !== 0) command({ kind: 'train', units: [], building: input.selectedBuilding, unit, count: 1 });
@@ -356,6 +348,12 @@ async function start(): Promise<void> {
   hudActions.upgradeBuilding = (path) => {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradeBuilding', units: [], building: input.selectedBuilding, path });
   };
+  hudActions.upgradeCityWork = (work) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'upgradeCityWork', units: [], building: input.selectedBuilding, work });
+  };
+  hudActions.cancelCityWork = () => {
+    if (input.selectedBuilding !== 0) command({ kind: 'cancelCityWork', units: [], building: input.selectedBuilding });
+  };
   hudActions.cancelBuildingUpgrade = () => {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelBuildingUpgrade', units: [], building: input.selectedBuilding });
   };
@@ -364,7 +362,6 @@ async function start(): Promise<void> {
   };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
-  hudActions.playAgain = () => location.assign(location.pathname);
   hudActions.mainMenu = () => location.assign(location.pathname);
   wireSaves();
   let manualPause = false;
@@ -468,7 +465,7 @@ async function start(): Promise<void> {
     // "Auto" may step the graphics level down while frames stay slow.
     if (view.quality() !== gameStore.getState().graphicsLevel) gameStore.setState({ graphicsLevel: view.quality() });
     const fighting = view.combatEvents();
-    if (!manualPause) playCombat(sounds, fighting, view.viewCorners(), view.cameraState().dist);
+    sounds.battleFrame(manualPause ? [] : fighting, view.viewCorners(), view.cameraState().dist);
     if (now - resumeViewAt >= RESUME_VIEW_MS) {
       resumeViewAt = now;
       sendResumeView(false);

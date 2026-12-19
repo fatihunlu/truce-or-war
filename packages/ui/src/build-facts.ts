@@ -2,7 +2,7 @@
  * Facts about a building kind for the build bar tooltip.
  * Pure data from `content`, turned into translation keys and parameters; no sim rules live here.
  */
-import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, resourceNameKey, type BuildingKind, type EntityKind } from '@truce-or-war/content';
+import { BUILDING_KINDS, HERO, RESOURCES, UNIT_KINDS, resourceNameKey, type BuildingKind, type EntityKind } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 
 export interface Fact {
@@ -47,6 +47,10 @@ export function buildingFacts(k: BuildingKind): Fact[] {
     out.push({ key: 'build.fact.forest', params: { trees: k.placement.forestTiles, radius: k.placement.radius } });
   } else if (k.placement?.kind === 'mineSite') {
     out.push({ key: 'build.fact.mineSite' });
+  }
+  if (k.capitalOnly) {
+    out.push({ key: 'build.fact.capital' }, { key: 'build.fact.fallsWithCapital' });
+    return out;
   }
   out.push({ key: k.needsEconomicRadius ? 'build.fact.inCity' : 'build.fact.anywhere' });
   if (k.perCity === 1) out.push({ key: 'build.fact.onePerCity' });
@@ -96,6 +100,12 @@ export function unitFacts(u: EntityKind): Fact[] {
     if (u.flightTicks) out.push({ key: 'unit.fact.flight', params: { seconds: u.flightTicks / TICK_RATE } });
   } else {
     out.push({ key: 'unit.fact.noAttack' });
+  }
+  // A hero (decision 0076): what it does for those around it, and that there is one at a time.
+  if (u.hero) {
+    out.push({ key: 'unit.fact.aura', params: { tiles: HERO.auraTiles, percent: HERO.auraAttackMilli / 10, armor: HERO.auraArmor } });
+    out.push({ key: 'unit.fact.heroGrows', params: { hp: HERO.perAge.hp, attack: HERO.perAge.attack, armor: HERO.perAge.armor } });
+    out.push({ key: 'unit.fact.oneHero' });
   }
   // Ships (decision 0069): what a fishing boat brings in and what a transport carries.
   if (u.fishPerMin) out.push({ key: 'unit.fact.catch', params: { food: u.fishPerMin } });

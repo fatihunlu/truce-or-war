@@ -11,7 +11,7 @@ import { useGame } from './game-store.js';
 import { HoverTip } from './hover-tip.js';
 import { secondsUntil, waitClock } from './tip-place.js';
 
-export const TIP_WIDTH = 288;
+export const TIP_WIDTH = 314;
 
 /** Where a tooltip sits on screen: fixed, so a dock that scrolls never clips it. */
 export interface TipAt {

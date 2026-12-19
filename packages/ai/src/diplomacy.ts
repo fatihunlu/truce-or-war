@@ -2,8 +2,11 @@
  * Diplomacy manager: answers offers with a stated reason, makes offers, and
  * decides when to go to war. It judges others by balance of power (the score
  * every side can see) and past behaviour (the relation score).
+ *
+ * Offers (decision 0074): when a side starts to offer trade depends on the
+ * difficulty and its nation, and no two sides make offers at the same time.
  */
-import { PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
+import { NATIONS, PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
 import {
   allied, atWar, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, scoreOf, territoryCounts, trading, type World,
 } from '@truce-or-war/sim';
@@ -13,7 +16,6 @@ import { ownSoldiers } from './military.js';
 const MIN = 20 * 60;
 /** Added to every side's score, so ratios stay sane at the start of a match. */
 const POWER_FLOOR = 50;
-const TRADE_FROM = 2 * MIN;
 const ALLIANCE_FROM = 5 * MIN;
 const ALLIANCE_OFFER_FROM = 7 * MIN;
 const BETRAY_FROM = 15 * MIN;
@@ -22,6 +24,9 @@ const MAX_TRADES = 3;
 const WAR_CHECK_TICKS = 600;
 /** A war candidate needs at least this score (see `warScore`). */
 const WAR_SCORE_MIN = 80;
+/** A side grows restless after its war time: one point each this many ticks, up to the most. Even neighbours may then fight too. */
+const RESTLESS_TICKS = 30 * 20;
+const RESTLESS_MAX = 15;
 
 /** After a refusal it waits this long, doubling with each refusal in a row, up to the cap. */
 const OFFER_HOLD_TICKS = 3 * MIN;
@@ -29,7 +34,13 @@ const OFFER_HOLD_MAX_TICKS = 12 * MIN;
 /** Up to this much is added, differently per side and refusal, so the timing is not mechanical. */
 const OFFER_HOLD_VARY_TICKS = 90 * 20;
 
-interface View {
+/** Sides take turns of this length to make friendly offers, in its first half, so two sides' offers are always some way apart. */
+export const OFFER_TURN_TICKS = 20 * 20;
+/** Up to this much is added to the first trade and alliance offers, differently per side and match. */
+const FIRST_TRADE_VARY_TICKS = 60 * 20;
+const FIRST_ALLIANCE_VARY_TICKS = 3 * MIN;
+
+export interface View {
   readonly c: Ctx;
   readonly power: readonly number[];
   readonly others: readonly number[];
@@ -104,27 +115,58 @@ function answerOffers(v: View): void {
   }
 }
 
+/** A number below `range` that differs per match, side and `salt`. */
+function vary(w: World, p: number, salt: number, range: number): number {
+  let h = (w.seed ^ Math.imul(p + 1, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) % range;
+}
+
+/** The tick from which side `p` offers trade: the difficulty's time at its nation's pace, and a little chance. */
+export function firstTradeOffer(w: World, p: number, tradeFromTicks: number): number {
+  return atPace(w, p, tradeFromTicks) + vary(w, p, 1, FIRST_TRADE_VARY_TICKS);
+}
+
+function atPace(w: World, p: number, ticks: number): number {
+  return Math.floor((ticks * (NATIONS[w.sides.nation[p]!]?.tradePaceMilli ?? 1000)) / 1000);
+}
+
 /** Makes at most one offer: peace when losing, then an alliance, then trade. */
 function makeOffer(v: View): void {
-  const { w, p, out, memory } = v.c;
+  const { w, p, out, memory, options } = v.c;
   const offer = (target: number, proposal: ProposalKind): boolean => {
     if (w.tick < (memory.offerHold.get(offerKey(target, proposal)) ?? 0) || checkProposal(w, p, target, proposal) !== 'ok') return false;
     out.push({ kind: 'propose', units: [], target, proposal });
     return true;
   };
   const mine = v.power[p]!;
-  const byTrust = [...v.others].sort((a, b) => relationScore(w.sides, p, b) - relationScore(w.sides, p, a) || a - b);
+  // Equal trust: each side has its own order, so they do not all ask the same one first.
+  const chance = v.power.map((_, q) => vary(w, p, 16 + q, 4096));
+  const byTrust = [...v.others].sort((a, b) => relationScore(w.sides, p, b) - relationScore(w.sides, p, a) || chance[a]! - chance[b]! || a - b);
   for (const q of byTrust) {
     if (atWar(w.sides, p, q) && mine * 1000 < v.power[q]! * 800 && relationScore(w.sides, p, q) > -80 && offer(q, 'peace')) return;
   }
-  if (w.tick >= ALLIANCE_OFFER_FROM && v.allies === 0) {
+  // One friendly offer in each of its turns.
+  const turn = offerKey(p, 'alliance');
+  if (Math.floor(w.tick / OFFER_TURN_TICKS) % w.playerCount !== p || w.tick % OFFER_TURN_TICKS >= OFFER_TURN_TICKS / 2 || w.tick < (memory.offerHold.get(turn) ?? 0)) return;
+  if (w.tick >= ALLIANCE_OFFER_FROM + vary(w, p, 2, FIRST_ALLIANCE_VARY_TICKS) && v.allies === 0) {
     for (const q of byTrust) {
       const friendly = relationScore(w.sides, p, q) >= 10 || commonEnemy(w, p, q);
-      if (friendly && v.power[q]! * 2 >= mine && offer(q, 'alliance')) return;
+      if (friendly && v.power[q]! * 2 >= mine && offer(q, 'alliance')) {
+        memory.offerHold.set(turn, w.tick + OFFER_TURN_TICKS);
+        return;
+      }
     }
   }
-  if (w.tick >= TRADE_FROM && v.trades < MAX_TRADES) {
-    for (const q of byTrust) if (relationScore(w.sides, p, q) >= -10 && offer(q, 'trade')) return;
+  const gap = offerKey(p, 'trade');
+  if (v.trades < MAX_TRADES && w.tick >= firstTradeOffer(w, p, options.tradeFromTicks) && w.tick >= (memory.offerHold.get(gap) ?? 0)) {
+    for (const q of byTrust) {
+      if (relationScore(w.sides, p, q) < -10 || !offer(q, 'trade')) continue;
+      memory.offerHold.set(turn, w.tick + OFFER_TURN_TICKS);
+      memory.offerHold.set(gap, w.tick + atPace(w, p, options.tradeGapTicks) + vary(w, p, w.tick, options.tradeGapTicks >> 1));
+      return;
+    }
   }
 }
 
@@ -138,14 +180,15 @@ function reviewPacts(v: View): void {
   }
 }
 
-/** Relative strength, grudges and helping an ally raise the score; trade and distance lower it. */
-function warScore(v: View, q: number): number {
+/** Relative strength, grudges, helping an ally and a long peace raise the score; trade and distance lower it. */
+export function warScore(v: View, q: number): number {
   const { w, p } = v.c;
   let score = Math.floor((v.power[p]! * 100) / v.power[q]!) - relationScore(w.sides, p, q);
   if (trading(w.sides, p, q)) score -= 20;
   if (v.others.some((a) => allied(w.sides, p, a) && atWar(w.sides, a, q))) score += 30;
   const a = w.terrain.starts[p];
   const b = w.terrain.starts[q];
+  score += Math.min(RESTLESS_MAX, Math.max(0, Math.floor((w.tick - v.c.options.warAtTick) / RESTLESS_TICKS)));
   if (a && b) score -= Math.floor((Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) / 8);
   return score;
 }
