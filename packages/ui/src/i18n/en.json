@@ -90,7 +90,10 @@
       "buildingsOnly": "Strikes buildings only",
       "minRange": "Cannot strike closer than {{tiles}} tiles",
       "setUp": "Sets up in {{seconds}} s before it shoots, packs up in {{pack}} s",
-      "flight": "The shot flies {{seconds}} s: moving units can dodge it"
+      "flight": "The shot flies {{seconds}} s: moving units can dodge it",
+      "aura": "Your soldiers within {{tiles}} tiles: +{{percent}}% damage, {{armor}} less damage from every hit",
+      "heroGrows": "Each age: +{{hp}} hit points, +{{attack}} damage, +{{armor}} armor",
+      "oneHero": "One hero at a time"
     },
     "fishing_boat": {
       "name": "Fishing Boat",
@@ -123,6 +126,10 @@
     "siege_cannon": {
       "name": "Siege Cannon",
       "desc": "Fires heavy shot that breaks buildings and bursts among troops. No set-up, and the shot is quick."
+    },
+    "hero": {
+      "name": "Hero",
+      "desc": "A champion of your nation. Soldiers around a hero hit harder and take less."
     }
   },
   "tile": {
@@ -240,13 +247,17 @@
     "siege_workshop": {
       "name": "Siege Workshop",
       "desc": "Builds siege engines that bring down towers, forts and cities: rams, catapults, and later trebuchets and cannon. Opens in the Classical Age, one per city. Each level speeds up its work."
+    },
+    "hero_hall": {
+      "name": "Hall of Heroes",
+      "desc": "The seat of your nation's hero, in your capital alone. It trains one hero at a time; when the hero falls, it can train another."
     }
   },
   "hud": {
     "pause": "Pause",
     "resume": "Resume",
     "paused": "Paused",
-    "pauseKey": "Pause or resume (Space)",
+    "pauseKey": "Pause or resume (P or Space)",
     "workersInsideHint": "Workers go inside this building. Each square is one place: select citizens and right-click the building to send them in.",
     "rate": "{{value}}/min",
     "atLimit": "At commerce limit ({{limit}}/min)",
@@ -273,6 +284,7 @@
     "jobsHint": "Citizens working on {{resource}}, out of the places in your finished buildings",
     "jobsHintCities": "Citizens working on {{resource}}, out of the places your finished cities allow. Build more to fill them, or found a city for more.",
     "rallyHint": "Right-click the map to set where new units go. Right-click a farm, camp or mine to send new citizens to work there; right-click this building to remove the flag.",
+    "rallyHintShort": "Right-click the map to choose where new units gather.",
     "rallySet": "Rally point set",
     "rallyWork": "New citizens go to work",
     "clearRally": "Remove flag",
@@ -293,7 +305,7 @@
     "techReady_one": "{{value}} tech you can research now",
     "techReady_other": "{{value}} techs you can research now",
     "score": "Score",
-    "scoreKey": "Score (P)",
+    "scoreKey": "Score (L)",
     "close": "Close",
     "cancel": "Cancel",
     "batch": "×{{count}}",
@@ -335,7 +347,8 @@
     "cannotAfford": "Not enough resources",
     "noCity": "Not inside your borders: it must belong to one of your cities",
     "noCoast": "Must stand on the shore of the open sea",
-    "age": "Opens in the {{age}}"
+    "age": "Opens in the {{age}}",
+    "notCapital": "Only in your capital city"
   },
   "train": {
     "ok": "Ready",
@@ -344,9 +357,11 @@
     "popCap": "Population limit reached",
     "cannotAfford": "Not enough resources",
     "age": "Needs a later age",
-    "fleetFull": "This Harbor has every fishing boat it can keep. Raise its level for more."
+    "fleetFull": "This Harbor has every fishing boat it can keep. Raise its level for more.",
+    "heroLimit": "You have a hero already"
   },
   "age": {
+    "nextShort": "Next: {{name}}",
     "ancient": {
       "name": "Ancient Age",
       "short": "Ancient"
@@ -588,7 +603,7 @@
     "close": "End guide",
     "keepPlaying": "Keep playing",
     "selectForMe": "Select citizens for me",
-    "welcome": "Welcome. Move the camera with WASD or the screen edges, and zoom with the mouse wheel. Press Space to pause at any time. Nobody will attack you in this match.",
+    "welcome": "Welcome. Move the camera with WASD or the screen edges, and zoom with the mouse wheel. Press P to pause at any time. Nobody will attack you in this match.",
     "selectCitizens": "Citizens build and work. Click the highlighted idle citizens button to select one, or drag a box around them on the map.",
     "farm": "With citizens selected, the build menu appears at the bottom right. Choose Farm, then click open ground inside your borders.",
     "camp": "Food feeds new citizens and soldiers; Timber pays for buildings. Select citizens again and build a Woodcutter Camp next to the forest.",
@@ -605,6 +620,8 @@
     "finish": "You know the basics. In a normal match opponents may choose war from minute 10, so train soldiers at a Barracks too. Win by holding an enemy capital, holding 40% of the land, or having the top score at 30 minutes."
   },
   "menu": {
+    "starTitle": "Star us on GitHub",
+    "starHint": "Enjoying the game? It helps a lot.",
     "skirmish": "Skirmish",
     "skirmishHint": "Choose your nation, your rivals and the match.",
     "guided": "Guided match",
@@ -694,8 +711,8 @@
   },
   "settings": {
     "title": "Settings",
-    "volume": "Sound volume",
-    "volumeHint": "Sound effects; move all the way left for silence",
+    "volume": "Sound effects",
+    "volumeHint": "Every sound but the music",
     "smartHint": "Idle citizens find work on their own",
     "edgePan": "Move the camera at screen edges",
     "edgePanHint": "Moving the mouse to the edge of the screen moves the camera",
@@ -718,7 +735,11 @@
     "volumeValue": "{{value}}%",
     "groupSound": "Sound",
     "groupPlay": "Play",
-    "groupDisplay": "Display"
+    "groupDisplay": "Display",
+    "battleVolume": "Battle",
+    "battleVolumeHint": "How loud fighting is next to the other sounds",
+    "music": "Music",
+    "musicHint": "Quiet background music, apart from the sound effects"
   },
   "gameMenu": {
     "resume": "Back to the match",
@@ -928,7 +949,7 @@
       "none": ""
     },
     "time": "Match time {{time}}",
-    "playAgain": "Play again"
+    "rank": "Finished {{rank}} of {{total}}"
   },
   "city": {
     "title": "Cities",
@@ -958,7 +979,13 @@
       "enemies": "Enemy soldiers nearby",
       "war": "War nearby",
       "revolt": "Revolt"
-    }
+    },
+    "averageCalm": "Average city calm",
+    "calmValue": "{{value}}%",
+    "calmShow": "Show every city",
+    "calmHide": "Hide the cities",
+    "restless_one": "{{value}} restless",
+    "restless_other": "{{value}} restless"
   },
   "police": {
     "title": "City Watch",
@@ -1007,7 +1034,9 @@
     "attackBuilding": "Your buildings are under attack!",
     "attackUnits": "Your units are under attack!",
     "goTo": "Go there (Backspace: the latest alert)",
-    "hunger": "Food is running out. Your cities lose calm in {{seconds}} s unless Food comes in."
+    "hunger": "Food is running out. Your cities lose calm in {{seconds}} s unless Food comes in.",
+    "heroReady": "Your hero takes the field: {{name}}.",
+    "heroFallen": "Your hero has fallen: {{name}}."
   },
   "costTip": {
     "cost": "Cost",
@@ -1048,11 +1077,14 @@
       "inCity": "Inside your borders, counted to the nearest city",
       "anywhere": "Can stand outside your cities",
       "onePerCity": "One per city",
-      "perCity": "Up to {{count}} per city"
+      "perCity": "Up to {{count}} per city",
+      "capital": "Only in your capital, one at a time",
+      "fallsWithCapital": "Falls if your capital is taken"
     },
     "tabHint": "{{ready}} of {{total}} affordable now",
     "needsAge": "Opens in the {{age}}",
-    "locked": "Locked until the {{age}}"
+    "locked": "Locked until the {{age}}",
+    "standing": "Your capital has one already."
   },
   "role": {
     "citizen": "Civilian",
@@ -1142,7 +1174,8 @@
         "desc": "Grow the workshop: faster work at every level, field repair for idle engines on your land, then cheaper engines and heavier shot. One level per age from the Classical."
       }
     },
-    "catch": "Catch +{{percent}}"
+    "catch": "Catch +{{percent}}",
+    "assimilating": "Not while the city assimilates"
   },
   "harbor": {
     "title": "Harbor",
@@ -1213,5 +1246,93 @@
     "gainHeavyShot": "Engines +{{percent}} against buildings",
     "gainHp": "+{{hp}} hit points",
     "alert": "Enemy siege engines near your buildings"
+  },
+  "cityWork": {
+    "title": "City additions",
+    "kicker": "City addition",
+    "count": "{{count}} of {{total}}",
+    "opens": "From the {{age}}",
+    "laterAge": "a later age",
+    "gain": "+{{percent}} {{resource}}",
+    "gainCity": "{{resource}} made by this city +{{percent}}",
+    "gainLimit": "{{resource}} commerce limit +{{value}}/min",
+    "gives": "Gives",
+    "now": "Gives now",
+    "label": "{{name}}: level {{level}} of {{levels}}",
+    "click": "Click to build it in this city",
+    "busy": "This city is building another addition",
+    "building": "Being built: {{percent}}. Click to stop and get the price back.",
+    "built": "Built"
+  },
+  "work": {
+    "bakery": {
+      "name": "Bakery",
+      "desc": "Ovens for the whole city. The same harvest feeds more people."
+    },
+    "sawmill": {
+      "name": "Sawmill",
+      "desc": "A round blade cuts cleaner than an axe, so every log gives more timber."
+    },
+    "foundry": {
+      "name": "Foundry",
+      "desc": "A hot furnace draws more metal out of the same ore."
+    },
+    "printing_house": {
+      "name": "Printing House",
+      "desc": "A press copies in a day what a scribe copies in a month. What the Academy learns spreads."
+    },
+    "mint": {
+      "name": "Mint",
+      "desc": "Good coin speeds up trade at the city's Market and Harbor."
+    },
+    "playhouse": {
+      "name": "Playhouse",
+      "desc": "A round stage open to the sky. The city's artists find a bigger crowd."
+    }
+  },
+  "hero": {
+    "of": "Hero of {{nation}}",
+    "button": "Find your hero: {{name}}",
+    "find": "Click: select your hero and go there.",
+    "aboard": "Aboard a transport.",
+    "none": "No hero",
+    "noneHint": "Train one here. Your soldiers fight better around a hero.",
+    "attack": "Damage",
+    "armor": "Armor",
+    "steadied": "Soldiers helped now",
+    "helping": "Helping {{count}} soldiers nearby",
+    "auraHint": "Your soldiers within {{tiles}} tiles: +{{percent}}% damage, {{armor}} less damage from every hit.",
+    "england": {
+      "name": "Banneret",
+      "desc": "A knight who leads under a banner of their own, from war chief to captain in plume and half armor."
+    },
+    "turkiye": {
+      "name": "Alp",
+      "desc": "A warrior of the old epics, sabre in hand under the horsetail standard."
+    },
+    "france": {
+      "name": "Paladin",
+      "desc": "A champion of the old songs of chivalry, in blue and gold."
+    },
+    "germany": {
+      "name": "Ritter",
+      "desc": "A knight of the river castles, from wolf pelt to great helm to feathered hat."
+    },
+    "mongolia": {
+      "name": "Noyan",
+      "desc": "A commander of the steppe who fights from the saddle in every age."
+    },
+    "china": {
+      "name": "Jiangjun",
+      "desc": "A general with the long crescent blade and flags on the back."
+    },
+    "japan": {
+      "name": "Samurai",
+      "desc": "A sworn warrior with a long curved sword and a banner on the back."
+    },
+    "russia": {
+      "name": "Bogatyr",
+      "desc": "A giant of the old tales, with axe or mace and a pointed helmet."
+    }
   }
 }

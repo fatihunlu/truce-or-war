@@ -280,19 +280,60 @@ function hex(s: string): Vec3 {
 
 /** A box with its base centred on (0, 0, 0), as 12 triangles. */
 function boxTriangles(w: number, h: number, d: number, color: Vec3): Triangle[] {
-  const x = w / 2, z = d / 2;
+  return taperTriangles(w, d, w, d, h, color);
+}
+
+/** A block whose top differs from its base in size, as 12 triangles (fewer when the top comes to an edge or a point). */
+function taperTriangles(w: number, d: number, topW: number, topD: number, h: number, color: Vec3): Triangle[] {
+  const x = w / 2, z = d / 2, u = topW / 2, v = topD / 2;
   const q = (a: Vec3, b: Vec3, c: Vec3, e: Vec3): Triangle[] => [
     { v: [...a, ...b, ...c], color, joint: null },
     { v: [...a, ...c, ...e], color, joint: null },
   ];
   return [
-    ...q([-x, h, z], [x, h, z], [x, h, -z], [-x, h, -z]),
+    ...q([-u, h, v], [u, h, v], [u, h, -v], [-u, h, -v]),
     ...q([-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z]),
-    ...q([-x, 0, z], [x, 0, z], [x, h, z], [-x, h, z]),
-    ...q([x, 0, -z], [-x, 0, -z], [-x, h, -z], [x, h, -z]),
-    ...q([x, 0, z], [x, 0, -z], [x, h, -z], [x, h, z]),
-    ...q([-x, 0, -z], [-x, 0, z], [-x, h, z], [-x, h, -z]),
+    ...q([-x, 0, z], [x, 0, z], [u, h, v], [-u, h, v]),
+    ...q([x, 0, -z], [-x, 0, -z], [-u, h, -v], [u, h, -v]),
+    ...q([x, 0, z], [x, 0, -z], [u, h, -v], [u, h, v]),
+    ...q([-x, 0, -z], [-x, 0, z], [-u, h, v], [-u, h, -v]),
+  ].filter(({ v: t }) => !meets(t, 0, 3) && !meets(t, 3, 6) && !meets(t, 0, 6));
+}
+
+/** Whether two corners of a triangle are the same point. */
+function meets(t: readonly number[], a: number, b: number): boolean {
+  return t[a] === t[b] && t[a + 1] === t[b + 1] && t[a + 2] === t[b + 2];
+}
+
+/** A gabled roof, its ridge along x: two slopes, two gable ends and a floor. */
+function gableTriangles(w: number, h: number, d: number, color: Vec3): Triangle[] {
+  const x = w / 2, z = d / 2;
+  const tri = (a: Vec3, b: Vec3, c: Vec3): Triangle => ({ v: [...a, ...b, ...c], color, joint: null });
+  const left: Vec3 = [-x, h, 0], right: Vec3 = [x, h, 0];
+  return [
+    tri([-x, 0, z], [x, 0, z], right), tri([-x, 0, z], right, left),
+    tri([x, 0, -z], [-x, 0, -z], left), tri([x, 0, -z], left, right),
+    tri([x, 0, z], [x, 0, -z], right), tri([-x, 0, -z], [-x, 0, z], left),
+    tri([-x, 0, -z], [x, 0, -z], [x, 0, z]), tri([-x, 0, -z], [x, 0, z], [-x, 0, z]),
   ];
+}
+
+/** An outline of [radius, height] points turned round y, its ends closed unless `open`. */
+function latheTriangles(outline: readonly (readonly [number, number])[], sides: number, color: Vec3, open: boolean): Triangle[] {
+  const out: Triangle[] = [];
+  const points: (readonly [number, number])[] = [...outline];
+  if (!open && points[0]![0] > 0) points.unshift([0, points[0]![1]]);
+  if (!open && points.at(-1)![0] > 0) points.push([0, points.at(-1)![1]]);
+  for (let i = 0; i < sides; i++) {
+    const a = ((i + 0.5) * 2 * Math.PI) / sides, b = ((i + 1.5) * 2 * Math.PI) / sides;
+    const at = (angle: number, [r, y]: readonly [number, number]): Vec3 => [Math.sin(angle) * r, y, Math.cos(angle) * r];
+    for (let k = 1; k < points.length; k++) {
+      const low = points[k - 1]!, high = points[k]!;
+      if (low[0] > 0) out.push({ v: [...at(a, low), ...at(b, low), ...at(b, high)], color, joint: null });
+      if (high[0] > 0) out.push({ v: [...at(a, low), ...at(b, high), ...at(a, high)], color, joint: null });
+    }
+  }
+  return out;
 }
 
 /** A flat octagon just above the ground. */
@@ -328,9 +369,15 @@ class Packs {
 
 interface Baked { body: number[]; team: number[]; pivot: Vec3 | null; smoke: Vec3[] }
 
-/** Where a point of a part lands: scaled, turned by `ry` degrees, moved by `p`. */
-function placePoint(part: { s?: number; ry?: number; p?: readonly [number, number, number] }, x0: number, y0: number, z0: number): Vec3 {
+/** Where a point of a part lands: scaled, leaned by `rz`, tipped by `rx` and turned by `ry` degrees, moved by `p`. */
+function placePoint(part: { s?: number; rz?: number; rx?: number; ry?: number; p?: readonly [number, number, number] }, xIn: number, yUp: number, zIn: number): Vec3 {
   const s = part.s ?? 1;
+  const l = ((part.rz ?? 0) * Math.PI) / 180;
+  const x0 = part.rz ? xIn * Math.cos(l) - yUp * Math.sin(l) : xIn;
+  const yIn = part.rz ? xIn * Math.sin(l) + yUp * Math.cos(l) : yUp;
+  const t = ((part.rx ?? 0) * Math.PI) / 180;
+  const y0 = part.rx ? yIn * Math.cos(t) - zIn * Math.sin(t) : yIn;
+  const z0 = part.rx ? yIn * Math.sin(t) + zIn * Math.cos(t) : zIn;
   const a = ((part.ry ?? 0) * Math.PI) / 180;
   const ca = Math.cos(a), sa = Math.sin(a);
   const [px, py, pz] = part.p ?? [0, 0, 0];
@@ -338,12 +385,17 @@ function placePoint(part: { s?: number; ry?: number; p?: readonly [number, numbe
   return [x * ca + z * sa + px, y + py, -x * sa + z * ca + pz];
 }
 
+function trianglesOf(part: Part, packs: Packs): Triangle[] {
+  if ('box' in part) return boxTriangles(part.box[0], part.box[1], part.box[2], hex(part.color));
+  if ('taper' in part) return taperTriangles(...part.taper, hex(part.color));
+  if ('gable' in part) return gableTriangles(part.gable[0], part.gable[1], part.gable[2], hex(part.color));
+  if ('lathe' in part) return latheTriangles(part.lathe, part.sides, hex(part.color), part.open === true);
+  if ('disc' in part) return discTriangles(part.disc, hex(part.color));
+  return readGlb(packs.file(part.glb), part.pose).tris;
+}
+
 function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
-  let tris = 'box' in part
-    ? boxTriangles(part.box[0], part.box[1], part.box[2], hex(part.color))
-    : 'disc' in part
-      ? discTriangles(part.disc, hex(part.color))
-      : readGlb(packs.file(part.glb), part.pose).tris;
+  let tris = trianglesOf(part, packs);
   // A rigged part keeps only the triangles its joints move (decision 0053).
   if ('glb' in part && part.joints) tris = tris.filter((t) => t.joint !== null && part.joints!.includes(t.joint));
   // A chimney's mouth: the middle of its top.
@@ -362,13 +414,14 @@ function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
       top = Math.max(top, y);
     }
   }
-  if ('glb' in part && part.smoke) out.smoke.push([(x0 + x1) / 2 - origin[0], top - origin[1], (z0 + z1) / 2 - origin[2]]);
+  if (part.smoke) out.smoke.push([(x0 + x1) / 2 - origin[0], top - origin[1], (z0 + z1) / 2 - origin[2]]);
 }
 
 /** A rigged part turns about its joint: the joint becomes the model's origin, and the manifest keeps where it was. */
 function pivotOf(recipe: Recipe, packs: Packs): Vec3 | null {
   const pv = recipe.pivot;
   if (!pv) return null;
+  if ('at' in pv) return [pv.at[0], pv.at[1], pv.at[2]];
   const at = readGlb(packs.file(pv.glb), pv.pose).joints.get(pv.joint);
   if (!at) throw new Error(`${recipe.id}: no joint "${pv.joint}" in ${pv.glb}`);
   return placePoint(pv, at[0], at[1], at[2]);
@@ -400,7 +453,16 @@ function main(): void {
     offset += values.length;
     return [start, values.length / 6];
   };
+  // Models made the same way share their data: a hero's limbs are the same in every dress.
+  const made = new Map<string, string>();
   for (const recipe of GALLERY_MODELS) {
+    const how = JSON.stringify({ ...recipe, id: '' });
+    const same = made.get(how);
+    if (same !== undefined) {
+      manifest[recipe.id] = manifest[same]!;
+      continue;
+    }
+    made.set(how, recipe.id);
     const baked = bake(recipe, packs);
     let height = 0;
     for (const list of [baked.body, baked.team]) for (let v = 1; v < list.length; v += 6) height = Math.max(height, list[v]!);

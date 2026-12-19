@@ -53,9 +53,9 @@ function unitLevels(kind: (typeof UNIT_KINDS)[number]): UnitUpgradeLevel[] {
   });
 }
 
-/** Levels per unit kind id, for every military kind a building trains and every ship. */
+/** Levels per unit kind id, for every military kind a building trains and every ship. A hero has none: it grows with the age (hero.ts). */
 export const UNIT_UPGRADES: Readonly<Record<string, readonly UnitUpgradeLevel[]>> = Object.fromEntries(
-  UNIT_KINDS.filter((k) => (k.role === 'military' && k.id !== 'rebel') || k.naval === true).map((k) => [k.id, unitLevels(k)]),
+  UNIT_KINDS.filter((k) => (k.role === 'military' && k.id !== 'rebel' && !k.hero) || k.naval === true).map((k) => [k.id, unitLevels(k)]),
 );
 
 /** What one level of a building path adds to the building's attack and hit points. */

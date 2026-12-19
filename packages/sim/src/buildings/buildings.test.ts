@@ -138,8 +138,8 @@ describe('reachable placement', () => {
   it('with no citizens out, measures from the City Centers', () => {
     const { w } = base();
     rich(w);
-    wall(w, 23, 23, 29, 29);
-    expect(checkPlacement(w, 0, FARM, 25, 25).code).toBe('place.unreachable');
+    wall(w, 25, 23, 31, 29);
+    expect(checkPlacement(w, 0, FARM, 27, 25).code).toBe('place.unreachable');
     expect(checkPlacement(w, 0, FARM, 24, 19).code).toBe('ok');
   });
 

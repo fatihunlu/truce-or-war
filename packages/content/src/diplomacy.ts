@@ -21,12 +21,15 @@ export interface DifficultyConfig {
   readonly siegeFromAge: number;
   readonly siegeWorkshops: number;
   readonly siegeShareMilli: number;
+  /** Trade offers (decision 0074), before the nation's own pace: from when the AI makes them, and at least how long it waits between two. */
+  readonly tradeFromTicks: number;
+  readonly tradeGapTicks: number;
 }
 
 export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyConfig>> = {
-  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1, armyPeaceMilli: 100, armyWarMilli: 250, siegeFromAge: 2, siegeWorkshops: 1, siegeShareMilli: 100 },
-  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 1, siegeShareMilli: 160 },
-  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 2, siegeShareMilli: 200 },
+  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1, armyPeaceMilli: 100, armyWarMilli: 250, siegeFromAge: 2, siegeWorkshops: 1, siegeShareMilli: 100, tradeFromTicks: 6000, tradeGapTicks: 3600 },
+  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 1, siegeShareMilli: 160, tradeFromTicks: 4200, tradeGapTicks: 2400 },
+  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 2, siegeShareMilli: 200, tradeFromTicks: 3000, tradeGapTicks: 1500 },
 };
 
 /** What one side can offer another. Order is the stored index. Append only. */

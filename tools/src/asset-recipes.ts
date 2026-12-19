@@ -7,16 +7,39 @@
  */
 export type Team = true | 'roof' | 'cloth';
 
+import { ACADEMIES } from './academy-recipes.js';
+import { CULTURE_CENTERS } from './culture-recipes.js';
+import { LIBRARIES } from './library-recipes.js';
+import { CITY_LOTS, cityCentre } from './city-recipes.js';
+import { HERO_HALLS } from './hero-hall-recipes.js';
+import { HEROES } from './hero-recipes.js';
+
+/** Where a part stands: scaled by `s`, leaned by `rz` degrees (its top toward -x), tipped by `rx` (its top toward +z), turned by `ry`, moved by `p`. */
+interface Placed {
+  readonly p?: readonly [number, number, number];
+  readonly rz?: number;
+  readonly rx?: number;
+  readonly ry?: number;
+  readonly s?: number;
+  readonly team?: Team;
+  /** A chimney's mouth: the middle of the part's top is where smoke rises (the manifest's `smoke`). */
+  readonly smoke?: boolean;
+}
+
 export type Part =
-  | {
-    readonly glb: string; readonly pose?: string; readonly p?: readonly [number, number, number]; readonly ry?: number; readonly s?: number; readonly team?: Team;
+  | Placed & {
+    readonly glb: string; readonly pose?: string;
     /** Keep only the triangles these joints move (a rigged character's limb, decision 0053). */
     readonly joints?: readonly string[];
-    /** A chimney's mouth: the middle of the part's top is where smoke rises (the manifest's `smoke`). */
-    readonly smoke?: boolean;
   }
-  | { readonly disc: number; readonly color: string; readonly p?: readonly [number, number, number]; readonly s?: number; readonly ry?: number; readonly team?: Team }
-  | { readonly box: readonly [number, number, number]; readonly color: string; readonly p?: readonly [number, number, number]; readonly ry?: number; readonly s?: number; readonly team?: Team };
+  | Placed & { readonly disc: number; readonly color: string }
+  | Placed & { readonly box: readonly [number, number, number]; readonly color: string }
+  /** A gabled roof or pediment, [width, height, depth]: its ridge runs along x, its base is centred on the origin. */
+  | Placed & { readonly gable: readonly [number, number, number]; readonly color: string }
+  /** A tapered block, [width, depth] at the base, [width, depth] at the top and its height: tents, hipped roofs, coats and cloaks. */
+  | Placed & { readonly taper: readonly [number, number, number, number, number]; readonly color: string }
+  /** A turned shape (columns, domes, barrels): its outline as [radius, height] from the bottom up, round y in `sides` flats. Its ends are closed unless `open`. */
+  | Placed & { readonly lathe: readonly (readonly [number, number])[]; readonly sides: number; readonly color: string; readonly open?: boolean };
 
 export interface Recipe {
   /**
@@ -29,10 +52,10 @@ export interface Recipe {
   readonly mount?: readonly [number, number, number];
   /**
    * A rigged part turns about this joint of a posed character, placed like a
-   * part (scale `s`, offset `p`): the joint becomes the model's origin and the
+   * part (scale `s`, offset `p`), or about the point `at`: the joint becomes the model's origin and the
    * manifest keeps where it was (`pivot`), so the renderer can turn the part.
    */
-  readonly pivot?: { readonly glb: string; readonly pose?: string; readonly joint: string; readonly s?: number; readonly p?: readonly [number, number, number] };
+  readonly pivot?: { readonly at: readonly [number, number, number] } | { readonly glb: string; readonly pose?: string; readonly joint: string; readonly s?: number; readonly p?: readonly [number, number, number] };
 }
 
 /** One square room of four walls and a roof. `walls` go +x, -z, -x, +z. */
@@ -50,7 +73,7 @@ function room(x: number, z: number, s: number, walls: readonly string[], roof: s
  * `floor` so it never floats. The kit's chimney stands on the +x side of its
  * tile; `ry` turns it about (x, z).
  */
-function chimney(x: number, z: number, size: number, mouth: number, floor: number, ry = 0): Part[] {
+export function chimney(x: number, z: number, size: number, mouth: number, floor: number, ry = 0): Part[] {
   const out: Part[] = [{ glb: 'town:chimney-top', p: [x, mouth - 0.63 * size, z], ry, s: size, smoke: true }];
   for (let y = mouth - 0.63 * size; y > floor; y -= size) out.push({ glb: 'town:chimney', p: [x, y - size, z], ry, s: size });
   return out;
@@ -66,7 +89,6 @@ function roomChimney(x: number, z: number, s: number, roof: string, floors = 1, 
   return chimney(x, z, size, mouth, mouth - 1.63 * size, ry);
 }
 
-const WALLS_STONE = ['wall-door', 'wall-window-stone', 'wall', 'wall-window-stone'];
 const WALLS_WOOD = ['wall-wood-door', 'wall-wood-window-shutters', 'wall-wood', 'wall-wood-window-small'];
 
 function tower(x: number, z: number, s: number): Part[] {
@@ -227,11 +249,10 @@ const TOWER_PATHS: readonly Recipe[] = [1, 2, 3, 4].flatMap((level): Recipe[] =>
 
 /*
  * The city centre, one look per age: a settlement that grows with its
- * nation. It keeps within the paving (2.5 tiles), so the city watch's
- * defences stand round it on the footprint's rim (packages/render/src/buildings.ts),
- * and it leaves the front-right corner free for the nation's flag
- * (packages/render/src/flags.ts). The tallest building stands at the back,
- * away from the camera. Doors face the camera (+z).
+ * nation, drawn round its own centre. `cityCentre` in city-recipes.ts sets it
+ * at the back of the 5-tile footprint, with the lots for the city works
+ * before and beside it (decision 0073). The tallest building stands at the
+ * back, away from the camera. Doors face the camera (+z).
  */
 
 /** Wall lists with the door last, so it faces +z (walls go +x, -z, -x, +z). */
@@ -248,7 +269,7 @@ function keep(x: number, z: number, s: number): Part[] {
   ];
 }
 
-const CITY_CENTRES: readonly Recipe[] = [
+const TOWNS: readonly Recipe[] = [
   {
     // Ancient: a village of timber, a longhall with its hearth, huts, a fire and a pen.
     id: 'building:city_center',
@@ -574,7 +595,6 @@ const SIEGE_WORKSHOPS: readonly Recipe[] = [
 ];
 
 const BUILDINGS: readonly Recipe[] = [
-  ...CITY_CENTRES,
   ...HARBORS,
   ...SIEGE_WORKSHOPS,
   {
@@ -604,7 +624,6 @@ const BUILDINGS: readonly Recipe[] = [
       { glb: 'town:cart', p: [0.5, 0, -0.5], s: 0.7 },
     ],
   },
-  { id: 'building:university', parts: [...room(0, 0, 2, WALLS_STONE, 'roof-high-gable', 1), ...roomChimney(0, 0, 2, 'roof-high-gable')] },
   {
     id: 'building:market',
     parts: [
@@ -630,10 +649,6 @@ const BUILDINGS: readonly Recipe[] = [
     ],
   },
   {
-    id: 'building:library',
-    parts: [...room(0, 0, 1.25, ['wall-doorway-round', 'wall-window-round', 'wall-detail-cross', 'wall-window-round'], 'roof-high-point', 2), ...roomChimney(0, 0, 1.25, 'roof-high-point', 2)],
-  },
-  {
     id: 'building:barracks',
     parts: [
       ...room(-0.45, -0.35, 1.75, WALLS_WOOD, 'roof-gable'),
@@ -653,15 +668,6 @@ const BUILDINGS: readonly Recipe[] = [
     ],
   },
   { id: 'building:tower', parts: [...tower(0, 0, 1.45), { glb: 'castle:flag', p: [0, 2.3, 0], s: 0.9, team: true }] },
-  {
-    id: 'building:culture_center',
-    parts: [
-      { box: [2.7, 0.08, 2.7], color: '#c7bfb0' },
-      { glb: 'town:fountain-round-detail', p: [0.5, 0.08, 0.5], s: 0.8 },
-      ...room(-0.65, -0.65, 1.3, ['wall-doorway-round', 'wall-arch', 'wall-window-glass', 'wall-arch'], 'roof-high-point', 1, 0.08),
-      ...roomChimney(-0.65, -0.65, 1.3, 'roof-high-point', 1, 0.08),
-    ],
-  },
   ...TOWER_PATHS,
   // The Guardhouse (content id police_station), one look per age. Its door faces +z, the camera side:
   // guards walk in and out through it (packages/render/src/watch.ts, GUARDHOUSE_DOOR).
@@ -878,7 +884,7 @@ const PROPS: readonly Recipe[] = [
   { id: 'prop:rally-flag', parts: [{ disc: 0.32, color: '#8b6a45' }, { glb: 'castle:flag', s: 1.7, team: 'roof' }] },
 ];
 
-export const GALLERY_MODELS: readonly Recipe[] = [...BUILDINGS, ...UNITS, ...guardRecipes(), ...workerRecipes(), ...NATURE, ...PROPS];
+export const GALLERY_MODELS: readonly Recipe[] = [...BUILDINGS, ...TOWNS.map(cityCentre), ...CITY_LOTS, ...ACADEMIES, ...LIBRARIES, ...CULTURE_CENTERS, ...HERO_HALLS, ...UNITS, ...HEROES, ...guardRecipes(), ...workerRecipes(), ...NATURE, ...PROPS];
 
 /** Sounds shipped with the game: id to [pack folder prefix, file in its Audio folder]. */
 export const SOUNDS: Readonly<Record<string, readonly [string, string]>> = {

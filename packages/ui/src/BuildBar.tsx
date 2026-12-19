@@ -15,6 +15,12 @@ export function isLocked(option: BuildOption): boolean {
   return option.code === 'place.age';
 }
 
+/** A building of the capital alone that cannot be built now: no capital, or one stands already (decision 0076). */
+export function closedKey(option: BuildOption): string | null {
+  if (option.code === 'place.notCapital') return 'place.notCapital';
+  return option.code === 'place.perCityLimit' ? 'build.standing' : null;
+}
+
 function ageName(option: BuildOption): string {
   return t(AGES[option.age]?.nameKey ?? '');
 }
@@ -22,7 +28,8 @@ function ageName(option: BuildOption): string {
 function BuildTip({ option, stock, at }: { option: BuildOption; stock: readonly number[]; at: TipAt }) {
   const k = BUILDING_KINDS[option.building]!;
   const locked = isLocked(option);
-  const ok = !locked && affordable(stock, option.price);
+  const closed = closedKey(option);
+  const ok = !locked && closed === null && affordable(stock, option.price);
   return (
     <TipFrame at={at} testId="build-tooltip">
       <TipHead icon={<BuildingIcon id={k.id} className="tow-icon tow-tip-icon" />} name={t(k.nameKey)} kicker={t(`build.category.${k.category}`)} />
@@ -30,7 +37,7 @@ function BuildTip({ option, stock, at }: { option: BuildOption; stock: readonly 
       <TipCost price={option.price} stock={stock} />
       <TipFacts facts={buildingFacts(k)} />
       <div className={ok ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'} data-testid={locked ? 'build-locked' : undefined}>
-        {locked ? t('build.needsAge', { age: ageName(option) }) : t(ok ? 'build.clickToPlace' : 'build.cannotAfford')}
+        {locked ? t('build.needsAge', { age: ageName(option) }) : t(closed ?? (ok ? 'build.clickToPlace' : 'build.cannotAfford'))}
       </div>
     </TipFrame>
   );
@@ -47,7 +54,7 @@ export function BuildBar({ e }: { e: DigestMessage }) {
     <div className="tow-panel tow-dock tow-buildbar" data-testid="build-menu" ref={dock.host} onMouseLeave={dock.hide}>
       <div className="tow-buildtabs" role="tablist">
         {tabs.map(({ cat, kinds }) => {
-          const ready = kinds.filter((i) => !isLocked(options.get(i)!) && affordable(e.stock, options.get(i)!.price)).length;
+          const ready = kinds.filter((i) => !isLocked(options.get(i)!) && closedKey(options.get(i)!) === null && affordable(e.stock, options.get(i)!.price)).length;
           return (
             <button
               key={cat}
@@ -70,7 +77,7 @@ export function BuildBar({ e }: { e: DigestMessage }) {
           const k = BUILDING_KINDS[i]!;
           const o = options.get(i)!;
           const locked = isLocked(o);
-          const ok = !locked && affordable(e.stock, o.price);
+          const ok = !locked && closedKey(o) === null && affordable(e.stock, o.price);
           return (
             <button
               key={k.id}

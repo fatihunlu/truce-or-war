@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BUILDING_KINDS, FORMATIONS, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, FORMATIONS, HERO_KIND, UNIT_KINDS } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions, useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
@@ -8,6 +8,7 @@ import { ActionIcon, ResourceIcon, UnitIcon, type ActionIconId } from './icons.j
 import { EconomyHud } from './EconomyHud.js';
 import { WarHud } from './WarHud.js';
 import { TutorialPanel } from './TutorialPanel.js';
+import { HeroSelectionHint, ownNation, unitTitleKey } from './hero-ui.js';
 
 function SelectionBox() {
   const drag = useGame((s) => s.drag);
@@ -102,6 +103,7 @@ function CommandCard() {
 /** The selected units by kind, with their orders beside them. */
 function SelectionPanel() {
   const sel = useGame((s) => s.selection);
+  const nation = useGame((s) => ownNation(s.economy));
   return (
     <div className={sel.count > 0 ? 'tow-panel tow-selection tow-selection-some' : 'tow-panel tow-selection'} data-testid="selection-panel">
       <div className="tow-selection-units">
@@ -112,11 +114,12 @@ function SelectionPanel() {
           <div key={kind} className="tow-selection-row">
             <span className="tow-selection-kind">
               <UnitIcon id={UNIT_KINDS[kind]?.id ?? ''} className="tow-icon tow-selection-icon" />
-              {t(UNIT_KINDS[kind]?.nameKey ?? 'unit.unknown.name')}
+              {t(unitTitleKey(kind, nation))}
             </span>
             <span className="tow-selection-n">{formatNumber(n)}</span>
           </div>
         ))}
+        {sel.byKind.some(([k]) => k === HERO_KIND) && <HeroSelectionHint />}
         {(sel.hold ?? 0) > 0 && (
           <div className="tow-selection-row tow-selection-aboard" data-testid="selection-aboard">
             <span className="tow-selection-kind">{t('selection.aboard', { count: formatNumber(sel.aboard ?? 0), max: formatNumber(sel.hold ?? 0) })}</span>

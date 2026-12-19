@@ -26,6 +26,7 @@ export type PlacementCode =
   | 'place.noMineSite'
   | 'place.noCoast'
   | 'place.noCity'
+  | 'place.notCapital'
   | 'place.perCityLimit'
   | 'place.farmLimit'
   | 'place.cityLimit'

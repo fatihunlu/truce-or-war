@@ -4,6 +4,7 @@
  * watch-beat.ts. Officers on duty (real units) are drawn here too, by units.ts,
  * so they look the same as the guards on the round.
  */
+import { LEVEL, followSlope, footing, newFooting, type Footing } from './footing.js';
 import {
   Color, CylinderGeometry, Euler, InstancedMesh, Matrix4, MeshLambertNodeMaterial, Vector3, type BufferGeometry, type Group,
 } from 'three/webgpu';
@@ -23,6 +24,8 @@ const LEG_L = 5;
 const LEG_R = 6;
 const AGES = 4;
 const CAPACITY = 512;
+/** Radius of a guard's base at scale 1. */
+const GUARD_BASE = 0.5;
 /** A guard's height in tiles at scale 1 (health bars sit above it). */
 export const GUARD_HEIGHT = 0.95;
 
@@ -38,7 +41,7 @@ export interface Watch {
   /** Starts a frame: no guards drawn yet. */
   begin(): void;
   /** Draws one guard of the given age look, standing at (x, y, z), facing `yaw`, in pose. */
-  draw(age: number, x: number, y: number, z: number, yaw: number, scale: number, owner: number, pose: GuardPose): void;
+  draw(age: number, x: number, y: number, z: number, yaw: number, scale: number, owner: number, pose: GuardPose, ground?: Readonly<Footing>): void;
   /** Steps and draws the rounds of the Guardhouses seen this frame. `fp` holds building footprints (x, z, half-edge). */
   patrol(stations: readonly StationSeen[], fp: Float32Array, fpCount: number, blockers: Float32Array, blockerCount: number, time: number, scale: number): void;
   /** Uploads what was drawn this frame. */
@@ -106,11 +109,12 @@ export function createWatch(parent: Group, hf: Heightfield, models: Models | nul
 
   const rot = new Matrix4();
   const zero = new Vector3();
-  const draw = (age: number, x: number, y: number, z: number, yaw: number, scale: number, owner: number, pose: GuardPose): void => {
+  const draw = (age: number, x: number, y: number, z: number, yaw: number, scale: number, owner: number, pose: GuardPose, ground: Readonly<Footing> = LEVEL): void => {
     const team = colors[owner % colors.length]!;
     root.makeRotationY(yaw);
     if (pose.fall !== 0) root.multiply(r.makeRotationX(pose.fall));
     root.scale(sv.set(scale, scale, scale)).setPosition(x, y, z);
+    followSlope(root.elements, 0, ground);
     if (plain) {
       put(plain, root, team);
       return;
@@ -130,6 +134,7 @@ export function createWatch(parent: Group, hf: Heightfield, models: Models | nul
 
   const beat = new Beat(map);
   const pose = newPose();
+  const ground = newFooting();
   let lastTime = 0;
 
   return {
@@ -145,7 +150,8 @@ export function createWatch(parent: Group, hf: Heightfield, models: Models | nul
         if (st.onDuty) continue;
         for (const g of st.guards) {
           if (g.state === GUARD_INSIDE) continue;
-          draw(st.age, g.x, hf.sample(g.x, g.z), g.z, g.yaw, scale, st.owner, beatPose(g, time, pose));
+          footing(hf, g.x, g.z, GUARD_BASE * scale, ground);
+          draw(st.age, g.x, ground.y, g.z, g.yaw, scale, st.owner, beatPose(g, time, pose), ground);
         }
       }
     },

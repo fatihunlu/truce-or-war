@@ -23,7 +23,7 @@ const FOREST_COST = TILE_TYPES[TILE.forest]!.moveCostMilli;
 
 /**
  * 64x64 world, forest wherever `forest` says, with a finished capital for
- * side 0 at origin (10, 19) (centre 11.5, 20.5) and territory claimed.
+ * side 0 at origin (10, 19) and territory claimed.
  */
 function world(forest: (x: number, y: number) => boolean = () => false, players = 1): World {
   const terrain = openTerrain({ width: W, height: W });
@@ -42,7 +42,7 @@ const eastOf = (d: number): number => 10 + d;
 describe('founding a city past the border', () => {
   it('founds a city on unclaimed land within founding reach, where only own land was allowed before', () => {
     const w = world();
-    const tx = eastOf(RADIUS + 2);
+    const tx = eastOf(RADIUS + 4);
     for (let y = 19; y < 19 + SIZE; y++) for (let x = tx; x < tx + SIZE; x++) expect(w.territory[y * W + x]).toBe(NO_OWNER);
     expect(checkPlacement(w, 0, CITY, tx, 19).code).toBe('ok');
     // The furthest spot in reach, and one tile past it.
@@ -99,7 +99,7 @@ describe('the clearing around a new city', () => {
     expect(checkPlacement(w, 0, CITY, tx, 19).code).toBe('ok');
     found(w, tx);
     const cx = tx + Math.floor(SIZE / 2);
-    const cy = 20;
+    const cy = 19 + Math.floor(SIZE / 2);
     const r2 = ECONOMY.cityClearing * ECONOMY.cityClearing;
     for (let y = cy - 8; y <= cy + 8; y++) {
       for (let x = cx - 8; x <= cx + 8; x++) {

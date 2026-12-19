@@ -1,7 +1,7 @@
 /**
  * Match setup helpers shared by the Worker, the headless runner and tests.
  */
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, ECONOMY, POLICE, RESOURCES, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, ECONOMY, HERO_HALL_KIND, HERO_KIND, POLICE, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, unitKindIndex } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { FX_ONE, fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
 import { rngInt, rngRange } from './math/rng.js';
@@ -10,17 +10,19 @@ import { fxLength } from './math/isqrt.js';
 import { buildingKindIndex, maxHp, spawnBuilding } from './buildings/buildings.js';
 import { HARBOR_KIND, harborBoats } from './systems/harbor.js';
 import { startFishing } from './systems/fishing.js';
+import { assignWork, isCitizen } from './systems/tasks.js';
 import { embark } from './systems/transport.js';
 import { checkPlacement } from './buildings/placement.js';
 import { captureCity } from './systems/capture.js';
 import { MILLI, RELATION_WAR, setRelation } from './sides.js';
-import { unitSpeed } from './units/stats.js';
+import { unitAge, unitSpeed } from './units/stats.js';
 import { C_BUILDING, C_CAPITAL, C_CARRIED } from './ecs/columns.js';
 import { handleOf, slotOf } from './ecs/entities.js';
 import { recomputeTerritory } from './systems/territory.js';
 import { spawnUnit, type World } from './world.js';
 import { commandExplore, commandMove } from './systems/combat.js';
 import { applyEffects } from './systems/research.js';
+import { setWorkLevel, startCityWork } from './systems/city-works.js';
 
 /** Speed of a unit kind in Q16.16 tiles per tick. */
 export function kindSpeed(kind: number): Fx {
@@ -29,7 +31,7 @@ export function kindSpeed(kind: number): Fx {
 }
 
 /** Kinds a stress spawn may use: anything a building can train (no rebels or officers). */
-const STRESS_KINDS = UNIT_KINDS.flatMap((k, i) => (k.role !== 'police' && k.id !== 'rebel' ? [i] : []));
+const STRESS_KINDS = UNIT_KINDS.flatMap((k, i) => (k.role !== 'police' && k.id !== 'rebel' && !k.hero ? [i] : []));
 
 /**
  * Spawns `perSide` units of mixed kinds on open tiles around each side's
@@ -89,7 +91,7 @@ export function setupBases(w: World): number[][] {
     if (s) {
       const kinds = Object.entries(ECONOMY.startingUnits).flatMap(([id, n]) => new Array<number>(n).fill(unitKindIndex(id)));
       // Open tiles nearest the capital, skipping its own footprint (blocked).
-      const spots = spiralPassable(w.nav.grid, s.x, s.y + 3, kinds.length, 12);
+      const spots = spiralPassable(w.nav.grid, s.x, s.y + (size >> 1) + 2, kinds.length, 12);
       kinds.forEach((kind, i) => {
         const t = spots[i % Math.max(1, spots.length)];
         if (t === undefined) return;
@@ -134,11 +136,12 @@ export function setupUnrestScenario(w: World): number {
   // A spot inside side 0's borders, toward the enemy, far enough from the capital.
   const towardX = Math.sign(foe.x - home.x);
   const towardY = Math.sign(foe.y - home.y);
+  const half = BUILDING_KINDS[CITY]!.size >> 1;
   let spot: [number, number] | null = null;
   for (let r = 13; r <= 15 && !spot; r++) {
     for (const [dx, dy] of [[towardX, towardY], [towardX, 0], [0, towardY], [-towardX, towardY], [towardX, -towardY], [-towardX, 0], [0, -towardY], [-towardX, -towardY]] as const) {
-      const x = home.x + dx * r - 1;
-      const y = home.y + dy * r - 1;
+      const x = home.x + dx * r - half;
+      const y = home.y + dy * r - half;
       if (checkPlacement(w, 0, CITY, x, y).code === 'ok') {
         spot = [x, y];
         break;
@@ -152,9 +155,9 @@ export function setupUnrestScenario(w: World): number {
   captureCity(w, city, 0);
   w.cols.hp[city] = BUILDING_KINDS[CITY]!.hp;
   setRelation(w.sides, 0, 1, RELATION_WAR);
-  const cx = spot[0] + 1;
-  const cy = spot[1] + 1;
-  spawnGroup(w, 0, unitKindIndex('citizen'), cx, cy + 3, 5);
+  const cx = spot[0] + half;
+  const cy = spot[1] + half;
+  spawnGroup(w, 0, unitKindIndex('citizen'), cx, cy + half + 2, 5);
   spawnGroup(w, 0, unitKindIndex('spearman'), home.x + 3, home.y + 5, 8);
   spawnGroup(w, 0, unitKindIndex('archer'), home.x - 3, home.y + 5, 4);
   const foes = spawnGroup(w, 1, unitKindIndex('spearman'), cx + towardX * 22, cy + towardY * 22, 10);
@@ -164,7 +167,7 @@ export function setupUnrestScenario(w: World): number {
 
 /** Buildings the watch showcase puts around each capital, nearest first, as (kind id, tiles from the capital's centre). */
 const WATCH_TOWN: readonly (readonly [string, number, number])[] = [
-  ['police_station', 3, 3], ['market', -5, 3], ['library', 4, -5], ['barracks', -5, -5], ['farm', 0, 6],
+  ['police_station', 4, 4], ['market', -5, 3], ['library', 4, -5], ['barracks', -5, -5], ['farm', 0, 6], ['university', 6, 0],
 ];
 
 /**
@@ -195,6 +198,50 @@ export function setupWatchScenario(w: World): void {
         break;
       }
     }
+  }
+}
+
+/** Stock the city showcase gives every side: any addition can be built at once. */
+const WORKS_STOCK = 1500;
+/** Buildings around each capital of the city showcase: a full city, with every resource an addition raises. */
+const WORKS_TOWN: readonly (readonly [string, number, number])[] = [
+  ['university', 6, 0], ['market', -6, 2], ['culture_center', -6, -3],
+  ['farm', -3, 6], ['farm', 0, 6], ['farm', 3, 6], ['farm', -3, 9], ['farm', 0, 9], ['farm', 3, 9],
+  ['woodcutter_camp', 0, 0], ['woodcutter_camp', 0, 0], ['mine', 0, 0],
+];
+/** How far from its spot a showcase building may end up: camps and mines go where the land has them. */
+const WORKS_REACH = 16;
+
+/**
+ * The city showcase (decision 0073): every side in the last age with the same
+ * full city, every job in it taken. Side 0's capital has no city works yet, so
+ * a player sees before and after by building them; the last side's has them
+ * all, and the sides between have some, with the next one under way.
+ */
+export function setupWorksScenario(w: World): void {
+  const CITIZEN = unitKindIndex('citizen');
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a < AGES.length; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = WORKS_STOCK * MILLI));
+    const home = w.terrain.starts[p];
+    const city = capitalOf(w, p);
+    if (!home || city < 0) continue;
+    const idle: number[] = [];
+    for (let s = 0; s < w.entities.highWater; s++) {
+      if (w.entities.alive[s] === 1 && w.cols.owner[s] === p && isCitizen(w, s)) idle.push(s);
+    }
+    for (const [id, dx, dy] of WORKS_TOWN) {
+      const kind = buildingKindIndex(id);
+      const b = placeNear(w, p, kind, home.x + dx, home.y + dy, handleOf(w.entities, city), WORKS_REACH);
+      const jobs = b < 0 ? 0 : (BUILDING_KINDS[kind]!.workers?.max ?? 0);
+      if (jobs === 0) continue;
+      const crew = idle.splice(0, jobs);
+      if (crew.length < jobs) crew.push(...spawnGroup(w, p, CITIZEN, w.cols.tileX[b]!, w.cols.tileY[b]! + BUILDING_KINDS[kind]!.size, jobs - crew.length));
+      assignWork(w, crew, handleOf(w.entities, b));
+    }
+    const built = w.playerCount < 2 ? 0 : Math.floor((CITY_WORKS.length * p) / (w.playerCount - 1));
+    for (let k = 0; k < built; k++) setWorkLevel(w, city, k, CITY_WORKS[k]!.levels.length);
+    if (p > 0 && built < CITY_WORKS.length) startCityWork(w, p, handleOf(w.entities, city), built);
   }
 }
 
@@ -282,9 +329,9 @@ function capitalOf(w: World, p: number): number {
 }
 
 /** Places a finished building of `kind` for side `p` at the free spot nearest (x, y); returns its slot or -1. */
-function placeNear(w: World, p: number, kind: number, x: number, y: number, city: number): number {
+function placeNear(w: World, p: number, kind: number, x: number, y: number, city: number, reach = 6): number {
   const half = Math.floor(BUILDING_KINDS[kind]!.size / 2);
-  for (let r = 0; r <= 6; r++) {
+  for (let r = 0; r <= reach; r++) {
     for (let ty = y - r; ty <= y + r; ty++) {
       for (let tx = x - r; tx <= x + r; tx++) {
         if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r || checkPlacement(w, p, kind, tx - half, ty - half).code !== 'ok') continue;
@@ -358,4 +405,55 @@ export function setupSiegeScenario(w: World): number[] {
   const [fieldX, fieldY] = along(13);
   commandMove(w, column, tileCenter(fieldX), tileCenter(fieldY), true, false);
   return column;
+}
+
+/** What the player has in the hero showcase: enough to train the hero again, and to grow through the ages. */
+const HEROES_STOCK = 5000;
+/** The escort around each hero: soldiers of the side's age, in its aura. */
+const HERO_ESCORT: readonly (readonly [string, number])[] = [['spearman', 6], ['archer', 4], ['swordsman', 4], ['heavy_cavalry', 3], ['musketeer', 4]];
+
+/**
+ * The hero showcase (decision 0076): side p is in age p, with a Hall of Heroes
+ * at its capital and its hero out in front among an escort. The nations are
+ * the match's, so `?nation=` and the other sides' show their own look.
+ */
+export function setupHeroesScenario(w: World): void {
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a <= p % AGES.length; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = HEROES_STOCK * MILLI));
+    const home = w.terrain.starts[p];
+    const city = capitalOf(w, p);
+    if (!home || city < 0) continue;
+    placeNear(w, p, HERO_HALL_KIND, home.x - 5, home.y + 4, handleOf(w.entities, city));
+    spawnGroup(w, p, HERO_KIND, home.x + 2, home.y + 6, 1);
+    for (const [id, n] of HERO_ESCORT) {
+      const kind = unitKindIndex(id);
+      if (unitAge(kind) <= w.sides.age[p]!) spawnGroup(w, p, kind, home.x + 2, home.y + 8, n);
+    }
+  }
+}
+
+/** Time left on the capital count when an ending showcase starts. */
+export const ENDING_SECONDS = 5;
+
+/**
+ * The result screen showcase: `winner` has just about held `loser`'s capital
+ * long enough, so the match ends a few seconds after it starts. Each side has
+ * an age and earnings of its own, so the standings have something to compare.
+ */
+export function setupEndingScenario(w: World, winner: number, loser: number): void {
+  for (let p = 0; p < w.playerCount; p++) {
+    const rank = p === winner ? w.playerCount : p === loser ? 0 : w.playerCount - p;
+    for (let a = 1; a <= Math.min(rank, AGES.length - 1); a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    for (let r = 0; r < RESOURCE_COUNT; r++) w.sides.earned[p * RESOURCE_COUNT + r] = (600 + rank * 500 + r * 90) * MILLI;
+    w.sides.killValue[p] = rank * 400;
+  }
+  let capital = -1;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & C_CAPITAL) !== 0 && w.cols.owner[s] === loser) capital = s;
+  }
+  if (capital < 0) throw new Error('scenario: the losing side has no capital');
+  setRelation(w.sides, winner, loser, RELATION_WAR);
+  captureCity(w, capital, winner);
+  w.cols.holdTicks[capital] = VICTORY.capitalHoldTicks - ENDING_SECONDS * TICK_RATE;
 }

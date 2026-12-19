@@ -16,8 +16,8 @@ import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
-/** 7: rally points on training buildings. 11: formation facing per unit (decision 0063). 13: siege set-up and shots in flight (decision 0072). */
-export const SNAPSHOT_VERSION = 13;
+/** 7: rally points on training buildings. 11: formation facing per unit (decision 0063). 13: siege set-up and shots in flight (decision 0072). 14: city works (decision 0073). */
+export const SNAPSHOT_VERSION = 14;
 
 type Sink = (v: number) => void;
 

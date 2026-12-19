@@ -2,7 +2,7 @@
  * UI digest: a read-only summary of one side's economy and an inspected
  * building, built in the Worker for the HUD. Never mutates the world.
  */
-import { AGES, BUILDING_KINDS, POLICE, SEA_TRADE, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState, buildingAge, upgradeAge } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, CITY_WORKS, HERO_KIND, POLICE, SEA_TRADE, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState, buildingAge, upgradeAge } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { atWar } from './sides.js';
@@ -15,21 +15,23 @@ import {
 import { activeResearch, checkAdvance, idleLibrary, libraries, techStatus, techTally } from './systems/research.js';
 import { territoryCounts } from './systems/territory.js';
 import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
-import type { AgeInfo, BuildingInfo, BuildingUpgradeInfo, HarborInfo, SiegeWorkshopInfo, UnitUpgradeInfo, CityStatus, DigestMessage, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption, WorkPlace } from '@truce-or-war/protocol';
-import { C_CAPITAL, C_COMPLETE } from './ecs/columns.js';
+import type { AgeInfo, BuildingInfo, BuildingUpgradeInfo, HarborInfo, HeroInfo, SiegeWorkshopInfo, UnitUpgradeInfo, CityStatus, CityWorksInfo, DigestMessage, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption, WorkPlace } from '@truce-or-war/protocol';
+import { C_CAPITAL, C_CARRIED, C_COMPLETE, C_UNIT } from './ecs/columns.js';
 import { buildingPrice, buildingSlot, countBuildings, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
-import { citySlots } from './buildings/cities.js';
+import { capitalSlot, citySlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
-import { cappedRate, idleCitizens, rawRates } from './systems/economy.js';
+import { cappedRate, commerceLimit, idleCitizens, rawRates } from './systems/economy.js';
 import { checkTrain, frontTicks, hasRally, popCap, popUsed, queueBatches, queueKinds, unitPrice } from './systems/production.js';
-import { FX_ONE } from './math/fixed.js';
+import { FX_ONE, floorDiv } from './math/fixed.js';
 import { POLICE_STATION, checkPoliceUpgrade, policeActive, stationOf, upgradePrice } from './systems/police.js';
 import { rebelsOf } from './systems/revolt.js';
 import { hungerSecondsLeft, stabilityParts } from './systems/stability.js';
 import { TASK_GATHER, assignedWorkers, isCitizen } from './systems/tasks.js';
 import type { World } from './world.js';
 import { HARBOR_KIND, checkSeaTrade, harborBoats, harborCatchMilli, harborLevel, harborTowers, harborTrade, seaTradeMilli, seaTradePrice } from './systems/harbor.js';
+import { checkCityWork, workAge, workGain, workInProgress, workLevel, workPrice } from './systems/city-works.js';
 import { fishersAt } from './systems/fishing.js';
+import { inHeroAura } from './systems/hero.js';
 import { SIEGE_WORKSHOP_KIND, priceOffAt, sideRepairMilli, sideSiegeDamageMilli, trainOffAt } from './systems/siege.js';
 
 function cityStatus(w: World, city: number): CityStatus {
@@ -241,6 +243,29 @@ function siegeInfo(w: World, player: number, b: number): SiegeWorkshopInfo {
   };
 }
 
+/** A City Center's works, as its panel shows them (decision 0073). */
+function cityWorksInfo(w: World, player: number, handle: number, b: number): CityWorksInfo {
+  const busy = workInProgress(w, b);
+  const total = busy.work >= 0 ? CITY_WORKS[busy.work]!.levels[workLevel(w, b, busy.work)]!.ticks : 0;
+  return {
+    works: CITY_WORKS.map((k, work) => {
+      const level = workLevel(w, b, work);
+      const data = k.levels[level];
+      return {
+        work,
+        level,
+        levels: k.levels.length,
+        ...workGain(work, level),
+        next: data
+          ? { level: level + 1, age: workAge(level + 1), outputMilli: data.outputMilli, commerce: data.commerce, price: workPrice(work, level + 1)!, ticks: data.ticks, code: checkCityWork(w, player, handle, work) }
+          : null,
+      };
+    }),
+    now: busy.work,
+    progressMilli: busy.work >= 0 ? progressMilli(busy.ticks, total) : 0,
+  };
+}
+
 /** A Harbor and its side's Sea Trade, as the Harbor's panel shows them (decision 0069). */
 function harborInfo(w: World, player: number, handle: number, b: number): HarborInfo {
   const level = w.sides.seaTrade[player]!;
@@ -319,6 +344,7 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     upgrades: own && (c.mask[b]! & C_COMPLETE) !== 0 ? buildingUpgradeInfo(w, player, handle, b) : null,
     harbor: own && c.kind[b] === HARBOR_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? harborInfo(w, player, handle, b) : null,
     siege: own && c.kind[b] === SIEGE_WORKSHOP_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? siegeInfo(w, player, b) : null,
+    works: own && k.category === 'city' && (c.mask[b]! & C_COMPLETE) !== 0 ? cityWorksInfo(w, player, handle, b) : null,
     rallyable: own && (k.trains?.length ?? 0) > 0,
     rally: own && hasRally(w, b)
       ? { x: c.rallyX[b]!, y: c.rallyY[b]!, target: c.rallyTarget[b]!, fromX: c.tileX[b]! * FX_ONE + ((k.size * FX_ONE) >> 1), fromY: c.tileY[b]! * FX_ONE + ((k.size * FX_ONE) >> 1) }
@@ -428,6 +454,38 @@ export function productionEntries(w: World, player: number): ProductionEntry[] {
   return out;
 }
 
+/** The side's hero, its strength and how many soldiers it steadies now (decision 0076). */
+function heroInfo(w: World, player: number): HeroInfo | null {
+  const c = w.cols;
+  let hero = -1;
+  let steadied = 0;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || c.owner[s] !== player || (c.mask[s]! & (C_UNIT | C_CARRIED)) === 0) continue;
+    if (c.kind[s] === HERO_KIND) hero = s;
+    else if ((c.mask[s]! & C_UNIT) !== 0 && inHeroAura(w, s)) steadied++;
+  }
+  if (hero < 0) return null;
+  return {
+    handle: handleOf(w.entities, hero),
+    hp: Math.max(0, c.hp[hero]!),
+    maxHp: unitMaxHp(w, player, HERO_KIND),
+    attack: unitAttack(w, player, HERO_KIND),
+    armor: unitArmor(w, player, HERO_KIND),
+    steadied,
+    aboard: (c.mask[hero]! & C_CARRIED) !== 0,
+    tileX: floorDiv(c.posX[hero]!, FX_ONE),
+    tileY: floorDiv(c.posY[hero]!, FX_ONE),
+  };
+}
+
+/** Why a kind cannot be built anywhere now: its age, or for a building of the capital alone, no capital or one standing already. */
+function buildCode(w: World, player: number, kind: number): string {
+  if (w.sides.age[player]! < buildingAge(kind)) return 'place.age';
+  if (!BUILDING_KINDS[kind]!.capitalOnly) return 'ok';
+  if (capitalSlot(w, player) < 0) return 'place.notCapital';
+  return countBuildings(w, player, kind) > 0 ? 'place.perCityLimit' : 'ok';
+}
+
 export function buildDigest(w: World, player: number, inspected: number): DigestMessage {
   const raw = rawRates(w);
   const gathering = gatherCounts(w);
@@ -438,7 +496,7 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     player,
     stock: r.map((i) => stockOf(w.sides, player, i)),
     rates: r.map((i) => cappedRate(w, raw, player, i)),
-    commerce: r.map((i) => w.sides.commerce[player * RESOURCE_COUNT + i]!),
+    commerce: r.map((i) => commerceLimit(w, player, i)),
     jobs: jobCounts(w, player, gathering),
     hungerSeconds: hungerSecondsLeft(w, player),
     pop: popUsed(w, player),
@@ -455,7 +513,7 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     build: BUILDING_KINDS.map((_, building) => ({
       building,
       price: buildingPrice(w, player, building),
-      code: w.sides.age[player]! < buildingAge(building) ? 'place.age' : 'ok',
+      code: buildCode(w, player, building),
       age: buildingAge(building),
     })),
     production: productionEntries(w, player),
@@ -465,5 +523,6 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     research: researchInfo(w, player),
     sides: sideInfos(w, player),
     match: matchInfo(w, player),
+    hero: heroInfo(w, player),
   };
 }

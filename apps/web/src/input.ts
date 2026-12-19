@@ -24,6 +24,7 @@ import { BUILDING_KINDS } from '@truce-or-war/content';
 import { ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
+import { sceneCursor } from './scene-cursor.js';
 import {
   ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, forEachOwnUnit, isLandAt, ownTransportAt, ownerOf, pickBuilding, pickOther, prune, seaSelection, unitsInRect,
   type SnapshotView,
@@ -60,6 +61,7 @@ export class InputController {
   private dragging = false;
   private lastTap = { group: -1, at: 0 };
   private readonly abort = new AbortController();
+  private readonly unwatchModes: () => void;
   /** Placement mode: building kind being placed (-1 = off), current origin and the latest answer. */
   private placing = -1;
   private placeX = -1;
@@ -70,6 +72,8 @@ export class InputController {
   /** Last cursor position over the canvas (null when outside), for the hover highlight. */
   private cursor: { x: number; y: number } | null = null;
   private hoverKey = '';
+  /** What a right click under the cursor would do (null = nothing special), for the cursor. */
+  private hoverAction: string | null = null;
 
   constructor(private readonly d: InputDeps) {
     this.grid = new UnitGrid(d.map.width, d.map.height, d.capacity);
@@ -85,10 +89,15 @@ export class InputController {
       this.cursor = null;
       this.updateHover();
     }, { signal });
+    // Placing and attack-move also start and end from buttons and keys, with the mouse still.
+    this.unwatchModes = gameStore.subscribe((s, before) => {
+      if (s.placing !== before.placing || s.attackMove !== before.attackMove) this.updateCursor();
+    });
   }
 
   dispose(): void {
     this.abort.abort();
+    this.unwatchModes();
   }
 
   startPlacing(building: number): void {
@@ -233,7 +242,7 @@ export class InputController {
    * What a right click under the cursor would do, shown before the click:
    * over an own building, the work the selected citizens would take (build,
    * repair or gather; red when every place is taken); over an enemy of a side
-   * at war, with soldiers selected, an attack (a sword cursor and the
+   * at war, with soldiers selected, an attack (crossed swords and the
    * target's name).
    */
   private updateHover(): void {
@@ -256,8 +265,13 @@ export class InputController {
     if (!target && !enemy) gameStore.setState({ hover: null });
     if (enemy?.building) this.d.view.setHover(enemy.handle, 'blocked');
     else this.d.view.setHover(target?.handle ?? 0, target?.action === 'work' ? 'work' : target?.action === 'full' ? 'blocked' : 'help');
-    this.d.canvas.classList.toggle('tow-can-act', target !== null && target.action !== 'full');
-    this.d.canvas.classList.toggle('tow-can-attack', enemy !== null);
+    this.hoverAction = target?.action ?? (enemy ? 'attack' : null);
+    this.updateCursor();
+  }
+
+  private updateCursor(): void {
+    const { placing, attackMove } = gameStore.getState();
+    this.d.canvas.dataset['cursor'] = sceneCursor({ placing: placing !== null, attackMove, action: this.hoverAction });
   }
 
   private setSelection(next: Set<number>): void {

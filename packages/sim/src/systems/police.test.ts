@@ -240,8 +240,8 @@ describe('city status in the digest', () => {
     const { w, station } = setup();
     const status = buildDigest(w, 0, station).cityStatus;
     expect(status).toHaveLength(1);
-    // The 3x3 City Center was placed at tile (40, 40): its centre tile is (41, 41).
-    expect([status[0]!.tileX, status[0]!.tileY]).toEqual([41, 41]);
+    // The 5x5 City Center was placed at tile (40, 40): its centre tile is (42, 42).
+    expect([status[0]!.tileX, status[0]!.tileY]).toEqual([42, 42]);
   });
 });
 

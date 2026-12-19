@@ -6,6 +6,8 @@
 
 [![Play in your browser](https://img.shields.io/badge/%E2%96%B6%20Play-in%20your%20browser-e8b94a?style=for-the-badge)](https://fatihunlu.github.io/truce-or-war/)
 
+[![GitHub stars](https://img.shields.io/github/stars/fatihunlu/truce-or-war?style=flat&logo=github&label=stars&color=e8b94a)](https://github.com/fatihunlu/truce-or-war)
+[![Latest release](https://img.shields.io/github/v/release/fatihunlu/truce-or-war?label=release&color=e8b94a)](https://github.com/fatihunlu/truce-or-war/releases/latest)
 [![CI](https://github.com/fatihunlu/truce-or-war/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/fatihunlu/truce-or-war/actions/workflows/ci.yml)
 [![Deploy](https://github.com/fatihunlu/truce-or-war/actions/workflows/deploy.yml/badge.svg)](https://github.com/fatihunlu/truce-or-war/actions/workflows/deploy.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -17,6 +19,8 @@
 Build an economy, race through four ages and draw your borders. But armies alone won't carry you: a city that goes hungry, gets conquered or lives under endless war starts to unravel, and the neighbour you betrayed last time will remember it. Keep your people calm, choose your friends well, and go to war only when you must.
 
 No install, no account: it runs in a browser tab.
+
+> ⭐ **Enjoying it? [Give the project a star](https://github.com/fatihunlu/truce-or-war).** It takes one click and helps a lot: every star brings the game to more players and keeps us building.
 
 ## A look around
 
@@ -37,6 +41,16 @@ No install, no account: it runs in a browser tab.
 
 Build a Harbor and the water becomes your second front: fishing boats and sea trade at home, galleys and gunships to hold the coast, and transports to land an army on the far shore.
 
+## What's new
+
+We write every release up with care: what changed, how it plays, and pictures of it all. They are the best way to see how the game is growing.
+
+- **[v0.6.0: Heroes and trades](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.6.0).** Heroes to lead your army, cities that grow a trade of their own, and music and battle sounds.
+- **[v0.5.0: Sea and siege](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.5.0).** Harbors, fleets and landings, siege engines, and six lands to fight over.
+- **[v0.4.0: A new look](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.4.0).** Light and shadow, lakes, mountains and woods, formations, and a new tech tree.
+
+**[See all releases →](https://github.com/fatihunlu/truce-or-war/releases)**
+
 ## What's in the game
 
 - **Up to four sides on a generated map,** in matches of 20 to 30 minutes: 1 v 1, free for all with 3 or 4 sides, or 2 v 2. Six lands to choose from (Heartland, Wildwood, Silver Sea, Iron Ridges, Sapphire Isles and Sundered Realms), each sized for the number of sides.
@@ -44,10 +58,11 @@ Build a Harbor and the water becomes your second front: fishing boats and sea tr
 - **Six resources, a research tree and four ages,** from the Ancient to the Gunpowder Age.
 - **Cities with a mood.** Culture and police keep a city calm; conquest, hunger and war unsettle it. Let it slide and rebels rise.
 - **Diplomacy that remembers:** trust, trade pacts, alliances, and the price of breaking them.
+- **A hero of your own.** Each nation raises its champion in its capital. Soldiers fight better around them, and their dress changes with every age.
 - **Siege warfare.** Battering rams, catapults, trebuchets and siege cannons break towers, forts and cities from outside their reach.
 - **War and trade at sea,** with harbors, fishing boats, warships and landings.
 - **AI opponents** on three difficulty levels. They play by the same rules as you, fog of war included.
-- **A guided first match,** saved games, and sound.
+- **A guided first match,** saved games, sound and music.
 
 This is an early demo: single player against the AI, and plenty still to come.
 
@@ -63,8 +78,8 @@ New here? Pick **Guided match** on the title screen. It walks you through the ec
 | Right click | Move, attack, or send citizens to work |
 | Ctrl + right click | Attack-move |
 | Shift + right click | Queue a waypoint |
-| Space | Pause |
-| T / P / O | Tech tree / score / diplomacy |
+| P or Space | Pause |
+| T / L / O | Tech tree / score / diplomacy |
 | H / X | Stop / send scouts exploring |
 | Backspace | Jump to the latest alert |
 

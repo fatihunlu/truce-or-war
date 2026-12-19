@@ -30,6 +30,9 @@ export interface AiOptions {
   readonly siegeFromAge: number;
   readonly siegeWorkshops: number;
   readonly siegeShareMilli: number;
+  /** Trade offers (decision 0074), before the nation's pace: the first one's time, and the least wait between two. */
+  readonly tradeFromTicks: number;
+  readonly tradeGapTicks: number;
 }
 
 /** What an AI remembers between thinks. Saved with `AiPlayer.saveMemory`. */
@@ -41,6 +44,7 @@ export interface Memory {
   readonly answerSeen: Map<number, number>;
   /** By side and offer kind: offers turned down in a row, and the tick before which it will not ask again. */
   readonly offerRefusals: Map<number, number>;
+  /** The side's own entries are its waits between offers to anyone: trade offers, and (under alliance) its next turn. */
   readonly offerHold: Map<number, number>;
 }
 

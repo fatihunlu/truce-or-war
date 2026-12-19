@@ -1,11 +1,11 @@
 /**
- * Upgrades manager (decisions 0050, 0051): when the side has resources to
- * spare, a level for the soldier kind it fields most, and levels for its
- * towers. Never while saving for the next age; one order per think.
+ * Upgrades manager (decisions 0050, 0051, 0073): when the side has resources
+ * to spare, a level for the soldier kind it fields most, an addition to a
+ * city, and levels for its towers. Never while saving for the next age; one order per think.
  */
-import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, CITY_WORKS, RESOURCES, UNIT_KINDS } from '@truce-or-war/content';
 import {
-  C_BUILDING, C_COMPLETE, C_UNIT, HARBOR_KIND, SIEGE_WORKSHOP_KIND, checkSeaTrade, seaTradePrice, buildingLevelPrice, buildingPath, buildingPaths, checkBuildingUpgrade, checkUnitUpgrade, handleOf, stockOf, unitLevel, unitLevelPrice,
+  C_BUILDING, C_COMPLETE, C_UNIT, HARBOR_KIND, SIEGE_WORKSHOP_KIND, checkCityWork, checkSeaTrade, seaTradePrice, buildingLevelPrice, buildingPath, buildingPaths, checkBuildingUpgrade, checkUnitUpgrade, handleOf, stockOf, unitLevel, unitLevelPrice, workLevel, workPrice,
 } from '@truce-or-war/sim';
 import type { Ctx } from './context.js';
 
@@ -51,6 +51,18 @@ export function upgradeManager(c: Ctx): void {
       const h = handleOf(w.entities, s);
       if (checkSeaTrade(w, p, h) !== 'ok') continue;
       out.push({ kind: 'upgradeSeaTrade', units: [], building: h });
+      return;
+    }
+  }
+  // City works: the resource it holds least of first; its oldest city first.
+  const works = CITY_WORKS.map((_, k) => k)
+    .sort((a, b) => stockOf(w.sides, p, RESOURCES.indexOf(CITY_WORKS[a]!.resource)) - stockOf(w.sides, p, RESOURCES.indexOf(CITY_WORKS[b]!.resource)) || a - b);
+  for (const city of c.cities) {
+    for (const k of works) {
+      const price = workPrice(k, workLevel(w, city, k) + 1);
+      const h = handleOf(w.entities, city);
+      if (!price || !spare(c, price) || checkCityWork(w, p, h, k) !== 'ok') continue;
+      out.push({ kind: 'upgradeCityWork', units: [], building: h, work: k });
       return;
     }
   }

@@ -13,7 +13,7 @@ import { FX_ONE, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
 import { AstarScratch, findPath, smoothPath } from './astar.js';
 import { buildFlow } from './flowfield.js';
-import { NO_DIR, buildNavGrid, buildSeaGrid, regionAt, spiralPassable, tileCenter, tileOfFx, type NavGrid } from './grid.js';
+import { NO_DIR, buildNavGrid, buildSeaGrid, passable, regionAt, spiralPassable, tileCenter, tileOfFx, type NavGrid } from './grid.js';
 import type { Terrain } from '../map/terrain.js';
 
 export const NAV_NONE = 0;
@@ -220,8 +220,27 @@ function planUnit(w: World, slot: number, destX: Fx, destY: Fx, spot: number, go
     flow.refs++;
     return;
   }
-  const raw = findPath(g, nav.scratch, here, spot, MOVEMENT.maxAstarExpansions);
+  // A unit boxed in by a building built over it plans from the nearest open tile and walks there first.
+  let from = here;
+  const lead: number[] = [];
+  if (!passable(g, here % width, Math.floor(here / width))) {
+    const out = spiralPassable(g, here % width, Math.floor(here / width), 1, 12)[0];
+    if (out !== undefined) {
+      from = out;
+      lead.push(out);
+    }
+  }
+  const raw = from === spot ? [] : findPath(g, nav.scratch, from, spot, MOVEMENT.maxAstarExpansions);
   if (raw.length === 0) {
+    if (lead.length > 0) {
+      if (from !== spot) {
+        c.moveX[slot] = tileCenter(from % width);
+        c.moveY[slot] = tileCenter((from - (from % width)) / width);
+      }
+      nav.paths[slot] = Int32Array.from(lead);
+      c.navMode[slot] = NAV_PATH;
+      return;
+    }
     // No tile nearer the spot can be reached: the unit already stands as near as it gets (the spot is
     // across water or rock). It stops here instead of walking in place against the shore for ever.
     c.moveX[slot] = c.posX[slot]!;
@@ -229,7 +248,7 @@ function planUnit(w: World, slot: number, destX: Fx, destY: Fx, spot: number, go
     c.navMode[slot] = NAV_DIRECT;
     return;
   }
-  const path = smoothPath(g, here, raw);
+  const path = [...lead, ...smoothPath(g, from, raw)];
   if (path[path.length - 1] !== spot) {
     // Unreachable spot: stop at the closest reachable tile instead.
     const last = path[path.length - 1]!;

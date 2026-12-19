@@ -115,6 +115,8 @@ export function cityRulesFor(w: World, player: number, kind: number, tx: number,
 
   const citySlot = cityCovering(w, player, cx, cy);
   if (k.needsEconomicRadius && citySlot < 0) return { code: 'place.noCity', city: 0 };
+  // The Hall of Heroes stands in the side's own capital, never in another city (decision 0076).
+  if (k.capitalOnly && citySlot !== capitalSlot(w, player)) return { code: 'place.notCapital', city: 0 };
   const city = citySlot >= 0 ? handleOf(w.entities, citySlot) : 0;
   if (city !== 0) {
     if (k.perCity > 0 && countInCity(w, city, kind) >= k.perCity) return { code: 'place.perCityLimit', city: 0 };

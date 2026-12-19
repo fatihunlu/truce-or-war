@@ -2,12 +2,14 @@
  * The building dock: the inspected building's panel along the bottom of the screen.
  * Status on the left, training tiles with tooltips in the middle, actions on the right.
  */
-import { BUILDING_KINDS, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
+import { BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
 import type { BuildingInfo, CityStatus, DigestMessage, HarborInfo, PoliceInfo, SiegeWorkshopInfo, StabilityBreakdown, TrainOption } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions } from './game-store.js';
 import { ActionIcon, BuildingIcon, UnitIcon } from './icons.js';
-import { unitDescriptionKey, unitFacts } from './build-facts.js';
+import { CityWorks } from './CityWorks.js';
+import { unitFacts } from './build-facts.js';
+import { HeroSection, heroOf, ownNation, unitAboutKey, unitTitleKey } from './hero-ui.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
 import { BuildingUpgrades, HarborTabs, SiegeWorksUpgrade, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
 
@@ -128,17 +130,18 @@ function SiegeSection({ s }: { s: SiegeWorkshopInfo }) {
   );
 }
 
-function TrainTip({ o, stock, at }: { o: TrainOption; stock: readonly number[]; at: TipAt }) {
+function TrainTip({ o, stock, nation, at }: { o: TrainOption; stock: readonly number[]; nation: number; at: TipAt }) {
   const u = UNIT_KINDS[o.unit]!;
+  const name = t(unitTitleKey(o.unit, nation));
   const ok = o.code === 'ok';
   return (
     <TipFrame at={at} testId="train-tooltip">
       <TipHead
         icon={<UnitIcon id={u.id} className="tow-icon tow-tip-icon" />}
-        name={o.batch > 1 ? t('hud.trainBatchName', { name: t(u.nameKey), count: formatNumber(o.batch) }) : t(u.nameKey)}
-        kicker={t(u.unitClass ? `unitClass.${u.unitClass}` : `role.${u.role}`)}
+        name={o.batch > 1 ? t('hud.trainBatchName', { name, count: formatNumber(o.batch) }) : name}
+        kicker={o.unit === HERO_KIND ? heroOf(nation) : t(u.unitClass ? `unitClass.${u.unitClass}` : `role.${u.role}`)}
       />
-      <div className="tow-tip-desc">{t(unitDescriptionKey(u))}</div>
+      <div className="tow-tip-desc">{t(unitAboutKey(o.unit, nation))}</div>
       <TipCost price={o.price} stock={stock} />
       <TipFacts facts={unitFacts(u)} />
       <div className={ok ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>{t(ok ? 'hud.clickToTrain' : codeKey(o.code))}</div>
@@ -146,10 +149,33 @@ function TrainTip({ o, stock, at }: { o: TrainOption; stock: readonly number[]; 
   );
 }
 
+/** Where new units gather, and a way to clear it. */
+function Rally({ b, hint }: { b: BuildingInfo; hint: string | null }) {
+  return (
+    <div className="tow-rally" data-testid="rally" title={t('hud.rallyHint')}>
+      <div className="tow-dock-label">{t('hud.rally')}</div>
+      {b.rally && (
+        <>
+          <div className="tow-rally-status">
+            <ActionIcon id="flag" />
+            <span>{b.rally.target !== 0 ? t('hud.rallyWork') : t('hud.rallySet')}</span>
+          </div>
+          <button type="button" className="tow-rally-clear" data-testid="clear-rally" onClick={() => hudActions.clearRally?.()}>
+            <ActionIcon id="close" />
+            {t('hud.clearRally')}
+          </button>
+        </>
+      )}
+      {hint && <div className="tow-hint">{hint}</div>}
+    </div>
+  );
+}
+
 function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
   // Tooltip keys: the unit kind for its training tile, minus one minus the kind for its upgrade chip.
   const dock = useDockTip<number>();
   const byUnit = new Map(b.trains.map((o) => [o.unit, o]));
+  const nation = ownNation(e);
   const upgradeOf = dock.tip && dock.tip.key < 0 ? byUnit.get(-1 - dock.tip.key) : undefined;
   return (
     <div className="tow-dock-col tow-dock-train" ref={dock.host} onMouseLeave={dock.hide}>
@@ -165,7 +191,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
                 className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
                 data-testid={`train-${u.id}`}
                 aria-disabled={!ok}
-                aria-label={t(u.nameKey)}
+                aria-label={t(unitTitleKey(o.unit, nation))}
                 onClick={() => {
                   if (ok) hudActions.train?.(o.unit);
                 }}
@@ -175,7 +201,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
               >
                 {o.batch > 1 && <span className="tow-tile-badge">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
                 <UnitIcon id={u.id} className="tow-icon tow-tile-icon" />
-                <span className="tow-tile-name">{t(u.nameKey)}</span>
+                <span className="tow-tile-name">{t(unitTitleKey(o.unit, nation))}</span>
                 <TilePrice price={o.price} stock={e.stock} compact />
               </button>
               {o.upgrade && <UnitUpgradeChip o={o} onShow={(el) => dock.show(-1 - o.unit, el)} onHide={dock.hide} />}
@@ -190,14 +216,16 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
             {b.queue.map((u, i) => (
               <button key={i} type="button" className="tow-queue-entry" title={t('hud.queueHint')} onClick={() => hudActions.cancelTrain?.(i)}>
                 <UnitIcon id={UNIT_KINDS[u]!.id} className="tow-icon tow-queue-icon" />
-                <span>{t(UNIT_KINDS[u]!.nameKey)}</span>
+                <span>{t(unitTitleKey(u, nation))}</span>
                 {i === 0 && <span className="tow-progress" style={{ width: `${b.queueMilli / 10}%` }} />}
               </button>
             ))}
           </div>
         </>
       )}
-      {dock.tip && byUnit.has(dock.tip.key) && <TrainTip o={byUnit.get(dock.tip.key)!} stock={e.stock} at={dock.tip} />}
+      {/* A city's additions take the dock's last column, so its rally point sits here. */}
+      {b.works && b.rallyable && (b.rally || b.queue.length === 0) && <Rally b={b} hint={b.rally ? null : t('hud.rallyHintShort')} />}
+      {dock.tip && byUnit.has(dock.tip.key) && <TrainTip o={byUnit.get(dock.tip.key)!} stock={e.stock} nation={nation} at={dock.tip} />}
       {dock.tip && upgradeOf?.upgrade && <UnitUpgradeTip o={upgradeOf} stock={e.stock} at={dock.tip} />}
     </div>
   );
@@ -264,6 +292,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
         {b.police && <PoliceSection p={b.police} />}
         {b.harbor && <HarborSection h={b.harbor} />}
         {b.siege && <SiegeSection s={b.siege} />}
+        {own && b.complete && b.kind === HERO_HALL_KIND && <HeroSection e={e} />}
       </div>
 
       {b.cityBuildings.length > 0 && (
@@ -293,28 +322,12 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       {own && b.upgrades && !b.harbor && !b.siege && <BuildingUpgrades b={b} e={e} />}
       {own && b.upgrades && b.siege && <SiegeWorksUpgrade b={b} e={e} />}
       {own && b.harbor && <HarborTabs b={b} e={e} />}
+      {own && b.works && <CityWorks b={b} e={e} />}
       {own && b.complete && b.police && <WatchUpgrade p={b.police} e={e} />}
 
-      {own && (
+      {own && !b.works && (
         <div className="tow-dock-col tow-dock-actions">
-          {b.rallyable && (
-            <div className="tow-rally" data-testid="rally">
-              <div className="tow-dock-label">{t('hud.rally')}</div>
-              {b.rally ? (
-                <>
-                  <div className="tow-rally-status">
-                    <ActionIcon id="flag" />
-                    <span>{b.rally.target !== 0 ? t('hud.rallyWork') : t('hud.rallySet')}</span>
-                  </div>
-                  <button type="button" className="tow-rally-clear" data-testid="clear-rally" onClick={() => hudActions.clearRally?.()}>
-                    <ActionIcon id="close" />
-                    {t('hud.clearRally')}
-                  </button>
-                </>
-              ) : null}
-              <div className="tow-hint">{t('hud.rallyHint')}</div>
-            </div>
-          )}
+          {b.rallyable && <Rally b={b} hint={t('hud.rallyHint')} />}
           {k.id === 'library' && b.complete && (
             <button type="button" className="tow-action" onClick={() => gameStore.setState({ modal: 'tech' })}>
               {t('hud.techTree')}

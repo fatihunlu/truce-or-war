@@ -10,7 +10,7 @@ Status: accepted (M3). Code is in `packages/ui/src/WarHud.tsx`, `apps/web/src/in
 - for a training option, the batch size; for a building, assimilation time left.
 
 **Layout:**
-- **Match panel** (top left): clock and time limit, age, current research, Tech tree (T) and Score (P) buttons, relations with Declare war (needs a confirmation click), and victory progress.
+- **Match panel** (top left): clock and time limit, age, current research, Tech tree (T) and Score (L; P until v0.6.0, now pause) buttons, relations with Declare war (needs a confirmation click), and victory progress.
 - **Event feed** next to it.
 - **Command palette** above the selection panel.
 - **Tech tree and score** open as modals.

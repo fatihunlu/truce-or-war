@@ -8,7 +8,7 @@
  * One entry can yield a batch of 1-3 soldiers, by the side's nation and age
  * when it was queued. A queue value is `kind + 1 + 64 * (batch - 1)`.
  */
-import { BUILDING_KINDS, ECONOMY, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, HERO, UNIT_KINDS } from '@truce-or-war/content';
 import { C_BUILDING, C_CARRIED, C_COMPLETE, C_UNIT, type Columns } from '../ecs/columns.js';
 import { regionAt, regionSize, tileCenter, spiralPassable, type NavGrid } from '../nav/grid.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
@@ -128,7 +128,7 @@ function basePrice(w: World, b: number, kind: number, batch: number): number[] {
   return terracedCost(UNIT_KINDS[kind]!.cost, 0, 0).map((v) => Math.floor((Math.floor((v * milli) / 1000) * at) / 1000));
 }
 
-export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford', 'train.fleetFull'] as const;
+export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford', 'train.fleetFull', 'train.heroLimit'] as const;
 export type TrainCode = (typeof TRAIN_CODES)[number];
 
 /** Why one more unit of `kind` cannot be queued at a building, or 'ok'. */
@@ -138,6 +138,8 @@ export function checkTrain(w: World, player: number, building: number, kind: num
   if (b < 0 || !unit || w.cols.owner[b] !== player || (w.cols.mask[b]! & C_COMPLETE) === 0) return 'train.notTrainable';
   if (!(kindOf(w, b).trains ?? []).includes(unit.id)) return 'train.notTrainable';
   if (unitAge(kind) > w.sides.age[player]!) return 'train.age';
+  // One hero at a time, the one in training and one aboard a ship included (decision 0076).
+  if (unit.hero && unitCount(w, player, kind) >= HERO.limit) return 'train.heroLimit';
   if (queueLength(w, b) >= ECONOMY.queueLength) return 'train.queueFull';
   if (popUsed(w, player) + unit.pop * batchSize(w, player, kind) > popCap(w, player)) return 'train.popCap';
   // A Harbor keeps as many fishing boats as its level allows (decision 0069), those in its queue included.

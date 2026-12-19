@@ -153,6 +153,17 @@ const BUILDINGS: Record<string, ReactNode> = {
       <circle className="tow-ic-a" cx="37" cy="34" r="2.2" />
     </>
   ),
+  // A columned hall with a gilded hero, sword raised, over its pediment (decision 0076).
+  hero_hall: (
+    <>
+      <path className="tow-ic-b" d="M3 44h42v-4H3z" />
+      <path className="tow-ic-b" d="M8 25h32v15H8z" />
+      <path className="tow-ic-a" d="M9 26h5v14H9zM17 26h4v14h-4zM27 26h4v14h-4zM34 26h5v14h-5z" />
+      <path className="tow-ic-a" d="M24 14L5 24v3h38v-3z" />
+      <path className="tow-ic-b" d="M24 18l-10 5.4h20z" />
+      <path className="tow-ic-c" d="M21.5 15V9h5v6zM24 8.4A2.7 2.7 0 1 1 24 3a2.7 2.7 0 0 1 0 5.4zM26 10l5-7 1.4 1-5 7.6z" />
+    </>
+  ),
   police_station: (
     <>
       <path className="tow-ic-b" d="M24 4L8 10v14c0 10 7 17 16 20 9-3 16-10 16-20V10z" />
@@ -169,6 +180,71 @@ export function BuildingIcon({ id, className }: { id: string; className?: string
       {BUILDINGS[id] ?? <path className="tow-ic-a" d="M8 40V16h32v24z" />}
     </Svg>
   );
+}
+
+/** City works (decision 0073), by content id. */
+const WORKS: Record<string, ReactNode> = {
+  // A round loaf with its cuts, steam above.
+  bakery: (
+    <>
+      <path className="tow-ic-b" d="M4 36c0-11 9-17 20-17s20 6 20 17c0 4-3 6-6 6H10c-3 0-6-2-6-6z" />
+      <path className="tow-ic-a" d="M7 34c1-8 8-12 17-12s16 4 17 12c0 2-1 4-4 4H11c-3 0-4-2-4-4z" />
+      <path className="tow-ic-c" d="M14 25l4 7-3 1-4-6zM23 23l3 8h-3l-3-8zM32 24l2 8-3 0-2-8z" />
+      <path className="tow-ic-l" d="M17 14c-3-3 3-5 0-9M25 14c-3-3 3-5 0-9M33 14c-3-3 3-5 0-9" />
+    </>
+  ),
+  // A toothed round blade over a log.
+  sawmill: (
+    <>
+      <path className="tow-ic-b" d="M4 32h40v11H4z" />
+      <path className="tow-ic-a" d="M4 34h34v7H4z" />
+      <ellipse className="tow-ic-c" cx="40" cy="37.5" rx="4" ry="5.5" />
+      <path className="tow-ic-b" d="M24 3l3 4 5-2 1 5 5 0-1 5 5 2-3 4 3 4-5 2v5H11v-5l-5-2 3-4-3-4 5-2-1-5 5 0 1-5 5 2z" />
+      <path className="tow-ic-a" d="M12 32a12.5 12.5 0 1 1 24 0z" />
+      <circle className="tow-ic-c" cx="24" cy="22" r="3.5" />
+    </>
+  ),
+  // An anvil with sparks.
+  foundry: (
+    <>
+      <path className="tow-ic-b" d="M14 42h22v-5l-5-3v-6h-12v6l-5 3z" />
+      <path className="tow-ic-a" d="M4 17h12v-2h28v6c-6 0-9 3-11 8H18c-1-5-7-8-14-9z" />
+      <path className="tow-ic-c" d="M28 12l2-8 2 8zM20 11l-3-6 6 4zM36 12l5-5-2 7z" />
+    </>
+  ),
+  // A printed sheet over the press's bar.
+  printing_house: (
+    <>
+      <path className="tow-ic-b" d="M6 6h36v7H6zM8 13h5v28H8zM35 13h5v28h-5zM4 40h40v4H4z" />
+      <path className="tow-ic-a" d="M22 13h4v8h-4zM15 20h18v5H15z" />
+      <path className="tow-ic-c" d="M15 27h18v12H15z" />
+      <path className="tow-ic-l" d="M18 30h12M18 33h12M18 36h8" />
+    </>
+  ),
+  // Stacks of coins.
+  mint: (
+    <>
+      <path className="tow-ic-b" d="M4 34h18v9H4zM24 22h20v21H24z" />
+      <path className="tow-ic-a" d="M4 33h18v3H4zM4 38h18v3H4zM24 22h20v3H24zM24 28h20v3H24zM24 34h20v3H24zM24 40h20v3H24z" />
+      <circle className="tow-ic-b" cx="15" cy="16" r="12" />
+      <circle className="tow-ic-a" cx="15" cy="16" r="9.5" />
+      <path className="tow-ic-c" d="M15 9l5 7-5 7-5-7z" />
+    </>
+  ),
+  // A stage between its curtains.
+  playhouse: (
+    <>
+      <path className="tow-ic-b" d="M4 5h40v6H4zM4 37h40v7H4z" />
+      <path className="tow-ic-a" d="M5 11h13c0 11-4 18-13 22zM43 11H30c0 11 4 18 13 22z" />
+      <path className="tow-ic-c" d="M18 24c4 2 8 2 12 0 0 6-2 11-6 11s-6-5-6-11z" />
+      <path className="tow-ic-l" d="M21 28h1M26 28h1M22 31c1 1 3 1 4 0" />
+    </>
+  ),
+};
+
+/** Icon for a city work, by its content id. Unknown ids draw a plain house. */
+export function WorkIcon({ id, className }: { id: string; className?: string }) {
+  return <Svg className={className}>{WORKS[id] ?? <path className="tow-ic-a" d="M6 24L24 8l18 16v18H6z" />}</Svg>;
 }
 
 /*
@@ -248,6 +324,18 @@ export function ResourceIcon({ id, className }: { id: string; className?: string
 }
 
 const UNITS: Record<string, ReactNode> = {
+  // A plumed helmet over a cloak, a sword raised at the side (decision 0076).
+  hero: (
+    <>
+      <path className="tow-ic-b" d="M7 44c0-11 6-17 15-17s15 6 15 17z" />
+      <path className="tow-ic-c" d="M17 28h10l-5 12z" />
+      <path className="tow-ic-a" d="M12 25v-7c0-6 4-10 10-10s10 4 10 10v7l-4 4H16z" />
+      <path className="tow-ic-b" d="M15 18h14v4h-5v7h-4v-7h-5z" />
+      <path className="tow-ic-c" d="M22 9c-3-5 1-7 8-6 4 1 6 4 6 8-4-4-8-5-14-2z" />
+      <path className="tow-ic-a" d="M39.5 12L42 8l2.5 4v19h-5z" />
+      <path className="tow-ic-c" d="M36 31h12v3H36zM40.5 34h3v7h-3z" />
+    </>
+  ),
   citizen: (
     <>
       <circle className="tow-ic-a" cx="24" cy="12" r="7" />

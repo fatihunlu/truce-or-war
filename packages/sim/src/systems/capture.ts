@@ -8,24 +8,27 @@
  *   its owner that has the most military strength (sum of soldiers' hit
  *   points) within the capture radius, if that strength exceeds the
  *   owner's there. The city centre and every building of that city change
- *   hands; queues are cleared and the city assimilates.
+ *   hands; queues and city works in progress are cleared and the city
+ *   assimilates. Finished city works stay (decision 0073); a Hall of Heroes
+ *   falls (decision 0076).
  * - Assimilation: for a while a captured city's buildings produce nothing.
  *   It also restarts with low stability, under conquest pressure.
  */
-import { COMBAT, STABILITY, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, COMBAT, STABILITY, UNIT_KINDS } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { C_BUILDING, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
 import { FX_ONE, floorDiv } from '../math/fixed.js';
 import { tileOfFx } from '../nav/grid.js';
 import { isCityCentre } from '../buildings/cities.js';
-import { maxHp } from '../buildings/buildings.js';
+import { maxHp, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
 import { unitMaxHp } from '../units/stats.js';
 import { NO_OWNER, despawn, type World } from '../world.js';
 import { QUEUE_COLUMNS } from './production.js';
 import { clearOrders } from './combat.js';
 import { allied } from './diplomacy.js';
+import { dropCityWork } from './city-works.js';
 import { recomputeTerritory } from './territory.js';
 
 function attrition(w: World): void {
@@ -68,6 +71,11 @@ export function captureCity(w: World, city: number, to: number): void {
   const handle = handleOf(w.entities, city);
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_BUILDING) === 0 || c.city[s] !== handle) continue;
+    // The Hall of Heroes falls with its capital: the captor takes no hero from it (decision 0076).
+    if (BUILDING_KINDS[c.kind[s]!]!.capitalOnly) {
+      removeBuilding(w, handleOf(w.entities, s));
+      continue;
+    }
     c.owner[s] = to;
     for (const q of QUEUE_COLUMNS) c[q][s] = 0;
     c.qProgress[s] = 0;
@@ -85,6 +93,7 @@ export function captureCity(w: World, city: number, to: number): void {
       clearOrders(w, s);
     }
   }
+  dropCityWork(w, city);
   c.hp[city] = Math.max(1, floorDiv(maxHp(w, city) * COMBAT.capturedHpMilli, 1000));
   c.assimilate[city] = COMBAT.assimilateTicks;
   c.stability[city] = STABILITY.capturedStart;
