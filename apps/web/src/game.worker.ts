@@ -10,6 +10,7 @@ import {
   ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, matchWinner, step, submitCommand, writeRenderSnapshot, type World,
 } from '@truce-or-war/sim';
 import { deleteResume, writeResume } from './saves.js';
+import { revealOrder } from './reveal-orders.js';
 import { Sight, seeTiles } from './sight.js';
 
 interface WorkerScope {
@@ -267,7 +268,7 @@ scope.onmessage = (e) => {
       postSave(false);
       break;
     case 'command':
-      if (world) recorder?.record(world.tick, submitCommand(world, HUMAN, msg.command));
+      if (world) recorder?.record(world.tick, submitCommand(world, HUMAN, reveal ? revealOrder(world, HUMAN, msg.command) : msg.command));
       break;
     case 'inspect':
       inspected = msg.handle;

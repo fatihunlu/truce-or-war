@@ -6,6 +6,8 @@
 import { useState, type ReactNode } from 'react';
 import { AGES, NATIONS, mapType } from '@truce-or-war/content';
 import type { DigestMessage } from '@truce-or-war/protocol';
+import { NationPowers } from './nation-ui.js';
+import { ownNation } from './hero-ui.js';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 import { SavesList, SettingsSection, matchTime } from './SavesPanel.js';
@@ -167,6 +169,7 @@ export function GameMenu({ e }: { e: DigestMessage }) {
         ))}
         <aside className="tow-gmenu-side">
           <MatchCard e={e} />
+          <NationPowers nation={ownNation(e)} testId="game-menu-powers" />
           <ul className="tow-gnav-list">
             <NavRow glyph="play" tone="primary" label={t('gameMenu.resume')} detail={t('gameMenu.resumeHint')} testId="game-menu-resume" onClick={close} />
             <NavRow glyph="scroll" label={t('save.games')} detail={t('gameMenu.savesHint')} testId="game-menu-saves" on={page === 'saves'} badge={saves > 0 ? formatNumber(saves) : undefined} onClick={() => setPage('saves')} />

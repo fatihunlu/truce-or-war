@@ -8,6 +8,7 @@ import {
   C_BUILDING, C_COMPLETE, buildingPrice, canAfford, capitalSlot, cappedRate, citySlots, countBuildings, handleOf, idleCitizens, isCitizen, popCap, rawRates, stockOf,
 } from '@truce-or-war/sim';
 import { B, findSpot, siteRegion, takeBuilders, type Ctx } from './context.js';
+import { leaningOf } from './nations.js';
 import { wantsSlots } from './economy.js';
 import { nearSea, overseas } from './naval.js';
 
@@ -93,14 +94,18 @@ function place(c: Ctx, kind: number, city: number): 'placed' | 'noSpot' | 'noBui
 /** On a land apart from every enemy the Harbor comes in the opening, after the Market (decision 0069). */
 const SEA_OPENING: readonly (readonly [string, number])[] = OPENING.flatMap((step) => (step[0] === 'market' ? [step, ['harbor', 1] as const] : [step]));
 
-/** The next opening step, or null when the opening is done. */
-function openingStep(c: Ctx): number | null {
+/** The opening steps still to take, in order. */
+function openingSteps(c: Ctx): number[] {
   const opening = overseas(c) && nearSea(c, c.home) ? SEA_OPENING : OPENING;
-  for (const [id, n] of opening) if (countBuildings(c.w, c.p, B(id)) < n) return B(id);
-  return null;
+  return [...new Set(opening.filter(([id, n]) => countBuildings(c.w, c.p, B(id)) < n).map(([id]) => B(id)))];
 }
 
 const WORK_PLACES: readonly (readonly [string, ResourceId])[] = [['farm', 'food'], ['woodcutter_camp', 'timber'], ['mine', 'metal']];
+
+/** Room for another city, from the Classical age on. */
+function wantsCity(c: Ctx): boolean {
+  return c.w.sides.age[c.p]! >= 1 && citySlots(c.w, c.p).length < c.w.sides.cityLimit[c.p]!;
+}
 
 function choices(c: Ctx): Choice[] {
   const { w, p, cities, warFooting, unsettled, home } = c;
@@ -126,6 +131,8 @@ function choices(c: Ctx): Choice[] {
     const calm = !unsettled.includes(city);
     if (inCity(c, city, B('culture_center')) === 0) out.push({ kind: B('culture_center'), city, score: calm ? (count('culture_center') === 0 ? 62 : 35) : 85 });
     if (inCity(c, city, B('police_station')) === 0) out.push({ kind: B('police_station'), city, score: calm ? (count('police_station') === 0 ? 61 : 30) : 90 });
+    // A temple in every city (decision 0084): Faith for its levels and clergy, and a little calm.
+    if (inCity(c, city, B('temple')) === 0) out.push({ kind: B('temple'), city, score: calm ? (count('temple') === 0 ? 44 : 31) : 50 });
     if (inCity(c, city, B('market')) === 0) out.push({ kind: B('market'), city, score: 40 });
     if (inCity(c, city, B('university')) === 0) out.push({ kind: B('university'), city, score: 32 });
     // Each Library researches one tech at a time, so every city gets one (decision 0044).
@@ -149,20 +156,26 @@ function choices(c: Ctx): Choice[] {
   const capital = capitalSlot(w, p);
   if (capital >= 0 && count('barracks') > 0 && count('hero_hall') === 0 && (age >= 1 || warFooting)) out.push({ kind: B('hero_hall'), city: capital, score: warFooting ? 52 : 37 });
 
-  // Expansion: a new city whenever the limit allows, once the home economy stands.
-  if (age >= 1 && citySlots(w, p).length < w.sides.cityLimit[p]!) out.push({ kind: B('city_center'), city: home, score: 58 });
+  // Expansion: a new city whenever the limit allows, once the home economy stands. The second comes before more work places (decision 0081).
+  if (wantsCity(c)) out.push({ kind: B('city_center'), city: home, score: citySlots(w, p).length === 1 ? 72 : 64 });
 
-  return out.sort((a, b) => b.score - a.score || a.kind - b.kind || a.city - b.city);
+  // Each nation leans toward the buildings its powers work through (decision 0083).
+  const lean = leaningOf(w, p).build;
+  const score = (x: Choice): number => x.score + (lean[BUILDING_KINDS[x.kind]!.id] ?? 0);
+  return out.sort((a, b) => score(b) - score(a) || a.kind - b.kind || a.city - b.city);
 }
 
 export function buildManager(c: Ctx): void {
   const { w, p } = c;
-  if (tendSites(c) || c.saving || openSites(c) >= MAX_OPEN_SITES) return;
-  const step = openingStep(c);
-  if (step !== null) {
-    if (canAfford(w.sides, p, buildingPrice(w, p, step))) place(c, step, c.home);
+  if (tendSites(c) || openSites(c) >= MAX_OPEN_SITES) return;
+  if (c.saving) {
+    // A side with a single city does not let the next age keep it waiting (decision 0081).
+    const city = B('city_center');
+    if (wantsCity(c) && citySlots(w, p).length === 1 && canAfford(w.sides, p, buildingPrice(w, p, city))) place(c, city, c.home);
     return;
   }
+  // A building with nowhere to stand must not hold up the rest of the opening.
+  for (const step of openingSteps(c)) if (!canAfford(w.sides, p, buildingPrice(w, p, step)) || place(c, step, c.home) !== 'noSpot') return;
   const raw = rawRates(w);
   for (const choice of choices(c)) {
     const price = buildingPrice(w, p, choice.kind);

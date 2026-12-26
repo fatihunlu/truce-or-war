@@ -93,7 +93,8 @@
       "flight": "The shot flies {{seconds}} s: moving units can dodge it",
       "aura": "Your soldiers within {{tiles}} tiles: +{{percent}}% damage, {{armor}} less damage from every hit",
       "heroGrows": "Each age: +{{hp}} hit points, +{{attack}} damage, +{{armor}} armor",
-      "oneHero": "One hero at a time"
+      "oneHero": "One hero at a time",
+      "close": "Up close it draws a blade: +{{percent}}% damage"
     },
     "fishing_boat": {
       "name": "Fishing Boat",
@@ -130,6 +131,46 @@
     "hero": {
       "name": "Hero",
       "desc": "A champion of your nation. Soldiers around a hero hit harder and take less."
+    },
+    "longbowman": {
+      "name": "Longbowman",
+      "desc": "Draws a bow taller than itself: outranges every other archer. Weak up close."
+    },
+    "janissary": {
+      "name": "Janissary",
+      "desc": "Elite gunpowder infantry. Tougher than a musketeer, and draws a blade when the enemy comes close."
+    },
+    "horse_archer": {
+      "name": "Horse Archer",
+      "desc": "Shoots from the saddle and rides away. Strong against infantry, even spears. Heavy cavalry and guns stop it."
+    },
+    "gendarme": {
+      "name": "Gendarme",
+      "desc": "Knights in full plate: tougher and harder-hitting than any other heavy cavalry."
+    },
+    "landsknecht": {
+      "name": "Landsknecht",
+      "desc": "Hired foot with great two-handed swords. Strong against infantry and cavalry."
+    },
+    "repeating_crossbow": {
+      "name": "Repeating Crossbow",
+      "desc": "Looses bolts far faster than an archer. Strong against infantry, weak up close."
+    },
+    "warrior_monk": {
+      "name": "Warrior Monk",
+      "desc": "Swift fighters with a glaive: faster on foot and quicker to strike than a swordsman."
+    },
+    "strelets": {
+      "name": "Strelets",
+      "desc": "Musketeers who rest their gun on a long axe: they shoot further, and fight on up close."
+    },
+    "clergy": {
+      "name": "Clergy",
+      "desc": "Trained at the temple. Heals your soldiers around it and helps them take less from every hit. Carries no weapon."
+    },
+    "missionary": {
+      "name": "Missionary",
+      "desc": "Trained at the temple once it reaches level 2. Travels to a rival to gather intelligence on its army, and from temple level 3 can win an enemy soldier over to your side. Carries no weapon."
     }
   },
   "tile": {
@@ -185,12 +226,15 @@
     },
     "culture": {
       "name": "Culture"
+    },
+    "faith": {
+      "name": "Faith"
     }
   },
   "building": {
     "city_center": {
       "name": "City Center",
-      "desc": "The heart of a city. It claims the land around it, trains citizens and scouts, and fires at raiders. A new city may stand a little past your borders, and its builders clear the forest around it. Each city you own raises the price of the next."
+      "desc": "The heart of a city. It claims the land around it, trains citizens and scouts, and fires at raiders. A new city may stand a little past your borders, and its builders clear the forest around it. Every city after your capital brings resources by itself and raises your commerce limits. Each city you own raises the price of the next."
     },
     "farm": {
       "name": "Farm",
@@ -251,6 +295,10 @@
     "hero_hall": {
       "name": "Hall of Heroes",
       "desc": "The seat of your nation's hero, in your capital alone. It trains one hero at a time; when the hero falls, it can train another."
+    },
+    "temple": {
+      "name": "Temple",
+      "desc": "Worshippers inside bring Faith and calm their city a little. It takes your religion's form. One per city."
     }
   },
   "hud": {
@@ -358,7 +406,10 @@
     "cannotAfford": "Not enough resources",
     "age": "Needs a later age",
     "fleetFull": "This Harbor has every fishing boat it can keep. Raise its level for more.",
-    "heroLimit": "You have a hero already"
+    "heroLimit": "You have a hero already",
+    "clergyLimit": "Your temples keep no more clergy: one each, two for a temple at level 3 or higher",
+    "missionaryLimit": "Your temples send out no more missionaries: one each, those away included",
+    "templeLevel": "Opens with a temple at level 2"
   },
   "age": {
     "nextShort": "Next: {{name}}",
@@ -571,6 +622,74 @@
       "desc": "Streltsy and Cossacks. Musketeers arrive in the largest batches, light cavalry late."
     }
   },
+  "power": {
+    "special": "Special unit. Takes the place of the {{unit}} from the {{age}}.",
+    "arrives": "Your special unit arrives: {{name}}, in place of the {{unit}}.",
+    "trade": {
+      "name": "Merchants",
+      "desc": "Markets and Harbors earn {{percent}} more Wealth."
+    },
+    "shipCost": {
+      "name": "Shipwrights",
+      "desc": "Ships cost {{percent}} less."
+    },
+    "assimilation": {
+      "name": "Lasting rule",
+      "desc": "Cities you take settle in {{percent}} sooner."
+    },
+    "cavalryTime": {
+      "name": "Horse masters",
+      "desc": "Cavalry takes {{percent}} less time to train."
+    },
+    "loot": {
+      "name": "Plunder",
+      "desc": "Razing an enemy building pays you {{percent}} of its price."
+    },
+    "attrition": {
+      "name": "Hardy riders",
+      "desc": "Your units lose {{percent}} less health on foreign land."
+    },
+    "culture": {
+      "name": "Patrons of the arts",
+      "desc": "Artists make {{percent}} more Culture."
+    },
+    "heroAura": {
+      "name": "Chivalry",
+      "desc": "Your hero's aura reaches {{tiles}} tiles instead of {{base}}."
+    },
+    "works": {
+      "name": "Master builders",
+      "desc": "City works cost {{percent}} less, and each level opens an age earlier."
+    },
+    "buildingHp": {
+      "name": "Stone and timber",
+      "desc": "Buildings have {{percent}} more hit points."
+    },
+    "population": {
+      "name": "Many hands",
+      "desc": "Population limit {{percent}} higher, the highest limit too."
+    },
+    "research": {
+      "name": "Learned officials",
+      "desc": "Research costs {{percent}} less."
+    },
+    "warCalm": {
+      "name": "Discipline",
+      "desc": "War and enemy soldiers nearby cost your cities {{percent}} less calm."
+    },
+    "fishing": {
+      "name": "Island fishers",
+      "desc": "Fishing boats bring in {{percent}} more."
+    },
+    "borders": {
+      "name": "Vast land",
+      "desc": "Your borders reach {{percent}} further."
+    },
+    "winter": {
+      "name": "Hard winter",
+      "desc": "Enemy units on your land lose {{percent}} more health to attrition."
+    }
+  },
   "effect": {
     "popCap": "Population cap +{{value}}",
     "cityLimit": "City limit +{{value}}",
@@ -630,7 +749,7 @@
     "comingLater": "Coming later",
     "savesHint": "Load a match you saved, or clear old ones.",
     "multiplayerHint": "Play against friends.",
-    "settingsHint": "Sound, camera, graphics and helpers.",
+    "settingsHint": "Language, sound, camera, graphics and helpers.",
     "back": "Back",
     "continueHint": "{{nation}} at {{time}}, saved {{date}}.",
     "continueTutorial": "Guided match as {{nation}} at {{time}}, saved {{date}}.",
@@ -711,6 +830,9 @@
   },
   "settings": {
     "title": "Settings",
+    "language": "Language",
+    "languageHint": "Changes at once, also during a match",
+    "languageFailed": "This language could not be loaded. Check your connection and try again.",
     "volume": "Sound effects",
     "volumeHint": "Every sound but the music",
     "smartHint": "Idle citizens find work on their own",
@@ -739,7 +861,37 @@
     "battleVolume": "Battle",
     "battleVolumeHint": "How loud fighting is next to the other sounds",
     "music": "Music",
-    "musicHint": "Quiet background music, apart from the sound effects"
+    "musicHint": "Quiet background music, apart from the sound effects",
+    "songs": "Song list",
+    "songsOn": "{{on}} of {{all}} songs on",
+    "songsEdit": "Edit",
+    "songsDone": "Done",
+    "songsReset": "Reset",
+    "songsHint": "Songs play from top to bottom, then start over.",
+    "songsNoBattle": "No song that is on has battle tunes, so calm music plays on through a fight.",
+    "songsNone": "Every song is off, so there is no music.",
+    "songPlace": "{{place}}. {{name}}",
+    "songPlaying": "Playing now",
+    "songWithBattle": "{{desc}} · with battle tunes",
+    "songOn": "Play {{name}}",
+    "songListen": "Listen to {{name}} now",
+    "songListenOff": "Turn the music on to listen",
+    "songUp": "Move {{name}} up",
+    "songDown": "Move {{name}} down"
+  },
+  "song": {
+    "hearth-songs": {
+      "name": "Hearth Songs",
+      "desc": "Lute, flute and strings"
+    },
+    "candlelit-court": {
+      "name": "Candlelit Court",
+      "desc": "A slow court dance on harp and viol"
+    },
+    "autumn-orchard": {
+      "name": "Autumn Orchard",
+      "desc": "A walking song led by the lute"
+    }
   },
   "gameMenu": {
     "resume": "Back to the match",
@@ -954,6 +1106,8 @@
   "city": {
     "title": "Cities",
     "number": "City {{number}}",
+    "brings": "Brings per minute",
+    "bringsHint": "This city brings these by itself, more with each age and less while it is unsettled. It also raises your commerce limits.",
     "stability": "Stability",
     "stabilityValue": "{{value}} (heading to {{target}})",
     "plus": "+{{value}}",
@@ -978,7 +1132,8 @@
       "starvation": "Starvation",
       "enemies": "Enemy soldiers nearby",
       "war": "War nearby",
-      "revolt": "Revolt"
+      "revolt": "Revolt",
+      "faith": "Worshippers"
     },
     "averageCalm": "Average city calm",
     "calmValue": "{{value}}%",
@@ -1036,7 +1191,16 @@
     "goTo": "Go there (Backspace: the latest alert)",
     "hunger": "Food is running out. Your cities lose calm in {{seconds}} s unless Food comes in.",
     "heroReady": "Your hero takes the field: {{name}}.",
-    "heroFallen": "Your hero has fallen: {{name}}."
+    "heroFallen": "Your hero has fallen: {{name}}.",
+    "loot": "Plunder: {{amount}} resources carried off.",
+    "special": "Special unit: your {{unit}} units are now {{name}} units.",
+    "intel": "Your missionary is back from {{side}}: {{soldiers}} soldiers worth {{strength}}",
+    "missionaryCaught": "{{side}} caught your missionary; relations worsen",
+    "caughtMissionary": "You caught a missionary from {{side}}",
+    "wonOver_one": "Your missionary won over {{value}} enemy soldier",
+    "wonOver_other": "Your missionaries won over {{value}} enemy soldiers",
+    "wonAway_one": "An enemy missionary won {{value}} of your soldiers over",
+    "wonAway_other": "Enemy missionaries won {{value}} of your soldiers over"
   },
   "costTip": {
     "cost": "Cost",
@@ -1069,6 +1233,7 @@
       "workers": "{{count}} workers, {{rate}} {{resource}}/min each",
       "workersInside": "{{count}} workers inside, {{rate}} {{resource}}/min each",
       "income": "+{{rate}} {{resource}}/min on its own",
+      "province": "Brings +{{rate}} resources/min by itself, {{percent}}% more with each age",
       "territory": "Claims land within {{tiles}} tiles",
       "trains": "Trains {{units}}",
       "attack": "{{damage}} damage every {{seconds}} s, range {{range}} tiles",
@@ -1172,6 +1337,10 @@
       "siege_works": {
         "name": "Siege works",
         "desc": "Grow the workshop: faster work at every level, field repair for idle engines on your land, then cheaper engines and heavier shot. One level per age from the Classical."
+      },
+      "temple_works": {
+        "name": "Temple works",
+        "desc": "Make the temple grander: more Faith from its worshippers, and stronger clergy. One level per age."
       }
     },
     "catch": "Catch +{{percent}}",
@@ -1260,7 +1429,8 @@
     "now": "Gives now",
     "label": "{{name}}: level {{level}} of {{levels}}",
     "click": "Click to build it in this city",
-    "busy": "This city is building another addition",
+    "clickQueue": "Click to queue it: it is built after the others in this city",
+    "queued": "Number {{place}} in the queue, paid for. Click to take it off and get the price back.",
     "building": "Being built: {{percent}}. Click to stop and get the price back.",
     "built": "Built"
   },
@@ -1334,5 +1504,91 @@
       "name": "Bogatyr",
       "desc": "A giant of the old tales, with axe or mace and a pointed helmet."
     }
+  },
+  "temple": {
+    "gainFaith": "+{{percent}} Faith"
+  },
+  "religion": {
+    "western": {
+      "name": "Christianity",
+      "temple": "Church",
+      "level1": "Chapel",
+      "level2": "Church",
+      "level3": "Abbey church",
+      "level4": "Cathedral",
+      "clergy": "Priest",
+      "missionary": "Missionary friar"
+    },
+    "orthodox": {
+      "name": "Orthodox Christianity",
+      "temple": "Church",
+      "level1": "Wooden church",
+      "level2": "Stone church",
+      "level3": "Church of domes",
+      "level4": "Cathedral of many domes",
+      "clergy": "Priest",
+      "missionary": "Wandering monk"
+    },
+    "islam": {
+      "name": "Islam",
+      "temple": "Mosque",
+      "level1": "Masjid",
+      "level2": "Domed mosque",
+      "level3": "Mosque with minarets",
+      "level4": "Great mosque and its külliye",
+      "clergy": "Imam",
+      "missionary": "Dervish"
+    },
+    "tibetan": {
+      "name": "Tibetan Buddhism",
+      "temple": "Monastery",
+      "level1": "Shrine tent",
+      "level2": "Stupa",
+      "level3": "Monastery",
+      "level4": "Great monastery",
+      "clergy": "Lama",
+      "missionary": "Wandering lama"
+    },
+    "buddhism": {
+      "name": "Buddhism",
+      "temple": "Temple",
+      "level1": "Shrine hall",
+      "level2": "Temple hall",
+      "level3": "Pagoda",
+      "level4": "Great pagoda temple",
+      "clergy": "Monk",
+      "missionary": "Pilgrim monk"
+    },
+    "shinto": {
+      "name": "Shinto",
+      "temple": "Shrine",
+      "level1": "Small shrine",
+      "level2": "Shrine hall",
+      "level3": "Gated shrine",
+      "level4": "Grand shrine",
+      "clergy": "Shinto priest",
+      "missionary": "Wandering shrine priest"
+    }
+  },
+  "clergy": {
+    "heals": "Heals {{heal}} every {{seconds}} s, {{battle}} in battle",
+    "hint": "Your soldiers within {{tiles}} tiles: {{heal}} hit points back every {{seconds}} seconds, {{battle}} with an enemy close; {{armor}} less damage from every hit (with a hero near too, the larger applies). Stronger with your best temple."
+  },
+  "faith": {
+    "notMissionary": "Only a missionary can do this",
+    "templeLevel": "Opens with a temple at level {{level}}",
+    "target": "No missionary can go there",
+    "away": "Too many missionaries are away",
+    "notAtWar": "Only soldiers of a side you are at war with",
+    "cannotWinOver": "This one cannot be won over",
+    "wait": "The missionary is resting before the next one",
+    "gatherIntel": "Gather intelligence",
+    "intelOn": "Send the selected missionaries to {{side}}: they leave the map and come back with a report, unless they are caught. Chance to come back: {{odds}} (better temples and a lead in ages raise it, a large army lowers it)",
+    "winOverHint": "Win over: right-click an enemy soldier. Enemy clergy close by slow it down.",
+    "report": "Last report ({{when}}): {{soldiers}} soldiers worth {{strength}}, {{age}}",
+    "secondsAgo": "{{n}} s ago",
+    "minutesAgo": "{{n}} min ago",
+    "onTheWay_one": "{{value}} missionary on the way, back in {{seconds}} s",
+    "onTheWay_other": "{{value}} missionaries on the way, the first back in {{seconds}} s"
   }
 }

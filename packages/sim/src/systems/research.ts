@@ -11,7 +11,8 @@
  *   just before, plus the age's price.
  * - Effects are typed content data, applied once on completion.
  */
-import { AGES, BUILDING_KINDS, RESEARCH, RESOURCES, RESOURCE_COUNT, TECHS, type TechEffect } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, RESEARCH, RESOURCES, RESOURCE_COUNT, TECHS, nationPower, type TechEffect } from '@truce-or-war/content';
+import { floorDiv } from '../math/fixed.js';
 import { C_BUILDING, C_CARRIED, C_COMPLETE, C_UNIT } from '../ecs/columns.js';
 import { handleOf } from '../ecs/entities.js';
 import { unitMaxHp, unitSpeed } from '../units/stats.js';
@@ -29,6 +30,12 @@ const AGE_PRICE = AGES.map((a) => terracedCost(a.advance.cost, 0, 0));
 
 export function techPrice(tech: number): readonly number[] {
   return TECH_PRICE[tech]!;
+}
+
+/** What the side pays for a tech: a nation of scholars pays less (decision 0083). */
+export function techPriceFor(w: World, player: number, tech: number): readonly number[] {
+  const off = nationPower(w.sides.nation[player]!, 'research');
+  return off === 0 ? TECH_PRICE[tech]! : TECH_PRICE[tech]!.map((v) => floorDiv(v * (1000 - off), 1000));
 }
 
 export function agePrice(age: number): readonly number[] {
@@ -115,7 +122,7 @@ export function checkResearch(w: World, player: number, building: number, tech: 
   const code = techCode(w, player, tech);
   if (code !== 'ok') return code;
   if (slotOfLibrary(w, player, building) >= 0 || freeSlot(w, player) < 0) return 'research.busy';
-  if (!canAfford(w.sides, player, TECH_PRICE[tech]!)) return 'research.cannotAfford';
+  if (!canAfford(w.sides, player, techPriceFor(w, player, tech))) return 'research.cannotAfford';
   return 'ok';
 }
 
@@ -128,13 +135,13 @@ export function techStatus(w: World, player: number, tech: number, idle = idleLi
   const code = techCode(w, player, tech);
   if (code !== 'ok') return code;
   if (idle === 0) return libraries(w, player).length > 0 ? 'research.busy' : 'research.notLibrary';
-  if (!canAfford(w.sides, player, TECH_PRICE[tech]!)) return 'research.cannotAfford';
+  if (!canAfford(w.sides, player, techPriceFor(w, player, tech))) return 'research.cannotAfford';
   return 'ok';
 }
 
 export function startResearch(w: World, player: number, building: number, tech: number): boolean {
   if (checkResearch(w, player, building, tech) !== 'ok') return false;
-  pay(w.sides, player, TECH_PRICE[tech]!);
+  pay(w.sides, player, techPriceFor(w, player, tech));
   const at = player * SLOTS + freeSlot(w, player);
   w.sides.research[at] = tech + 1;
   w.sides.researchProgress[at] = 0;
@@ -148,7 +155,7 @@ export function cancelResearch(w: World, player: number, building: number): void
     const at = player * SLOTS + i;
     const current = w.sides.research[at]!;
     if (current === 0 || (building !== 0 && w.sides.researchAt[at] !== building)) continue;
-    refund(w.sides, player, TECH_PRICE[current - 1]!);
+    refund(w.sides, player, techPriceFor(w, player, current - 1));
     clearSlot(w, at);
   }
 }
@@ -274,7 +281,9 @@ export function applyEffects(w: World, player: number, effects: readonly TechEff
   let territory = false;
   for (const e of effects) territory = applyEffect(w, player, e) || territory;
   own.forEach((s, i) => {
-    c.hp[s] = Math.max(1, c.hp[s]! + entityMaxHp(w, s) - before[i]!);
+    // A special unit may have less health than the common one it replaces: never above the new maximum.
+    const max = entityMaxHp(w, s);
+    c.hp[s] = Math.min(max, Math.max(1, c.hp[s]! + max - before[i]!));
     if ((c.mask[s]! & (C_UNIT | C_CARRIED)) !== 0) c.speed[s] = unitSpeed(w, player, c.kind[s]!);
   });
   if (territory) recomputeTerritory(w);

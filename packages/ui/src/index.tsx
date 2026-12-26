@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { DebugOverlay } from './DebugOverlay.js';
 import { Hud } from './Hud.js';
@@ -8,13 +8,14 @@ import { useDebug } from './store.js';
 import type { Minimap } from './minimap.js';
 import './ui.css';
 
-export { t, formatNumber } from './i18n/index.js';
-import { t } from './i18n/index.js';
+export { t, formatNumber, showLanguage } from './i18n/index.js';
+import { t, useLanguage } from './i18n/index.js';
 export { debugActions, debugStore, type BenchResult, type BackendId, type DebugActions, type DebugState } from './store.js';
 export { GRAPHICS_CHOICES, RANDOM_MAP, RANDOM_NATION, gameStore, hudActions, type GraphicsChoice, type GraphicsLevel, type GameUiState, type DragRect, type HoverHint, type HudActions, type ResumeSummary, type SaveSummary } from './game-store.js';
 export { Minimap, type MinimapHandlers } from './minimap.js';
 export { AttackWatch, SiegeWatch, attackItems, pushFeed, siegeItems, type AttackAlert } from './alerts.js';
 export { initSettings, updateSettings } from './settings.js';
+export { orderedSongs, songsToPlay } from './song-list.js';
 export type { GameSettings, SoundId } from './game-store.js';
 
 let root: Root | null = null;
@@ -52,12 +53,22 @@ function Screens() {
   );
 }
 
+/**
+ * Draws everything below again when the language changes. The children are made
+ * anew each time, not passed in, or React would skip them; nothing is mounted
+ * again, so the open settings page stays open.
+ */
+function Localized({ draw }: { draw: () => ReactNode }) {
+  useLanguage();
+  return draw();
+}
+
 /** Mounts the main menu instead of the game. */
 export function mountMenu(el: HTMLElement): void {
   root ??= createRoot(el);
   root.render(
     <StrictMode>
-      <MainMenu />
+      <Localized draw={() => <MainMenu />} />
     </StrictMode>,
   );
 }
@@ -67,9 +78,15 @@ export function mountUi(el: HTMLElement, minimap: Minimap | null = null): void {
   root ??= createRoot(el);
   root.render(
     <StrictMode>
-      <Hud minimap={minimap} />
-      <Stats />
-      <Screens />
+      <Localized
+        draw={() => (
+          <>
+            <Hud minimap={minimap} />
+            <Stats />
+            <Screens />
+          </>
+        )}
+      />
     </StrictMode>,
   );
 }

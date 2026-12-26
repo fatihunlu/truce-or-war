@@ -3,12 +3,14 @@
  * (content CITY_WORKS). Each raises its own city's output of the resource and
  * the side's commerce limit for it.
  *
- * - One at a time per city; different cities work side by side. The price is
- *   paid at the start and cancelling refunds it.
+ * - A city builds one at a time and keeps the others asked for in a queue;
+ *   different cities work side by side. The price is paid when a work is
+ *   asked for, as in training, and cancelling refunds it.
  * - The works belong to the city: a captured city brings its finished works
- *   to its new owner once it has assimilated. Work in progress is lost.
+ *   to its new owner once it has assimilated. Work in progress and the queue are lost.
  */
-import { AGES, CITY_WORKS, RESOURCES, RESOURCE_COUNT, WORKS_AGE, upgradeAge } from '@truce-or-war/content';
+import { AGES, CITY_WORKS, RESOURCES, RESOURCE_COUNT, WORKS_AGE, nationPower, upgradeAge } from '@truce-or-war/content';
+import { floorDiv } from '../math/fixed.js';
 import { C_BUILDING, C_COMPLETE } from '../ecs/columns.js';
 import { isAlive, slotOf } from '../ecs/entities.js';
 import { buildingSlot, isComplete } from '../buildings/buildings.js';
@@ -46,8 +48,57 @@ export function workInProgress(w: World, city: number): { work: number; ticks: n
   return { work: w.cols.workNow[city]! - 1, ticks: w.cols.workTimer[city]! };
 }
 
+/** The works waiting after the one in progress, in order. */
+export function workQueue(w: World, city: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 2 * PER_COLUMN; i++) {
+    const v = ((i < PER_COLUMN ? w.cols.workQ0 : w.cols.workQ1)[city]! >>> ((i % PER_COLUMN) * 4)) & 15;
+    if (v === 0) break;
+    out.push(v - 1);
+  }
+  return out;
+}
+
+function setWorkQueue(w: World, city: number, queue: readonly number[]): void {
+  let q0 = 0;
+  let q1 = 0;
+  queue.forEach((work, i) => {
+    if (i < PER_COLUMN) q0 |= (work + 1) << (i * 4);
+    else q1 |= (work + 1) << ((i - PER_COLUMN) * 4);
+  });
+  w.cols.workQ0[city] = q0;
+  w.cols.workQ1[city] = q1;
+}
+
+/** Sets the city to work on `work`, already paid for. */
+function beginWork(w: World, city: number, work: number): void {
+  w.cols.workNow[city] = work + 1;
+  w.cols.workTimer[city] = CITY_WORKS[work]!.levels[workLevel(w, city, work)]!.ticks;
+}
+
+/** The city is free: the first work in its queue begins, if there is one. */
+function beginNext(w: World, city: number): void {
+  const [next, ...rest] = workQueue(w, city);
+  w.cols.workNow[city] = 0;
+  w.cols.workTimer[city] = 0;
+  if (next === undefined) return;
+  setWorkQueue(w, city, rest);
+  beginWork(w, city, next);
+}
+
 export function workPrice(work: number, level: number): readonly number[] | undefined {
   return PRICES[work]?.[level - 1];
+}
+
+/** What the side pays for a level: some nations build city works for less (decision 0083). */
+export function workPriceFor(w: World, player: number, work: number, level: number): readonly number[] | undefined {
+  const off = nationPower(w.sides.nation[player]!, 'works');
+  return PRICES[work]?.[level - 1]?.map((v) => floorDiv(v * (1000 - off), 1000));
+}
+
+/** The age a level needs for the side: an age earlier for a nation of builders (decision 0083). */
+export function workAgeFor(w: World, player: number, level: number): number {
+  return Math.max(0, workAge(level) - (nationPower(w.sides.nation[player]!, 'works') > 0 ? 1 : 0));
 }
 
 /** The age a work's level needs, as an index. */
@@ -85,41 +136,47 @@ export function addWorksCommerce(w: World, out: Int32Array): void {
   }
 }
 
-/** Why the next level of `work` cannot start at the city centre `building` now, or 'ok'. */
+/** Why the next level of `work` cannot be asked for at the city centre `building` now, or 'ok'. Each work is under way or queued once at most. */
 export function checkCityWork(w: World, player: number, building: number, work: number): UpgradeCode {
   if (!Number.isInteger(work) || work < 0 || work >= CITY_WORKS.length) return 'upgrade.none';
   const b = buildingSlot(w, building);
   if (b < 0 || !isCityCentre(w, b) || w.cols.owner[b] !== player || !isComplete(w, b)) return 'upgrade.notHere';
   const next = workLevel(w, b, work) + 1;
   if (next > CITY_WORKS[work]!.levels.length) return 'upgrade.max';
-  if (w.sides.age[player]! < workAge(next)) return 'upgrade.age';
+  if (w.sides.age[player]! < workAgeFor(w, player, next)) return 'upgrade.age';
   if (isAssimilating(w, b)) return 'upgrade.assimilating';
-  if (w.cols.workNow[b] !== 0) return 'upgrade.busy';
-  return canAfford(w.sides, player, PRICES[work]![next - 1]!) ? 'ok' : 'upgrade.cannotAfford';
+  if (w.cols.workNow[b] === work + 1 || workQueue(w, b).includes(work)) return 'upgrade.busy';
+  return canAfford(w.sides, player, workPriceFor(w, player, work, next)!) ? 'ok' : 'upgrade.cannotAfford';
 }
 
+/** Pays for the next level of `work` and starts it, or queues it while the city is building another. */
 export function startCityWork(w: World, player: number, building: number, work: number): boolean {
   if (checkCityWork(w, player, building, work) !== 'ok') return false;
   const b = buildingSlot(w, building);
   const next = workLevel(w, b, work) + 1;
-  pay(w.sides, player, PRICES[work]![next - 1]!);
-  w.cols.workNow[b] = work + 1;
-  w.cols.workTimer[b] = CITY_WORKS[work]!.levels[next - 1]!.ticks;
+  pay(w.sides, player, workPriceFor(w, player, work, next)!);
+  if (w.cols.workNow[b] === 0) beginWork(w, b, work);
+  else setWorkQueue(w, b, [...workQueue(w, b), work]);
   return true;
 }
 
-export function cancelCityWork(w: World, player: number, building: number): void {
+/** Stops `work` or takes it off the queue, and refunds it. When it was under way the next in the queue begins. */
+export function cancelCityWork(w: World, player: number, building: number, work: number): void {
   const b = buildingSlot(w, building);
-  if (b < 0 || w.cols.owner[b] !== player || w.cols.workNow[b] === 0) return;
-  const work = w.cols.workNow[b]! - 1;
-  refund(w.sides, player, PRICES[work]![workLevel(w, b, work)]!);
-  dropCityWork(w, b);
+  if (b < 0 || w.cols.owner[b] !== player) return;
+  const queue = workQueue(w, b);
+  const now = w.cols.workNow[b]! - 1;
+  if (work < 0 || (work !== now && !queue.includes(work))) return;
+  refund(w.sides, player, workPriceFor(w, player, work, workLevel(w, b, work) + 1)!);
+  if (work === now) beginNext(w, b);
+  else setWorkQueue(w, b, queue.filter((k) => k !== work));
 }
 
-/** Work in progress ends with nothing done or refunded (the city changed hands). */
+/** Work in progress and the queue end with nothing done or refunded (the city changed hands). */
 export function dropCityWork(w: World, city: number): void {
   w.cols.workNow[city] = 0;
   w.cols.workTimer[city] = 0;
+  setWorkQueue(w, city, []);
 }
 
 export function cityWorkSystem(w: World): void {
@@ -131,6 +188,6 @@ export function cityWorkSystem(w: World): void {
     if (c.workTimer[s] !== 0) continue;
     const work = c.workNow[s]! - 1;
     setWorkLevel(w, s, work, workLevel(w, s, work) + 1);
-    c.workNow[s] = 0;
+    beginNext(w, s);
   }
 }

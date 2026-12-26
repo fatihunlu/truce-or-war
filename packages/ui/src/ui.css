@@ -991,6 +991,30 @@ button.tow-quality-option.tow-quality-on {
   color: #f1ece0;
 }
 
+/* Settings: the language, its dropdown at the end of the line */
+.tow-lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.tow-lang .tow-npick {
+  flex: none;
+  width: 180px;
+  min-width: 0;
+}
+
+.tow-lang button.tow-npick-trigger {
+  padding: 7px 10px 7px 12px;
+}
+
+.tow-lang .tow-npick-list {
+  box-sizing: border-box;
+  width: 100%;
+}
+
 /* Settings: switches and slider */
 .tow-settings {
   display: flex;
@@ -1595,6 +1619,7 @@ input.tow-slider::-moz-range-thumb {
 .tow-res-knowledge, .tow-price-knowledge { --res: 110 170 240; }
 .tow-res-wealth, .tow-price-wealth { --res: 242 196 78; }
 .tow-res-culture, .tow-price-culture { --res: 190 145 240; }
+.tow-res-faith, .tow-price-faith { --res: 244 196 108; }
 
 svg.tow-res {
   overflow: visible;
@@ -1630,6 +1655,11 @@ svg.tow-res-wealth .tow-ic-r { stroke: #c8921c; }
 svg.tow-res-culture .tow-ic-a { fill: #cba6f5; }
 svg.tow-res-culture .tow-ic-b { fill: #6b3fa8; }
 svg.tow-res-culture .tow-ic-c { fill: #3a1f66; }
+svg.tow-res-faith .tow-ic-a { fill: #f2d18a; }
+svg.tow-res-faith .tow-ic-b { fill: #8a5a24; }
+svg.tow-res-faith .tow-ic-c { fill: #4a2e12; }
+svg.tow-res-faith .tow-ic-r { fill: #f29a3a; }
+svg.tow-res-faith .tow-ic-h { fill: #ffe7a8; }
 
 /* ------------------------------------------------------- prices */
 
@@ -2079,6 +2109,26 @@ svg.tow-price-icon {
   margin-top: 4px;
 }
 
+/* What a further city brings by itself: six small amounts in two rows. */
+.tow-brings {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 3px 10px;
+}
+
+.tow-brings-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+svg.tow-brings-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .tow-city-row {
   align-items: center;
 }
@@ -2317,6 +2367,7 @@ svg.tow-research-icon {
 }
 
 .tow-panel .tow-match-actions button {
+  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2598,14 +2649,14 @@ svg.tow-format-icon {
   color: rgb(241 236 224 / 62%);
 }
 
-/* Nation dropdown for an other side */
+/* Dropdown: a side's nation, the game's language */
 .tow-npick {
   position: relative;
   flex: 0 1 280px;
   min-width: 220px;
 }
 
-.tow-menu button.tow-npick-trigger {
+:is(.tow-menu, .tow-modal) button.tow-npick-trigger {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2618,12 +2669,12 @@ svg.tow-format-icon {
   box-shadow: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 2px 8px rgb(0 0 0 / 25%);
 }
 
-.tow-menu button.tow-npick-trigger:hover {
+:is(.tow-menu, .tow-modal) button.tow-npick-trigger:hover {
   background: linear-gradient(180deg, rgb(232 200 114 / 16%) 0%, rgb(232 200 114 / 7%) 100%);
   border-color: rgb(232 185 74 / 75%);
 }
 
-.tow-menu .tow-npick-open button.tow-npick-trigger {
+:is(.tow-menu, .tow-modal) .tow-npick-open button.tow-npick-trigger {
   border-color: #e8b94a;
   box-shadow: 0 0 0 1px rgb(232 185 74 / 35%), 0 4px 14px rgb(0 0 0 / 35%);
 }
@@ -2673,6 +2724,67 @@ svg.tow-format-icon {
   outline: none;
 }
 
+/* Beside the open nation list: the nation under the pointer, its powers and special unit (decision 0083). */
+.tow-npick-aside {
+  position: fixed;
+  z-index: 21;
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  padding: 12px 13px 13px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #232d25 0%, #1a221c 100%);
+  border: 1px solid rgb(232 185 74 / 55%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 40%), 0 14px 32px rgb(0 0 0 / 55%);
+  width: 330px;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  pointer-events: none;
+  animation: tow-npick-in 120ms ease-out;
+}
+
+/* The card's own rule and spacing in the player's row are for that row, not for this panel. */
+.tow-npick .tow-npick-aside .tow-powers {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tow-npick-aside-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(232 200 114 / 18%);
+}
+
+.tow-npick-aside-head svg.tow-flag {
+  flex: none;
+  width: 30px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.tow-npick-aside-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tow-npick-aside-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f3e7c9;
+}
+
+.tow-npick-aside-hint {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: rgb(241 236 224 / 62%);
+}
+
 @keyframes tow-npick-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
@@ -2692,8 +2804,8 @@ svg.tow-format-icon {
   margin-top: 2px;
 }
 
-/* A thin rule under "random", between chance and the nations. */
-.tow-npick-option.tow-npick-random {
+/* A thin rule under an option set apart, such as "random" above the nations. */
+.tow-npick-option.tow-npick-apart {
   margin-bottom: 4px;
   box-shadow: 0 5px 0 -4px rgb(232 200 114 / 22%);
 }
@@ -5167,7 +5279,7 @@ svg.tow-home-corner {
   --cols: 3;
   top: 60px;
   width: min(max(600px, calc(var(--cols) * 360px + 34px + (var(--cols) - 1) * 12px)), 96vw);
-  height: min(468px, calc(100vh - 80px));
+  height: min(510px, calc(100vh - 80px)); /* room for a missionary report (decision 0084) */
   max-height: none;
   display: flex;
   flex-direction: column;
@@ -5708,6 +5820,95 @@ svg.tow-set-head-icon {
 .tow-set-card .tow-toggle,
 .tow-set-card .tow-quality {
   padding: 11px 0;
+}
+
+/* The song list under the mixer (decision 0079): a line to open it, then a row for each song. */
+.tow-songs {
+  padding: 9px 0;
+}
+
+.tow-songs-head,
+.tow-songs-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tow-songs-foot {
+  min-height: 28px;
+}
+
+button.tow-songs-edit {
+  flex: none;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.tow-song-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 9px 0 7px;
+  padding: 0;
+  list-style: none;
+}
+
+.tow-song {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px 7px 6px 9px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 4%);
+}
+
+.tow-song-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tow-song-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1ece0;
+}
+
+.tow-song-off .tow-song-text {
+  opacity: 0.45;
+}
+
+.tow-song-playing {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e8c872;
+}
+
+.tow-song-buttons {
+  display: flex;
+  gap: 3px;
+}
+
+button.tow-song-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+}
+
+button.tow-song-btn[aria-disabled='true'],
+button.tow-song-btn:disabled {
+  opacity: 0.3;
+}
+
+svg.tow-song-btn-icon {
+  width: 15px;
+  height: 15px;
 }
 
 .tow-set-card .tow-toggle-text > span:first-child {
@@ -7053,6 +7254,23 @@ svg.tow-work-icon {
   color: #f2d78a;
 }
 
+.tow-panel button.tow-work.is-queued {
+  background: rgb(232 194 92 / 10%);
+  border: 1px dashed rgb(232 194 92 / 60%);
+}
+
+.tow-work-place {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1a1408;
+  background: #e8c25c;
+}
+
 svg.tow-work-mark {
   width: 14px;
   height: 14px;
@@ -7752,3 +7970,130 @@ svg.tow-result-emblem {
   .tow-star-banner { transition: none; }
   .tow-star-medal svg { animation: none; }
 }
+
+/* ------------------------------------------- nation powers (decision 0083) */
+
+.tow-powers {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tow-power {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+}
+
+.tow-power-tile {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgb(232 200 114 / 22%);
+  background: rgb(0 0 0 / 28%);
+}
+
+.tow-power-great .tow-power-tile {
+  border-color: rgb(232 200 114 / 62%);
+  background: linear-gradient(180deg, rgb(232 200 114 / 24%) 0%, rgb(232 200 114 / 8%) 100%);
+}
+
+svg.tow-power-icon {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: #e8c872;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+svg.tow-power-unit {
+  width: 23px;
+  height: 23px;
+}
+
+.tow-power-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.tow-power-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f3e7c9;
+}
+
+.tow-power-desc {
+  font-size: 11.5px;
+  color: rgb(241 236 224 / 70%);
+}
+
+.tow-mside-you .tow-powers {
+  flex: 1 0 100%;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(232 200 114 / 18%);
+}
+
+.tow-gmenu-side > .tow-powers {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgb(232 200 114 / 14%);
+  background: rgb(0 0 0 / 16%);
+}
+
+.tow-powers-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tow-powers-compact .tow-power {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.tow-powers-compact .tow-power-tile {
+  width: 24px;
+  height: 24px;
+}
+
+.tow-powers-compact .tow-power-name {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.tow-powers-compact svg.tow-power-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.tow-powers-compact svg.tow-power-unit {
+  width: 18px;
+  height: 18px;
+}
+
+.tow-tt-gate-special {
+  color: #e8c872;
+}
+
+/* Missionary orders and reports (decision 0084). */
+.tow-faith { min-width: 0; max-width: 260px; }
+.tow-faith .tow-dock-label { display: flex; align-items: center; gap: 4px; }
+.tow-faith-icon { width: 14px; height: 14px; flex: none; }
+.tow-faith-targets { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.tow-faith-target { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(216, 178, 90, 0.35); background: rgba(0, 0, 0, 0.25); color: inherit; font: inherit; font-size: 11px; cursor: var(--cursor-pointer); }
+.tow-faith-target:hover:not(:disabled) { border-color: #d8b25a; }
+.tow-faith-target-off { opacity: 0.45; cursor: var(--cursor-blocked); }
+.tow-faith-flag { width: 16px; height: 11px; }
+.tow-faith-win { display: flex; align-items: center; gap: 4px; }
+.tow-faith-win-off { opacity: 0.6; }
+.tow-dip-intel { display: flex; flex-direction: column; gap: 2px; font-size: 11px; opacity: 0.9; padding: 2px 0; }
+.tow-dip-intel-away { font-style: italic; }
+.tow-faith-odds { opacity: 0.75; font-variant-numeric: tabular-nums; }

@@ -7,7 +7,8 @@
 import { useEffect, useRef } from 'react';
 import { AGES, NATIONS, TECHS, VICTORY, heroNameKey } from '@truce-or-war/content';
 import type { CityStatus, DigestMessage, SideInfo } from '@truce-or-war/protocol';
-import { formatNumber, t } from './i18n/index.js';
+import { arrivalText } from './nation-ui.js';
+import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame, type SoundId } from './game-store.js';
 import { GameMenu } from './GameMenu.js';
 import { EndScreen } from './EndScreen.js';
@@ -23,7 +24,7 @@ import { updateSettings } from './settings.js';
 import { TechTree } from './TechTree.js';
 import { readyTechs } from './tech-tree.js';
 import { DiplomacyPanel, SideView } from './Diplomacy.js';
-import { codeText, costOf, effectText, percent } from './research-text.js';
+import { codeText, costOf, effectText } from './research-text.js';
 import { feedStore, pruneFeed, pushFeed, useFeed, type FeedItem, type Place } from './alerts.js';
 
 /* --------------------------------------------------------------- panels */
@@ -131,7 +132,7 @@ function MatchPanel({ e }: { e: DigestMessage }) {
               <div className="tow-research-text">
                 <div className="tow-row">
                   <span>{t(TECHS[a.tech]!.nameKey)}</span>
-                  <span className="tow-hint">{percent(a.progressMilli)}</span>
+                  <span className="tow-hint">{formatPercent(a.progressMilli)}</span>
                 </div>
                 <div className="tow-bar tow-bar-thin">
                   <span className="tow-bar-fill" style={{ width: `${a.progressMilli / 10}%` }} />
@@ -173,7 +174,7 @@ function MatchPanel({ e }: { e: DigestMessage }) {
             <MenuGlyph id="map" className="tow-icon tow-match-action-icon" />
             {t('victory.territoryShare')}
           </span>
-          <span className="tow-hint">{t('victory.shareValue', { have: percent(share), need: percent(m.territoryShareMilli) })}</span>
+          <span className="tow-hint">{t('victory.shareValue', { have: formatPercent(share), need: formatPercent(m.territoryShareMilli) })}</span>
         </div>
         <div className="tow-bar tow-bar-thin">
           <span className="tow-bar-fill tow-bar-territory" style={{ width: `${Math.min(100, m.territoryShareMilli > 0 ? (share * 100) / m.territoryShareMilli : 0)}%` }} />
@@ -215,7 +216,7 @@ function QuickAdvance({ e }: { e: DigestMessage }) {
       <div className="tow-advance-running">
         <div className="tow-row">
           <span className="tow-advance-name" title={t('age.advancingTo', { name: t(next.nameKey) })}>{t('age.nextShort', { name: t(`age.${next.id}.short`) })}</span>
-          <span className="tow-age-progress">{percent(a.progressMilli)}</span>
+          <span className="tow-age-progress">{formatPercent(a.progressMilli)}</span>
         </div>
         <div className="tow-bar tow-bar-thin">
           <span className="tow-bar-fill tow-bar-build" style={{ width: `${a.progressMilli / 10}%` }} />
@@ -454,8 +455,23 @@ export function digestEvents(p: DigestMessage, e: DigestMessage): FeedItem[] {
     if (s.answer && s.answer.seq !== before.answer?.seq && s.answer.reason !== 'accepted') {
       info(t('event.answer', { side: sideName(s), offer: t(`diplomacy.kind.${s.answer.proposal}`), reason: t(`diplomacy.reason.${s.answer.reason}`) }));
     }
+    const special = s.relation === 'self' && s.age > before.age ? arrivalText(s.nation, s.age, 'event.special') : '';
     if (s.age > before.age) info(s.relation === 'self' ? t('event.ageSelf', { age: t(AGES[s.age]!.nameKey) }) : t('event.ageOther', { side: sideName(s), age: t(AGES[s.age]!.nameKey) }));
+    if (special) info(special);
+    // A missionary back with a report (decision 0084): a newer report than the last.
+    if (s.intel && (!before.intel || s.intel.secondsAgo < before.intel.secondsAgo)) {
+      info(t('event.intel', { side: sideName(s), soldiers: formatNumber(s.intel.soldiers), strength: formatNumber(s.intel.strength) }));
+    }
   }
+  const side = (player: number): string => {
+    const s = e.sides.find((x) => x.player === player);
+    return s ? sideName(s) : t('hud.sideName', { side: formatNumber(player + 1), nation: '' });
+  };
+  if (e.faith.lostSeq !== p.faith.lostSeq) danger(t('event.missionaryCaught', { side: side(e.faith.lostTo) }));
+  if (e.faith.caughtSeq !== p.faith.caughtSeq) info(t('event.caughtMissionary', { side: side(e.faith.caughtFrom) }));
+  if (e.faith.wonOver > p.faith.wonOver) info(t('event.wonOver', { count: e.faith.wonOver - p.faith.wonOver, value: formatNumber(e.faith.wonOver - p.faith.wonOver) }));
+  if (e.faith.wonAway > p.faith.wonAway) danger(t('event.wonAway', { count: e.faith.wonAway - p.faith.wonAway, value: formatNumber(e.faith.wonAway - p.faith.wonAway) }));
+  if (e.loot > p.loot) info(t('event.loot', { amount: formatNumber(e.loot - p.loot) }));
   for (const tech of finishedResearch(p, e)) info(t('event.researched', { name: t(TECHS[tech]!.nameKey) }));
   for (const city of e.cityStatus) {
     const before = p.cityStatus.find((x) => x.handle === city.handle);

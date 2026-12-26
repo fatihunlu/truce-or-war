@@ -1,4 +1,4 @@
-import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
+import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, buildingNameKey, resourceNameKey } from '@truce-or-war/content';
 import type { DigestMessage } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions, useGame } from './game-store.js';
@@ -6,7 +6,7 @@ import { BuildBar } from './BuildBar.js';
 import { BuildingDock } from './BuildingDock.js';
 import { ResourceIcon, UnitIcon } from './icons.js';
 import { HoverTip } from './hover-tip.js';
-import { HeroButton, ownNation, unitTitleKey } from './hero-ui.js';
+import { HeroButton, ownForm, ownNation, ownTitleKey } from './hero-ui.js';
 
 const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
 
@@ -146,8 +146,8 @@ function ProductionStrip({ e }: { e: DigestMessage }) {
       {[...groups.entries()].sort((a, b) => a[0] - b[0]).map(([unit, g]) => {
         const u = UNIT_KINDS[unit]!;
         return (
-          <span key={unit} className="tow-production-item" data-testid={`production-${u.id}`} title={t('hud.productionItem', { count: formatNumber(g.units), name: t(unitTitleKey(unit, ownNation(e))), buildings: formatNumber(g.buildings.size) })}>
-            <UnitIcon id={u.id} className="tow-icon tow-production-icon" />
+          <span key={unit} className="tow-production-item" data-testid={`production-${u.id}`} title={t('hud.productionItem', { count: formatNumber(g.units), name: t(ownTitleKey(e, unit)), buildings: formatNumber(g.buildings.size) })}>
+            <UnitIcon id={ownForm(e, unit)?.id ?? u.id} className="tow-icon tow-production-icon" />
             <span className="tow-production-count">{t('hud.productionCount', { count: formatNumber(g.units) })}</span>
             <span className="tow-production-bar">
               <span className="tow-production-fill" style={{ width: `${g.progress / 10}%` }} />
@@ -161,11 +161,12 @@ function ProductionStrip({ e }: { e: DigestMessage }) {
 
 function PlacementStatus() {
   const placing = useGame((s) => s.placing);
+  const nation = useGame((s) => ownNation(s.economy));
   if (!placing) return null;
   const k = BUILDING_KINDS[placing.building]!;
   return (
     <div className="tow-panel tow-placing" data-testid="placement-status">
-      <div className="tow-panel-title">{t('hud.placing', { name: t(k.nameKey) })}</div>
+      <div className="tow-panel-title">{t('hud.placing', { name: t(buildingNameKey(k, nation)) })}</div>
       <div className={placing.code === 'ok' ? 'tow-ok' : 'tow-short'} data-testid="placement-code">
         {t(codeKey(placing.code))}
       </div>

@@ -10,7 +10,7 @@ import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { setupBases, setupEndingScenario, setupHarborScenario, setupHeroesScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, setupWorksScenario, spawnStartingUnits } from './scenario.js';
+import { setupArmyScenario, setupBases, setupEndingScenario, setupHarborScenario, setupHeroesScenario, setupMarchScenario, setupNationsScenario, setupReligionScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, setupWorksScenario, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
@@ -37,6 +37,10 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   if (setup.scenario === 'siege') setupSiegeScenario(world);
   if (setup.scenario === 'works') setupWorksScenario(world);
   if (setup.scenario === 'heroes') setupHeroesScenario(world);
+  if (setup.scenario === 'nations') setupNationsScenario(world);
+  if (setup.scenario === 'religion') setupReligionScenario(world);
+  if (setup.scenario === 'army') setupArmyScenario(world);
+  if (setup.scenario === 'march') setupMarchScenario(world);
   if (setup.scenario === 'victory') setupEndingScenario(world, 0, 1);
   if (setup.scenario === 'defeat') setupEndingScenario(world, 1, 0);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };

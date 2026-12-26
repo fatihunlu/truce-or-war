@@ -802,3 +802,35 @@ After approval: M1, simulation core. Start with fixed-point math, trig tables, P
 - [x] Cursors (decision 0077, owner request): eight of the game's own in the logo's look; the canvas shows what a click would do, attack-move and placing included.
 - [x] Fixed: bases and selection rings half buried on slopes (owner report, seen on the hero). Every figure now follows the ground under it (`packages/render/src/footing.ts`); drawing only, the simulation is untouched.
 - [ ] Owner review, then commit and release. Once v0.6.0 is published, put it first in the README's "What's new" and drop v0.3.0.
+
+**Release v0.7.0** (started 2026-12-20, branch `feature/v0.7.0` from `develop`, nothing committed until the owner says so). Release notes: `docs/releases/v0.7.0.md`; every change goes there with a before and after (owner request).
+- [x] Citizens dressed by nation and age (decision 0078, owner request): 8 nations × 4 ages, men and women, tools per age; no more hard hats. Drawing only: this change alone keeps replays and saves valid.
+- [x] Owner review of the citizens' looks (approved 2026-12-20).
+- [x] Population limit up by 10 (decision 0080, owner request): 40 at the start, 135 at most. Saves and replays of v0.6.0 no longer load; determinism fixture and golden hash regenerated on purpose.
+- [x] Fixed: music started over after Alt+Tab (owner report). It now keeps its place there, after a fight, and between the menu and a match (decision 0079).
+- [x] Song 3, "Autumn Orchard" ([music.md](music.md)). Measured to the loudness of the others; **the owner has to judge it by ear**.
+- [x] Song list in Settings (decision 0079, owner request), the first personalization: turn songs off, change their order, listen to one at once.
+- [ ] Owner review of the music and the song list.
+- [x] Cities that pay (decision 0081, owner report): every city beyond the capital brings an income and raises the commerce limits, and its panel shows it. The AI founds its second city sooner. New `cities-gain` tool.
+- [x] Languages (decision 0082, owner request): a game language at the top of Settings, changed at once and remembered. English is the main language; Turkish is complete. `docs/localization.md` says how to add one. Waiting for the owner to read the Turkish in play.
+- [x] Fixed: AI sides that stopped building for the whole match (a blocked opening step, a gap between buildings taken for an island, saving for an age they could not pay).
+- [ ] Owner review of the city economy.
+- [x] Nation powers and special units (decision 0083, owner request), all eight: England (trade, cheap ships, Longbowman), Türkiye (taken cities settle sooner, fast cavalry, Janissary), Mongolia (loot, less attrition, Horse Archer), France (Culture, wider hero aura, Gendarme), Germany (cheaper and earlier city works, sturdier buildings, Landsknecht), China (higher population limit, cheaper research, Repeating Crossbow), Japan (calm in war, better fishing, Warrior Monk), Russia (wider borders, hard winter for enemies, Strelets). Each special unit has an age of its own and soldiers in the field become it. Cards in the menu, the game menu and Diplomacy; the AI plays to its nation; `ai-matches --nations` measures win rates; `?scenario=nations` shows the change.
+- [x] Nation list: pointing at a nation (or moving to it with the keys) shows its powers and special unit in a panel beside the list, on whichever side has room (owner request; `Dropdown` `aside`, `NationPicker`).
+- [ ] Owner review of the eight nations in play: powers, special units, their looks, and the balance (decision 0083).
+- [ ] Religion (decision 0084, owner request, planned 2026-12-21; built, awaiting the owner's review), in four steps:
+  - [x] 1. Faith and the temple (built 2026-12-22): the new resource, one temple per city with 4 workers and 4 paid levels, a look per religion and level, a little calm, the highest population limit to 160.
+  - [x] 2. Clergy (built 2026-12-22): heal and steady nearby soldiers, stronger with the best temple.
+  - [x] 3. Missionaries (built 2026-12-22): gather intelligence and win over, opened by temple levels 2 and 3.
+  - [x] 4. Balance, release note, scenario and checks (done 2026-12-22): back in range after the AI's missions were limited to sides at war.
+- [ ] Soldiers redrawn (decision 0085, owner request, approved 2026-12-23), in eight phases, each shown to the owner before the next; from phase 4 on, reviewed together when all are done (owner, 2026-12-24):
+  - [x] 1. Rig, movement and `?scenario=army` (built 2026-12-23): soldiers, scouts, clergy and missionaries walk, stand at ease, fight with their weapon and fall; posed on the graphics card, one draw call per look. Faster than before.
+  - [x] 2. Infantry by nation and level (built and approved 2026-12-23): 119 looks for the Spearman, Archer, Swordsman, Musketeer and Rebel; the nation in the shapes, the level bought in the metal. `?scenario=army` gives the player the most levels.
+  - [x] 3. Cavalry and the Scout (built and approved 2026-12-23): a new horse that gallops, rears and folds its legs; 59 looks for Light Cavalry, Heavy Cavalry and the Scout, who now rides. To look into in phase 7: the slowest 1% of frames are slower than in the old build.
+  - [x] 4. Special units (built 2026-12-24, for the owner's review): 29 looks, one per level for each of the eight, in the side's colour.
+  - [x] 5. Siege engines, and the Mongol heroes on the new horse (built 2026-12-24, for the owner's review): 13 engine looks with moving parts and crews in their nation's dress; every hero now moves with the soldiers' rig.
+  - [x] 6. Ships (built 2026-12-24, for the owner's review): curved hulls, sails, oars and nets for 8 nations at every level; archers shoot from the deck, gunships fire broadsides, lost ships sink.
+  - [x] 7. Performance (2026-12-24, for the owner's review): the slow frames came from uploading 20 to 30 MB of unused instance data every frame, not from the soldiers; now about 0.3 MB. 28.8 to 72.8 FPS with 528 units, and the slowest 1% better than in the old build too. `models.bin` 29.8 to 8.3 MB. Before and after pictures are in the release note.
+  - [x] 8. A battle film to present the game (built 2026-12-24, for the owner's review): 9.7 seconds at 1080p60, France against Türkiye before a Turkish city, made with the game's own simulation and renderer. Smoke from shells and guns looks better in the game too.
+- [x] Clergy and missionaries are selected with the soldiers, go along when the army attacks and stay behind the fighting (decision 0084, owner request, 2026-12-26).
+- [x] City additions can be queued (decision 0073, owner request, 2026-12-26). Snapshot version 16: saves made earlier in this version no longer load; determinism fixture and golden hash regenerated on purpose. `?scenario=march` tries both changes at once.

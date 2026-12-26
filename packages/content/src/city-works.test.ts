@@ -9,7 +9,8 @@ const total = (cost: object): number => Object.values(cost).reduce((a: number, b
 describe('city works', () => {
   it('give every resource one addition, with one level per age from the fourth', () => {
     expect(AGES.findIndex((a) => a.id === WORKS_AGE)).toBe(3);
-    expect(CITY_WORKS.map((k) => k.resource)).toEqual([...RESOURCES]);
+    // Faith has none yet: its great works come later (decision 0084).
+    expect(CITY_WORKS.map((k) => k.resource)).toEqual(RESOURCES.filter((r) => r !== 'faith'));
     for (const k of CITY_WORKS) expect(k.levels).toHaveLength(AGES.length - 3);
     expect(CITY_WORKS.length).toBeLessThanOrEqual(MAX_CITY_WORKS);
   });

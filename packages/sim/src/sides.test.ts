@@ -46,7 +46,7 @@ describe('terraced cost', () => {
   it('rises by terraceMilli per existing item, rounding down', () => {
     expect(terracedCost({ food: 50 }, 0, 20)[FOOD]).toBe(50);
     expect(terracedCost({ food: 50 }, 10, 20)[FOOD]).toBe(60);
-    expect(terracedCost({ food: 50, timber: 33 }, 3, 100)).toEqual([65, 42, 0, 0, 0, 0]);
+    expect(terracedCost({ food: 50, timber: 33 }, 3, 100)).toEqual([65, 42, 0, 0, 0, 0, 0]);
   });
 });
 

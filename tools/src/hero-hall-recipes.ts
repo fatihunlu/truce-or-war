@@ -11,35 +11,35 @@ import type { Part, Recipe } from './asset-recipes.js';
 import { BRICK, GLASS, GLOW, GREY, GREY_DARK, MARBLE, MARBLE_DARK, PLASTER, TIMBER, TRIM, archWindow, block, column, pointedWindow, portico } from './civic-parts.js';
 
 type More = Partial<{ rx: number; ry: number; rz: number; team: true; sides: number; open: boolean }>;
-const box = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ box: [w, h, d], color, p: [x, y, z], ...more });
-const taper = (w: number, d: number, topW: number, topD: number, h: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ taper: [w, d, topW, topD, h], color, p: [x, y, z], ...more });
-const turned = (lathe: readonly (readonly [number, number])[], color: string, x: number, y: number, z: number, more: More = {}): Part => ({ lathe, sides: 12, color, p: [x, y, z], ...more });
-const gable = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ gable: [w, h, d], color, p: [x, y, z], ...more });
-const pair = (make: (side: -1 | 1) => Part[]): Part[] => [...make(-1), ...make(1)];
+export const box = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ box: [w, h, d], color, p: [x, y, z], ...more });
+export const taper = (w: number, d: number, topW: number, topD: number, h: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ taper: [w, d, topW, topD, h], color, p: [x, y, z], ...more });
+export const turned = (lathe: readonly (readonly [number, number])[], color: string, x: number, y: number, z: number, more: More = {}): Part => ({ lathe, sides: 12, color, p: [x, y, z], ...more });
+export const gable = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ gable: [w, h, d], color, p: [x, y, z], ...more });
+export const pair = (make: (side: -1 | 1) => Part[]): Part[] => [...make(-1), ...make(1)];
 
-const GOLD = '#e0b040';
-const THATCH = '#c2a25c';
-const THATCH_DARK = '#9c7f45';
-const LOG = '#8a5f3a';
-const LOG_DARK = '#5f4128';
-const STONE = '#8f897f';
-const SLATE = '#4d5f78';
-const LEAD = '#6f8797';
-const TILE_RED = '#a8492f';
-const TILE_GREY = '#59616b';
-const TILE_GREEN = '#3f7d5a';
-const TILE_GOLD = '#dba437';
-const LACQUER = '#b5392c';
-const VERMILION = '#d0492f';
-const WHITEWASH = '#f0ebdf';
-const FELT = '#ece4d2';
-const TURQUOISE = '#3a9c9c';
-const KHAN_BLUE = '#2f6fa8';
-const BLACKWOOD = '#3a322d';
+export const GOLD = '#e0b040';
+export const THATCH = '#c2a25c';
+export const THATCH_DARK = '#9c7f45';
+export const LOG = '#8a5f3a';
+export const LOG_DARK = '#5f4128';
+export const STONE = '#8f897f';
+export const SLATE = '#4d5f78';
+export const LEAD = '#6f8797';
+export const TILE_RED = '#a8492f';
+export const TILE_GREY = '#59616b';
+export const TILE_GREEN = '#3f7d5a';
+export const TILE_GOLD = '#dba437';
+export const LACQUER = '#b5392c';
+export const VERMILION = '#d0492f';
+export const WHITEWASH = '#f0ebdf';
+export const FELT = '#ece4d2';
+export const TURQUOISE = '#3a9c9c';
+export const KHAN_BLUE = '#2f6fa8';
+export const BLACKWOOD = '#3a322d';
 const NAVY_WOOD = '#2f3550';
 
 /** Height of the court's paving: what stands on it starts here. */
-const COURT = 0.1;
+export const COURT = 0.1;
 /** The hall stands behind the court, its front at this z. */
 const BACK = -0.55;
 
@@ -63,27 +63,27 @@ function statue(x: number, z: number, base: string, s = 1): Part[] {
 }
 
 /** A banner of the side on a pole, gilt at its top. */
-const banner = (x: number, z: number, h = 1.1, w = 0.26): Part[] => [box(0.04, h, 0.04, TIMBER, x, COURT, z), box(w + 0.05, 0.03, 0.03, GOLD, x, COURT + h - 0.05, z + 0.02), box(w, h * 0.5, 0.02, '#ffffff', x, COURT + h * 0.45 - 0.02, z + 0.03, { team: true }), taper(w, 0.02, 0, 0.02, 0.12, '#ffffff', x, COURT + h * 0.45 - 0.02, z + 0.03, { rz: 180, team: true })];
+export const banner = (x: number, z: number, h = 1.1, w = 0.26): Part[] => [box(0.04, h, 0.04, TIMBER, x, COURT, z), box(w + 0.05, 0.03, 0.03, GOLD, x, COURT + h - 0.05, z + 0.02), box(w, h * 0.5, 0.02, '#ffffff', x, COURT + h * 0.45 - 0.02, z + 0.03, { team: true }), taper(w, 0.02, 0, 0.02, 0.12, '#ffffff', x, COURT + h * 0.45 - 0.02, z + 0.03, { rz: 180, team: true })];
 /** A fire bowl on a stand. */
-const fire = (x: number, z: number, stand = STONE): Part[] => [box(0.09, 0.2, 0.09, stand, x, COURT, z), turned([[0.05, 0], [0.13, 0.08]], '#3b3632', x, COURT + 0.2, z, { sides: 8 }), turned([[0.1, 0], [0.05, 0.08], [0.01, 0.17]], '#f2a13a', x, COURT + 0.26, z, { sides: 6 })];
-const door = (z: number, w: number, h: number, frame: string, leaf: string, y = COURT): Part[] => [box(w + 0.12, h + 0.06, 0.05, frame, 0, y, z), box(w, h, 0.07, leaf, 0, y, z), box(0.02, h, 0.075, GOLD, 0, y, z)];
+export const fire = (x: number, z: number, stand = STONE): Part[] => [box(0.09, 0.2, 0.09, stand, x, COURT, z), turned([[0.05, 0], [0.13, 0.08]], '#3b3632', x, COURT + 0.2, z, { sides: 8 }), turned([[0.1, 0], [0.05, 0.08], [0.01, 0.17]], '#f2a13a', x, COURT + 0.26, z, { sides: 6 })];
+export const door = (z: number, w: number, h: number, frame: string, leaf: string, y = COURT): Part[] => [box(w + 0.12, h + 0.06, 0.05, frame, 0, y, z), box(w, h, 0.07, leaf, 0, y, z), box(0.02, h, 0.075, GOLD, 0, y, z)];
 
 /** A roof of Asia: steep above, flaring out flat at the eaves, with a ridge. */
-const sweep = (w: number, d: number, h: number, color: string, ridge: string, x: number, y: number, z: number): Part[] => [
+export const sweep = (w: number, d: number, h: number, color: string, ridge: string, x: number, y: number, z: number): Part[] => [
   taper(w, d, w * 0.78, d * 0.74, h * 0.28, color, x, y, z), taper(w * 0.78, d * 0.74, w * 0.5, 0.05, h * 0.72, color, x, y + h * 0.28, z),
   box(w * 0.54, 0.06, 0.09, ridge, x, y + h - 0.02, z),
   ...pair((s) => [taper(0.07, 0.07, 0.05, 0.12, 0.12, ridge, x + s * w * 0.27, y + h - 0.01, z), box(0.06, 0.05, d * 0.99, ridge, x + s * w * 0.485, y + 0.015, z)]),
 ];
 /** Timber posts along a front. */
-const posts = (n: number, w: number, z: number, h: number, color: string, y: number): Part[] => Array.from({ length: n }, (_, i) => box(0.08, h, 0.08, color, (i / (n - 1) - 0.5) * w, y, z));
+export const posts = (n: number, w: number, z: number, h: number, color: string, y: number): Part[] => Array.from({ length: n }, (_, i) => box(0.08, h, 0.08, color, (i / (n - 1) - 0.5) * w, y, z));
 /** A dome on its drum, a gilt finial on top. */
-const dome = (x: number, z: number, r: number, y: number, color: string, drum: string, h = 0.9): Part[] => [turned([[r, 0], [r, r * 0.35]], drum, x, y, z), turned([[r * 1.06, 0], [r, r * 0.35], [r * 0.72, r * h * 0.78], [0.02, r * h]], color, x, y + r * 0.32, z), turned([[0.03, 0], [0.05, 0.05], [0.01, 0.18]], GOLD, x, y + r * (h + 0.3), z, { sides: 6 })];
+export const dome = (x: number, z: number, r: number, y: number, color: string, drum: string, h = 0.9): Part[] => [turned([[r, 0], [r, r * 0.35]], drum, x, y, z), turned([[r * 1.06, 0], [r, r * 0.35], [r * 0.72, r * h * 0.78], [0.02, r * h]], color, x, y + r * 0.32, z), turned([[0.03, 0], [0.05, 0.05], [0.01, 0.18]], GOLD, x, y + r * (h + 0.3), z, { sides: 6 })];
 /** An onion dome of the Rus on its drum. */
-const onion = (x: number, z: number, r: number, y: number, color: string, drum = WHITEWASH, tall = 0.34): Part[] => [turned([[r * 0.8, 0], [r * 0.8, tall]], drum, x, y, z, { sides: 8 }), turned([[r * 0.95, 0], [r * 0.95, 0.04]], GOLD, x, y + tall - 0.04, z, { sides: 8 }), turned([[r * 0.8, 0], [r * 1.18, r * 0.55], [r * 1.08, r], [r * 0.5, r * 1.6], [r * 0.14, r * 2], [0.012, r * 2.5]], color, x, y + tall, z, { sides: 10 }), turned([[0.02, 0], [0.035, 0.03], [0.02, 0.07]], GOLD, x, y + tall + r * 2.4, z, { sides: 6 })];
+export const onion = (x: number, z: number, r: number, y: number, color: string, drum = WHITEWASH, tall = 0.34): Part[] => [turned([[r * 0.8, 0], [r * 0.8, tall]], drum, x, y, z, { sides: 8 }), turned([[r * 0.95, 0], [r * 0.95, 0.04]], GOLD, x, y + tall - 0.04, z, { sides: 8 }), turned([[r * 0.8, 0], [r * 1.18, r * 0.55], [r * 1.08, r], [r * 0.5, r * 1.6], [r * 0.14, r * 2], [0.012, r * 2.5]], color, x, y + tall, z, { sides: 10 }), turned([[0.02, 0], [0.035, 0.03], [0.02, 0.07]], GOLD, x, y + tall + r * 2.4, z, { sides: 6 })];
 /** A round tower with a pointed roof. */
-const turret = (x: number, z: number, r: number, h: number, wall: string, roof: string, spire = 0.6): Part[] => [turned([[r, 0], [r, h]], wall, x, COURT, z), turned([[r * 1.14, 0], [r * 1.14, 0.06]], TRIM, x, COURT + h - 0.06, z), turned([[r * 1.2, 0], [r * 0.5, spire * 0.55], [0.015, spire]], roof, x, COURT + h, z), turned([[0.025, 0], [0.03, 0.04], [0.01, 0.12]], GOLD, x, COURT + h + spire - 0.02, z, { sides: 6 })];
+export const turret = (x: number, z: number, r: number, h: number, wall: string, roof: string, spire = 0.6): Part[] => [turned([[r, 0], [r, h]], wall, x, COURT, z), turned([[r * 1.14, 0], [r * 1.14, 0.06]], TRIM, x, COURT + h - 0.06, z), turned([[r * 1.2, 0], [r * 0.5, spire * 0.55], [0.015, spire]], roof, x, COURT + h, z), turned([[0.025, 0], [0.03, 0.04], [0.01, 0.12]], GOLD, x, COURT + h + spire - 0.02, z, { sides: 6 })];
 /** A felt tent of the steppe: walls, roof with its crown, the door and bands of pattern. */
-const ger = (x: number, z: number, r: number, felt: string, band: string, y = COURT, trim = GOLD): Part[] => [
+export const ger = (x: number, z: number, r: number, felt: string, band: string, y = COURT, trim = GOLD): Part[] => [
   turned([[r, 0], [r * 1.02, r * 0.6]], felt, x, y, z, { sides: 14 }), turned([[r * 1.04, 0], [r * 1.04, 0.08]], band, x, y + r * 0.48, z, { sides: 14 }), turned([[r * 1.03, 0], [r * 1.03, 0.06]], trim, x, y + 0.02, z, { sides: 14 }),
   turned([[r * 1.12, 0], [r * 0.66, r * 0.36], [r * 0.24, r * 0.56]], felt, x, y + r * 0.58, z, { sides: 14 }), turned([[r * 0.26, 0], [r * 0.22, 0.08], [r * 0.12, 0.12]], band, x, y + r * 1.12, z, { sides: 10 }),
   ...[45, 135, 225, 315].map((d) => box(0.05, 0.03, r * 0.84, band, x + Math.sin((d * Math.PI) / 180) * r * 0.66, y + r * 0.9, z + Math.cos((d * Math.PI) / 180) * r * 0.66, { ry: d, rx: 32 })),
@@ -95,15 +95,15 @@ const trilithon = (x: number, z: number, ry = 0): Part[] => { const c = Math.cos
 /** A palisade of sharpened logs along the sides of the court. */
 const palisade = (z0: number, z1: number, h = 0.42): Part[] => pair((s) => Array.from({ length: Math.round((z1 - z0) / 0.2) }, (_, i) => taper(0.14, 0.14, 0.05, 0.05, h + (i % 2) * 0.05, i % 2 === 0 ? LOG : LOG_DARK, s * 1.3, COURT, z0 + i * 0.2 + 0.1)));
 /** Battlements round the top of a block. */
-const battlements = (x: number, z: number, w: number, d: number, y: number, color: string): Part[] => [...Array.from({ length: Math.round(w / 0.24) }, (_, i) => -w / 2 + 0.06 + i * ((w - 0.12) / (Math.round(w / 0.24) - 1))).flatMap((dx) => [d / 2 - 0.04, -d / 2 + 0.04].map((dz) => box(0.12, 0.12, 0.08, color, x + dx, y, z + dz)))];
+export const battlements = (x: number, z: number, w: number, d: number, y: number, color: string): Part[] => [...Array.from({ length: Math.round(w / 0.24) }, (_, i) => -w / 2 + 0.06 + i * ((w - 0.12) / (Math.round(w / 0.24) - 1))).flatMap((dx) => [d / 2 - 0.04, -d / 2 + 0.04].map((dz) => box(0.12, 0.12, 0.08, color, x + dx, y, z + dz)))];
 /** Half-timbering on a front: posts, rails and braces. */
 const framing = (w: number, h: number, y: number, z: number, n: number, color = LOG_DARK): Part[] => [...posts(n, w - 0.06, z, h, color, y).map((p): Part => ({ ...p, box: [0.05, h, 0.03] } as Part)), box(w, 0.05, 0.03, color, 0, y + h * 0.5, z), box(w, 0.05, 0.03, color, 0, y + h - 0.05, z), ...pair((s) => [box(0.045, h * 0.62, 0.028, color, s * w * 0.3, y + 0.02, z, { rz: s * 28 })])];
 /** A carved horse or dragon head crossing at a gable's peak. */
 const crossedGable = (x: number, y: number, z: number, color = LOG_DARK, h = 0.36): Part[] => pair((s) => [box(0.05, h, 0.05, color, x - s * 0.06, y - 0.1, z, { rz: -s * 34 })]);
 /** A long hall whose gable faces the camera. */
 const longhall = (w: number, h: number, d: number, pitch: number, wall: string, roof: string, z = BACK): Part[] => [box(w, h, d, wall, 0, COURT, z), gable(d + 0.22, pitch, w + 0.3, roof, 0, COURT + h - 0.06, z, { ry: 90 }), gable(d + 0.24, pitch * 0.84, w * 0.9, wall, 0, COURT + h - 0.07, z, { ry: 90 })];
-const torii = (z: number, color: string): Part[] => [...pair((s) => [box(0.07, 0.68, 0.07, color, s * 0.42, COURT, z)]), box(0.98, 0.06, 0.06, color, 0, COURT + 0.5, z), taper(1.02, 0.1, 1.24, 0.14, 0.08, color, 0, COURT + 0.68, z), box(1.26, 0.035, 0.15, BLACKWOOD, 0, COURT + 0.755, z)];
-const pine = (x: number, z: number, s = 1): Part[] => [box(0.06, 0.2 * s, 0.06, LOG_DARK, x, COURT, z), ...[0, 1, 2].map((i) => turned([[(0.2 - i * 0.045) * s, 0], [0.02, 0.22 * s]], '#3f6b45', x, COURT + (0.14 + i * 0.13) * s, z, { sides: 7 }))];
+export const torii = (z: number, color: string): Part[] => [...pair((s) => [box(0.07, 0.68, 0.07, color, s * 0.42, COURT, z)]), box(0.98, 0.06, 0.06, color, 0, COURT + 0.5, z), taper(1.02, 0.1, 1.24, 0.14, 0.08, color, 0, COURT + 0.68, z), box(1.26, 0.035, 0.15, BLACKWOOD, 0, COURT + 0.755, z)];
+export const pine = (x: number, z: number, s = 1): Part[] => [box(0.06, 0.2 * s, 0.06, LOG_DARK, x, COURT, z), ...[0, 1, 2].map((i) => turned([[(0.2 - i * 0.045) * s, 0], [0.02, 0.22 * s]], '#3f6b45', x, COURT + (0.14 + i * 0.13) * s, z, { sides: 7 }))];
 /** Chimney-like finials and a watch of lions: a stone beast on a block. */
 const beast = (x: number, z: number, color: string): Part[] => [box(0.2, 0.14, 0.24, GREY, x, COURT, z), box(0.13, 0.16, 0.18, color, x, COURT + 0.14, z - 0.01), box(0.14, 0.14, 0.13, color, x, COURT + 0.26, z + 0.06)];
 

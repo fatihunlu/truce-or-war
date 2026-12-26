@@ -88,6 +88,8 @@ export interface BuildingUpgradeLevel {
   readonly repairMilli?: number;
   /** ... for the whole side: engines deal this much more against buildings, per mille. */
   readonly siegeDamageMilli?: number;
+  /** Temple (decision 0084): its worshippers bring this much more Faith, per mille (levels add up). */
+  readonly faithMilli?: number;
 }
 
 export interface BuildingUpgradePath {
@@ -156,11 +158,29 @@ const SIEGE_WORKS: BuildingUpgradePath = {
   ],
 };
 
+/**
+ * The temple's one path (decision 0084): one level per age from the Ancient,
+ * paid in Wealth and Faith. Each makes the building grander, its worshippers
+ * bring more Faith, and (with the clergy) its priests grow stronger.
+ */
+const TEMPLE_WORKS: BuildingUpgradePath = {
+  id: 'temple_works',
+  nameKey: 'upgrade.path.temple_works.name',
+  descKey: 'upgrade.path.temple_works.desc',
+  levels: [
+    { cost: { wealth: 60, faith: 40 }, ticks: 600, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 200, splashTenths: 0, splashMilli: 0, faithMilli: 150 },
+    { cost: { wealth: 120, faith: 100 }, ticks: 800, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 300, splashTenths: 0, splashMilli: 0, faithMilli: 150 },
+    { cost: { wealth: 200, faith: 180 }, ticks: 1000, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 400, splashTenths: 0, splashMilli: 0, faithMilli: 150 },
+    { cost: { wealth: 300, faith: 280 }, ticks: 1200, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 500, splashTenths: 0, splashMilli: 0, faithMilli: 150 },
+  ],
+};
+
 /** Upgrade paths per building kind id. A building takes one path only. */
 export const BUILDING_UPGRADES: Readonly<Record<string, readonly BuildingUpgradePath[]>> = {
   tower: [ARCHERY, BOMBARD],
   harbor: [HARBOR_WORKS],
   siege_workshop: [SIEGE_WORKS],
+  temple: [TEMPLE_WORKS],
 };
 
 /** The age index a level needs: a unit's own age plus the level less one (`baseAge` 0 for buildings). */

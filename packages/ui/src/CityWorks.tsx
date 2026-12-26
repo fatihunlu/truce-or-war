@@ -1,39 +1,39 @@
 /**
  * The City Center's additions (decision 0073): one card per city work with
- * what it gives this city, its price or its progress. Before the age that
+ * what it gives this city, its price, its progress or its place in the queue. Before the age that
  * opens them the cards are shown locked, so a player can plan ahead. Values
  * come from the digest, which reads them from content.
  */
 import { AGES, CITY_WORKS, resourceNameKey } from '@truce-or-war/content';
 import type { BuildingInfo, CityWorkInfo, DigestMessage } from '@truce-or-war/protocol';
-import { formatNumber, t } from './i18n/index.js';
+import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { hudActions } from './game-store.js';
 import { ActionIcon, WorkIcon } from './icons.js';
 import { TilePrice, TipCost, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
 
 const TICKS_PER_SECOND = 20;
-const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 });
 
 /** A gain in the player's words: "+10% Food". */
 function gainText(work: number, outputMilli: number): string {
-  return t('cityWork.gain', { percent: percent.format(outputMilli / 1000), resource: t(resourceNameKey(CITY_WORKS[work]!.resource)) });
+  return t('cityWork.gain', { percent: formatPercent(outputMilli), resource: t(resourceNameKey(CITY_WORKS[work]!.resource)) });
 }
 
-function WorkCard({ w, busy, progressMilli, e, onShow, onHide }: { w: CityWorkInfo; busy: boolean; progressMilli: number; e: DigestMessage; onShow: (el: HTMLElement) => void; onHide: () => void }) {
+/** `place` is where it stands in the city's queue, 1 for the next one, 0 when it does not. */
+function WorkCard({ w, busy, place, progressMilli, e, onShow, onHide }: { w: CityWorkInfo; busy: boolean; place: number; progressMilli: number; e: DigestMessage; onShow: (el: HTMLElement) => void; onHide: () => void }) {
   const k = CITY_WORKS[w.work]!;
   const n = w.next;
   const ok = n?.code === 'ok';
-  const state = busy ? 'is-working' : !n ? 'is-done' : ok ? 'is-ready' : n.code === 'upgrade.age' ? 'is-locked' : 'is-off';
+  const state = busy ? 'is-working' : place > 0 ? 'is-queued' : !n ? 'is-done' : ok ? 'is-ready' : n.code === 'upgrade.age' ? 'is-locked' : 'is-off';
   return (
     <button
       type="button"
       className={`tow-work ${state}${w.level > 0 ? ' has-level' : ''}`}
       data-testid={`city-work-${k.id}`}
       data-state={state}
-      aria-disabled={!ok && !busy}
+      aria-disabled={!ok && !busy && place === 0}
       aria-label={t('cityWork.label', { name: t(k.nameKey), level: formatNumber(w.level), levels: formatNumber(w.levels) })}
       onClick={() => {
-        if (busy) hudActions.cancelCityWork?.();
+        if (busy || place > 0) hudActions.cancelCityWork?.(w.work);
         else if (ok) hudActions.upgradeCityWork?.(w.work);
       }}
       onMouseEnter={(ev) => onShow(ev.currentTarget)}
@@ -51,7 +51,9 @@ function WorkCard({ w, busy, progressMilli, e, onShow, onHide }: { w: CityWorkIn
       </span>
       <span className="tow-work-side">
         {busy ? (
-          <span className="tow-work-percent">{percent.format(progressMilli / 1000)}</span>
+          <span className="tow-work-percent">{formatPercent(progressMilli)}</span>
+        ) : place > 0 ? (
+          <span className="tow-work-place" title={t('cityWork.queued', { place: formatNumber(place) })}>{formatNumber(place)}</span>
         ) : !n ? (
           <ActionIcon id="accept" className="tow-icon tow-action-icon tow-work-mark" />
         ) : n.code === 'upgrade.age' ? (
@@ -64,11 +66,11 @@ function WorkCard({ w, busy, progressMilli, e, onShow, onHide }: { w: CityWorkIn
   );
 }
 
-function WorkTip({ w, busy, progressMilli, stock, at }: { w: CityWorkInfo; busy: boolean; progressMilli: number; stock: readonly number[]; at: TipAt }) {
+function WorkTip({ w, busy, place, waits, progressMilli, stock, at }: { w: CityWorkInfo; busy: boolean; place: number; waits: boolean; progressMilli: number; stock: readonly number[]; at: TipAt }) {
   const k = CITY_WORKS[w.work]!;
   const n = w.next;
   const gains = (outputMilli: number, commerce: number): string[] => [
-    t('cityWork.gainCity', { percent: percent.format(outputMilli / 1000), resource: t(resourceNameKey(k.resource)) }),
+    t('cityWork.gainCity', { percent: formatPercent(outputMilli), resource: t(resourceNameKey(k.resource)) }),
     ...(commerce > 0 ? [t('cityWork.gainLimit', { value: formatNumber(commerce), resource: t(resourceNameKey(k.resource)) })] : []),
   ];
   return (
@@ -94,8 +96,8 @@ function WorkTip({ w, busy, progressMilli, stock, at }: { w: CityWorkInfo; busy:
             {t('upgrade.time', { seconds: formatNumber(n.ticks / TICKS_PER_SECOND) })}
             {n.code === 'upgrade.age' && ` · ${t('upgrade.needAge', { age: t(AGES[n.age]?.nameKey ?? 'cityWork.laterAge') })}`}
           </div>
-          <div className={busy || n.code === 'ok' ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>
-            {busy ? t('cityWork.building', { percent: percent.format(progressMilli / 1000) }) : n.code === 'ok' ? t('cityWork.click') : n.code === 'upgrade.busy' ? t('cityWork.busy') : t(n.code)}
+          <div className={busy || place > 0 || n.code === 'ok' ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>
+            {busy ? t('cityWork.building', { percent: formatPercent(progressMilli) }) : place > 0 ? t('cityWork.queued', { place: formatNumber(place) }) : n.code === 'ok' ? t(waits ? 'cityWork.clickQueue' : 'cityWork.click') : t(n.code)}
           </div>
         </>
       ) : (
@@ -124,10 +126,10 @@ export function CityWorks({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       </div>
       <div className="tow-works">
         {info.works.map((w) => (
-          <WorkCard key={w.work} w={w} busy={info.now === w.work} progressMilli={info.progressMilli} e={e} onShow={(el) => dock.show(w.work, el)} onHide={dock.hide} />
+          <WorkCard key={w.work} w={w} busy={info.now === w.work} place={info.queue.indexOf(w.work) + 1} progressMilli={info.progressMilli} e={e} onShow={(el) => dock.show(w.work, el)} onHide={dock.hide} />
         ))}
       </div>
-      {dock.tip && shown && <WorkTip w={shown} busy={info.now === shown.work} progressMilli={info.progressMilli} stock={e.stock} at={dock.tip} />}
+      {dock.tip && shown && <WorkTip w={shown} busy={info.now === shown.work} place={info.queue.indexOf(shown.work) + 1} waits={info.now >= 0} progressMilli={info.progressMilli} stock={e.stock} at={dock.tip} />}
     </div>
   );
 }

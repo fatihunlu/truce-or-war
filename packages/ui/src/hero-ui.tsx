@@ -3,8 +3,8 @@
  * resource bar that finds it, and its state at the Hall of Heroes. Everything
  * shown comes from the digest and the content tables; no rules live here.
  */
-import { HERO, HERO_KIND, NATIONS, UNIT_KINDS, heroDescKey, heroNameKey } from '@truce-or-war/content';
-import type { DigestMessage, HeroInfo } from '@truce-or-war/protocol';
+import { CLERGY, CLERGY_KIND, HERO, HERO_KIND, MISSIONARY_KIND, NATIONS, clergyNameKey, missionaryNameKey, heroAuraMilli, heroDescKey, heroNameKey, unitForm, type EntityKind } from '@truce-or-war/content';
+import { TICK_RATE, type DigestMessage, type HeroInfo } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions, useGame } from './game-store.js';
 import { UnitIcon } from './icons.js';
@@ -15,14 +15,33 @@ export function ownNation(e: Pick<DigestMessage, 'sides' | 'player'> | null): nu
   return e?.sides.find((s) => s.player === e.player)?.nation ?? 0;
 }
 
-/** Name key of a unit kind as its side calls it: a hero carries its nation's title. */
-export function unitTitleKey(kind: number, nation: number): string {
-  return kind === HERO_KIND ? heroNameKey(nation) : (UNIT_KINDS[kind]?.nameKey ?? 'unit.unknown.name');
+/** The nation of any side in the digest (0 when it is not listed). */
+export function sideNation(e: Pick<DigestMessage, 'sides'> | null, player: number): number {
+  return e?.sides.find((s) => s.player === player)?.nation ?? 0;
+}
+
+/** A unit kind as the digest's own side fields it now: its nation's special unit from its age on (decision 0083). */
+export function ownForm(e: Pick<DigestMessage, 'sides' | 'player'> | null, kind: number): EntityKind | undefined {
+  return unitForm(ownNation(e), e?.sides.find((s) => s.player === e.player)?.age ?? 0, kind);
+}
+
+/** Name key of a unit kind as its side calls it: a hero carries its nation's title, a special unit its own name. */
+export function unitTitleKey(kind: number, nation: number, age = 0): string {
+  if (kind === CLERGY_KIND) return clergyNameKey(nation);
+  if (kind === MISSIONARY_KIND) return missionaryNameKey(nation);
+  return kind === HERO_KIND ? heroNameKey(nation) : (unitForm(nation, age, kind)?.nameKey ?? 'unit.unknown.name');
+}
+
+/** The same for the digest's own side. */
+export function ownTitleKey(e: Pick<DigestMessage, 'sides' | 'player'> | null, kind: number): string {
+  if (kind === CLERGY_KIND) return clergyNameKey(ownNation(e));
+  if (kind === MISSIONARY_KIND) return missionaryNameKey(ownNation(e));
+  return kind === HERO_KIND ? heroNameKey(ownNation(e)) : (ownForm(e, kind)?.nameKey ?? 'unit.unknown.name');
 }
 
 /** Description key of a unit kind, the hero's by nation. */
-export function unitAboutKey(kind: number, nation: number): string {
-  return kind === HERO_KIND ? heroDescKey(nation) : unitDescriptionKey(UNIT_KINDS[kind]!);
+export function unitAboutKey(kind: number, nation: number, age = 0): string {
+  return kind === HERO_KIND ? heroDescKey(nation) : unitDescriptionKey(unitForm(nation, age, kind)!);
 }
 
 /** "Hero of England": what a hero is called under its title. */
@@ -103,15 +122,38 @@ export function HeroSection({ e }: { e: DigestMessage }) {
 /** In the selection panel, while the hero is selected: what it does for the soldiers around it. */
 export function HeroSelectionHint() {
   const h = useGame((s) => s.economy?.hero ?? null);
+  const nation = useGame((s) => ownNation(s.economy));
   if (!h) return null;
   return (
-    <div className="tow-selection-row tow-selection-aboard" data-testid="selection-hero" title={t('hero.auraHint', auraParams())}>
+    <div className="tow-selection-row tow-selection-aboard" data-testid="selection-hero" title={t('hero.auraHint', auraParams(nation))}>
       <span className="tow-selection-kind">{t('hero.helping', { count: formatNumber(h.steadied) })}</span>
     </div>
   );
 }
 
+/** In the selection panel, while clergy are selected: what they do, as strong as the side's best temple (decision 0084). */
+export function ClergySelectionHint() {
+  const level = useGame((s) => s.economy?.clergy.level ?? 0);
+  return (
+    <div className="tow-selection-row tow-selection-aboard" data-testid="selection-clergy" title={t('clergy.hint', clergyParams(level))}>
+      <span className="tow-selection-kind">{t('clergy.heals', clergyParams(level))}</span>
+    </div>
+  );
+}
+
+/** Numbers of the clergy for their texts, at a best temple level. */
+export function clergyParams(level: number): { heal: string; battle: string; seconds: string; tiles: string; armor: string } {
+  const at = Math.min(Math.max(0, level), CLERGY.heal.length - 1);
+  return {
+    heal: formatNumber(CLERGY.heal[at]!),
+    battle: formatNumber(CLERGY.healInBattle[at]!),
+    seconds: formatNumber(CLERGY.pulseTicks / TICK_RATE),
+    tiles: formatNumber(CLERGY.reachTiles),
+    armor: formatNumber(CLERGY.auraArmor[at]!),
+  };
+}
+
 /** Numbers of the aura for its texts. */
-export function auraParams(): { tiles: number; percent: number; armor: number } {
-  return { tiles: HERO.auraTiles, percent: HERO.auraAttackMilli / 10, armor: HERO.auraArmor };
+export function auraParams(nation: number): { tiles: number; percent: number; armor: number } {
+  return { tiles: Math.floor(heroAuraMilli(nation) / 1000), percent: HERO.auraAttackMilli / 10, armor: HERO.auraArmor };
 }

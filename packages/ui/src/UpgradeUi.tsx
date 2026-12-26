@@ -5,15 +5,14 @@
  * digest, which reads them from content.
  */
 import { useState } from 'react';
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, POLICE, SEA_TRADE, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, POLICE, SEA_TRADE, UNIT_KINDS, type EntityKind } from '@truce-or-war/content';
 import type { BuildingInfo, BuildingLevelInfo, DigestMessage, HarborInfo, PoliceInfo, TrainOption, UnitUpgradeInfo } from '@truce-or-war/protocol';
-import { formatNumber, t } from './i18n/index.js';
+import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { hudActions } from './game-store.js';
 import { ActionIcon, UnitIcon, type ActionIconId } from './icons.js';
 import { TilePrice, TipCost, TipFrame, TipHead, affordable, useDockTip, type TipAt } from './dock-tip.js';
 
 const TICKS_PER_SECOND = 20;
-const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 });
 const seconds = (ticks: number): string => formatNumber(ticks / TICKS_PER_SECOND, ticks % TICKS_PER_SECOND === 0 ? 0 : 1);
 
 function codeText(code: string): string {
@@ -23,7 +22,7 @@ function codeText(code: string): string {
 /* ------------------------------------------------------------------ soldiers */
 
 /** The chip under a training tile: the kind's level, gold when the next one can start, filling while it is worked out. */
-export function UnitUpgradeChip({ o, onShow, onHide }: { o: TrainOption; onShow: (el: HTMLElement) => void; onHide: () => void }) {
+export function UnitUpgradeChip({ o, form, onShow, onHide }: { o: TrainOption; form: EntityKind; onShow: (el: HTMLElement) => void; onHide: () => void }) {
   const u = o.upgrade!;
   const id = UNIT_KINDS[o.unit]!.id;
   const ready = u.next?.code === 'ok';
@@ -38,7 +37,7 @@ export function UnitUpgradeChip({ o, onShow, onHide }: { o: TrainOption; onShow:
       className={cls}
       data-testid={`upgrade-${id}`}
       aria-disabled={!ready && !u.upgrading}
-      aria-label={t('upgrade.unitTitle', { name: t(UNIT_KINDS[o.unit]!.nameKey), level: formatNumber(u.level) })}
+      aria-label={t('upgrade.unitTitle', { name: t(form.nameKey), level: formatNumber(u.level) })}
       onClick={click}
       onMouseEnter={(ev) => onShow(ev.currentTarget)}
       onFocus={(ev) => onShow(ev.currentTarget)}
@@ -66,14 +65,13 @@ function unitGains(n: NonNullable<UnitUpgradeInfo['next']>): string[] {
     n.hp > 0 ? t('upgrade.hp', { value: formatNumber(n.hp) }) : '',
     n.attack > 0 ? t('upgrade.attack', { value: formatNumber(n.attack) }) : '',
     n.armor > 0 ? t('upgrade.armor', { value: formatNumber(n.armor) }) : '',
-    n.catchMilli > 0 ? t('upgrade.catch', { percent: percent.format(n.catchMilli / 1000) }) : '',
+    n.catchMilli > 0 ? t('upgrade.catch', { percent: formatPercent(n.catchMilli) }) : '',
   ].filter(Boolean);
 }
 
 /** What the next level of a soldier kind gives, what it costs and needs. */
-export function UnitUpgradeTip({ o, stock, at }: { o: TrainOption; stock: readonly number[]; at: TipAt }) {
+export function UnitUpgradeTip({ o, form: k, stock, at }: { o: TrainOption; form: EntityKind; stock: readonly number[]; at: TipAt }) {
   const u = o.upgrade!;
-  const k = UNIT_KINDS[o.unit]!;
   const n = u.next;
   return (
     <TipFrame at={at} testId="upgrade-tooltip">
@@ -95,8 +93,8 @@ export function UnitUpgradeTip({ o, stock, at }: { o: TrainOption; stock: readon
           <div className={u.upgrading || n.code === 'ok' ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>
             {u.upgrading
               ? u.here
-                ? t('upgrade.upgrading', { percent: percent.format(u.progressMilli / 1000) })
-                : t('upgrade.upgradingElsewhere', { percent: percent.format(u.progressMilli / 1000) })
+                ? t('upgrade.upgrading', { percent: formatPercent(u.progressMilli) })
+                : t('upgrade.upgradingElsewhere', { percent: formatPercent(u.progressMilli) })
               : codeText(n.code)}
           </div>
         </>
@@ -141,7 +139,7 @@ export function WatchUpgrade({ p, e }: { p: PoliceInfo; e: DigestMessage }) {
       </ol>
       {p.upgradeMilli > 0 ? (
         <div className="tow-upgrade-working" data-testid="police-upgrading">
-          <div className="tow-row tow-hint">{t('police.upgrading', { percent: percent.format(p.upgradeMilli / 1000) })}</div>
+          <div className="tow-row tow-hint">{t('police.upgrading', { percent: formatPercent(p.upgradeMilli) })}</div>
           <div className="tow-bar">
             <span className="tow-bar-fill tow-bar-build" style={{ width: `${p.upgradeMilli / 10}%` }} />
           </div>
@@ -181,7 +179,7 @@ function towerGains(l: BuildingLevelInfo, attackTicks: number, baseSplash: numbe
     l.damage !== 0 ? t('upgrade.damage', { value: formatNumber(l.damage) }) : '',
     l.rangeTiles !== 0 ? t('upgrade.range', { value: formatNumber(l.rangeTiles) }) : '',
     l.attackTicks !== 0 ? t('upgrade.every', { seconds: seconds(attackTicks + l.attackTicks), was: seconds(attackTicks) }) : '',
-    l.splashTenths > baseSplash ? t('upgrade.splash', { radius: formatNumber(l.splashTenths / 10, 1), percent: percent.format(l.splashMilli / 1000) }) : '',
+    l.splashTenths > baseSplash ? t('upgrade.splash', { radius: formatNumber(l.splashTenths / 10, 1), percent: formatPercent(l.splashMilli) }) : '',
     l.hp > 0 ? t('upgrade.hp', { value: formatNumber(l.hp) }) : '',
   ].filter(Boolean);
 }
@@ -332,7 +330,7 @@ export function HarborUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       </ol>
       {up.upgrading ? (
         <div className="tow-upgrade-working" data-testid="harbor-upgrading">
-          <div className="tow-row tow-hint">{t('harbor.upgrading', { percent: percent.format(up.progressMilli / 1000) })}</div>
+          <div className="tow-row tow-hint">{t('harbor.upgrading', { percent: formatPercent(up.progressMilli) })}</div>
           <div className="tow-bar">
             <span className="tow-bar-fill tow-bar-build" style={{ width: `${up.progressMilli / 10}%` }} />
           </div>
@@ -422,7 +420,7 @@ export function SeaTradeUpgrade({ h, e }: { h: HarborInfo; e: DigestMessage }) {
               state={state}
               icon="seaTrade"
               name={t(`seaTrade.stepName.${n}`)}
-              gives={t('seaTrade.stepGives', { percent: percent.format(l.tradeMilli / 1000), commerce: formatNumber(l.commerce) })}
+              gives={t('seaTrade.stepGives', { percent: formatPercent(l.tradeMilli), commerce: formatNumber(l.commerce) })}
             />
           );
         })}
@@ -430,7 +428,7 @@ export function SeaTradeUpgrade({ h, e }: { h: HarborInfo; e: DigestMessage }) {
       {st.upgrading ? (
         <div className="tow-upgrade-working" data-testid="sea-trade-upgrading">
           <div className="tow-row tow-hint">
-            {st.here ? t('seaTrade.upgrading', { percent: percent.format(st.progressMilli / 1000) }) : t('seaTrade.elsewhere', { percent: percent.format(st.progressMilli / 1000) })}
+            {st.here ? t('seaTrade.upgrading', { percent: formatPercent(st.progressMilli) }) : t('seaTrade.elsewhere', { percent: formatPercent(st.progressMilli) })}
           </div>
           <div className="tow-bar">
             <span className="tow-bar-fill tow-bar-build" style={{ width: `${st.progressMilli / 10}%` }} />
@@ -476,43 +474,50 @@ export function siegeGains(i: number): string {
   const l = SIEGE_LEVELS[i];
   if (!l) return '';
   return [
-    (l.trainMilli ?? 0) > 0 ? t('siege.gainTrain', { percent: percent.format((l.trainMilli ?? 0) / 1000) }) : '',
-    (l.repairMilli ?? 0) > 0 ? t('siege.gainRepair', { percent: percent.format((l.repairMilli ?? 0) / 1000) }) : '',
-    (l.priceMilli ?? 0) > 0 ? t('siege.gainPrice', { percent: percent.format((l.priceMilli ?? 0) / 1000) }) : '',
-    (l.siegeDamageMilli ?? 0) > 0 ? t('siege.gainHeavyShot', { percent: percent.format((l.siegeDamageMilli ?? 0) / 1000) }) : '',
+    (l.trainMilli ?? 0) > 0 ? t('siege.gainTrain', { percent: formatPercent(l.trainMilli ?? 0) }) : '',
+    (l.repairMilli ?? 0) > 0 ? t('siege.gainRepair', { percent: formatPercent(l.repairMilli ?? 0) }) : '',
+    (l.priceMilli ?? 0) > 0 ? t('siege.gainPrice', { percent: formatPercent(l.priceMilli ?? 0) }) : '',
+    (l.siegeDamageMilli ?? 0) > 0 ? t('siege.gainHeavyShot', { percent: formatPercent(l.siegeDamageMilli ?? 0) }) : '',
     l.hp > 0 ? t('siege.gainHp', { hp: formatNumber(l.hp) }) : '',
   ]
     .filter(Boolean)
     .join(' · ');
 }
 
-/**
- * The Siege Workshop's works (decision 0072): its levels as a ladder, one per
- * age from the Classical, each with what it adds, and the next level as a
- * tile with its price; a bar while the works go on.
- */
-export function SiegeWorksUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
+/** A building's one path of works as a ladder (the Siege Workshop's, the temple's): names, gains, icon and test ids. */
+interface Ladder {
+  readonly levels: readonly unknown[];
+  readonly label: string;
+  readonly levelName: (n: number) => string;
+  readonly gains: (i: number) => string;
+  readonly icon: ActionIconId;
+  /** Test ids are `<id>-upgrades`, `<id>-upgrading`, `cancel-<id>-upgrade` and `upgrade-<id>`. */
+  readonly id: string;
+}
+
+/** Its levels as a ladder, each with what it adds, and the next level as a tile with its price; a bar while the works go on. */
+function WorksLadder({ b, e, ladder }: { b: BuildingInfo; e: DigestMessage; ladder: Ladder }) {
   const up = b.upgrades!;
   const option = up.options[0];
   const next = option?.next ?? null;
   const ok = option?.code === 'ok';
   return (
-    <div className="tow-dock-col tow-dock-watch tow-dock-siege" data-testid="siege-upgrades">
-      <div className="tow-dock-label">{t('upgrade.path.siege_works.name')}</div>
+    <div className={`tow-dock-col tow-dock-watch tow-dock-${ladder.id}`} data-testid={`${ladder.id}-upgrades`}>
+      <div className="tow-dock-label">{ladder.label}</div>
       <ol className="tow-watch-ladder">
-        {SIEGE_LEVELS.map((_, i) => {
+        {ladder.levels.map((_, i) => {
           const n = i + 1;
           const state = n <= up.level ? 'is-done' : n === up.level + 1 ? 'is-next' : 'is-later';
-          return <Rung key={n} n={n} state={state} icon="siegeWorks" name={t(`siege.levelName${n}`)} gives={siegeGains(i)} />;
+          return <Rung key={n} n={n} state={state} icon={ladder.icon} name={ladder.levelName(n)} gives={ladder.gains(i)} />;
         })}
       </ol>
       {up.upgrading ? (
-        <div className="tow-upgrade-working" data-testid="siege-upgrading">
-          <div className="tow-row tow-hint">{t('harbor.upgrading', { percent: percent.format(up.progressMilli / 1000) })}</div>
+        <div className="tow-upgrade-working" data-testid={`${ladder.id}-upgrading`}>
+          <div className="tow-row tow-hint">{t('harbor.upgrading', { percent: formatPercent(up.progressMilli) })}</div>
           <div className="tow-bar">
             <span className="tow-bar-fill tow-bar-build" style={{ width: `${up.progressMilli / 10}%` }} />
           </div>
-          <button type="button" className="tow-stop" data-testid="cancel-siege-upgrade" onClick={() => hudActions.cancelBuildingUpgrade?.()}>
+          <button type="button" className="tow-stop" data-testid={`cancel-${ladder.id}-upgrade`} onClick={() => hudActions.cancelBuildingUpgrade?.()}>
             <ActionIcon id="stop" />
             {t('upgrade.stop')}
           </button>
@@ -521,17 +526,17 @@ export function SiegeWorksUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage 
         <button
           type="button"
           className={ok ? 'tow-watch-raise' : 'tow-watch-raise is-off'}
-          data-testid="upgrade-siege"
+          data-testid={`upgrade-${ladder.id}`}
           aria-disabled={!ok}
           aria-label={t('harbor.raise', { level: formatNumber(next.level) })}
-          title={ok ? siegeGains(next.level - 1) : option?.code === 'upgrade.age' ? t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') }) : t(option?.code ?? 'upgrade.none')}
+          title={ok ? ladder.gains(next.level - 1) : option?.code === 'upgrade.age' ? t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') }) : t(option?.code ?? 'upgrade.none')}
           onClick={() => {
             if (ok) hudActions.upgradeBuilding?.(0);
           }}
         >
-          <ActionIcon id="siegeWorks" className="tow-icon tow-action-icon tow-watch-raise-icon" />
+          <ActionIcon id={ladder.icon} className="tow-icon tow-action-icon tow-watch-raise-icon" />
           <span className="tow-watch-raise-text">
-            <span className="tow-watch-raise-name">{t(`siege.levelName${next.level}`)}</span>
+            <span className="tow-watch-raise-name">{ladder.levelName(next.level)}</span>
             <span className="tow-hint">
               {t('harbor.raiseTime', { seconds: seconds(next.ticks) })}
               {option?.code === 'upgrade.age' && ` · ${t('upgrade.needAge', { age: t(AGES[next.age]?.nameKey ?? '') })}`}
@@ -544,4 +549,32 @@ export function SiegeWorksUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage 
       )}
     </div>
   );
+}
+
+/** The Siege Workshop's works (decision 0072): one level per age from the Classical. */
+export function SiegeWorksUpgrade({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
+  const ladder: Ladder = { levels: SIEGE_LEVELS, label: t('upgrade.path.siege_works.name'), levelName: (n) => t(`siege.levelName${n}`), gains: siegeGains, icon: 'siegeWorks', id: 'siege' };
+  return <WorksLadder b={b} e={e} ladder={ladder} />;
+}
+
+/* ------------------------------------------------------------------ temple */
+
+const TEMPLE_LEVELS = BUILDING_UPGRADES['temple']?.[0]?.levels ?? [];
+
+/** What one temple level adds (decision 0084), as short words. */
+export function templeGains(i: number): string {
+  const l = TEMPLE_LEVELS[i];
+  if (!l) return '';
+  return [
+    (l.faithMilli ?? 0) > 0 ? t('temple.gainFaith', { percent: formatPercent(l.faithMilli ?? 0) }) : '',
+    l.hp > 0 ? t('siege.gainHp', { hp: formatNumber(l.hp) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The temple's works (decision 0084): one level per age from the Ancient, each grander, named as its religion names them. */
+export function TempleUpgrade({ b, e, religion }: { b: BuildingInfo; e: DigestMessage; religion: string }) {
+  const ladder: Ladder = { levels: TEMPLE_LEVELS, label: t('upgrade.path.temple_works.name'), levelName: (n) => t(`religion.${religion}.level${n}`), gains: templeGains, icon: 'templeWorks', id: 'temple' };
+  return <WorksLadder b={b} e={e} ladder={ladder} />;
 }

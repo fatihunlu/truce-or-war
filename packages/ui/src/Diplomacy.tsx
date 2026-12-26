@@ -12,9 +12,11 @@
 import { useState, type CSSProperties } from 'react';
 import { AGES, NATIONS, UNIT_KINDS } from '@truce-or-war/content';
 import type { DigestMessage, SideInfo } from '@truce-or-war/protocol';
+import { NationPowers } from './nation-ui.js';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 import { AgeIcon, NationFlag } from './menu-icons.js';
+import { IntelFacts } from './faith-ui.js';
 import { ActionIcon, UnitIcon } from './icons.js';
 import { ModalClose } from './modal.js';
 import { TreeMark } from './field-icons.js';
@@ -174,6 +176,10 @@ function SideCard({ s, landTiles }: { s: SideInfo; landTiles: number }) {
           <span className="tow-dip-fact-value">{formatNumber(s.score.total)}</span>
         </span>
       </div>
+
+      <NationPowers nation={s.nation} compact testId={`side-powers-${p}`} />
+
+      <IntelFacts player={p} intel={s.intel} />
 
       <div className="tow-dip-trust" title={t('diplomacy.gaugeHint')}>
         <div className="tow-dip-trust-head">

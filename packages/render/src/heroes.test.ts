@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, InstancedMesh, Mesh } from 'three/webgpu';
-import { HERO, HERO_HALL_KIND, HERO_KIND, TILE, UNIT_KINDS } from '@truce-or-war/content';
+import { BoxGeometry, Group, InstancedBufferGeometry, InstancedMesh, Mesh } from 'three/webgpu';
+import { HERO, HERO_HALL_KIND, HERO_KIND, NATIONS, TILE, UNIT_KINDS } from '@truce-or-war/content';
 import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta } from '@truce-or-war/protocol';
 import { createBuildings } from './buildings.js';
 import { createCombatFx } from './combat.js';
@@ -17,12 +17,13 @@ const CITIZEN = UNIT_KINDS.findIndex((k) => k.id === 'citizen');
 const model = (tag: string, team = false): Model => {
   const body = new BoxGeometry(1, 1, 1);
   body.name = tag;
-  return { height: 1, body, team: team ? new BoxGeometry(1, 1, 1) : null, pivot: [0, 0.2, 0], smoke: [], mount: null };
+  body.setAttribute('color', body.getAttribute('position'));
+  return { height: 1, body, team: team ? body : null, pivot: [0, 0.2, 0], smoke: [], mount: null };
 };
-/** A tiny model set: rigs for two nations in two ages, and their Halls. */
+/** A tiny model set: figures for three nations' heroes, one of them mounted, and their Halls. */
 const models: Models = new Map([
-  ...['england@0', 'turkiye@1'].flatMap((look) => ['torso', 'head', 'arm-left', 'arm-right', 'leg-left', 'leg-right'].map((p) => [`hero:${look}:${p}`, model(`${look}:${p}`)] as const)),
-  ['hero:turkiye@1:torso+', model('turkiye@1:torso+', true)],
+  ...['rebel', 'hero_england@0', 'hero_turkiye@1', 'hero_mongolia@2'].flatMap((look) => ['torso', 'head', 'arm-left', 'arm-right'].map((p) => [`unit:${look}:${p}`, model(`${look}:${p}`)] as const)),
+  ['unit:hero_mongolia@2:mount', model('horse')],
   ['building:hero_hall', model('plain-hall')], ['hero_hall:turkiye@1', model('turkish-hall', true)],
 ]);
 
@@ -32,30 +33,31 @@ const snapshot = (ents: readonly Ent[]): Int32Array => {
   ents.forEach(([h, owner, kind, x, z, age, flags], i) => out.set([h, x * FX_ONE, z * FX_ONE, packMeta(owner, kind, flags ?? 0), packExtra(1000, age, false), 0], i * ENT_STRIDE));
   return out;
 };
-/** Shown meshes by their geometry's name, with how many of each. */
+/** Shown meshes by their own or their geometry's name, with how many of each. */
 const shown = (parent: Group): Map<string, number> => {
   const out = new Map<string, number>();
-  for (const m of parent.children) if (m instanceof InstancedMesh && m.visible && m.count > 0) out.set(m.geometry.name || m.name, m.count);
+  for (const m of parent.children) {
+    if (m instanceof InstancedMesh && m.visible && m.count > 0) out.set(m.geometry.name || m.name, m.count);
+    else if (m instanceof Mesh && m.visible && m.geometry instanceof InstancedBufferGeometry) out.set(m.name, m.geometry.instanceCount);
+  }
   return out;
 };
 
 function draw(ents: readonly Ent[], nations: readonly number[]): Group {
   const parent = new Group();
-  const heroes = createHeroes(parent, hf, models, 64)!;
+  const heroes = createHeroes(parent, hf, 64);
   heroes.setNations(nations);
   const units = createUnits(parent, 64, hf, models, createCombatFx(parent, hf), null, heroes);
+  units.setNations(nations);
   const cur = snapshot(ents);
   expect(units.update(cur, ents.length, cur, ents.length, 1, new Set(), 1)).toBe(ents.length);
   return parent;
 }
 
 describe('heroes on screen (decision 0076)', () => {
-  it("wears the look of its side's nation and age, and draws no plain shape besides", () => {
-    const seen = shown(draw([[1, 0, HERO_KIND, 10, 10, 0], [2, 1, HERO_KIND, 30, 30, 1]], [0, 1]));
-    expect(seen.get('england@0:torso')).toBe(1);
-    expect(seen.get('turkiye@1:torso')).toBe(1);
-    expect(seen.get('turkiye@1:torso+')).toBe(1);
-    expect(seen.get('turkiye@1:leg-right')).toBe(1);
+  it("wears the look of its side's nation and age, as one figure, and rides where its nation does", () => {
+    const seen = shown(draw([[1, 0, HERO_KIND, 10, 10, 0], [2, 1, HERO_KIND, 30, 30, 1], [3, 2, HERO_KIND, 20, 30, 2]], [0, 1, NATIONS.findIndex((n) => n.id === 'mongolia')]));
+    expect([...seen.keys()].filter((k) => k.startsWith('soldiers:')).sort()).toEqual(['soldiers:hero_england@0', 'soldiers:hero_mongolia@2', 'soldiers:hero_turkiye@1']);
   });
 
   it('marks the own soldiers it helps: near it, not citizens, and not the other side', () => {
@@ -70,11 +72,6 @@ describe('heroes on screen (decision 0076)', () => {
     const rings = (g: Group): number => g.children.filter((m) => m instanceof Mesh && !(m instanceof InstancedMesh) && m.visible && m.geometry.index !== null && m.geometry.getAttribute('position').count > 100).length;
     expect(rings(draw([[1, 0, HERO_KIND, 10, 10, 0], [2, 1, HERO_KIND, 30, 30, 1]], [0, 1]))).toBe(2);
     expect(rings(draw([[1, 0, SPEARMAN, 10, 10, 0]], [0, 1]))).toBe(0);
-  });
-
-  it('is left to the plain shapes when the model set has no heroes', () => {
-    expect(createHeroes(new Group(), hf, null, 8)).toBeNull();
-    expect(createHeroes(new Group(), hf, new Map(), 8)).toBeNull();
   });
 });
 

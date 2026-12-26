@@ -3,18 +3,27 @@
  * instance. Instances are rebuilt every frame from the render snapshot;
  * slot i is interpolated between snapshots while its handle is unchanged.
  */
+import type { InstancedMesh} from 'three/webgpu';
 import {
-  BoxGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshLambertNodeMaterial,
+  BoxGeometry, Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, MeshLambertNodeMaterial,
   OctahedronGeometry, RingGeometry, type BufferGeometry, type Group,
 } from 'three/webgpu';
+import { copiesOf, showCopies } from './copies.js';
 import { noShadow } from './lighting.js';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_MOVING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
-  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraEngaged, extraHpMilli, metaFacing, metaInFormation, metaInside, metaKind, metaOwner, metaWork,
+  DEPLOY_SETTING_UP, DEPLOY_SET_UP, ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_MOVING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraDeploy, extraEngaged, extraHpMilli, metaFacing, metaInFormation, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
 import { MAX_CORPSES, type CombatFx, type Motion } from './combat.js';
-import { BUILDING_KINDS, HERO, HERO_KIND, UNIT_KINDS, takesAura } from '@truce-or-war/content';
+import { BUILDING_KINDS, HERO_KIND, NATIONS, UNIT_KINDS, heroAuraMilli, takesAura } from '@truce-or-war/content';
+import { ENGINE_SCALE, LOOK_KIND, UNIT_LOOKS, UNIT_SCALE, levelScale, soldierModel, unitLook } from './unit-looks.js';
 import { createHealthBars } from './healthbars.js';
+import { createMachines } from './machines.js';
+import { newRigPose } from './rig-pose.js';
+import { SHIP_CREW, sailorPose, shipPose, type ShipKind, type ShipMoment } from './ship-motion.js';
+import { CREW, crewPose, enginePose, wreckPose, type EngineKind, type EngineMoment, type Place } from './engine-motion.js';
+import { createSoldiers } from './soldiers.js';
+import { FOOT_GAIT, HORSE_GAIT, LUNGE, fallenPose, fightPose, flinch, marchPose, mixPose, newSoldierPose, standPose, heroWeapon, weaponOf, type Moment, type Weapon } from './soldier-motion.js';
 import { LEVEL, followSlope, footing, newFooting, type Footing } from './footing.js';
 import type { Heroes } from './heroes.js';
 import { TEAM_COLORS } from './palette.js';
@@ -57,13 +66,13 @@ function kindGeometries(): BufferGeometry[] {
 }
 
 /**
- * A plain shape per unit kind in content order, drawn when models are
+ * A plain shape per unit look (kinds in content order, then special units), drawn when models are
  * missing. A kind without its own shape gets a small box, so no unit is ever
  * left undrawn (or uncounted) for want of one.
  */
 export function unitShapes(): BufferGeometry[] {
   const shapes = kindGeometries();
-  return UNIT_KINDS.map((_, k) => shapes[k] ?? new BoxGeometry(0.5, 0.5, 0.5).translate(0, 0.25, 0));
+  return LOOK_KIND.map((k) => shapes[k] ?? new BoxGeometry(0.5, 0.5, 0.5).translate(0, 0.25, 0));
 }
 
 interface KindMeshes {
@@ -75,7 +84,7 @@ interface KindMeshes {
 }
 
 function newMesh(g: BufferGeometry, material: MeshLambertNodeMaterial, capacity: number, parent: Group): InstancedMesh {
-  const m = new InstancedMesh(g, material, capacity);
+  const m = copiesOf(g, material, capacity);
   m.count = 0;
   m.frustumCulled = false; // Instances move; a static bounding sphere would cull wrongly.
   parent.add(m);
@@ -83,6 +92,8 @@ function newMesh(g: BufferGeometry, material: MeshLambertNodeMaterial, capacity:
 }
 
 export interface Units {
+  /** Nation index per side, from the digest: citizens dress by it, and special units follow from it. */
+  setNations(nations: readonly number[]): void;
   /** Rebuilds instances; returns the number drawn. `alpha` in [0, 1] blends prev to cur. */
   update(prev: Int32Array, prevCount: number, cur: Int32Array, curCount: number, alpha: number, selected: ReadonlySet<number>, time: number): number;
 }
@@ -90,8 +101,6 @@ export interface Units {
 const TAU = Math.PI * 2;
 /** Approximate unit height in tiles (health bars and crests sit above it). */
 const UNIT_HEIGHT = 1.0;
-/** Every unit is drawn at this size, so people look right next to a 2x2 field. */
-export const UNIT_SCALE = 0.8;
 const RING_SCALE = 0.85;
 /** Farmers are drawn inside the field (the simulation keeps them on its edge): the furrows they walk, from the field's centre. */
 const FARM = BUILDING_KINDS.findIndex((b) => b.id === 'farm');
@@ -107,17 +116,28 @@ const HERO_RING = 1.6;
 /** Radius of the selection ring's mesh, and of the bases units stand on (tiles at scale 1). */
 const RING_RADIUS = 0.55;
 const BASE_RADIUS = 0.5;
-const HERO_BASE_RADIUS = 0.75;
 /** Soldiers a hero steadies, by kind. */
-const AIDED = UNIT_KINDS.map((_, k) => takesAura(k));
-/** Soldiers grow a little with each age. */
-const AGE_SCALE = 0.06;
+const AIDED = LOOK_KIND.map((k) => takesAura(k));
 /** A citizen eases into and out of walking and working at these rates (per second), and turns at most this fast (radians per second). */
 const WALK_BLEND_RATE = 5;
 const WORK_BLEND_RATE = 3;
 const TURN_RATE = 7;
+/** Soldiers take up and leave the fight, and turn, faster. */
+const FIGHT_BLEND_RATE = 6;
+const SOLDIER_TURN_RATE = 11;
+/** An engine's men take this long to change places (per second); it turns slowly, on ground this wide, in this ring; and they are smaller than soldiers beside it. */
+const ENGINE_ROAD_RATE = 1.1;
+/** A ship gets under way and turns slowly, and its people are this size to it. */
+const SHIP_WAY_RATE = 0.9;
+const SHIP_TURN_RATE = 1.7;
+const SAILOR_SCALE = 0.5;
+const ENGINE_TURN_RATE = 2.5;
+const ENGINE_RADIUS = 0.8;
+const ENGINE_RING = 1.5;
+const CREW_SCALE = 0.95;
+const FULL_TURN = 0.618034;
 /** Ships (decision 0069): they ride the swell, and the ring under them is wider. */
-const NAVAL = UNIT_KINDS.map((k) => k.naval === true);
+const NAVAL = UNIT_LOOKS.map((k) => k.naval === true);
 const SHIP_RING = 2.1;
 /** A sunk ship settles this fast (tiles per second) after it heels over. */
 const SHIP_SINK_RATE = 0.22;
@@ -194,7 +214,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   const material = new MeshLambertNodeMaterial({ flatShading: true });
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
   const meshes = unitShapes().map((g, k): KindMeshes => {
-    const model = models?.get(`unit:${UNIT_KINDS[k]?.id ?? ''}`);
+    const model = models?.get(`unit:${UNIT_LOOKS[k]?.id ?? ''}`);
     if (!model) {
       const body = newMesh(g, material, capacity, parent);
       return { body, team: null, tint: body, height: UNIT_HEIGHT };
@@ -209,25 +229,23 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
 
   // Selection rings, flat on the ground under selected units.
   const ringMat = new MeshLambertNodeMaterial({ color: 0xf4f1d0, emissive: 0x403c20 });
-  const rings = noShadow(new InstancedMesh(new RingGeometry(0.42, RING_RADIUS, 20).rotateX(-Math.PI / 2), ringMat, capacity));
+  const rings = noShadow(copiesOf(new RingGeometry(0.42, RING_RADIUS, 20).rotateX(-Math.PI / 2), ringMat, capacity));
   rings.count = 0;
   rings.frustumCulled = false;
   parent.add(rings);
 
   // Age crests: a small cap on soldiers from the Classical age on, coloured per age.
   const crestMat = new MeshLambertNodeMaterial({ flatShading: true });
-  const crests = new InstancedMesh(new ConeGeometry(0.16, 0.22, 4).translate(0, 0.11, 0), crestMat, capacity);
+  const crests = copiesOf(new ConeGeometry(0.16, 0.22, 4).translate(0, 0.11, 0), crestMat, capacity);
   crests.count = 0;
   crests.frustumCulled = false;
   parent.add(crests);
   crests.setColorAt(0, new Color(AGE_CREST[0]));
   const crestColors = AGE_CREST.map((hex) => new Color(hex));
-  const military = UNIT_KINDS.map((k) => k.role === 'military');
+  const military = UNIT_LOOKS.map((k) => k.role === 'military');
   // Officers on duty are drawn by the city watch's rig, in their side's age look (decision 0053).
   const guard = UNIT_KINDS.map((k) => watch !== null && k.role === 'police');
   const guardPose = newPose();
-  // Heroes wear their nation's and age's look (heroes.ts); without models, a plain shape like any other unit.
-  const heroPose = newPose();
   /** Heroes out on the map this frame: owner, x, z. */
   const heroAt: number[] = [];
   const collectHeroes = (cur: Int32Array, count: number): void => {
@@ -241,14 +259,59 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   };
   const aided = (owner: number, x: number, z: number): boolean => {
     for (let i = 0; i < heroAt.length; i += 3) {
-      if (heroAt[i] === owner && Math.hypot(heroAt[i + 1]! - x, heroAt[i + 2]! - z) <= HERO.auraTiles) return true;
+      if (heroAt[i] === owner && Math.hypot(heroAt[i + 1]! - x, heroAt[i + 2]! - z) <= heroAuraMilli(nations[owner] ?? -1) / 1000) return true;
     }
     return false;
   };
   const bars = createHealthBars(parent, capacity);
   // Citizens as a rig with tools (workers.ts); null without models, when the whole model is drawn as before.
   const CITIZEN = UNIT_KINDS.findIndex((u) => u.id === 'citizen');
-  const crew = createCrew(parent, models, capacity);
+  const crew = createCrew(parent, models);
+  // Soldiers, scouts, clergy and missionaries as rigs posed on the graphics card (decision 0085).
+  const soldiers = createSoldiers(parent, models);
+  // Siege engines and ships as rigs, each worked by a few figures (machines.ts).
+  const machines = createMachines(parent, models);
+  const rigOf = (k: number, nation: number | undefined, level: number): string | null => soldierModel(UNIT_LOOKS[k]!.id, nation, level, (id) => soldiers?.has(id) === true || machines?.has(id) === true);
+  const RIGGED = UNIT_LOOKS.map((_, k) => rigOf(k, undefined, 0) !== null);
+  const ENGINE = UNIT_LOOKS.map((l, k) => (machines && soldiers && l.unitClass === 'siege' && RIGGED[k] ? (l.id as EngineKind) : null));
+  const SHIP = UNIT_LOOKS.map((l, k) => (machines && soldiers && l.naval && RIGGED[k] ? (l.id as ShipKind) : null));
+  /** The model each look, side and level wears, found once; cleared when the nations are told. */
+  const worn = new Map<number, string>();
+  const rigFor = (k: number, owner: number, level: number): string => {
+    const key = (k * 256 + owner) * 16 + level;
+    let id = worn.get(key);
+    if (id === undefined) worn.set(key, (id = rigOf(k, nations[owner], level)!));
+    return id;
+  };
+  /** The people about an engine or aboard a ship, dressed for their nation and its level. */
+  const crewWorn = new Map<number, string | null>();
+  const crewFor = (k: number, owner: number, level: number): string | null => {
+    const key = (k * 256 + owner) * 16 + level;
+    let id = crewWorn.get(key);
+    if (id === undefined) crewWorn.set(key, (id = soldierModel(SHIP[k] ? SHIP_CREW[SHIP[k]] : ENGINE[k] === 'siege_cannon' ? 'gunner' : 'crew', nations[owner], level, soldiers!.has)));
+    return id;
+  };
+  const WEAPON = UNIT_LOOKS.map((l) => weaponOf(l.id));
+  /** A hero's weapon and horse follow from its nation and age; anyone else's from the look. */
+  const weaponFor = (k: number, owner: number, age: number): Weapon => (k === HERO_KIND ? heroWeapon(NATIONS[nations[owner] ?? 0]?.id ?? '', age) : WEAPON[k]!);
+  /** A figure's size: soldiers grow a little with each level, a hero stands above them all. */
+  const sizeOf = (k: number, age: number): number => (k === HERO_KIND ? HERO_SCALE : military[k] ? levelScale(age) * (ENGINE[k] ? ENGINE_SCALE : 1) : UNIT_SCALE);
+  const fightW = new Float32Array(capacity);
+  /** Strides walked so far, and where the unit was drawn last. */
+  const gait = new Float32Array(capacity);
+  const lastX = new Float32Array(capacity);
+  const lastZ = new Float32Array(capacity);
+  const soldierPose = newSoldierPose();
+  const otherPose = newSoldierPose();
+  const moment: Moment = { since: 99, interval: 1, blows: 0, hurt: 99, close: false };
+  /** Engines: how far each has rolled, and how far it is set up to throw. */
+  const rolled = new Float32Array(capacity);
+  const setUp = new Float32Array(capacity);
+  const rigPose = newRigPose();
+  const engineMoment: EngineMoment = { since: 99, interval: 1, blows: 0, road: 0, fight: 0, setUp: 1, time: 0, seed: 0 };
+  const spot: Place = { x: 0, z: 0, yaw: 0 };
+  const crewGround = newFooting();
+  const shipMoment: ShipMoment = { sail: 0, way: 0, fishing: false, time: 0, seed: 0, since: 99, side: 0 };
   const walkW = new Float32Array(capacity);
   const workW = new Float32Array(capacity);
   const shownYaw = new Float32Array(capacity);
@@ -311,6 +374,8 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   /** Per farmer: 0 at its simulated spot on the field's edge, 1 inside the field. */
   const blend = new Map<number, number>();
   let lastTime = 0;
+  /** Nation index per side. */
+  let nations: readonly number[] = [];
 
   /** Finds the field each working farmer works, from the snapshot. */
   const collectFarms = (cur: Int32Array, count: number): void => {
@@ -356,9 +421,19 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   };
 
   return {
+    setNations(n) {
+      if (n.some((v, i) => v !== nations[i])) {
+        worn.clear();
+        crewWorn.clear();
+      }
+      nations = n;
+      crew?.setNations(n);
+    },
     update(prev, prevCount, cur, curCount, alpha, selected, time) {
       used.fill(0);
       crew?.begin();
+      soldiers?.begin();
+      machines?.begin();
       heroes?.begin(time);
       if (heroes) collectHeroes(cur, curCount);
       const dt = Math.min(0.1, Math.max(0, time - lastTime));
@@ -375,7 +450,9 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         if (h === 0) continue;
         const meta = cur[o + ENT_META]!;
         if (((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 || metaInside(meta)) continue; // buildings.ts draws buildings; workers inside are hidden
-        const k = metaKind(meta);
+        // A nation's special unit has its own model and way of fighting (decision 0083).
+        const extra = cur[o + ENT_EXTRA]!;
+        const k = unitLook(metaKind(meta), extra, nations[metaOwner(meta)]);
         const part = meshes[k];
         if (!part) continue;
         const mesh = part.body;
@@ -393,6 +470,12 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           walkW[i] = 0;
           workW[i] = 0;
           lastWork[i] = 0;
+          fightW[i] = 0;
+          rolled[i] = 0;
+          setUp[i] = Number.NaN;
+          gait[i] = (h * FULL_TURN) % 1;
+          lastX[i] = px * inv;
+          lastZ[i] = pz * inv;
           shownYaw[i] = Number.NaN;
         }
         let x = (px + (cx - px) * alpha) * inv;
@@ -438,7 +521,6 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           // Standing in formation (decision 0063): turn to the formation's facing.
           heading[i] = turnToward(heading[i]!, Math.PI / 2 - metaFacing(meta), dt * TURN_RATE);
         }
-        const extra = cur[o + ENT_EXTRA]!;
         // Fighting: face the target, and take the fighting pose (combat.ts) over any work pose.
         if (extraAttacking(extra) || extraEngaged(extra)) heading[i] = Math.PI / 2 - metaFacing(meta);
         const fighting = fx.motion(h, k, extra, time, motion);
@@ -450,7 +532,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           z += Math.cos(heading[i]!) * motion.lunge;
         }
         const age = extraAge(extra);
-        const scale = (military[k] ? 1 + age * AGE_SCALE : 1) * UNIT_SCALE;
+        const scale = sizeOf(k, age);
         if (crew && k === CITIZEN) {
           // A citizen acts out its work with arms and a tool, eases between walking, working and standing, and turns smoothly.
           const flags = meta >>> META_FLAG_SHIFT;
@@ -473,7 +555,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           shownYaw[i] = Number.isNaN(shownYaw[i]!) ? target : turnToward(shownYaw[i]!, target, dt * TURN_RATE);
           const gy = footing(hf, x, z, BASE_RADIUS * scale, ground).y + lift;
           const col = colors[metaOwner(meta) % colors.length]!;
-          crew.draw(x, gy, z, shownYaw[i]!, scale, col, citizenPose, workW[i]! > 0.35 ? toolFor(lastWork[i]!) : NO_TOOL, ground);
+          crew.draw(h, metaOwner(meta), age, x, gy, z, shownYaw[i]!, scale, col, citizenPose, workW[i]! > 0.35 ? toolFor(lastWork[i]!) : NO_TOOL, ground);
           const cTop = gy + WORKER_HEIGHT * scale;
           const chp = extraHpMilli(extra);
           if (chp < 1000 || selected.has(h)) bars.add(x, cTop + 0.3, z, 0.8, chp);
@@ -493,20 +575,138 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           drawn++;
           continue;
         }
-        if (heroes && k === HERO_KIND) {
-          const moving = ((meta >>> META_FLAG_SHIFT) & META_FLAG_MOVING) !== 0;
-          const gy = footing(hf, x, z, HERO_BASE_RADIUS * HERO_SCALE, ground).y;
-          const p = dutyPose(moving, time, h, fighting ? motion.tilt * 0.6 : 0, fighting ? motion.lunge : 0, heroPose);
-          // Standing, a hero breathes and looks about.
-          if (!moving && !fighting) {
-            p.bob += 0.012 * Math.sin(time * 1.8 + (h % 89));
-            p.headYaw = 0.35 * Math.sin(time * 0.45 + (h % 89));
+        const ship = SHIP[k];
+        if (ship) {
+          const sx = (px + (cx - px) * alpha) * inv;
+          const sz = (pz + (cz - pz) * alpha) * inv;
+          const owner = metaOwner(meta);
+          const flags = meta >>> META_FLAG_SHIFT;
+          const moving = (flags & META_FLAG_MOVING) !== 0;
+          const inFight = fx.moment(h, k, extra, time, moment);
+          walkW[i] = approach(walkW[i]!, moving ? 1 : 0, dt * SHIP_WAY_RATE);
+          rolled[i] = rolled[i]! + Math.hypot(sx - lastX[i]!, sz - lastZ[i]!);
+          lastX[i] = sx;
+          lastZ[i] = sz;
+          const facing = heading[i]!;
+          let course = facing;
+          let side = 0;
+          if (Number.isNaN(shownYaw[i]!)) shownYaw[i] = facing;
+          if (ship === 'bombard_ship' && inFight && !moving) {
+            // Her guns are along her sides: she lies across the target, on whichever side is nearer.
+            const off = Math.sin(facing - shownYaw[i]!) >= 0 ? 1 : -1;
+            side = off;
+            course = facing - (off * Math.PI) / 2;
           }
-          const isSelected = selected.has(h);
-          const hTop = gy + heroes.draw(metaOwner(meta), age, x, gy, z, heading[i]! + turn, HERO_SCALE, p, 1, ground);
-          heroes.aura(metaOwner(meta), x, z, isSelected);
-          bars.add(x, hTop + 0.3, z, 1.1, extraHpMilli(extra));
-          if (isSelected) layRing(ringCount++, x, z, HERO_RING);
+          shownYaw[i] = turnToward(shownYaw[i]!, course, dt * SHIP_TURN_RATE);
+          const yaw = shownYaw[i]!;
+          const m = shipMoment;
+          m.sail = walkW[i]!; m.way = rolled[i]! / scale; m.fishing = !moving && (flags & META_FLAG_WORKING) !== 0; m.time = time;
+          m.seed = ((h * FULL_TURN) % 1 + 1) % 1; m.since = moment.blows > 0 ? moment.since : 99; m.side = side;
+          const p = shipPose(m, rigPose);
+          const y = WATER_LEVEL + 0.03 * Math.sin(time * 1.7 + m.seed * TAU);
+          const col = colors[owner % colors.length]!;
+          const rig = rigFor(k, owner, age);
+          machines!.draw(rig, sx, y, sz, yaw, scale, 0, p, col);
+          const men = crewFor(k, owner, age);
+          if (men) {
+            const [s, c, sp, cp, sr, cr] = [Math.sin(yaw), Math.cos(yaw), Math.sin(p.pitch), Math.cos(p.pitch), Math.sin(p.roll), Math.cos(p.roll)];
+            machines!.spots(rig).forEach(([ax, ay, az], j) => {
+              // The deck carries them as it heaves.
+              const lx = ax * cr - ay * sr;
+              const up = ax * sr + ay * cr;
+              const ly = up * cp - az * sp;
+              const lz = up * sp + az * cp;
+              const turned = sailorPose(ship, j, m, inFight && !moving ? moment : null, facing - yaw, soldierPose);
+              soldiers!.draw(men, sx + (c * lx + s * lz) * scale, y + ly * scale, sz + (c * lz - s * lx) * scale, yaw + turned, scale * SAILOR_SCALE, 0, col, soldierPose, LEVEL, true);
+            });
+          }
+          const shp = extraHpMilli(extra);
+          if (shp < 1000 || selected.has(h)) bars.add(sx, y + machines!.height(rig) * scale + 0.2, sz, 1, shp);
+          if (selected.has(h)) layRing(ringCount++, sx, sz, RING_SCALE * SHIP_RING, true);
+          drawn++;
+          continue;
+        }
+        const engine = ENGINE[k];
+        if (engine) {
+          const sx = (px + (cx - px) * alpha) * inv;
+          const sz = (pz + (cz - pz) * alpha) * inv;
+          const owner = metaOwner(meta);
+          const seed = ((h * FULL_TURN) % 1 + 1) % 1;
+          const moving = ((meta >>> META_FLAG_SHIFT) & META_FLAG_MOVING) !== 0;
+          const inFight = fx.moment(h, k, extra, time, moment) && !moving;
+          walkW[i] = approach(walkW[i]!, moving ? 1 : 0, dt * ENGINE_ROAD_RATE);
+          fightW[i] = approach(fightW[i]!, inFight ? 1 : 0, dt * FIGHT_BLEND_RATE);
+          rolled[i] = rolled[i]! + Math.hypot(sx - lastX[i]!, sz - lastZ[i]!);
+          lastX[i] = sx;
+          lastZ[i] = sz;
+          const deploy = extraDeploy(extra);
+          const { deployTicks, packTicks } = UNIT_LOOKS[k]!;
+          const up = !deployTicks || deploy === DEPLOY_SETTING_UP || deploy === DEPLOY_SET_UP ? 1 : 0;
+          setUp[i] = Number.isNaN(setUp[i]!) ? (deploy === DEPLOY_SETTING_UP ? 0 : up) : approach(setUp[i]!, up, (dt * 20) / Math.max(1, (up ? deployTicks : packTicks) ?? 1));
+          shownYaw[i] = Number.isNaN(shownYaw[i]!) ? heading[i]! : turnToward(shownYaw[i]!, heading[i]!, dt * ENGINE_TURN_RATE);
+          const m = engineMoment;
+          m.since = moment.since; m.interval = moment.interval; m.blows = moment.blows;
+          m.road = walkW[i]!; m.fight = fightW[i]!; m.setUp = setUp[i]!; m.time = time; m.seed = seed;
+          const p = enginePose(engine, m, rigPose);
+          const yaw = shownYaw[i]!;
+          const [s, c] = [Math.sin(yaw) * scale, Math.cos(yaw) * scale];
+          const [ex, ez] = [sx + s * p.lunge, sz + c * p.lunge];
+          const on = footing(hf, ex, ez, ENGINE_RADIUS * scale, ground);
+          const col = colors[owner % colors.length]!;
+          const rig = rigFor(k, owner, age);
+          machines!.draw(rig, ex, on.y, ez, yaw, scale, rolled[i]!, p, col, 1, on);
+          const men = crewFor(k, owner, age);
+          if (men) {
+            for (let j = 0; j < CREW[engine].length; j++) {
+              const figure = crewPose(engine, j, m, p, (rolled[i]! * FOOT_GAIT * UNIT_SCALE) / (scale * CREW_SCALE), spot, soldierPose);
+              const mx = sx + c * spot.x + s * spot.z;
+              const mz = sz - s * spot.x + c * spot.z;
+              soldiers!.draw(men, mx, footing(hf, mx, mz, 0.2, crewGround).y, mz, yaw + spot.yaw, scale * CREW_SCALE, 0, col, figure, crewGround);
+            }
+          }
+          const ehp = extraHpMilli(extra);
+          if (ehp < 1000 || selected.has(h)) bars.add(sx, on.y + machines!.height(rig) * scale + 0.3, sz, 1, ehp);
+          if (selected.has(h)) layRing(ringCount++, sx, sz, ENGINE_RING);
+          drawn++;
+          continue;
+        }
+        if (soldiers && RIGGED[k]) {
+          // `x` and `z` hold the old whole-body lunge while fighting: the rig has its own, so start from the plain spot.
+          const sx = (px + (cx - px) * alpha) * inv;
+          const sz = (pz + (cz - pz) * alpha) * inv;
+          const seed = ((h * FULL_TURN) % 1 + 1) % 1;
+          const moving = ((meta >>> META_FLAG_SHIFT) & META_FLAG_MOVING) !== 0;
+          const rig = rigFor(k, metaOwner(meta), age);
+          const mounted = soldiers.mounted(rig);
+          const inFight = fx.moment(h, k, extra, time, moment) && !moving;
+          walkW[i] = approach(walkW[i]!, moving ? 1 : 0, dt * WALK_BLEND_RATE);
+          fightW[i] = approach(fightW[i]!, inFight ? 1 : 0, dt * FIGHT_BLEND_RATE);
+          gait[i] = (gait[i]! + Math.hypot(sx - lastX[i]!, sz - lastZ[i]!) * (mounted ? HORSE_GAIT : FOOT_GAIT) * (UNIT_SCALE / scale)) % 1;
+          lastX[i] = sx;
+          lastZ[i] = sz;
+          const w = weaponFor(k, metaOwner(meta), age);
+          const p = soldierPose;
+          if (walkW[i]! < 1) standPose(w, mounted, time, seed, p);
+          if (walkW[i]! > 0) {
+            marchPose(w, mounted, gait[i]!, otherPose);
+            mixPose(p, otherPose, walkW[i]!, p);
+          }
+          if (fightW[i]! > 0) mixPose(p, fightPose(w, moment, time, seed, otherPose), fightW[i]!, p);
+          flinch(moment.hurt, p);
+          shownYaw[i] = Number.isNaN(shownYaw[i]!) ? heading[i]! : turnToward(shownYaw[i]!, heading[i]!, dt * SOLDIER_TURN_RATE);
+          const yaw = shownYaw[i]!;
+          const fxX = sx + Math.sin(yaw) * p[LUNGE]!;
+          const fxZ = sz + Math.cos(yaw) * p[LUNGE]!;
+          const on = footing(hf, fxX, fxZ, BASE_RADIUS * scale, ground);
+          if (heroes && heroAt.length > 0 && AIDED[k] && aided(metaOwner(meta), cx * inv, cz * inv)) heroes.mark(fxX, on.y, fxZ, on);
+          soldiers.draw(rig, fxX, on.y, fxZ, yaw, scale, 0, colors[metaOwner(meta) % colors.length]!, p, on);
+          const sTop = on.y + soldiers.height(rig) * scale;
+          const shp = extraHpMilli(extra);
+          const isHero = k === HERO_KIND;
+          // A hero's health always shows, and the ring of its aura (decision 0076).
+          if (isHero) heroes?.aura(metaOwner(meta), sx, sz, selected.has(h));
+          if (isHero || shp < 1000 || selected.has(h)) bars.add(fxX, sTop + 0.3, fxZ, isHero ? 1.1 : 0.8, shp);
+          if (selected.has(h)) layRing(ringCount++, fxX, fxZ, isHero ? HERO_RING : RING_SCALE);
           drawn++;
           continue;
         }
@@ -546,7 +746,36 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
         const lieY = footing(hf, c.x, c.z, BASE_RADIUS * UNIT_SCALE, ground).y + 0.04 - sink;
         if (crew && c.kind === CITIZEN) {
           idlePose(0, 0, citizenPose).fall = tilt;
-          crew.draw(c.x, lieY, c.z, c.heading, UNIT_SCALE, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), citizenPose, NO_TOOL, ground);
+          crew.draw(c.handle, c.owner, c.age, c.x, lieY, c.z, c.heading, UNIT_SCALE, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), citizenPose, NO_TOOL, ground);
+          continue;
+        }
+        if (SHIP[c.kind]) {
+          // She heels over with slack sails and goes down.
+          const p = shipPose({ sail: 0, way: 0, fishing: false, time: 0, seed: 0, since: 99, side: 0 }, rigPose);
+          p.roll = c.side * 0.62 * k;
+          p.pitch = -0.16 * Math.min(1, since / 2.5);
+          machines!.draw(rigFor(c.kind, c.owner, c.age), c.x, WATER_LEVEL - since * SHIP_SINK_RATE, c.z, c.heading, sizeOf(c.kind, c.age), 0, p, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), 0.7);
+          continue;
+        }
+        const wreck = ENGINE[c.kind];
+        if (wreck) {
+          const scale = sizeOf(c.kind, c.age);
+          const col = fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55);
+          machines!.draw(rigFor(c.kind, c.owner, c.age), c.x, lieY - 0.1 * k * scale, c.z, c.heading, scale, 0, wreckPose(wreck, k, c.side, rigPose), col, 0.55, ground);
+          const men = crewFor(c.kind, c.owner, c.age);
+          const [s, co] = [Math.sin(c.heading) * scale, Math.cos(c.heading) * scale];
+          if (men) {
+            CREW[wreck].forEach((man, j) => {
+              const [ax, az, turned] = man.work;
+              const [mx, mz] = [c.x + co * ax + s * az, c.z - s * ax + co * az];
+              const lie = footing(hf, mx, mz, 0.2, crewGround);
+              soldiers!.draw(men, mx, lie.y + 0.04 - sink, mz, c.heading + turned, scale * CREW_SCALE, (j % 2 === 0 ? c.side : -c.side) * 1.42 * k * k, col, fallenPose('none', k, soldierPose), lie);
+            });
+          }
+          continue;
+        }
+        if (soldiers && RIGGED[c.kind]) {
+          soldiers.draw(rigFor(c.kind, c.owner, c.age), c.x, lieY, c.z, c.heading, sizeOf(c.kind, c.age), tilt, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), fallenPose(weaponFor(c.kind, c.owner, c.age), k, soldierPose), ground);
           continue;
         }
         if (guard[c.kind]) {
@@ -554,12 +783,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           watch!.draw(c.age, c.x, lieY, c.z, c.heading, UNIT_SCALE, c.owner, guardPose, ground);
           continue;
         }
-        if (heroes && c.kind === HERO_KIND) {
-          dutyPose(false, 0, 0, 0, 0, heroPose).fall = tilt;
-          heroes.draw(c.owner, c.age, c.x, lieY, c.z, c.heading, HERO_SCALE, heroPose, 0.55, ground);
-          continue;
-        }
-        const scale = (military[c.kind] ? 1 + c.age * AGE_SCALE : 1) * UNIT_SCALE;
+        const scale = sizeOf(c.kind, c.age);
         fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55);
         if (NAVAL[c.kind]) {
           // A ship heels over and goes down.
@@ -571,18 +795,15 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
       meshes.forEach((p, k) => {
         for (const m of [p.body, p.team]) {
           if (!m) continue;
-          m.count = used[k]!;
-          m.instanceMatrix.needsUpdate = true;
-          if (m.instanceColor) m.instanceColor.needsUpdate = true;
+          showCopies(m, used[k]!);
         }
       });
       crew?.commit();
+      soldiers?.commit();
+      machines?.commit();
       heroes?.commit();
-      rings.count = ringCount;
-      rings.instanceMatrix.needsUpdate = true;
-      crests.count = crestCount;
-      crests.instanceMatrix.needsUpdate = true;
-      crests.instanceColor!.needsUpdate = true;
+      showCopies(rings, ringCount);
+      showCopies(crests, crestCount);
       bars.commit();
       return drawn;
     },

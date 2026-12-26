@@ -5,7 +5,7 @@
  */
 
 /** Resource ids in a fixed order (their index is used in arrays). Append only. */
-export const RESOURCES = ['food', 'timber', 'metal', 'knowledge', 'wealth', 'culture'] as const;
+export const RESOURCES = ['food', 'timber', 'metal', 'knowledge', 'wealth', 'culture', 'faith'] as const;
 export type ResourceId = (typeof RESOURCES)[number];
 export const RESOURCE_COUNT = RESOURCES.length;
 
@@ -177,6 +177,13 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     cost: { timber: 160, food: 60, wealth: 40 }, buildTicks: 900, hp: 1500, sightTiles: 6, terraceMilli: 0,
     needsEconomicRadius: true, perCity: 1, capitalOnly: true, trains: ['hero'],
   },
+  // The temple (decision 0084): one per city; its worshippers bring Faith. It wears its side's religion
+  // (a church, a mosque, a monastery, a shrine) and grows grander with each level (BUILDING_UPGRADES.temple).
+  {
+    id: 'temple', nameKey: 'building.temple.name', category: 'civic', size: 3,
+    cost: { timber: 120, wealth: 30 }, buildTicks: 700, hp: 1000, sightTiles: 5, terraceMilli: 100,
+    needsEconomicRadius: true, perCity: 1, workers: { max: 4, resource: 'faith', ratePerMin: 15 }, workersInside: true, trains: ['clergy', 'missionary'],
+  },
 ];
 
 export interface EconomyConfig {
@@ -187,6 +194,17 @@ export interface EconomyConfig {
   /** Absolute population cap per side (keeps a 4-side match near 500 units). */
   readonly maxPopCap: number;
   readonly startingCityLimit: number;
+  /**
+   * What every city beyond the side's own capital brings (decision 0081):
+   * income per minute by itself, more of it with each age, and room under the
+   * commerce limits for that and for what its people make.
+   */
+  readonly province: {
+    readonly incomePerMin: Readonly<Record<ResourceId, number>>;
+    /** Added to the income for each age after the first, per mille. */
+    readonly perAgeMilli: number;
+    readonly commercePerMin: Readonly<Record<ResourceId, number>>;
+  };
   readonly farmsPerCity: number;
   /** City centres may not stand closer than this to another city centre (tiles, centre to centre). */
   readonly minCityDistance: number;
@@ -212,11 +230,17 @@ export interface EconomyConfig {
 }
 
 export const ECONOMY: EconomyConfig = {
-  startingStock: { food: 200, timber: 250, metal: 50, knowledge: 0, wealth: 100, culture: 0 },
-  commerceLimitPerMin: { food: 400, timber: 350, metal: 250, knowledge: 200, wealth: 200, culture: 150 },
-  startingPopCap: 30,
-  maxPopCap: 125,
+  startingStock: { food: 200, timber: 250, metal: 50, knowledge: 0, wealth: 100, culture: 0, faith: 0 },
+  commerceLimitPerMin: { food: 400, timber: 350, metal: 250, knowledge: 200, wealth: 200, culture: 150, faith: 120 },
+  startingPopCap: 40,
+  // Raised from 135 for the temple's four worshippers (decision 0084).
+  maxPopCap: 160,
   startingCityLimit: 2,
+  province: {
+    incomePerMin: { food: 30, timber: 30, metal: 15, knowledge: 10, wealth: 25, culture: 10, faith: 5 },
+    perAgeMilli: 250,
+    commercePerMin: { food: 80, timber: 70, metal: 50, knowledge: 40, wealth: 60, culture: 30, faith: 20 },
+  },
   farmsPerCity: 6,
   minCityDistance: 12,
   foundingReach: 6,

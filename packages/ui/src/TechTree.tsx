@@ -10,14 +10,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { AGES, RESEARCH_FIELDS, TECHS, fieldNameKey, type ResearchField } from '@truce-or-war/content';
 import type { DigestMessage } from '@truce-or-war/protocol';
-import { formatNumber, t } from './i18n/index.js';
+import { arrivalText } from './nation-ui.js';
+import { ownNation } from './hero-ui.js';
+import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { hudActions } from './game-store.js';
 import { AgeIcon } from './menu-icons.js';
 import { ActionIcon } from './icons.js';
 import { ModalClose } from './modal.js';
 import { TilePrice } from './dock-tip.js';
 import { FieldIcon, TreeMark } from './field-icons.js';
-import { codeText, costOf, effectText, percent } from './research-text.js';
+import { codeText, costOf, effectText, techCost } from './research-text.js';
 import { ageProgress, ageState, cardState, centredScrollTop, fieldProgress, techIndex, techsAt, type AgeState } from './tech-tree.js';
 
 function reducedMotion(): boolean {
@@ -148,7 +150,7 @@ function ResearchBar({ e }: { e: DigestMessage }) {
                     <FieldIcon field={tech.field} />
                   </span>
                   <div className="tow-research-card-text">
-                    <span className="tow-tt-active-name">{t('research.inProgress', { name: t(tech.nameKey), percent: percent(a.progressMilli) })}</span>
+                    <span className="tow-tt-active-name">{t('research.inProgress', { name: t(tech.nameKey), percent: formatPercent(a.progressMilli) })}</span>
                     <div className="tow-bar">
                       <div className="tow-bar-fill" style={{ width: `${a.progressMilli / 10}%` }} />
                     </div>
@@ -289,7 +291,7 @@ function TechCard({ index, field, e }: { index: number; field: ResearchField; e:
           <span style={{ width: `${active.progressMilli / 10}%` }} />
         </span>
       ) : (
-        state !== 'done' && <TilePrice price={costOf(tech.cost)} stock={e.stock} />
+        state !== 'done' && <TilePrice price={techCost(tech.cost, ownNation(e))} stock={e.stock} />
       )}
     </button>
   );
@@ -349,6 +351,7 @@ function Gate({ to, e }: { to: number; e: DigestMessage }) {
           })}
         </div>
         <div className="tow-tt-gate-gain">{t('techTree.gain', { effects: next.effects.map(effectText).join(' · ') })}</div>
+        {arrivalText(ownNation(e), a.age + 1) && <div className="tow-tt-gate-gain tow-tt-gate-special" data-testid="special-arrives">{arrivalText(ownNation(e), a.age + 1)}</div>}
       </div>
       <div className="tow-tt-gate-action">
         <TilePrice price={costOf(next.advance.cost)} stock={e.stock} />
@@ -358,7 +361,7 @@ function Gate({ to, e }: { to: number; e: DigestMessage }) {
               <span style={{ width: `${a.progressMilli / 10}%` }} />
             </div>
             <div className="tow-tt-gate-going-row">
-              <span>{t('age.advancing', { percent: percent(a.progressMilli) })}</span>
+              <span>{t('age.advancing', { percent: formatPercent(a.progressMilli) })}</span>
               <button type="button" data-testid="cancel-advance" onClick={() => hudActions.cancelAdvance?.()}>
                 {t('hud.cancel')}
               </button>

@@ -8,7 +8,7 @@
 import { FORMATIONS, UNIT_KINDS } from '@truce-or-war/content';
 import { C_MOVING, C_UNIT, NO_OWNER, ORDER_ATTACK_MOVE, ORDER_IDLE, atWar, cargoPop, handleOf, holdOf, isShip, type World } from '@truce-or-war/sim';
 import { tile, type Ctx } from './context.js';
-import { harbors, ferry, landRegionNear, unitRegion } from './naval.js';
+import { harbors, ferry, landAround, unitRegion } from './naval.js';
 
 const COLUMN = FORMATIONS.findIndex((f) => f.id === 'column');
 
@@ -59,7 +59,7 @@ export function homecoming(c: Ctx): { sent: Set<number>; ferried: boolean } {
   if (loaded.length > 0) out.push({ kind: 'unload', units: loaded, x: hx, y: hy });
   const all = strays(c);
   if (all.length === 0) return { sent, ferried: loaded.length > 0 };
-  const homeRegion = landRegionNear(w, tile(hx), tile(hy));
+  const homeRegion = landAround(w, tile(hx), tile(hy));
   const ships = all.filter((s) => isShip(w, s));
   const land = all.filter((s) => !isShip(w, s));
   const walk = land.filter((s) => unitRegion(w, s) === homeRegion);

@@ -4,7 +4,8 @@
  * frame like the units. The fill colour moves from green through yellow
  * to red as hit points fall.
  */
-import { BoxGeometry, Color, InstancedMesh, MeshBasicNodeMaterial, type Group } from 'three/webgpu';
+import { BoxGeometry, Color, MeshBasicNodeMaterial, type Group } from 'three/webgpu';
+import { copiesOf, showCopies } from './copies.js';
 
 export interface HealthBars {
   begin(): void;
@@ -22,8 +23,8 @@ const S = Math.sin(PITCH);
 
 export function createHealthBars(parent: Group, capacity: number): HealthBars {
   const geo = new BoxGeometry(1, HEIGHT, DEPTH);
-  const back = new InstancedMesh(geo, new MeshBasicNodeMaterial({ color: 0x1a1a1a }), capacity);
-  const fill = new InstancedMesh(geo, new MeshBasicNodeMaterial({ color: 0xffffff }), capacity);
+  const back = copiesOf(geo, new MeshBasicNodeMaterial({ color: 0x1a1a1a }), capacity);
+  const fill = copiesOf(geo, new MeshBasicNodeMaterial({ color: 0xffffff }), capacity);
   for (const m of [back, fill]) {
     m.count = 0;
     m.frustumCulled = false;
@@ -71,11 +72,8 @@ export function createHealthBars(parent: Group, capacity: number): HealthBars {
       n++;
     },
     commit() {
-      back.count = n;
-      fill.count = n;
-      back.instanceMatrix.needsUpdate = true;
-      fill.instanceMatrix.needsUpdate = true;
-      fill.instanceColor!.needsUpdate = true;
+      showCopies(back, n);
+      showCopies(fill, n);
     },
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BUILDING_KINDS, FORMATIONS, HERO_KIND, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, CLERGY_KIND, FORMATIONS, HERO_KIND, MISSIONARY_KIND, UNIT_KINDS, buildingNameKey, unitForm } from '@truce-or-war/content';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions, useGame } from './game-store.js';
 import type { Minimap } from './minimap.js';
@@ -8,7 +8,8 @@ import { ActionIcon, ResourceIcon, UnitIcon, type ActionIconId } from './icons.j
 import { EconomyHud } from './EconomyHud.js';
 import { WarHud } from './WarHud.js';
 import { TutorialPanel } from './TutorialPanel.js';
-import { HeroSelectionHint, ownNation, unitTitleKey } from './hero-ui.js';
+import { MissionaryOrders } from './faith-ui.js';
+import { ClergySelectionHint, HeroSelectionHint, ownForm, ownNation, ownTitleKey } from './hero-ui.js';
 
 function SelectionBox() {
   const drag = useGame((s) => s.drag);
@@ -81,6 +82,7 @@ function CommandCard() {
   const scouts = sel.byKind.some(([k]) => k === SCOUT);
   const soldiers = sel.byKind.some(([k]) => UNIT_KINDS[k]?.role === 'military' && !UNIT_KINDS[k]?.naval);
   const loaded = (sel.aboard ?? 0) > 0;
+  const missionaries = sel.byKind.some(([k]) => k === MISSIONARY_KIND);
   return (
     <div className="tow-cmd-card" data-testid="command-palette">
       <div className="tow-cmd-row">
@@ -94,6 +96,7 @@ function CommandCard() {
           </div>
         </div>
         {soldiers && <FormationPicker />}
+        {missionaries && <MissionaryOrders />}
       </div>
       <div className="tow-hint tow-cmd-hint">{t('cmd.queueHint')}</div>
     </div>
@@ -103,7 +106,7 @@ function CommandCard() {
 /** The selected units by kind, with their orders beside them. */
 function SelectionPanel() {
   const sel = useGame((s) => s.selection);
-  const nation = useGame((s) => ownNation(s.economy));
+  const own = useGame((s) => s.economy);
   return (
     <div className={sel.count > 0 ? 'tow-panel tow-selection tow-selection-some' : 'tow-panel tow-selection'} data-testid="selection-panel">
       <div className="tow-selection-units">
@@ -113,13 +116,14 @@ function SelectionPanel() {
         {sel.byKind.map(([kind, n]) => (
           <div key={kind} className="tow-selection-row">
             <span className="tow-selection-kind">
-              <UnitIcon id={UNIT_KINDS[kind]?.id ?? ''} className="tow-icon tow-selection-icon" />
-              {t(unitTitleKey(kind, nation))}
+              <UnitIcon id={ownForm(own, kind)?.id ?? ''} className="tow-icon tow-selection-icon" />
+              {t(ownTitleKey(own, kind))}
             </span>
             <span className="tow-selection-n">{formatNumber(n)}</span>
           </div>
         ))}
         {sel.byKind.some(([k]) => k === HERO_KIND) && <HeroSelectionHint />}
+        {sel.byKind.some(([k]) => k === CLERGY_KIND) && <ClergySelectionHint />}
         {(sel.hold ?? 0) > 0 && (
           <div className="tow-selection-row tow-selection-aboard" data-testid="selection-aboard">
             <span className="tow-selection-kind">{t('selection.aboard', { count: formatNumber(sel.aboard ?? 0), max: formatNumber(sel.hold ?? 0) })}</span>
@@ -169,9 +173,14 @@ function MinimapPings({ width, height }: { width: number; height: number }) {
 /** Next to the cursor over an own building: what a right click would make the selected citizens do. */
 function HoverHintTag() {
   const hover = useGame((s) => s.hover);
+  const sides = useGame((s) => s.economy?.sides);
+  const nation = useGame((s) => ownNation(s.economy));
   if (!hover) return null;
   if (hover.action === 'attack') {
-    const target = hover.unit ? UNIT_KINDS[hover.kind] : BUILDING_KINDS[hover.kind];
+    // An enemy's special unit under its own name (decision 0083).
+    const owner = sides?.find((s) => s.player === hover.owner);
+    const building = BUILDING_KINDS[hover.kind];
+    const target = hover.unit ? unitForm(owner?.nation ?? -1, owner?.age ?? 0, hover.kind) : building && { nameKey: buildingNameKey(building, owner?.nation ?? -1) };
     return (
       <div className="tow-panel tow-hover-hint is-attack" style={{ left: hover.x + 22, top: hover.y + 16 }} data-testid="hover-hint" role="status">
         <div className="tow-hover-hint-name">
@@ -189,7 +198,7 @@ function HoverHintTag() {
     <div className={`tow-panel tow-hover-hint is-${hover.action}`} style={{ left: hover.x + 18, top: hover.y + 14 }} data-testid="hover-hint" role="status">
       <div className="tow-hover-hint-name">
         {k.workers && <ResourceIcon id={k.workers.resource} />}
-        {t(k.nameKey)}
+        {t(buildingNameKey(k, nation))}
       </div>
       <div className="tow-hover-hint-action">{t(`hover.${hover.action}`)}</div>
       {counted && <div className="tow-hover-hint-count">{t('hover.workers', { count: formatNumber(hover.workers), max: formatNumber(hover.slots) })}</div>}

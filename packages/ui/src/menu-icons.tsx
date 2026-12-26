@@ -232,6 +232,13 @@ const GLYPHS: Record<string, ReactNode> = {
       <path className="tow-ic-c" d="M4 28c5-4 9-4 14 0s9 4 14 0 9-4 12 0v8c-3-4-7-4-12 0s-9 4-14 0-9-4-14 0z" />
     </>
   ),
+  // A globe with its lines: the game's language.
+  globe: (
+    <>
+      <circle className="tow-ic-a" cx="24" cy="24" r="20" />
+      <path d="M4 24h40M24 4v40M24 4c-13 10-13 30 0 40M24 4c13 10 13 30 0 40" fill="none" stroke="rgb(0 0 0 / 55%)" strokeWidth="3" />
+    </>
+  ),
   // An open eye: what is drawn on screen.
   eye: (
     <>

@@ -3,7 +3,7 @@
  * tiles citizens walk to. Buildings share entity slots with units; the
  * C_BUILDING bit says `kind` indexes BUILDING_KINDS.
  */
-import { BUILDING_KINDS, BUILDING_UPGRADES, STABILITY, type BuildingKind } from '@truce-or-war/content';
+import { BUILDING_KINDS, BUILDING_UPGRADES, STABILITY, nationPower, type BuildingKind } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_OWNED, C_POSITION, clearSlot } from '../ecs/columns.js';
 import { allocSlot, freeSlot, handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, FX_SHIFT, floorDiv, type Fx } from '../math/fixed.js';
@@ -178,7 +178,10 @@ export function maxHp(w: World, slot: number): number {
   let base = k.hp;
   const path = BUILDING_UPGRADES[k.id]?.[w.cols.upPath[slot]! - 1];
   if (path) for (let i = 0; i < w.cols.upTier[slot]!; i++) base += path.levels[i]!.hp;
-  return base + floorDiv(base * w.sides.buildingHp[w.cols.owner[slot]!]!, 1000);
+  // Research raises it, and so does a nation of builders (decision 0083).
+  const owner = w.cols.owner[slot]!;
+  const nation = owner < w.playerCount ? nationPower(w.sides.nation[owner]!, 'buildingHp') : 0;
+  return base + floorDiv(base * (w.sides.buildingHp[owner]! + nation), 1000);
 }
 
 /** Hit points a building under construction has at a given progress. */

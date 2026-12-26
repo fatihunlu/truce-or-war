@@ -7,6 +7,8 @@
  * - A plain move ignores enemies. Idle soldiers engage enemy units in sight;
  *   attack-moving soldiers engage units and buildings in sight, then resume.
  * - Civilians fight only when ordered to attack.
+ * - Clergy and missionaries cannot fight: told to attack with soldiers, or
+ *   attack-moving, they walk along and stop a little behind the fighting.
  * - Damage = attack x the attacker's bonus against the target's class.
  * - A City Centre at zero hit points is not destroyed: it waits to be
  *   captured (systems/capture.ts). Other buildings are removed.
@@ -14,7 +16,7 @@
  * All distances are integer: Q16.16 differences squared stay below 2^53 on
  * maps up to 256 tiles.
  */
-import { BUILDING_KINDS, COMBAT, FORMATIONS, HERO, SIEGE, UNIT_KINDS, type Cost, type TargetClass } from '@truce-or-war/content';
+import { BUILDING_KINDS, CLERGY, COMBAT, FORMATIONS, HERO, RESOURCES, SIEGE, UNIT_KINDS, marchesWithArmy, type Cost, type TargetClass } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf } from '../ecs/entities.js';
 import { FX_ONE, floorDiv, fxFromInt, type Fx } from '../math/fixed.js';
@@ -22,8 +24,8 @@ import { tileCenter as tileCenterFx, tileOfFx } from '../nav/grid.js';
 import { NAV_DIRECT, NAV_FLOW, NAV_PATH, goalTile, isShip, orderMove, orderSpots, releaseNav } from '../nav/orders.js';
 import { DEFAULT_FACING, planFormation } from '../nav/formation.js';
 import { distanceToFootprint, removeBuilding } from '../buildings/buildings.js';
-import { atWar } from '../sides.js';
-import { unitArmor, unitAttack, unitRange } from '../units/stats.js';
+import { MILLI, addStockMilli, atWar } from '../sides.js';
+import { formOf, powerOf, unitArmor, unitAttack, unitRange } from '../units/stats.js';
 import { SHOT_DAMAGE, SHOT_KIND, SHOT_LAND, SHOT_OWNER, SHOT_STRIDE, SHOT_TARGET, SHOT_X, SHOT_Y, looseShot, packStep, setUpStep, siegeDamageOnBuilding } from './siege.js';
 import { buildingAttack, type EffectiveAttack } from './upgrades.js';
 import { despawn, type World } from '../world.js';
@@ -31,6 +33,7 @@ import { isExplored, isVisible } from './fog.js';
 import { isSheltered } from './tasks.js';
 import { HARBOR_KIND, harborTowers } from './harbor.js';
 import { auraAttack, findHeroes, inHeroAura } from './hero.js';
+import { clergyArmor, findClergy } from './religion.js';
 
 export const ORDER_IDLE = 0;
 export const ORDER_MOVE = 1;
@@ -44,6 +47,10 @@ export const ORDER_BOARD = 5;
 export const ORDER_UNLOAD = 6;
 /** Units that reach no further than this cannot hit a ship on the water (per mille tiles). */
 const SHIP_REACH_MILLI = 2000;
+
+/** The unarmed walking with an army stop when a comrade this close (tiles) is fighting: near enough for the clergy to heal. */
+const ESCORT_TILES = CLERGY.reachTiles - 1;
+const ESCORT_CHECK_TICKS = 10;
 
 /** Explore: candidate tiles are sampled on rings this far apart (tiles). */
 const EXPLORE_STEP = 4;
@@ -110,7 +117,7 @@ function inReach(w: World, s: number, t: number, rangeMilli: number): boolean {
   return dist2(c.posX[s]!, c.posY[s]!, c.posX[t]!, c.posY[t]!) <= r * r;
 }
 
-function stopMoving(w: World, slot: number): void {
+export function stopMoving(w: World, slot: number): void {
   const c = w.cols;
   if ((c.mask[slot]! & C_MOVING) === 0) return;
   releaseNav(w, slot);
@@ -223,7 +230,7 @@ function moveGroup(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove:
 }
 
 /**
- * Re-forms the soldiers among `slots` in another formation (decision 0063).
+ * Re-forms the soldiers among `slots`, and the clergy with them, in another formation (decision 0063).
  * The group heads for the middle of where its orders end: a marching group
  * re-forms on the way to its goal (queued waypoints give way to the last
  * one), a standing group where it stands, keeping its facing.
@@ -232,6 +239,7 @@ export function commandFormation(w: World, slots: readonly number[], formation: 
   const c = w.cols;
   const soldiers = slots.filter((s) => UNIT_KINDS[c.kind[s]!]?.role === 'military');
   if (soldiers.length < 2 || !FORMATIONS[formation]) return;
+  const group = slots.filter((s) => UNIT_KINDS[c.kind[s]!]?.role === 'military' || marchesWithArmy(c.kind[s]!));
   let sumX = 0;
   let sumY = 0;
   let attackMove = false;
@@ -242,7 +250,7 @@ export function commandFormation(w: World, slots: readonly number[], formation: 
     const n = c.wpCount[s]!;
     if (n > 0 ? ((c.wpMode[s]! >> (n - 1)) & 1) === 1 : c.order[s] === ORDER_ATTACK_MOVE) attackMove = true;
   }
-  commandMove(w, soldiers, floorDiv(sumX, soldiers.length), floorDiv(sumY, soldiers.length), attackMove, false, formation);
+  commandMove(w, group, floorDiv(sumX, soldiers.length), floorDiv(sumY, soldiers.length), attackMove, false, formation);
 }
 
 /** Puts a unit into explore mode (scouts). */
@@ -305,16 +313,34 @@ export function commandAttack(w: World, player: number, slots: readonly number[]
   const c = w.cols;
   if (!isVisible(w, player, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) return false;
   const building = (c.mask[t]! & C_BUILDING) !== 0;
+  const escorts: number[] = [];
+  let attackers = 0;
   for (const s of slots) {
     const k = UNIT_KINDS[c.kind[s]!];
+    if (marchesWithArmy(c.kind[s]!)) escorts.push(s);
     if ((k?.attack ?? 0) === 0) continue;
     // Rams and trebuchets take no order against a unit (decision 0072).
     if (k?.buildingsOnly && !building) continue;
     clearOrders(w, s);
     c.order[s] = ORDER_ATTACK;
     c.target[s] = target;
+    if (!isShip(w, s)) attackers++;
   }
+  // The unarmed go along with those who attack on land.
+  if (attackers > 0 && escorts.length > 0) moveGroup(w, escorts, c.posX[t]!, c.posY[t]!, true, false, -1);
   return true;
+}
+
+/** Whether a soldier of the same side close to the unit at `s` struck a moment ago. */
+function comradeFighting(w: World, s: number): boolean {
+  const c = w.cols;
+  const reach = ESCORT_TILES * FX_ONE;
+  for (let o = 0; o < w.entities.highWater; o++) {
+    if (!isUnit(w, o) || c.owner[o] !== c.owner[s] || c.cooldown[o] === 0) continue;
+    const k = UNIT_KINDS[c.kind[o]!];
+    if (k?.role === 'military' && !k.naval && dist2(c.posX[s]!, c.posY[s]!, c.posX[o]!, c.posY[o]!) <= reach * reach) return true;
+  }
+  return false;
 }
 
 /* ------------------------------------------------------------- spatial grid */
@@ -408,8 +434,8 @@ export function dealDamage(w: World, killer: number, attack: number, bonus: Part
   let dmg = floorDiv(attack * bonusAgainst(bonus, targetClass(w, t)), 1000);
   if (dmg <= 0) return false;
   // Armor from upgrades (decision 0050) takes some off; a hit always does at least 1.
-  // A hero nearby takes a little more (decision 0076).
-  if ((c.mask[t]! & C_UNIT) !== 0) dmg = Math.max(1, dmg - unitArmor(w, c.owner[t]!, c.kind[t]!) - (inHeroAura(w, t) ? HERO.auraArmor : 0));
+  // A hero nearby takes a little more (decision 0076), or clergy (decision 0084): the larger of the two.
+  if ((c.mask[t]! & C_UNIT) !== 0) dmg = Math.max(1, dmg - unitArmor(w, c.owner[t]!, c.kind[t]!) - Math.max(inHeroAura(w, t) ? HERO.auraArmor : 0, clergyArmor(w, t)));
   c.hp[t] = c.hp[t]! - dmg;
   if (c.hp[t]! > 0) return false;
   if (killer >= 0 && killer < w.playerCount) {
@@ -425,8 +451,23 @@ export function dealDamage(w: World, killer: number, attack: number, bonus: Part
     c.hp[t] = 0;
     return true;
   }
+  takeLoot(w, killer, t);
   removeBuilding(w, handleOf(w.entities, t));
   return true;
+}
+
+/** Raiders carry off a share of the price of a finished building they raze (decision 0083). */
+function takeLoot(w: World, killer: number, t: number): void {
+  if (killer < 0 || killer >= w.playerCount || (w.cols.mask[t]! & C_COMPLETE) === 0) return;
+  const share = powerOf(w, killer, 'loot');
+  if (share === 0) return;
+  const cost = BUILDING_KINDS[w.cols.kind[t]!]?.cost ?? {};
+  RESOURCES.forEach((id, r) => {
+    const got = floorDiv((cost[id] ?? 0) * share, 1000);
+    if (got === 0) return;
+    addStockMilli(w.sides, killer, r, got * MILLI);
+    w.sides.loot[killer] = w.sides.loot[killer]! + got;
+  });
 }
 
 /* ------------------------------------------------------------------- system */
@@ -480,8 +521,8 @@ function chase(w: World, s: number, t: number): void {
 
 function unitCombat(w: World, g: Grid, s: number): void {
   const c = w.cols;
-  const k = UNIT_KINDS[c.kind[s]!]!;
   const owner = c.owner[s]!;
+  const k = formOf(w, owner, c.kind[s]!)!;
   if (c.cooldown[s]! > 0) c.cooldown[s] = c.cooldown[s]! - 1;
   // A siege engine that is packing up does nothing else (decision 0072).
   if (k.deployTicks && packStep(w, s)) return;
@@ -553,7 +594,8 @@ function unitCombat(w: World, g: Grid, s: number): void {
       if (k.deployTicks && !setUpStep(w, s)) return;
       if (c.cooldown[s] === 0) {
         c.cooldown[s] = k.attackTicks;
-        const damage = auraAttack(w, s, unitAttack(w, owner, c.kind[s]!));
+        let damage = auraAttack(w, s, unitAttack(w, owner, c.kind[s]!));
+        if (k.closeBonusMilli && inReach(w, s, t, COMBAT.closeMilli)) damage = floorDiv(damage * (1000 + k.closeBonusMilli), 1000);
         if (k.flightTicks) {
           // The shot flies, and lands where the target stands now (systems/siege.ts).
           looseShot(w, owner, c.kind[s]!, damage, c.posX[t]!, c.posY[t]!, c.target[s]!);
@@ -567,6 +609,13 @@ function unitCombat(w: World, g: Grid, s: number): void {
     } else {
       chase(w, s, t);
     }
+    return;
+  }
+
+  // The unarmed wait behind the fighting, and walk on once it is over or has moved away.
+  if (order === ORDER_ATTACK_MOVE && marchesWithArmy(c.kind[s]!) && (w.tick + s) % ESCORT_CHECK_TICKS === 0 && comradeFighting(w, s)) {
+    stopMoving(w, s);
+    c.repath[s] = ESCORT_CHECK_TICKS + 1;
     return;
   }
 
@@ -750,6 +799,7 @@ export function combatSystem(w: World): void {
   const g = buildGrid(w);
   const c = w.cols;
   findHeroes(w);
+  findClergy(w);
   landShots(w, g);
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1) continue;

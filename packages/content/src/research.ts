@@ -34,17 +34,17 @@ export const AGES: readonly AgeKind[] = [
   {
     id: 'classical', nameKey: 'age.classical.name',
     advance: { cost: { food: 400, timber: 250 }, ticks: 600, minTechs: 2, minFields: 2, minFromPreviousAge: 2 },
-    effects: [{ kind: 'popCap', add: 10 }, { kind: 'commerceAll', add: 50 }],
+    effects: [{ kind: 'popCap', add: 15 }, { kind: 'commerceAll', add: 50 }],
   },
   {
     id: 'medieval', nameKey: 'age.medieval.name',
     advance: { cost: { food: 800, timber: 400, metal: 200, wealth: 200, knowledge: 150 }, ticks: 900, minTechs: 5, minFields: 3, minFromPreviousAge: 1 },
-    effects: [{ kind: 'popCap', add: 10 }, { kind: 'commerceAll', add: 75 }],
+    effects: [{ kind: 'popCap', add: 15 }, { kind: 'commerceAll', add: 75 }],
   },
   {
     id: 'gunpowder', nameKey: 'age.gunpowder.name',
     advance: { cost: { food: 1200, metal: 500, wealth: 500, knowledge: 400 }, ticks: 1200, minTechs: 9, minFields: 4, minFromPreviousAge: 2 },
-    effects: [{ kind: 'popCap', add: 10 }, { kind: 'commerceAll', add: 100 }],
+    effects: [{ kind: 'popCap', add: 15 }, { kind: 'commerceAll', add: 100 }],
   },
 ];
 
@@ -146,7 +146,7 @@ export const TECHS: readonly TechKind[] = [
   tech('powder_drill', 'military', 'gunpowder', ['tempered_steel'], { metal: 300, wealth: 200, knowledge: 250 }, 1000, [
     { kind: 'unitStat', unitClass: 'ranged', stat: 'attack', addMilli: 150 }, { kind: 'unitStat', unitClass: 'all', stat: 'hp', addMilli: 50 },
   ]),
-  tech('civil_service', 'civic', 'gunpowder', ['charters'], { wealth: 300, knowledge: 250 }, 1000, [{ kind: 'popCap', add: 25 }]),
+  tech('civil_service', 'civic', 'gunpowder', ['charters'], { wealth: 300, knowledge: 250 }, 1000, [{ kind: 'popCap', add: 35 }]),
   tech('banking', 'commerce', 'gunpowder', ['guilds'], { wealth: 300, knowledge: 200 }, 1000, [
     { kind: 'commerce', resource: 'wealth', add: 150 }, { kind: 'commerce', resource: 'knowledge', add: 100 },
   ]),

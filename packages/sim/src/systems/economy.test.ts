@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_KINDS, ECONOMY, UNIT_KINDS, resourceIndex, unitKindIndex } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, RESOURCES, UNIT_KINDS, resourceIndex, unitKindIndex } from '@truce-or-war/content';
+import { plainNations } from '../testing.js';
 import { C_CAPITAL, C_UNIT } from '../ecs/columns.js';
 import { slotOf } from '../ecs/entities.js';
 import { decodeCommand, encodeCommand, submitCommand } from '../commands.js';
@@ -12,9 +13,10 @@ import { isHostileTo } from './combat.js';
 import { hashState, restoreWorld, snapshotWorld } from '../state.js';
 import { stepN } from '../step.js';
 import { buildingKindIndex, removeBuilding, spawnBuilding } from '../buildings/buildings.js';
+import { provinceSlots } from '../buildings/cities.js';
 import { checkPlacement } from '../buildings/placement.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
-import { idleCitizens } from './economy.js';
+import { commerceLimit, idleCitizens, rawRates } from './economy.js';
 import { checkTrain, popUsed, queueKinds, unitPrice } from './production.js';
 import { TASK_BUILD, TASK_GATHER, TASK_NONE, isSheltered } from './tasks.js';
 import { recomputeTerritory } from './territory.js';
@@ -30,6 +32,7 @@ const MIN = 1200;
 
 function base(): { w: World; capital: number } {
   const w = createWorld({ seed: 1, map: { width: 64, height: 64 }, playerCount: 2 });
+  plainNations(w);
   const capital = spawnBuilding(w, 0, CITY, 19, 19, { complete: true });
   w.cols.mask[slotOf(capital)] = w.cols.mask[slotOf(capital)]! | C_CAPITAL;
   recomputeTerritory(w);
@@ -188,6 +191,50 @@ describe('gathering', () => {
     const before = w.sides.stock[FOOD]!;
     stepN(w, MIN);
     expect(w.sides.stock[FOOD]! - before).toBe(50 * MILLI);
+  });
+
+  it('gets an income and higher limits from every city beyond the capital (decision 0081)', () => {
+    const { w, capital } = base();
+    const { incomePerMin, perAgeMilli, commercePerMin } = ECONOMY.province;
+    const rates = (): number[] => [...rawRates(w).slice(0, RESOURCES.length)];
+    const limits = (): number[] => RESOURCES.map((_, r) => commerceLimit(w, 0, r));
+    const byResource = (n: number, age = 0): number[] => RESOURCES.map((id) => n * Math.floor((incomePerMin[id] * (1000 + perAgeMilli * age)) / 1000));
+    const bare = rates(); // the capital brings nothing by itself
+    const before = limits();
+    expect(bare).toEqual(byResource(0));
+    const second = spawnBuilding(w, 0, CITY, 40, 19, { complete: true });
+    w.cols.stability[slotOf(second)] = 100;
+    expect(rates()).toEqual(byResource(1));
+    expect(limits()).toEqual(before.map((v, r) => v + commercePerMin[RESOURCES[r]!]));
+    w.sides.age[0] = 2;
+    expect(rates()).toEqual(byResource(1, 2));
+    const third = spawnBuilding(w, 0, CITY, 19, 42, { complete: true });
+    w.cols.stability[slotOf(third)] = 100;
+    expect(rates()).toEqual(byResource(2, 2));
+    // Less while unsettled, and nothing while it assimilates after a capture or before it is built.
+    w.cols.stability[slotOf(third)] = 0;
+    expect(rates()[FOOD]!).toBeLessThan(byResource(2, 2)[FOOD]!);
+    w.cols.assimilate[slotOf(third)] = 100;
+    expect(rates()).toEqual(byResource(1, 2));
+    expect(limits()[FOOD]).toBe(before[FOOD]! + commercePerMin.food);
+    // The panel shows it for the new city and not for the capital.
+    expect(buildDigest(w, 0, second).inspected!.brings).toEqual(byResource(1, 2));
+    expect(buildDigest(w, 0, capital).inspected!.brings).toBeNull();
+    // The other side's capital, once taken, is a further city like any other.
+    const rival = spawnBuilding(w, 1, CITY, 42, 42, { complete: true });
+    const r = slotOf(rival);
+    w.cols.mask[r] = w.cols.mask[r]! | C_CAPITAL;
+    w.cols.origOwner[r] = 1;
+    w.cols.stability[r] = 100;
+    w.cols.assimilate[slotOf(third)] = 0;
+    w.cols.stability[slotOf(third)] = 100;
+    expect(provinceSlots(w, 1)).toEqual([]);
+    w.cols.owner[r] = 0;
+    expect(provinceSlots(w, 0)).toEqual([slotOf(second), slotOf(third), r]);
+    expect(rates()).toEqual(byResource(3, 2));
+    // With its own capital gone, the first city left is the side's seat and brings nothing by itself.
+    w.cols.owner[slotOf(capital)] = 1;
+    expect(provinceSlots(w, 0)).toEqual([slotOf(third), r]);
   });
 
   it('gives passive market income', () => {

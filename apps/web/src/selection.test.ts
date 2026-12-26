@@ -68,6 +68,18 @@ describe('box selection', () => {
     expect(unitsInRect(S, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([101, 102, 103]);
   });
 
+  it('a box selects clergy and missionaries with the army, not with the citizens (owner request)', () => {
+    const kind = (id: string): number => UNIT_KINDS.findIndex((k) => k.id === id);
+    const mixed = snap([
+      [1, 0, kind('citizen'), 5.5, 5.5],
+      [2, 0, kind('spearman'), 6.5, 5.5],
+      [3, 0, kind('clergy'), 7.5, 5.5],
+      [4, 0, kind('missionary'), 8.5, 5.5],
+    ]);
+    expect(unitsInRect(mixed, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([2, 3, 4]);
+    expect(unitsInRect(mixed, 0, { x0: 70, y0: 50, x1: 100, y1: 60 }, toScreen)).toEqual([3, 4]);
+  });
+
   it('a box with soldiers selects only the soldiers; without them it selects the citizens', () => {
     const CITIZEN = UNIT_KINDS.findIndex((k) => k.role === 'citizen');
     const SPEAR = UNIT_KINDS.findIndex((k) => k.id === 'spearman');
@@ -181,8 +193,8 @@ describe('hovering an enemy with soldiers selected', () => {
   const war = (side: number) => side === 1;
 
   it('offers an attack on an enemy unit or building of a side at war', () => {
-    expect(attackTarget(s, 0, new Set([1]), 10.6, 10.4, 0.8, war)).toEqual({ handle: 3, kind: SPEAR, building: false });
-    expect(attackTarget(s, 0, new Set([1, 2]), 20.2, 19.8, 0.8, war)).toEqual({ handle: 4, kind: TOWER, building: true });
+    expect(attackTarget(s, 0, new Set([1]), 10.6, 10.4, 0.8, war)).toEqual({ handle: 3, kind: SPEAR, owner: 1, building: false });
+    expect(attackTarget(s, 0, new Set([1, 2]), 20.2, 19.8, 0.8, war)).toEqual({ handle: 4, kind: TOWER, owner: 1, building: true });
   });
 
   it('stays quiet with only citizens, off any enemy, or over a side not at war', () => {

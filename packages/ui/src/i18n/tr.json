@@ -1,0 +1,1594 @@
+{
+  "app": {
+    "title": "Truce or War",
+    "loading": "Yükleniyor…",
+    "fatalTitle": "Oyun durmak zorunda kaldı",
+    "fatalHint": "Tekrar denemek için sayfayı yenile. Son otomatik kaydın ana menüde.",
+    "reload": "Yenile",
+    "graphicsLost": "Ekran kartı yanıt vermeyi bıraktı.",
+    "error": "Bir şeyler ters gitti: {{message}}"
+  },
+  "debug": {
+    "fps": "FPS",
+    "frameTime": "Kare",
+    "tickTime": "Tik",
+    "tick": "Tik no.",
+    "entities": "Varlıklar",
+    "backend": "Altyapı",
+    "quality": "Kalite",
+    "ms": "{{value}} ms",
+    "downloadReplay": "Tekrarı indir"
+  },
+  "backend": {
+    "webgpu": "WebGPU",
+    "webgl2": "WebGL2"
+  },
+  "bench": {
+    "running": "Hız testi sürüyor: {{seconds}} sn kaldı",
+    "done": "Hız testi bitti",
+    "summary": "Ortalama {{fps}} FPS, en düşük %1 {{low}} FPS, ortalama tik {{tick}} ms",
+    "download": "JSON indir"
+  },
+  "unit": {
+    "officer": {
+      "name": "Şehir Muhafızı",
+      "desc": "Şehrinde huzuru korur: nöbet yerlerinde bekler, sokaklarda devriye gezer."
+    },
+    "rebel": {
+      "name": "İsyancı",
+      "desc": "Bir şehir isyan edince ortaya çıkar ve şehri elinde tutanla savaşır."
+    },
+    "citizen": {
+      "name": "Vatandaş",
+      "desc": "Kaynak toplar, bina kurar ve onarır. Ekonominin belkemiği."
+    },
+    "spearman": {
+      "name": "Mızraklı",
+      "desc": "Ucuz cephe piyadesi. Süvariye karşı güçlüdür."
+    },
+    "archer": {
+      "name": "Okçu",
+      "desc": "Uzaktan vurur. Piyadeye karşı güçlü, yakın dövüşte zayıftır."
+    },
+    "light_cavalry": {
+      "name": "Hafif Süvari",
+      "desc": "Menzilli birlikleri ve sivilleri kovalayıp yakalayan hızlı atlılar."
+    },
+    "scout": {
+      "name": "Gözcü",
+      "desc": "Hızlıdır ve uzağı görür. Savaşamaz; Keşfet emri verince kendi başına dolaşır."
+    },
+    "unknown": {
+      "name": "Bilinmeyen birim"
+    },
+    "swordsman": {
+      "name": "Kılıçlı",
+      "desc": "Diğer piyadeleri ve binaları ezen ağır piyade."
+    },
+    "heavy_cavalry": {
+      "name": "Ağır Süvari",
+      "desc": "Zırhlı vurucu süvari. Piyadeye ve menzilli birliklere karşı güçlüdür."
+    },
+    "musketeer": {
+      "name": "Tüfekçi",
+      "desc": "Uzun menzilli barutlu piyade. Süvariye ve binalara karşı güçlüdür."
+    },
+    "fact": {
+      "time": "Eğitim süresi {{seconds}} sn",
+      "pop": "{{pop}} nüfus",
+      "hp": "{{hp}} can",
+      "attack": "{{seconds}} saniyede bir {{damage}} hasar",
+      "range": "Menzil {{tiles}} kare",
+      "noAttack": "Savaşamaz",
+      "speed": "Hız {{speed}} kare/sn",
+      "sight": "Görüş {{tiles}} kare",
+      "class": "{{class}}",
+      "strong": "Güçlü olduğu hedefler: {{targets}}",
+      "age": "Açıldığı çağ: {{age}}",
+      "catch": "Balık sürüsünde dakikada {{food}} yiyecek tutar",
+      "carry": "{{count}} birim taşır",
+      "buildingsOnly": "Yalnızca binalara vurur",
+      "minRange": "{{tiles}} kareden yakına vuramaz",
+      "setUp": "Ateşten önce {{seconds}} saniyede kurulur, {{pack}} saniyede toplanır",
+      "flight": "Atış {{seconds}} sn havada kalır: hareketli birimler kaçabilir",
+      "aura": "{{tiles}} kare içindeki askerlerin: +%{{percent}} hasar, her vuruştan {{armor}} daha az hasar",
+      "heroGrows": "Her çağda: +{{hp}} can, +{{attack}} hasar, +{{armor}} zırh",
+      "oneHero": "Aynı anda tek kahraman",
+      "close": "Düşman yaklaşınca kılıcını çeker: +%{{percent}} hasar"
+    },
+    "fishing_boat": {
+      "name": "Balıkçı Teknesi",
+      "desc": "Limanından balık sürülerine açılır ve yiyecek getirir. Bir Liman birkaç tekne barındırır, her seviyesinde daha fazlasını."
+    },
+    "transport_ship": {
+      "name": "Nakliye Gemisi",
+      "desc": "Orduyu denizin karşısına taşır. Kara birlikleriyle gemiye sağ tıklayıp bindir, sonra kıyıya sağ tıklayıp indir."
+    },
+    "archer_ship": {
+      "name": "Savaş Kadırgası",
+      "desc": "Okçularla dolu hızlı bir tekne. Gemilere ve kıyıdaki birliklere karşı güçlüdür."
+    },
+    "bombard_ship": {
+      "name": "Topçu Gemisi",
+      "desc": "Yavaş ve ağırdır. Bataryasından çıkan her atış düşmanın ortasında patlar ve kıyıdaki binaları yıkar."
+    },
+    "ram": {
+      "name": "Koçbaşı",
+      "desc": "Tekerlekli, çatılı bir kütük. Yalnızca binalara, ama çok sert vurur; oklar onu pek çizemez. Atlıları ve kılıçları ondan uzak tut."
+    },
+    "catapult": {
+      "name": "Mancınık",
+      "desc": "Surların üzerinden taş fırlatır; kulelerden, kalelerden ve şehir merkezlerinden daha uzağa erişir. Taşlar yavaş uçar, hareketli birlikler kaçabilir. Yakın dövüşte çaresizdir."
+    },
+    "trebuchet": {
+      "name": "Ağır Mancınık",
+      "desc": "Menzili bütün savunmaları aşar. Ateşten önce kurulması, yürümeden önce toplanması gerekir ve yalnızca binalara vurur."
+    },
+    "siege_cannon": {
+      "name": "Kuşatma Topu",
+      "desc": "Binaları yıkan ve birliklerin ortasında patlayan ağır gülleler atar. Kurulum istemez, atışı hızlıdır."
+    },
+    "hero": {
+      "name": "Kahraman",
+      "desc": "Ulusunun yiğidi. Kahramanın çevresindeki askerler daha sert vurur, daha az hasar alır."
+    },
+    "longbowman": {
+      "name": "Uzun Yaylı Okçu",
+      "desc": "Boyundan uzun bir yay gerer: bütün okçulardan uzağa atar. Yakında zayıftır."
+    },
+    "janissary": {
+      "name": "Yeniçeri",
+      "desc": "Seçkin barutlu piyade. Tüfekliden daha dayanıklıdır, düşman yaklaşınca kılıcını çeker."
+    },
+    "horse_archer": {
+      "name": "Atlı Okçu",
+      "desc": "At üstünden ok atıp uzaklaşır. Mızraklılar dahil piyadeye karşı güçlüdür. Onu ağır süvari ve tüfekler durdurur."
+    },
+    "gendarme": {
+      "name": "Gendarme Şövalyesi",
+      "desc": "Tam zırhlı şövalyeler: bütün ağır süvarilerden dayanıklıdır ve daha sert vurur."
+    },
+    "landsknecht": {
+      "name": "Landsknecht",
+      "desc": "İki elli büyük kılıçlarla dövüşen paralı piyade. Piyadeye ve süvariye karşı güçlüdür."
+    },
+    "repeating_crossbow": {
+      "name": "Seri Arbalet",
+      "desc": "Okçudan çok daha hızlı ok atar. Piyadeye karşı güçlüdür, yakında zayıftır."
+    },
+    "warrior_monk": {
+      "name": "Savaşçı Keşiş",
+      "desc": "Uzun bıçaklı mızraklı çevik savaşçılar: kılıçlıdan hızlı yürür, daha sık vurur."
+    },
+    "strelets": {
+      "name": "Strelets",
+      "desc": "Tüfeğini uzun baltasına dayayan tüfekçi: daha uzağa atar, yakında da dövüşür."
+    },
+    "clergy": {
+      "name": "Din adamı",
+      "desc": "Tapınakta yetişir. Çevresindeki askerlerini iyileştirir ve her vuruştan daha az hasar almalarını sağlar. Silah taşımaz."
+    },
+    "missionary": {
+      "name": "Misyoner",
+      "desc": "Tapınak 2. seviyeye ulaşınca tapınakta yetiştirilir. Ordusu hakkında istihbarat toplamak için bir rakibe gider; tapınak 3. seviyeden itibaren bir düşman askerini senin tarafına kazanabilir. Silah taşımaz."
+    }
+  },
+  "tile": {
+    "open": {
+      "name": "Açık arazi"
+    },
+    "forest": {
+      "name": "Orman"
+    },
+    "hills": {
+      "name": "Tepeler"
+    },
+    "mountain": {
+      "name": "Dağlar"
+    },
+    "lake": {
+      "name": "Göl"
+    }
+  },
+  "selection": {
+    "none": "Seçili birim yok",
+    "count_one": "{{value}} birim seçili",
+    "count_other": "{{value}} birim seçili",
+    "aboard": "Gemide: {{count}}/{{max}}"
+  },
+  "minimap": {
+    "label": "Mini harita"
+  },
+  "hover": {
+    "work": "Sağ tık: burada çalış",
+    "build": "Sağ tık: inşaata yardım et",
+    "repair": "Sağ tık: onar",
+    "full": "Bütün yerler dolu",
+    "workers": "{{count}}/{{max}} işçi",
+    "attack": "Sağ tık: saldır",
+    "board": "Sağ tık: bin"
+  },
+  "resource": {
+    "food": {
+      "name": "Yiyecek"
+    },
+    "timber": {
+      "name": "Kereste"
+    },
+    "metal": {
+      "name": "Metal"
+    },
+    "knowledge": {
+      "name": "Bilgi"
+    },
+    "wealth": {
+      "name": "Servet"
+    },
+    "culture": {
+      "name": "Kültür"
+    },
+    "faith": {
+      "name": "İnanç"
+    }
+  },
+  "building": {
+    "city_center": {
+      "name": "Şehir Merkezi",
+      "desc": "Şehrin kalbi. Çevresindeki toprağı sahiplenir, vatandaş ve gözcü yetiştirir, akıncılara ateş eder. Yeni bir şehir sınırlarının biraz ötesine kurulabilir; ustaları çevresindeki ormanı açar. Başkentinden sonraki her şehir kendi başına kaynak getirir ve ticaret limitlerini yükseltir. Sahip olduğun her şehir bir sonrakini pahalılaştırır."
+    },
+    "farm": {
+      "name": "Tarla",
+      "desc": "Şehrinin yanında iki karelik toprakta Yiyecek yetiştirir. Sabanını tek çiftçi sürer."
+    },
+    "woodcutter_camp": {
+      "name": "Oduncu Kampı",
+      "desc": "Yakındaki ormandan Kereste keser. Yakınında ağaç olmalıdır ve en fazla beş işçi alır."
+    },
+    "mine": {
+      "name": "Maden",
+      "desc": "Kayalıktan Metal çıkarır. Maden yatağının üzerine kurulmalıdır."
+    },
+    "university": {
+      "name": "Akademi",
+      "desc": "İçindeki bilginler araştırma için Bilgi üretir. Şehir başına bir tane."
+    },
+    "market": {
+      "name": "Pazar",
+      "desc": "Ticaret, işçi gerektirmeden kendi başına Servet getirir. Şehir başına bir tane."
+    },
+    "fort": {
+      "name": "Kale",
+      "desc": "Toprak sahiplenen, düşmana ateş eden ve sınırda Kışla ile Ahırın bütün askerlerini yetiştiren güçlü bir nokta. Şehirlerinin dışına kurulabilir."
+    },
+    "library": {
+      "name": "Kütüphane",
+      "desc": "Neyi araştıracağını seçtiğin teknoloji ağacını açar. Her Kütüphane aynı anda tek teknoloji araştırır; daha çok şehir, aynı anda daha çok araştırma demektir. Şehir başına bir tane."
+    },
+    "culture_center": {
+      "name": "Kültür Merkezi",
+      "desc": "İçindeki sanatçılar, şehirlerini huzurlu tutan Kültürü üretir. Şehir başına bir tane."
+    },
+    "police_station": {
+      "name": "Karakol",
+      "desc": "Şehir muhafızlarının evi: muhafızlar şehrin çevresinde nöbet tutar ve istikrarını ayakta tutar. Kademe kademe yükseltilebilir. Şehir başına bir tane."
+    },
+    "barracks": {
+      "name": "Kışla",
+      "desc": "Yaya asker yetiştirir: mızraklı, okçu, kılıçlı ve sonra tüfekçi."
+    },
+    "stable": {
+      "name": "Ahır",
+      "desc": "Hafif ve ağır süvari yetiştirir."
+    },
+    "tower": {
+      "name": "Kule",
+      "desc": "Menzilindeki düşmanlara ateş eden bir gözetleme noktası. Şehirlerinin dışına kurulabilir."
+    },
+    "harbor": {
+      "name": "Liman",
+      "desc": "Açık denizin kıyısına kurulur, şehir başına bir tane. Ticareti biraz servet getirir ve her Liman kendininkini ekler; en iyi ticaret çok Limanla yapılır. Tekneleri balık getirir, gemi inşa eder ve her seviyede köşelerine kule eklenir."
+    },
+    "siege_workshop": {
+      "name": "Kuşatma Atölyesi",
+      "desc": "Kuleleri, kaleleri ve şehirleri yıkan kuşatma makineleri yapar: koçbaşı, mancınık, sonra ağır mancınık ve top. Klasik Çağda açılır, şehir başına bir tane. Her seviye işi hızlandırır."
+    },
+    "hero_hall": {
+      "name": "Kahramanlar Salonu",
+      "desc": "Ulusunun kahramanının makamı; yalnızca başkentinde durur. Aynı anda tek kahraman yetiştirir; kahraman düşerse yenisini yetiştirebilir."
+    },
+    "temple": {
+      "name": "Tapınak",
+      "desc": "İçindeki ibadet edenler İnanç getirir ve şehrini biraz huzurlu tutar. Dininin biçimini alır. Şehir başına bir tane."
+    }
+  },
+  "hud": {
+    "pause": "Duraklat",
+    "resume": "Devam et",
+    "paused": "Duraklatıldı",
+    "pauseKey": "Duraklat veya devam et (P veya Boşluk)",
+    "workersInsideHint": "İşçiler bu binanın içinde çalışır. Her kutu bir kişilik yerdir: vatandaş seç ve içeri göndermek için binaya sağ tıkla.",
+    "rate": "{{value}}/dk",
+    "atLimit": "Ticaret limitinde ({{limit}}/dk)",
+    "population": "Nüfus",
+    "populationValue": "{{used}} / {{cap}}",
+    "cities": "Şehirler",
+    "citiesValue": "{{count}} / {{limit}}",
+    "idle": "Boşta",
+    "idleCitizens_one": "{{value}} boşta vatandaş",
+    "idleCitizens_other": "{{value}} boşta vatandaş",
+    "idleHint": "Tıkla: sıradaki boşta vatandaş. Shift ile tıkla: boştaki bütün vatandaşlar.",
+    "smartCitizens": "Akıllı vatandaşlar",
+    "build": "İnşa et",
+    "placing": "Yerleştiriliyor: {{name}}",
+    "placingHint": "Kurmak için sol tıkla, birkaç tane için Shift'e bas, vazgeçmek için sağ tıkla veya Esc'ye bas.",
+    "price": "Fiyat",
+    "hp": "Can",
+    "hpValue": "{{hp}} / {{max}}",
+    "construction": "İnşaat sürüyor: {{percent}}",
+    "workers": "İşçiler",
+    "workersValue": "{{count}} / {{max}}",
+    "workersResource": "{{count}} / {{max}} {{resource}}",
+    "jobs": "{{count}}/{{max}} işçi",
+    "jobsHint": "{{resource}} için çalışan vatandaşlar / biten binalarındaki toplam yer",
+    "jobsHintCities": "{{resource}} için çalışan vatandaşlar / biten şehirlerinin izin verdiği toplam yer. Doldurmak için daha çok bina kur ya da yeni bir şehir kur.",
+    "rallyHint": "Yeni birimlerin gideceği yeri belirlemek için haritaya sağ tıkla. Yeni vatandaşları işe göndermek için bir tarlaya, kampa ya da madene sağ tıkla; bayrağı kaldırmak için bu binaya sağ tıkla.",
+    "rallyHintShort": "Yeni birimlerin toplanacağı yeri seçmek için haritaya sağ tıkla.",
+    "rallySet": "Toplanma noktası belirlendi",
+    "rallyWork": "Yeni vatandaşlar işe gidiyor",
+    "clearRally": "Bayrağı kaldır",
+    "cityBuildingCount": "{{count}}",
+    "cityBuildingJobs": "{{count}} · {{workers}}/{{max}} {{resource}}",
+    "capital": "Başkent",
+    "city": "Şehir",
+    "cityBuildings": "Bu şehirdeki binalar",
+    "train": "Yetiştir",
+    "queue": "Sıra",
+    "queueHint": "İptal etmek için sıradakine tıkla.",
+    "enemy": "Başka taraf",
+    "clockValue": "{{minutes}}:{{seconds}}",
+    "timeLimit": "/ {{limit}}",
+    "sideName": "{{side}}. Taraf ({{nation}})",
+    "techTree": "Teknoloji Ağacı",
+    "techTreeKey": "Teknoloji Ağacı (T)",
+    "techReady_one": "Şimdi araştırabileceğin {{value}} teknoloji var",
+    "techReady_other": "Şimdi araştırabileceğin {{value}} teknoloji var",
+    "score": "Puan",
+    "scoreKey": "Puan (L)",
+    "close": "Kapat",
+    "cancel": "İptal",
+    "batch": "×{{count}}",
+    "assimilating": "Şehir alışıyor: {{seconds}} sn kaldı, hiçbir şey üretmiyor",
+    "fallen": "Düştü: onar ya da asker getir, yoksa ele geçirilir",
+    "demolish": "Yık",
+    "demolishHint": "Bu binayı kaldır (para iadesi yok)",
+    "cancelBuild": "İnşaatı iptal et",
+    "cancelBuildHint": "Temeli kaldır ve bedelini geri al",
+    "stopResearch": "Durdur",
+    "stopResearchHint": "Bu araştırmayı durdur ve bedelini geri al",
+    "rally": "Toplanma noktası",
+    "clickToTrain": "Sıraya bir tane eklemek için tıkla.",
+    "trainBatchName": "{{name}} ×{{count}}",
+    "ageLabel": "Çağ",
+    "production": "Üretimde",
+    "productionHint": "Binalarının şu anda yetiştirdiği her şey.",
+    "productionItem": "{{count}} × {{name}}, {{buildings}} binada üretimde",
+    "productionCount": "×{{count}}",
+    "sideAge": "Bulunduğu çağ: {{age}}",
+    "hunger": "Yiyecek tükeniyor: Yiyecek gelmezse şehirlerin {{seconds}} sn sonra huzurunu kaybetmeye başlar. Tarla kur, tarlalara işçi ver ya da daha az vatandaş yetiştir.",
+    "starving": "Halkın aç: Yiyecek gelene kadar her şehir huzurunu kaybediyor."
+  },
+  "place": {
+    "ok": "Buraya kurulabilir",
+    "unknownKind": "Bilinmeyen bina",
+    "outOfBounds": "Haritanın dışında",
+    "blocked": "Yolda bir engel var",
+    "notOwnTerritory": "Sınırlarının içinde olmalı",
+    "foreignLand": "Başka bir ulusun toprağına kurulamaz",
+    "tooFarFromBorders": "Sınırlarından çok uzak",
+    "noForest": "Yakında orman olmalı",
+    "noMineSite": "Maden yatağının üzerinde olmalı",
+    "perCityLimit": "Şehir başına yalnızca bir tane",
+    "farmLimit": "Bu şehirde tarla sayısı en üst sınırda",
+    "cityLimit": "Şehir sınırına ulaşıldı",
+    "tooCloseToCity": "Başka bir şehre çok yakın",
+    "unreachable": "Vatandaşların oraya yürüyemiyor",
+    "cannotAfford": "Yeterli kaynak yok",
+    "noCity": "Sınırlarının içinde değil: şehirlerinden birine ait olmalı",
+    "noCoast": "Açık denizin kıyısında olmalı",
+    "age": "Açıldığı çağ: {{age}}",
+    "notCapital": "Yalnızca başkentinde"
+  },
+  "train": {
+    "ok": "Hazır",
+    "notTrainable": "Burada yetiştirilemez",
+    "queueFull": "Sıra dolu",
+    "popCap": "Nüfus sınırına ulaşıldı",
+    "cannotAfford": "Yeterli kaynak yok",
+    "age": "Daha ileri bir çağ gerekiyor",
+    "fleetFull": "Bu Liman barındırabileceği bütün balıkçı teknelerine sahip. Daha fazlası için seviyesini yükselt.",
+    "heroLimit": "Zaten bir kahramanın var",
+    "clergyLimit": "Tapınakların daha fazla din adamı barındıramaz: her biri bir, 3. seviye ve üstündeki bir tapınak iki",
+    "missionaryLimit": "Tapınakların daha fazla misyoner gönderemez: her biri için bir, uzaktakiler dahil",
+    "templeLevel": "2. seviye bir tapınakla açılır"
+  },
+  "age": {
+    "nextShort": "Sonraki: {{name}}",
+    "ancient": {
+      "name": "İlk Çağ",
+      "short": "İlk"
+    },
+    "classical": {
+      "name": "Klasik Çağ",
+      "short": "Klasik"
+    },
+    "medieval": {
+      "name": "Orta Çağ",
+      "short": "Orta"
+    },
+    "gunpowder": {
+      "name": "Barut Çağı",
+      "short": "Barut"
+    },
+    "ok": "Çağ atlamaya hazır",
+    "final": "Son çağa ulaşıldı",
+    "busy": "Zaten çağ atlanıyor",
+    "needTechs": "Daha çok araştırma gerekiyor",
+    "needFields": "Daha çok alanda araştırma gerekiyor",
+    "needPrevious": "Bu çağdan daha çok araştırma gerekiyor",
+    "cannotAfford": "Yeterli kaynak yok",
+    "advancing": "Çağ atlanıyor: {{percent}}",
+    "next": "Sonraki: {{name}}",
+    "needTechsValue": "Araştırma: {{have}}/{{need}} teknoloji",
+    "needFieldsValue": "Alanlar: {{have}}/{{need}}",
+    "needPreviousValue": "{{age}}: {{have}}/{{need}}",
+    "advance": "Çağ atla",
+    "advanceTo": "Çağ atla: {{name}}",
+    "advancingTo": "Çağ atlanıyor: {{name}}"
+  },
+  "techTree": {
+    "ageCount": "Çağ {{n}}/{{total}}",
+    "fields": "Alanlar",
+    "fieldCount": "{{done}}/{{total}}",
+    "fieldHint": {
+      "military": "Askerî: askerler daha sert vurur, daha uzun dayanır, daha hızlı yürür.",
+      "civic": "Yönetim: daha çok insan, daha çok şehir, daha geniş sınırlar.",
+      "commerce": "Ticaret: daha verimli toplama; yiyecek, kereste, metal ve servet için daha yüksek limitler.",
+      "science": "Bilim: araştırma için daha çok bilgi ve daha sağlam binalar.",
+      "culture": "Kültür: daha çok kültür, daha huzurlu ve istikrarlı şehirler."
+    },
+    "state": {
+      "past": "Tamamlandı",
+      "now": "Şimdiki çağ",
+      "next": "Sonraki çağ",
+      "future": "İleri çağ"
+    },
+    "pick": "Bir Kütüphane boşta: parlayan bir teknoloji seç.",
+    "gatePassed": "Geçilen çağ: {{name}}",
+    "gateTo": "Çağ kapısı: {{name}}",
+    "gateLater": "{{fields}} alanda {{techs}} teknoloji; bunların {{previous}} tanesi şu çağdan: {{age}}",
+    "gain": "Varınca: {{effects}}",
+    "ageTechs": "{{done}}/{{total}} teknoloji",
+    "fieldSummary": "{{field}}: {{done}}/{{total}} araştırıldı",
+    "fieldReady": "{{value}} hazır",
+    "showAge": "Teknolojilerini göster: {{name}}",
+    "hideAge": "Katla: {{name}}"
+  },
+  "research": {
+    "field": {
+      "military": "Askerî",
+      "civic": "Yönetim",
+      "commerce": "Ticaret",
+      "science": "Bilim",
+      "culture": "Kültür"
+    },
+    "ok": "Hazır",
+    "notLibrary": "Kütüphane gerekiyor",
+    "busy": "Bütün Kütüphaneler araştırma yapıyor. Her şehrin Kütüphanesi aynı anda tek teknoloji araştırır.",
+    "underway": "Araştırılıyor",
+    "slots": "{{total}} Kütüphanenin {{busy}} tanesi araştırıyor",
+    "slotsHint": "Her Kütüphane aynı anda tek teknoloji araştırır. Bir şehirde tek Kütüphane olur; aynı anda daha çok araştırmak için yeni şehirler kur.",
+    "done": "Araştırıldı",
+    "age": "Daha ileri bir çağ gerekiyor",
+    "requires": "Önce önceki araştırmalar gerekiyor",
+    "cannotAfford": "Yeterli kaynak yok",
+    "inProgress": "Araştırılıyor, {{name}}: {{percent}}",
+    "requiresList": "Gerekenler: {{list}}"
+  },
+  "tech": {
+    "drill": {
+      "name": "Talim",
+      "desc": "Birlikte talim yapan askerler daha uzun dayanır."
+    },
+    "bowcraft": {
+      "name": "Yay Ustalığı",
+      "desc": "Daha iyi yaylar, daha düz oklar."
+    },
+    "census": {
+      "name": "Nüfus Sayımı",
+      "desc": "Halkını say ki daha çoğunu doyurabilesin."
+    },
+    "land_survey": {
+      "name": "Arazi Ölçümü",
+      "desc": "Haritası çıkarılan toprak sahiplenilmiş topraktır."
+    },
+    "irrigation": {
+      "name": "Sulama",
+      "desc": "Kanallar suyu tarlalara taşır."
+    },
+    "lumber_trade": {
+      "name": "Kereste Ticareti",
+      "desc": "Kereste alınıp satılınca daha hızlı yol alır."
+    },
+    "writing": {
+      "name": "Yazı",
+      "desc": "Bilgi, onu bulanlardan uzun yaşar."
+    },
+    "oral_tradition": {
+      "name": "Sözlü Gelenek",
+      "desc": "Hikâyeler bir halkı bir arada tutar."
+    },
+    "horse_breeding": {
+      "name": "At Yetiştiriciliği",
+      "desc": "Daha güçlü, daha hızlı atlar."
+    },
+    "provinces": {
+      "name": "Eyaletler",
+      "desc": "Ülkeyi bölge bölge yönet."
+    },
+    "coinage": {
+      "name": "Sikke",
+      "desc": "Para her alışverişi kolaylaştırır."
+    },
+    "mathematics": {
+      "name": "Matematik",
+      "desc": "Ustalara da bilginlere de sayılar gerekir."
+    },
+    "festivals": {
+      "name": "Şenlikler",
+      "desc": "Paylaşılan neşe sokakları yatıştırır."
+    },
+    "tempered_steel": {
+      "name": "Su Verilmiş Çelik",
+      "desc": "Daha sert ağızlar, daha derin kesikler."
+    },
+    "charters": {
+      "name": "Şehir Beratları",
+      "desc": "Hakları olan şehirler dışa doğru büyür."
+    },
+    "guilds": {
+      "name": "Loncalar",
+      "desc": "Düzenli üretim için örgütlenen zanaatlar."
+    },
+    "engineering": {
+      "name": "Mühendislik",
+      "desc": "Ayakta kalan surlar, daha derine inen madenler."
+    },
+    "theatre": {
+      "name": "Tiyatro",
+      "desc": "Sahne, sanatçıların sesi olur."
+    },
+    "powder_drill": {
+      "name": "Tüfek Talimi",
+      "desc": "Disiplinli saflarda ateşli silahlar."
+    },
+    "civil_service": {
+      "name": "Memuriyet",
+      "desc": "Büyük bir ülkeyi işler tutan görevliler."
+    },
+    "banking": {
+      "name": "Bankacılık",
+      "desc": "Beklerken çalışan servet."
+    },
+    "printing": {
+      "name": "Matbaa",
+      "desc": "Okuma bilen herkese kitap."
+    },
+    "humanism": {
+      "name": "Hümanizm",
+      "desc": "Ülkenin merkezinde insan."
+    }
+  },
+  "nation": {
+    "england": {
+      "name": "İngiltere",
+      "desc": "Yaya ve okçu birlikleri. Piyade ve okçular daha kalabalık gruplar hâlinde gelir."
+    },
+    "turkiye": {
+      "name": "Türkiye",
+      "desc": "At üstünde bir halk. Çağlar geçtikçe süvari ve okçular daha kalabalık gruplar hâlinde gelir."
+    },
+    "france": {
+      "name": "Fransa",
+      "desc": "Şövalyeler. Ağır süvari ve kılıçlılar daha kalabalık gruplar hâlinde gelir."
+    },
+    "germany": {
+      "name": "Almanya",
+      "desc": "Ağır yaya birlikleri. Mızraklılar ve kılıçlılar en kalabalık gruplar hâlinde gelir."
+    },
+    "mongolia": {
+      "name": "Moğolistan",
+      "desc": "Bozkır atlıları. Hafif süvari herkesten kalabalık gruplar hâlinde gelir, okçular erken çoğalır."
+    },
+    "china": {
+      "name": "Çin",
+      "desc": "Sık saflar. Mızraklılar ve okçular daha kalabalık, tüfekçiler ileri çağda en kalabalık gruplar hâlinde gelir."
+    },
+    "japan": {
+      "name": "Japonya",
+      "desc": "Yay ve kılıç. Okçular ve kılıçlılar daha kalabalık gruplar hâlinde gelir."
+    },
+    "russia": {
+      "name": "Rusya",
+      "desc": "Streltsiler ve Kazaklar. Tüfekçiler en kalabalık gruplar hâlinde, hafif süvari ileri çağda gelir."
+    }
+  },
+  "power": {
+    "special": "Özel birlik. Yerini aldığı birlik: {{unit}}. Geldiği çağ: {{age}}.",
+    "arrives": "Özel birliğin geliyor: {{name}}. Yerini aldığı birlik: {{unit}}.",
+    "trade": {
+      "name": "Tüccarlar",
+      "desc": "Pazarlar ve Limanlar {{percent}} daha çok Servet kazandırır."
+    },
+    "shipCost": {
+      "name": "Gemi ustaları",
+      "desc": "Gemiler {{percent}} daha ucuzdur."
+    },
+    "assimilation": {
+      "name": "Kalıcı düzen",
+      "desc": "Aldığın şehirler {{percent}} daha çabuk yerleşir."
+    },
+    "cavalryTime": {
+      "name": "At ustaları",
+      "desc": "Süvariler {{percent}} daha kısa sürede eğitilir."
+    },
+    "loot": {
+      "name": "Yağma",
+      "desc": "Yıktığın her düşman binası, fiyatının {{percent}} kadarını sana kazandırır."
+    },
+    "attrition": {
+      "name": "Dayanıklı akıncılar",
+      "desc": "Birliklerin yabancı toprakta {{percent}} daha az can kaybeder."
+    },
+    "culture": {
+      "name": "Sanatın hamileri",
+      "desc": "Sanatçılar {{percent}} daha çok Kültür üretir."
+    },
+    "heroAura": {
+      "name": "Şövalyelik",
+      "desc": "Kahramanının aurası {{base}} yerine {{tiles}} kareye ulaşır."
+    },
+    "works": {
+      "name": "Usta yapıcılar",
+      "desc": "Şehir işleri {{percent}} daha ucuzdur ve her seviye bir çağ erken açılır."
+    },
+    "buildingHp": {
+      "name": "Taş ve ahşap",
+      "desc": "Binaların {{percent}} daha çok canı olur."
+    },
+    "population": {
+      "name": "Kalabalık halk",
+      "desc": "Nüfus sınırı {{percent}} daha yüksektir, en yüksek sınır da."
+    },
+    "research": {
+      "name": "Bilgin memurlar",
+      "desc": "Araştırmalar {{percent}} daha ucuzdur."
+    },
+    "warCalm": {
+      "name": "Disiplin",
+      "desc": "Savaş ve yakındaki düşman askerleri şehirlerinin huzurunu {{percent}} daha az bozar."
+    },
+    "fishing": {
+      "name": "Ada balıkçıları",
+      "desc": "Balıkçı tekneleri {{percent}} daha çok getirir."
+    },
+    "borders": {
+      "name": "Geniş topraklar",
+      "desc": "Sınırların {{percent}} daha uzağa uzanır."
+    },
+    "winter": {
+      "name": "Sert kış",
+      "desc": "Topraklarındaki düşman birlikleri yıpranmadan {{percent}} daha çok can kaybeder."
+    }
+  },
+  "effect": {
+    "popCap": "Nüfus sınırı +{{value}}",
+    "cityLimit": "Şehir sınırı +{{value}}",
+    "borderRange": "Sınırlar +{{value}} kare",
+    "farmsPerCity": "Şehir başına tarla +{{value}}",
+    "commerceAll": "Bütün ticaret limitleri +{{value}}/dk",
+    "stability": "Şehir istikrarı +{{value}}",
+    "commerce": "{{resource}} limiti +{{value}}/dk",
+    "gatherRate": "{{resource}} toplama +{{percent}}",
+    "unitStat": "{{units}}: {{stat}} +{{percent}}",
+    "buildingHp": "Bina canı +{{percent}}"
+  },
+  "unitClass": {
+    "infantry": "Piyade",
+    "ranged": "Menzilli birlikler",
+    "cavalry": "Süvari",
+    "all": "Bütün askerler",
+    "naval": "Gemiler",
+    "siege": "Kuşatma makineleri"
+  },
+  "stat": {
+    "hp": "can",
+    "attack": "saldırı",
+    "speed": "hız"
+  },
+  "tutorial": {
+    "progress": "Rehberli maç: {{step}}/{{total}}. adım",
+    "next": "İleri",
+    "skip": "Atla",
+    "close": "Rehberi bitir",
+    "keepPlaying": "Oynamaya devam et",
+    "selectForMe": "Vatandaşları benim için seç",
+    "welcome": "Hoş geldin. Kamerayı WASD ile ya da ekranın kenarlarıyla gezdir, fare tekerleğiyle yakınlaştır. İstediğin an P ile duraklat. Bu maçta sana kimse saldırmayacak.",
+    "selectCitizens": "Vatandaşlar inşa eder ve çalışır. Birini seçmek için parlayan boşta vatandaş düğmesine tıkla ya da haritada çevrelerine kutu çiz.",
+    "farm": "Vatandaşlar seçiliyken sağ altta inşaat menüsü açılır. Tarla'yı seç, sonra sınırlarının içinde açık bir yere tıkla.",
+    "camp": "Yiyecek yeni vatandaşları ve askerleri doyurur; binaların bedeli Keresteyle ödenir. Yine vatandaş seç ve ormanın yanına bir Oduncu Kampı kur.",
+    "income": "Ustalar kurdukları yerde kalıp çalışır. Parlayan çubukta hem Yiyecek hem Kereste geliri görünene kadar bekle.",
+    "train": "Şimdi halkını büyüt. Yüksek çatılı büyük bina olan Şehir Merkezi'ne tıkla ve açılan panelde bir Vatandaş yetiştir. Bina seçiliyken bir tarlaya sağ tıklayıp bayrak dik: yeni vatandaşlar orada çalışmaya gider.",
+    "library": "Araştırma ulusunu güçlendirir ve bir sonraki çağın yolunu açar. Vatandaş seç ve şehrinin içine bir Kütüphane kur.",
+    "research": "Kütüphane bitince Teknoloji Ağacı'nı aç ve araştırmaya başlamak için yeşil bir teknolojiye tıkla.",
+    "stability": "Her şehrin bir istikrar değeri vardır: parlayan listedeki çubuklara bak. Huzurlu şehirler normal çalışır. Huzursuzluk onları yavaşlatır, İsyan çıkınca isyancılar belirir. Fetih, açlık ve savaş istikrarı düşürür.",
+    "culture": "Kültür şehri yatıştırır. Vatandaş seç ve bir Kültür Merkezi kur.",
+    "artists": "Kültür yalnızca sanatçılardan gelir: Kültür Merkezi'nin içinde çalışan vatandaşlardan. Bina bitince ustaları içeri girip çalışmaya başlar. İçeride kimler var görmek için binaya tıklayabilirsin.",
+    "police": "Karakol istikrarı yükseltir ve şehre muhafızlarını verir. Vatandaş seç, bir tane kur ve bitmesini bekle.",
+    "policeDuty": "Muhafızlara sen emir vermezsin. Barışta şehrin çevresinde nöbet tutar, isyancı ya da düşman gelince kendiliğinden savaşırlar. Yükseltmek için Karakol'a tıkla: her kademe muhafız, istikrar ve gözle görülür savunmalar ekler.",
+    "diplomacy": "Diğer uluslar Tarafsız başlar ve savaş ilan etmeden kimse saldıramaz. Diplomasi'yi aç ve bir komşuna ticaret öner. Anlaşma ikinize de Servet kazandırır ve ittifak için gereken güveni oluşturur.",
+    "finish": "Temelleri öğrendin. Normal maçta rakipler 10. dakikadan sonra savaşı seçebilir; bir Kışla'da asker de yetiştir. Kazanmak için bir düşman başkentini elinde tut, toprağın %40'ını elinde tut ya da 30. dakikada en yüksek puana sahip ol."
+  },
+  "menu": {
+    "starTitle": "GitHub'da yıldız ver",
+    "starHint": "Oyunu sevdin mi? Çok yardımı olur.",
+    "skirmish": "Tek Maç",
+    "skirmishHint": "Ulusunu, rakiplerini ve maçı seç.",
+    "guided": "Rehberli Maç",
+    "guidedHint": "Ekonomiyi, araştırmayı, kültürü, şehir muhafızlarını ve diplomasiyi öğren.",
+    "multiplayer": "Çok Oyunculu",
+    "comingLater": "Yakında",
+    "savesHint": "Kaydettiğin bir maçı yükle ya da eskileri temizle.",
+    "multiplayerHint": "Arkadaşlarınla oyna.",
+    "settingsHint": "Dil, ses, kamera, grafikler ve yardımcılar.",
+    "back": "Geri",
+    "continueHint": "{{nation}}, süre {{time}}, kayıt {{date}}.",
+    "continueTutorial": "Rehberli maç: {{nation}}, süre {{time}}, kayıt {{date}}.",
+    "continue": "Devam et",
+    "tagline": "Bir ulus kur. Şehirlerini huzurlu tut. Kime güveneceğine karar ver.",
+    "nation": "Ulus",
+    "you": "Sen",
+    "difficulty": "Zorluk",
+    "start": "Maçı başlat",
+    "mainMenu": "Ana menü",
+    "confirmLeave": "Bu maçtan çıkılsın mı?",
+    "difficultyHint": {
+      "easy": "Rakipler yavaş karar verir ve daha az kazanır.",
+      "normal": "Rakipler eşit şartlarda oynar.",
+      "hard": "Rakipler hızlı karar verir, daha çok keşfeder ve daha çok kazanır."
+    },
+    "footer": "Ücretsiz ve açık kaynak. Kayıtlar bu tarayıcıda kalır.",
+    "format": "Maç",
+    "otherSides": "Diğer taraflar",
+    "otherSidesHint": "Her taraf için bir ulus seç ya da şansa bırak.",
+    "opponent": "{{n}}. Rakip",
+    "ally": "Müttefik",
+    "randomNation": "Rastgele ulus",
+    "randomNationHint": "Maç başlarken rastgele seçilir.",
+    "map": "Harita",
+    "mapSize": "{{sides}} taraf için {{size}} × {{size}} kare. Arazi her maçta yeniden oluşur.",
+    "minesAtHome": "Evinde {{n}} maden yatağı",
+    "mapChange": "Değiştir",
+    "mapOpen": "Bütün haritaları gör ve birini seç",
+    "mapPickerTitle": "Haritayı seç",
+    "mapCount_one": "{{value}} harita",
+    "mapCount_other": "{{value}} harita",
+    "mapChosen": "Seçili",
+    "mapChoose": "Bu haritada oyna",
+    "mapChooseRandom": "Şansa bırak",
+    "mapPickerTip": "Seçmek için haritaya çift tıkla ya da Enter'a bas.",
+    "randomMap": "Rastgele harita",
+    "randomMapDesc": "Aşağıdaki haritalardan biri, maç başlarken rastgele seçilir. Hangisi olduğunu oyun menüsü söyler.",
+    "randomMapShort": "Maç başlarken seçilir",
+    "randomMapPool": "Bunlardan biri",
+    "trait": {
+      "forest": "Orman",
+      "water": "Su",
+      "metal": "Metal"
+    },
+    "traitLevel": {
+      "1": "Az",
+      "2": "Normal",
+      "3": "Bol"
+    },
+    "navalNote": "Ayrı karalar: gemiyle geçilir"
+  },
+  "map": {
+    "heartland": {
+      "name": "Anayurt",
+      "desc": "Dalgalı kırlar, serpilmiş korular ve birkaç göl. Her plana uygun dengeli bir arazi."
+    },
+    "wildwood": {
+      "name": "Yaban Ormanı",
+      "desc": "Uçtan uca sık orman. Kereste bol, metal kıttır; ordular ağaçların arasında ağır ilerler."
+    },
+    "silver_sea": {
+      "name": "Gümüş Deniz",
+      "desc": "Ortada geniş bir deniz, çevresinde göller. Ordular kıyı boyunca yürür, inşaat yeri daha dardır."
+    },
+    "iron_ridges": {
+      "name": "Demir Sırtlar",
+      "desc": "Vadilerin arasında kıvrılan, geçitlerle aşılan dağ sıraları. Metali zengin, kerestesi az, suyu yok denecek kadar azdır."
+    },
+    "sapphire_isles": {
+      "name": "Safir Adalar",
+      "desc": "Her ulus kendi adasında, aradaki açık denizde adacıklar. Savaşlar suda yapılır: bir Liman, bir donanma ve nakliye gemileri kur."
+    },
+    "sundered_realms": {
+      "name": "Bölünmüş Diyarlar",
+      "desc": "Denizin ikiye ya da dörde böldüğü geniş karalar. Her yurdun kendi körfezi vardır; ordular gemiyle geçer."
+    }
+  },
+  "settings": {
+    "title": "Ayarlar",
+    "language": "Oyun dili",
+    "languageHint": "Hemen değişir, maç sırasında bile",
+    "languageFailed": "Bu dil yüklenemedi. Bağlantını denetleyip tekrar dene.",
+    "volume": "Ses efektleri",
+    "volumeHint": "Müzik dışındaki bütün sesler",
+    "smartHint": "Boştaki vatandaşlar kendiliğinden iş bulur",
+    "edgePan": "Kamerayı ekran kenarlarıyla gezdir",
+    "edgePanHint": "Fareyi ekranın kenarına götürmek kamerayı hareket ettirir",
+    "showStats": "Performans bilgisini göster",
+    "showStatsHint": "Köşede saniyedeki kare sayısı ve simülasyon süresi",
+    "graphics": "Grafik kalitesi",
+    "graphicsLevel": {
+      "auto": "Otomatik",
+      "low": "Düşük",
+      "medium": "Orta",
+      "high": "Yüksek"
+    },
+    "graphicsHint": {
+      "auto": "Bu cihaza göre seçilir, oyun yavaşlarsa düşürülür",
+      "low": "Gölge ve efekt yok; eski ya da yavaş bilgisayarlar için",
+      "medium": "Güneş gölgeleri ve renk ayarı",
+      "high": "Yumuşak gölgeler, ortam kapatması ve en yüksek ayrıntı"
+    },
+    "graphicsAutoNow": "Otomatik: bu cihazda {{level}}",
+    "volumeValue": "%{{value}}",
+    "groupSound": "Ses",
+    "groupPlay": "Oynanış",
+    "groupDisplay": "Görüntü",
+    "battleVolume": "Savaş",
+    "battleVolumeHint": "Savaş seslerinin diğer seslere göre yüksekliği",
+    "music": "Müzik",
+    "musicHint": "Ses efektlerinden ayrı, sakin arka plan müziği",
+    "songs": "Şarkı listesi",
+    "songsOn": "{{all}} şarkıdan {{on}} tanesi açık",
+    "songsEdit": "Düzenle",
+    "songsDone": "Bitti",
+    "songsReset": "Sıfırla",
+    "songsHint": "Şarkılar yukarıdan aşağıya çalar, sonra baştan başlar.",
+    "songsNoBattle": "Açık şarkıların hiçbirinde savaş ezgisi yok; savaşta da sakin müzik sürer.",
+    "songsNone": "Bütün şarkılar kapalı, bu yüzden müzik yok.",
+    "songPlace": "{{place}}. {{name}}",
+    "songPlaying": "Şimdi çalıyor",
+    "songWithBattle": "{{desc}} · savaş ezgileri de var",
+    "songOn": "Çalınsın: {{name}}",
+    "songListen": "Şimdi dinle: {{name}}",
+    "songListenOff": "Dinlemek için müziği aç",
+    "songUp": "Yukarı taşı: {{name}}",
+    "songDown": "Aşağı taşı: {{name}}"
+  },
+  "song": {
+    "hearth-songs": {
+      "name": "Ocak Başı Şarkıları",
+      "desc": "Lavta, flüt ve yaylılar"
+    },
+    "candlelit-court": {
+      "name": "Mum Işığında Saray",
+      "desc": "Arp ve viyolle ağır bir saray dansı"
+    },
+    "autumn-orchard": {
+      "name": "Güz Bahçesi",
+      "desc": "Lavtanın öncülüğünde bir yürüyüş şarkısı"
+    }
+  },
+  "gameMenu": {
+    "resume": "Maça dön",
+    "resumeHint": "Menüyü kapat ve oynamaya devam et",
+    "escKey": "Esc",
+    "savesHint": "Şimdi kaydet ya da bir maç yükle",
+    "leaveHint": "Bu maçtan çık",
+    "saveNowHint": "Maçı şu anki hâliyle sakla, süre {{time}}.",
+    "savedList": "Bu tarayıcıda",
+    "leaveText": "Ana menüdeki Devam et, bu maçı bıraktığın yerden sürdürür. Sonraya saklamak istersen burada ayrıca kaydet.",
+    "leaveTextGuided": "Ana menüdeki Devam et, rehberli maçı bıraktığın yerden sürdürür.",
+    "stay": "Kal",
+    "leaveConfirm": "Ana menüye çık"
+  },
+  "save": {
+    "open": "Menü",
+    "title": "Menü",
+    "games": "Kayıtlı oyunlar",
+    "saveNow": "Oyunu kaydet",
+    "load": "Yükle",
+    "delete": "Sil",
+    "manual": "Kayıtlı oyun",
+    "autosave": "Otomatik kayıt",
+    "detail": "süre {{time}}, {{date}}",
+    "none": "Henüz kayıtlı oyun yok.",
+    "saved": "Oyun kaydedildi.",
+    "failed": "Oyun kaydedilemedi. Tarayıcı depolamayı engelliyor olabilir ya da yer kalmamıştır.",
+    "version": "Bu kayıt oyunun başka bir sürümünden ve yüklenemiyor.",
+    "content": "Bu kayıttan sonra oyunun kuralları değişti, bu yüzden yüklenemiyor.",
+    "corrupt": "Bu kayıt bozuk ve yüklenemiyor.",
+    "missing": "Bu kayıt artık yok."
+  },
+  "difficulty": {
+    "easy": {
+      "name": "Kolay"
+    },
+    "normal": {
+      "name": "Normal"
+    },
+    "hard": {
+      "name": "Zor"
+    }
+  },
+  "sideView": {
+    "of": "{{n}}. tarafın birimi, {{nation}}",
+    "allNations": "Bütün uluslar"
+  },
+  "diplomacy": {
+    "title": "İlişkiler",
+    "war": "Savaşta",
+    "declareWar": "Savaş ilan et",
+    "confirm": "Savaşı onayla",
+    "neutralHint": "Tarafsız: savaş ilan edilene kadar iki taraf da saldıramaz",
+    "neutral": "Tarafsız",
+    "alliance": "Müttefik",
+    "trading": "Ticaret",
+    "panelTitle": "Diplomasi",
+    "key": "Diplomasiyi aç (O)",
+    "score": "İlişki",
+    "accept": "Kabul et",
+    "decline": "Reddet",
+    "proposePeace": "Barış öner",
+    "proposeAlliance": "İttifak öner",
+    "proposeTrade": "Ticaret öner",
+    "cancelTrade": "Ticareti bitir",
+    "breakAlliance": "İttifakı boz",
+    "confirmBreak": "İhaneti onayla",
+    "peaceHint": "Savaşı bitirmeyi öner",
+    "allianceHint": "Müttefikler görüşü paylaşır, birbirinin toprağında yıpranmaz ve orada bina kurabilir",
+    "tradeHint": "Ticaret anlaşması savaş çıkana kadar iki tarafa da Servet kazandırır",
+    "cancelTradeHint": "Bu anlaşmanın Servetini bitirir ve biraz iyi niyete mal olur",
+    "breakHint": "Bu tarafın ve diğer bütün tarafların güvenine mal olur",
+    "lastAnswer": "Son teklifin ({{offer}}): {{reason}}",
+    "offer": {
+      "peace": "{{side}} barış öneriyor.",
+      "alliance": "{{side}} ittifak öneriyor.",
+      "trade": "{{side}} ticaret anlaşması öneriyor."
+    },
+    "waiting": {
+      "peace": "Barış önerildi, yanıt bekleniyor.",
+      "alliance": "İttifak önerildi, yanıt bekleniyor.",
+      "trade": "Ticaret önerildi, yanıt bekleniyor."
+    },
+    "kind": {
+      "peace": "barış",
+      "alliance": "ittifak",
+      "trade": "ticaret"
+    },
+    "reason": {
+      "accepted": "kabul edildi",
+      "refused": "reddedildi",
+      "noAnswer": "yanıt yok",
+      "lowTrust": "reddedildi, sana güvenmiyorlar",
+      "tooStrong": "reddedildi, devam edecek kadar güçlü hissediyorlar",
+      "tooWeak": "reddedildi, seni buna değmeyecek kadar zayıf görüyorlar",
+      "noBenefit": "reddedildi, bunda bir kazanç görmüyorlar"
+    },
+    "invalid": "Mümkün değil",
+    "cooldown": "Çok erken: biraz bekle",
+    "pending": "Zaten bekleyen bir teklif var",
+    "notAtWar": "Savaşta değilsiniz",
+    "atWar": "Savaş sırasında olmaz",
+    "alreadyAllied": "Zaten müttefiksiniz",
+    "alreadyTrading": "Zaten ticaret yapıyorsunuz",
+    "allied": "Önce ittifakı boz",
+    "alreadyAtWar": "Zaten savaştasınız",
+    "notAllied": "Müttefik değilsiniz",
+    "notTrading": "Ticaret anlaşması yok",
+    "teammate": "Takım arkadaşı",
+    "team": "Takım arkadaşları müttefik kalır",
+    "teams": "Takımlar arasında anlaşma olmaz",
+    "sideNumber": "{{n}}. Taraf",
+    "tiles": "{{n}} kare",
+    "noPact": "Yok",
+    "talksIdle": "Süren görüşme yok.",
+    "gaugeHint": "Bu tarafın sana karşı duygusu, -100 ile 100 arasında. Savaş, ihanet ve bozulan anlaşmalar düşürür; barış, ittifak ve ticaret yükseltir. Sana güvenmeyen taraf teklifleri reddeder.",
+    "mood": {
+      "hostile": "Düşmanca",
+      "cold": "Soğuk",
+      "indifferent": "Kayıtsız",
+      "warm": "Sıcak",
+      "friendly": "Dostça"
+    },
+    "effect": {
+      "relation": "İlişki {{n}}",
+      "others": "diğerleri {{n}}",
+      "wealth": "{{n}} Servet/dk"
+    },
+    "summary": {
+      "peace": "Barışta",
+      "war_one": "{{count}} tarafla savaşta",
+      "war_other": "{{count}} tarafla savaşta",
+      "allied_one": "{{count}} müttefik",
+      "allied_other": "{{count}} müttefik",
+      "trading_one": "{{count}} ticaret anlaşması · {{wealth}} Servet/dk",
+      "trading_other": "{{count}} ticaret anlaşması · {{wealth}} Servet/dk",
+      "noTrade": "Ticaret anlaşması yok"
+    },
+    "pact": "Ticaret anlaşması {{n}}/dk",
+    "land": "Toprak",
+    "scoreLabel": "Puan",
+    "landShare": "%{{n}}"
+  },
+  "victory": {
+    "territoryShare": "Toprak",
+    "shareValue": "{{have}} (zafer: {{need}})",
+    "territoryHolding": "Toprak payı elinde: {{have}}/{{need}} sn",
+    "capitalHolding": "Bir düşman başkenti elinde: {{have}}/{{need}} sn",
+    "capitalLost": "Başkentin düşmanın elinde: {{have}}/{{need}} sn"
+  },
+  "cmd": {
+    "attackMove": "Saldırarak ilerle",
+    "attackMoveHint": "Saldırarak ilerle: sonra zemine tıkla; yoldaki her düşmanla savaşarak oraya yürürler (ya da Ctrl + sağ tık)",
+    "stop": "Dur",
+    "stopHint": "Bütün emirleri durdur (H)",
+    "explore": "Keşfet",
+    "exploreHint": "Gözcüler bilinmeyen yerleri kendiliğinden keşfeder (X)",
+    "queueHint": "Shift + sağ tık ara nokta ekler",
+    "title": "Emirler",
+    "unload": "İndir",
+    "unloadHint": "Gemidekileri en yakın kıyıya indir (ya da kıyıya sağ tıkla)",
+    "boardHint": "Binmek için kara birlikleriyle bir Nakliye Gemisine sağ tıkla"
+  },
+  "formation": {
+    "title": "Diziliş",
+    "current": "Diziliş: {{name}}",
+    "standard": {
+      "name": "Standart",
+      "hint": "Standart: eni derinliğinin iki katı kadar, sıkı bir blok. Önde piyade, arkalarında menzilli askerler, en arkada süvari"
+    },
+    "line": {
+      "name": "Hat",
+      "hint": "Hat: yan yana 20 askere kadar geniş bir cephe; her asker aynı anda savaşabilir. Okçular ve tüfekçiler için iyidir"
+    },
+    "column": {
+      "name": "Kol",
+      "hint": "Kol: yan yana en fazla 3 asker ve derin; geçitlerden, boşluklardan ve binaların arasından yürümek için"
+    },
+    "applyHint": "Askerler gönderdiğin her yerde sıraya girer. Bir diziliş seçmek, seçili askerleri hemen yeniden dizer"
+  },
+  "score": {
+    "side": "Taraf",
+    "economy": "Ekonomi",
+    "culture": "Kültür",
+    "territory": "Toprak",
+    "military": "Askerî",
+    "age": "Çağ",
+    "total": "Toplam",
+    "limitHint": "{{limit}} dolunca en yüksek puan kazanır.",
+    "you": "Sen",
+    "points": "{{value}} puan",
+    "economyHint": "Ekonomi: toplanan her {{per}} kaynak için 1 puan (Kültür dahil değil)",
+    "cultureHint": "Kültür: toplanan her {{per}} Kültür için 1 puan",
+    "territoryHint": "Toprak: şu anda elde tutulan her {{per}} kare için 1 puan",
+    "militaryHint": "Askerî: yok edilen düşman birim ve binalarının bedelindeki her {{per}} için 1 puan",
+    "ageHint": "Çağ: ulaşılan çağ; ilkinden sonraki her çağ için {{points}} puan",
+    "totalHint": "Bütün bölümlerin toplamı. Süre dolunca en yüksek toplam kazanır.",
+    "rank": "#"
+  },
+  "end": {
+    "victory": "Zafer",
+    "defeat": "Yenilgi",
+    "reason": {
+      "capital": "{{side}} bir düşman başkentini elinde tuttu.",
+      "territory": "{{side}} toprak payını elinde tuttu.",
+      "score": "Süre dolduğunda en yüksek puan: {{side}}.",
+      "none": ""
+    },
+    "time": "Maç süresi {{time}}",
+    "rank": "{{total}} taraf içinde {{rank}}. sırada bitirdin"
+  },
+  "city": {
+    "title": "Şehirler",
+    "number": "{{number}}. Şehir",
+    "brings": "Dakikada getirdiği",
+    "bringsHint": "Bu şehir bunları kendi başına getirir; her çağda daha çok, huzursuzken daha az. Ticaret limitlerini de yükseltir.",
+    "stability": "İstikrar",
+    "stabilityValue": "{{value}} (hedef {{target}})",
+    "plus": "+{{value}}",
+    "minus": "-{{value}}",
+    "revoltTimer": "Yatıştırılmazsa {{seconds}} sn sonra isyancılara geçer",
+    "state": {
+      "calm": "Huzurlu",
+      "unrest": "Huzursuz",
+      "revolt": "İsyan"
+    },
+    "effect": {
+      "calm": "Normal üretim",
+      "unrest": "Huzursuz: üretim düşük",
+      "revolt": "İsyan: üretim sertçe düşer ve isyancılar belirir"
+    },
+    "part": {
+      "base": "Temel",
+      "culture": "Sanatçılar",
+      "research": "Araştırma",
+      "police": "Şehir muhafızları",
+      "conquest": "Yakın zamanda fetih",
+      "starvation": "Açlık",
+      "enemies": "Yakında düşman askeri",
+      "war": "Yakında savaş",
+      "revolt": "İsyan",
+      "faith": "İbadet edenler"
+    },
+    "averageCalm": "Şehir huzuru",
+    "calmValue": "%{{value}}",
+    "calmShow": "Bütün şehirleri göster",
+    "calmHide": "Şehirleri gizle",
+    "restless_one": "{{value}} huzursuz",
+    "restless_other": "{{value}} huzursuz"
+  },
+  "police": {
+    "title": "Şehir Muhafızları",
+    "tier": "Kademe",
+    "tierValue": "{{tier}}/{{max}}",
+    "officers": "Muhafızlar",
+    "officersLost": "{{count}} ({{lost}} dönüyor)",
+    "onDuty": "Muhafızlar göreve çağrıldı. Kendi başlarına hareket ederler.",
+    "patrolling": "Muhafızlar şehrin çevresinde nöbet tutuyor. İsyanlara ve saldırılara kendiliğinden karşılık verirler.",
+    "upgrade": "{{tier}}. kademeye yükselt",
+    "upgrading": "Yükseltiliyor: {{percent}}",
+    "ladderHint": "Her kademe muhafız, istikrar ve savunma ekler.",
+    "tierName": {
+      "1": "Barikatlar",
+      "2": "Surlar",
+      "3": "Gözetleme noktaları"
+    },
+    "tierGives": "{{guards}} muhafız · +{{stability}} istikrar",
+    "upgradeTime": "{{seconds}} sn",
+    "notStation": "Karakol değil",
+    "maxTier": "En üst kademede",
+    "busy": "Zaten yükseltiliyor",
+    "cannotAfford": "Yeterli kaynak yok"
+  },
+  "event": {
+    "city": {
+      "calm": "Bir şehir yatıştı.",
+      "unrest": "Bir şehir huzursuz.",
+      "revolt": "Bir şehirde isyan var!"
+    },
+    "peace": "{{side}} ile barış yapıldı.",
+    "alliance": "{{side}} artık müttefikin.",
+    "allianceEnded": "{{side}} ile ittifak sona erdi.",
+    "trade": "{{side}} ile ticaret anlaşması yapıldı.",
+    "tradeEnded": "{{side}} ile ticaret anlaşması sona erdi.",
+    "answer": "{{side}} teklifini yanıtladı ({{offer}}): {{reason}}.",
+    "cityIndependent": "Bastırılamayan isyanın ardından bir şehir bağımsızlığını ilan etti.",
+    "policeOnDuty": "Bir şehirde muhafızlar göreve çağrıldı.",
+    "war": "{{side}} artık seninle savaşta.",
+    "ageSelf": "Yeni bir çağa girdin: {{age}}.",
+    "ageOther": "{{side}} yeni bir çağa girdi: {{age}}.",
+    "researched": "Araştırma tamamlandı: {{name}}.",
+    "cityLost": "Bir şehir kaybettin.",
+    "cityGained": "Bir şehir kazandın.",
+    "capitalLost": "Başkentin düşmanın eline geçti.",
+    "attackBuilding": "Binaların saldırı altında!",
+    "attackUnits": "Birliklerin saldırı altında!",
+    "goTo": "Oraya git (Backspace: en son uyarı)",
+    "hunger": "Yiyecek tükeniyor. Yiyecek gelmezse şehirlerin {{seconds}} sn sonra huzurunu kaybetmeye başlar.",
+    "heroReady": "Kahramanın meydana çıktı: {{name}}.",
+    "heroFallen": "Kahramanın düştü: {{name}}.",
+    "loot": "Yağma: {{amount}} kaynak ele geçirildi.",
+    "special": "Özel birlik: {{unit}} birliklerin artık {{name}}.",
+    "intel": "Misyonerin {{side}} tarafından döndü: {{soldiers}} asker, değeri {{strength}}",
+    "missionaryCaught": "{{side}} misyonerini yakaladı; ilişkiler kötüleşiyor",
+    "caughtMissionary": "{{side}} tarafından gelen bir misyoneri yakaladın",
+    "wonOver_one": "Misyonerin {{value}} düşman askerini kazandı",
+    "wonOver_other": "Misyonerlerin {{value}} düşman askeri kazandı",
+    "wonAway_one": "Bir düşman misyoner {{value}} askerini kazandı",
+    "wonAway_other": "Düşman misyonerler {{value}} askerini kazandı"
+  },
+  "costTip": {
+    "cost": "Bedel",
+    "stock": "Stokta",
+    "short": "Eksik",
+    "enough": "Stok yeterli",
+    "wait": "Yaklaşık {{time}}, {{rate}}/dk ile",
+    "noIncome": "Henüz gelir yok"
+  },
+  "resourceTip": {
+    "income": "Gelir",
+    "limit": "Ticaret limiti",
+    "workers": "İşçiler",
+    "workersValue": "{{count}}/{{max}}"
+  },
+  "build": {
+    "category": {
+      "economy": "Ekonomi",
+      "civic": "Yönetim",
+      "military": "Askerî",
+      "city": "Şehir"
+    },
+    "have": "(stokta {{have}})",
+    "clickToPlace": "Tıkla, sonra haritada bir yer seç.",
+    "cannotAfford": "Henüz yeterli kaynak yok.",
+    "fact": {
+      "time": "Tek ustayla inşaat süresi {{seconds}} sn",
+      "size": "{{size}} × {{size}} kare",
+      "hp": "{{hp}} can",
+      "workers": "{{count}} işçi, her biri {{rate}} {{resource}}/dk",
+      "workersInside": "İçeride {{count}} işçi, her biri {{rate}} {{resource}}/dk",
+      "income": "Kendi başına +{{rate}} {{resource}}/dk",
+      "province": "Kendi başına +{{rate}} kaynak/dk getirir, her çağda %{{percent}} daha fazla",
+      "territory": "{{tiles}} kare içindeki toprağı sahiplenir",
+      "trains": "Yetiştirdikleri: {{units}}",
+      "attack": "{{seconds}} saniyede bir {{damage}} hasar, menzil {{range}} kare",
+      "forest": "{{radius}} kare içinde {{trees}} orman karesi gerekir",
+      "mineSite": "Maden yatağının üzerinde olmalı",
+      "inCity": "Sınırlarının içinde; en yakın şehre sayılır",
+      "anywhere": "Şehirlerinin dışına kurulabilir",
+      "onePerCity": "Şehir başına bir tane",
+      "perCity": "Şehir başına en fazla {{count}}",
+      "capital": "Yalnızca başkentinde, aynı anda bir tane",
+      "fallsWithCapital": "Başkentin alınırsa yıkılır"
+    },
+    "tabHint": "Şu anda {{total}} binanın {{ready}} tanesine kaynağın yetiyor",
+    "needsAge": "Açıldığı çağ: {{age}}",
+    "locked": "Şu çağa kadar kilitli: {{age}}",
+    "standing": "Başkentinde zaten bir tane var."
+  },
+  "role": {
+    "citizen": "Sivil",
+    "scout": "Gözcü",
+    "military": "Asker",
+    "police": "Şehir muhafızı",
+    "fisher": "Balıkçı",
+    "transport": "Nakliye"
+  },
+  "target": {
+    "infantry": "piyade",
+    "ranged": "menzilli birlikler",
+    "cavalry": "süvari",
+    "civilian": "siviller",
+    "building": "binalar",
+    "naval": "gemiler",
+    "siege": "kuşatma makineleri"
+  },
+  "format": {
+    "duel": {
+      "name": "1'e 1",
+      "desc": "Sen ve tek rakip. Haritada iki taraf."
+    },
+    "ffa3": {
+      "name": "Herkes tek · 3",
+      "desc": "Üç taraf, herkes kendi başına."
+    },
+    "ffa4": {
+      "name": "Herkes tek · 4",
+      "desc": "Dört taraf, herkes kendi başına. Standart maç."
+    },
+    "teams2v2": {
+      "name": "2'ye 2",
+      "desc": "Sen ve müttefikin, iki müttefike karşı. Takımlar maç boyunca müttefik kalır."
+    }
+  },
+  "upgrade": {
+    "title": "Yükseltmeler",
+    "kicker": "Yükseltme",
+    "chip": "Sv {{level}}/{{levels}}",
+    "chipMax": "Sv {{level}} · tam",
+    "unitTitle": "{{name}}: {{level}}. seviye",
+    "unitHint": "Her çağ bu birime bir seviye getirir. Burada geliştirilir, biraz sürer ve sahadakiler dahil bütün birliklerini yükseltir: {{name}}.",
+    "now": "Şimdi",
+    "gains": "{{level}}. seviye kazancı",
+    "hp": "Can +{{value}}",
+    "attack": "Saldırı +{{value}}",
+    "armor": "Zırh +{{value}}",
+    "stats": "{{hp}} can · {{attack}} saldırı · {{armor}} zırh",
+    "needAge": "Gereken çağ: {{age}}",
+    "time": "{{seconds}} sn sürer",
+    "clickToUpgrade": "Yükseltmek için tıkla",
+    "upgrading": "Yükseltiliyor: {{percent}}. Durdurup bedelini geri almak için tıkla.",
+    "upgradingElsewhere": "Başka bir binada yükseltiliyor: {{percent}}",
+    "top": "Bütün seviyeler tamam.",
+    "choosePath": "Bir yol seç. Kule o yolda kalır; her çağda bir seviye.",
+    "levelOf": "Seviye {{level}}/{{levels}}",
+    "damage": "Hasar +{{value}}",
+    "range": "Menzil +{{value}}",
+    "every": "{{seconds}} saniyede bir atış (önce {{was}} sn)",
+    "splash": "{{radius}} karelik patlama: hedefin çevresindeki her düşmana hasarın {{percent}} kadarı",
+    "towerStats": "{{damage}} hasar · menzil {{range}} · {{seconds}} saniyede bir",
+    "towerSplash": "{{radius}} karelik patlama",
+    "stop": "Durdur",
+    "notHere": "Bu bina o yükseltmeyi yapamaz",
+    "none": "Burada yükseltme yok",
+    "max": "Bütün seviyeler tamam",
+    "age": "Daha ileri bir çağ gerekiyor",
+    "busy": "Zaten yükseltiliyor",
+    "otherPath": "Bu kule diğer yolu seçti",
+    "cannotAfford": "Yeterli kaynak yok",
+    "path": {
+      "archery": {
+        "name": "Okçuluk",
+        "desc": "Kulede okçular: daha çok hasar, daha hızlı ve daha uzun atış. Tek hedeflere karşı en iyisi."
+      },
+      "bombard": {
+        "name": "Top",
+        "desc": "Kulede bir top: daha yavaştır, ama her atış patlayıp hedefin çevresindeki düşmanlara hasar verir ve binaları yıkar."
+      },
+      "harbor_works": {
+        "name": "Liman işleri",
+        "desc": "Rıhtımı büyüt: köşelerine kuleler, daha çok balıkçı teknesine yer ve daha çok ticaret. Her çağda bir seviye."
+      },
+      "siege_works": {
+        "name": "Kuşatma işleri",
+        "desc": "Atölyeyi büyüt: her seviyede daha hızlı iş, toprağındaki boşta makinelere sahada onarım, sonra daha ucuz makineler ve daha ağır gülleler. Klasik Çağdan başlayarak her çağda bir seviye."
+      },
+      "temple_works": {
+        "name": "Tapınağı yücelt",
+        "desc": "Tapınağı daha görkemli yap: ibadet edenlerden daha çok İnanç ve daha güçlü din adamları. Her çağda bir seviye."
+      }
+    },
+    "catch": "Av +{{percent}}",
+    "assimilating": "Şehir alışırken olmaz"
+  },
+  "harbor": {
+    "title": "Liman",
+    "level": "Seviye",
+    "levelValue": "{{level}}/{{levels}}",
+    "towers": "Kuleler",
+    "boats": "Balıkçı tekneleri",
+    "boatsValue": "{{count}}/{{max}}",
+    "trade": "Deniz ticareti",
+    "tradeValue": "+{{value}} servet/dk",
+    "catch": "Av",
+    "catchValue": "+{{percent}}",
+    "boatsHint": "Boştaki balıkçı teknelerini avlanmaya göndermek için onlarla bu Limana sağ tıkla.",
+    "works": "Liman işleri",
+    "tabLevel": "Seviye {{level}}/{{levels}}",
+    "tabWorks": "İşler",
+    "stepGives": "{{gains}}",
+    "gainTowers": "kule +{{value}}",
+    "gainBoats": "tekne +{{value}}",
+    "gainTrade": "ticaret +{{value}}",
+    "gainArms": "daha güçlü kuleler",
+    "stepName": {
+      "1": "Gözcü rıhtımı",
+      "2": "Tüccar rıhtımı",
+      "3": "Surlu rıhtım",
+      "4": "Büyük liman"
+    },
+    "raise": "{{level}}. seviye",
+    "raiseTime": "{{seconds}} sn sürer",
+    "upgrading": "İnşaat sürüyor: {{percent}}",
+    "top": "Bütün seviyeler tamam."
+  },
+  "seaTrade": {
+    "title": "Deniz Ticareti",
+    "hint": "Bütün ulus için bir kez öğrenilir: her Limanın ticareti artar.",
+    "stepGives": "ticaret +{{percent}} · limit +{{commerce}}",
+    "stepName": {
+      "1": "Kıyı yolları",
+      "2": "Ticaret filosu",
+      "3": "İmtiyazlı kumpanya",
+      "4": "Okyanus ticareti"
+    },
+    "raise": "Deniz Ticareti {{level}}",
+    "raiseTime": "{{seconds}} sn sürer",
+    "upgrading": "Yollar açılıyor: {{percent}}",
+    "elsewhere": "Başka bir Limanda açılıyor: {{percent}}",
+    "top": "Bütün yollar açık.",
+    "now": "Şimdi ticaret +{{percent}}"
+  },
+  "siege": {
+    "level": "Seviye",
+    "levelName0": "Kuşatma Atölyesi",
+    "levelName1": "Marangozlar Avlusu",
+    "levelName2": "Mühendisler Salonu",
+    "levelName3": "Tophane",
+    "train": "Yapım süresi",
+    "trainValue": "−{{percent}}",
+    "price": "Makine bedeli",
+    "priceValue": "−{{percent}}",
+    "repair": "Sahada onarım",
+    "repairValue": "Toprağında boştayken saniyede canın {{percent}} kadarı",
+    "heavyShot": "Ağır gülle",
+    "heavyShotValue": "binalara karşı +{{percent}}",
+    "none": "—",
+    "gainTrain": "Yapım süresi −{{percent}}",
+    "gainRepair": "Sahada onarım: toprağında boşta duran makineler saniyede {{percent}} onarılır",
+    "gainPrice": "Makineler burada −{{percent}}",
+    "gainHeavyShot": "Makineler binalara karşı +{{percent}}",
+    "gainHp": "+{{hp}} can",
+    "alert": "Binalarının yakınında düşman kuşatma makineleri var"
+  },
+  "cityWork": {
+    "title": "Şehir ekleri",
+    "kicker": "Şehir eki",
+    "count": "{{count}}/{{total}}",
+    "opens": "Açıldığı çağ: {{age}}",
+    "laterAge": "ileri bir çağ",
+    "gain": "+{{percent}} {{resource}}",
+    "gainCity": "Bu şehrin ürettiği {{resource}} +{{percent}}",
+    "gainLimit": "{{resource}} ticaret limiti +{{value}}/dk",
+    "gives": "Kazancı",
+    "now": "Şu anki kazancı",
+    "label": "{{name}}: seviye {{level}}/{{levels}}",
+    "click": "Bu şehirde kurmak için tıkla",
+    "clickQueue": "Sıraya almak için tıkla: bu şehirde ötekilerin ardından kurulur",
+    "queued": "Sırada {{place}}. numara, bedeli ödendi. Sıradan çıkarıp bedelini geri almak için tıkla.",
+    "building": "Kuruluyor: {{percent}}. Durdurup bedelini geri almak için tıkla.",
+    "built": "Kuruldu"
+  },
+  "work": {
+    "bakery": {
+      "name": "Fırın",
+      "desc": "Bütün şehre ocaklar. Aynı hasat daha çok insanı doyurur."
+    },
+    "sawmill": {
+      "name": "Hızarhane",
+      "desc": "Yuvarlak testere baltadan temiz keser; her tomruktan daha çok kereste çıkar."
+    },
+    "foundry": {
+      "name": "Dökümhane",
+      "desc": "Kızgın ocak aynı cevherden daha çok metal çıkarır."
+    },
+    "printing_house": {
+      "name": "Basımevi",
+      "desc": "Baskı makinesi, kâtibin bir ayda yazdığını bir günde çoğaltır. Akademinin öğrendiği yayılır."
+    },
+    "mint": {
+      "name": "Darphane",
+      "desc": "Sağlam para, şehrin Pazarında ve Limanında ticareti hızlandırır."
+    },
+    "playhouse": {
+      "name": "Tiyatro Evi",
+      "desc": "Göğe açık yuvarlak bir sahne. Şehrin sanatçıları daha büyük bir kalabalığa kavuşur."
+    }
+  },
+  "hero": {
+    "of": "{{nation}} kahramanı",
+    "button": "Kahramanını bul: {{name}}",
+    "find": "Tıkla: kahramanını seç ve yanına git.",
+    "aboard": "Bir nakliye gemisinde.",
+    "none": "Kahraman yok",
+    "noneHint": "Burada bir tane yetiştir. Askerlerin bir kahramanın çevresinde daha iyi savaşır.",
+    "attack": "Hasar",
+    "armor": "Zırh",
+    "steadied": "Şu anda desteklenen asker",
+    "helping": "Yakındaki {{count}} askere destek veriyor",
+    "auraHint": "{{tiles}} kare içindeki askerlerin: +%{{percent}} hasar, her vuruştan {{armor}} daha az hasar.",
+    "england": {
+      "name": "Sancak Şövalyesi",
+      "desc": "Savaş reisinden tüylü, yarım zırhlı kaptana uzanan, kendi sancağı altında önderlik eden bir şövalye."
+    },
+    "turkiye": {
+      "name": "Alp",
+      "desc": "Eski destanların savaşçısı; elinde kılıcı, başının üstünde at kuyruğu tuğu."
+    },
+    "france": {
+      "name": "Paladin",
+      "desc": "Eski şövalyelik türkülerinin yiğidi, mavi ve altın içinde."
+    },
+    "germany": {
+      "name": "Ritter",
+      "desc": "Kurt postundan kova miğfere, oradan tüylü şapkaya, nehir kalelerinin şövalyesi."
+    },
+    "mongolia": {
+      "name": "Noyan",
+      "desc": "Her çağda eyer üstünde savaşan bir bozkır komutanı."
+    },
+    "china": {
+      "name": "Jiangjun",
+      "desc": "Uzun hilal ağızlı silahı ve sırtında sancaklarıyla bir general."
+    },
+    "japan": {
+      "name": "Samuray",
+      "desc": "Uzun eğri kılıcı ve sırtında sancağıyla yeminli bir savaşçı."
+    },
+    "russia": {
+      "name": "Bogatır",
+      "desc": "Eski masalların devi; elinde balta ya da topuz, başında sivri miğfer."
+    }
+  },
+  "temple": {
+    "gainFaith": "+{{percent}} İnanç"
+  },
+  "religion": {
+    "western": {
+      "name": "Hristiyanlık",
+      "temple": "Kilise",
+      "level1": "Şapel",
+      "level2": "Kilise",
+      "level3": "Manastır kilisesi",
+      "level4": "Katedral",
+      "clergy": "Rahip",
+      "missionary": "Gezgin rahip"
+    },
+    "orthodox": {
+      "name": "Ortodoks Hristiyanlık",
+      "temple": "Kilise",
+      "level1": "Ahşap kilise",
+      "level2": "Taş kilise",
+      "level3": "Kubbeli kilise",
+      "level4": "Çok kubbeli katedral",
+      "clergy": "Papaz",
+      "missionary": "Gezgin keşiş"
+    },
+    "islam": {
+      "name": "İslam",
+      "temple": "Cami",
+      "level1": "Mescit",
+      "level2": "Kubbeli cami",
+      "level3": "Minareli cami",
+      "level4": "Külliyeli ulu cami",
+      "clergy": "İmam",
+      "missionary": "Derviş"
+    },
+    "tibetan": {
+      "name": "Tibet Budizmi",
+      "temple": "Manastır",
+      "level1": "Mabet çadırı",
+      "level2": "Stupa",
+      "level3": "Manastır",
+      "level4": "Büyük manastır",
+      "clergy": "Lama",
+      "missionary": "Gezgin lama"
+    },
+    "buddhism": {
+      "name": "Budizm",
+      "temple": "Tapınak",
+      "level1": "Mabet salonu",
+      "level2": "Tapınak salonu",
+      "level3": "Pagoda",
+      "level4": "Büyük pagodalı tapınak",
+      "clergy": "Keşiş",
+      "missionary": "Hacı keşiş"
+    },
+    "shinto": {
+      "name": "Şinto",
+      "temple": "Mabet",
+      "level1": "Küçük mabet",
+      "level2": "Mabet salonu",
+      "level3": "Kapılı mabet",
+      "level4": "Büyük mabet",
+      "clergy": "Şinto rahibi",
+      "missionary": "Gezgin tapınak rahibi"
+    }
+  },
+  "clergy": {
+    "heals": "Her {{seconds}} sn’de {{heal}} iyileştirir, savaşta {{battle}}",
+    "hint": "{{tiles}} kare içindeki askerlerin: her {{seconds}} saniyede {{heal}} can geri kazanır, yakında düşman varken {{battle}}; her vuruştan {{armor}} daha az hasar alır (yakında bir kahraman da varsa büyük olan geçerlidir). En iyi tapınağınla güçlenir."
+  },
+  "faith": {
+    "notMissionary": "Bunu yalnızca bir misyoner yapabilir",
+    "templeLevel": "{{level}}. seviye bir tapınakla açılır",
+    "target": "Oraya hiçbir misyoner gidemez",
+    "away": "Çok fazla misyoner uzakta",
+    "notAtWar": "Yalnızca savaşta olduğun bir tarafın askerleri",
+    "cannotWinOver": "Bu kazanılamaz",
+    "wait": "Misyoner bir sonrakinden önce dinleniyor",
+    "gatherIntel": "İstihbarat topla",
+    "intelOn": "Seçili misyonerleri {{side}} tarafına gönder: haritadan ayrılırlar ve yakalanmazlarsa bir raporla dönerler. Dönme şansı: {{odds}} (daha iyi tapınaklar ve çağ üstünlüğü artırır, büyük bir ordu düşürür)",
+    "winOverHint": "Kazan: bir düşman askerine sağ tıkla. Yakındaki düşman din adamları işi yavaşlatır.",
+    "report": "Son rapor ({{when}}): {{soldiers}} asker, değeri {{strength}}, {{age}}",
+    "secondsAgo": "{{n}} sn önce",
+    "minutesAgo": "{{n}} dk önce",
+    "onTheWay_one": "Yolda {{value}} misyoner, {{seconds}} sn sonra dönüyor",
+    "onTheWay_other": "Yolda {{value}} misyoner, ilki {{seconds}} sn sonra dönüyor"
+  }
+}

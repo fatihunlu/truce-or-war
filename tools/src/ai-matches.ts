@@ -5,6 +5,7 @@
  *   pnpm ai-matches -- --n 100 --seed 1 [--jobs 8]      four-side matches, all Normal
  *   pnpm ai-matches -- --n 50 --seed 1 --mirror         mirrored 1v1: Hard and Normal swap sides on each map
  *   pnpm ai-matches -- --n 8 --seed 1 --map wildwood [--players 2]   on one land (decision 0068), 2-4 Normal sides
+ *   pnpm ai-matches -- --n 160 --seed 1 --nations   every nation plays equally often; win rate and income of each (decision 0083)
  *   pnpm ai-matches -- --n 40 --seed 1 --no-siege       the AI builds no siege engines (decision 0072), to compare
  *
  * A crash or a match that runs past its time limit counts as a failure and
@@ -16,10 +17,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { AiPlayer, DEFAULT_AI, WAR_STAGGER_TICKS, withDifficulty } from '@truce-or-war/ai';
-import { AGES, BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, type DifficultyId } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, CLERGY_KIND, HERO_HALL_KIND, HERO_KIND, MISSIONARY_KIND, NATIONS, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, type DifficultyId } from '@truce-or-war/content';
 import { TICK_RATE, type Command, type MatchSetup } from '@truce-or-war/protocol';
 import {
-  MILLI, ReplayRecorder, buildingKindIndex, citySlots, isCityCentre, countBuildings, createMatch, matchWinner, pendingProposal, step, submitCommand, verifyReplay, victoryReason,
+  MILLI, ReplayRecorder, TEMPLE_KIND, bestTempleLevel, buildingKindIndex, citySlots, isCityCentre, countBuildings, createMatch, matchWinner, pendingProposal, step, submitCommand, verifyReplay, victoryReason,
 } from '@truce-or-war/sim';
 import { intArg, strArg } from './args.js';
 
@@ -36,6 +37,8 @@ interface Job {
   readonly map?: string;
   /** The AI builds no siege engines (decision 0072), for comparison. */
   readonly noSiege?: boolean;
+  /** Nation index per side; missing = from the seed. */
+  readonly nations?: readonly number[];
 }
 
 interface MatchResult {
@@ -53,7 +56,12 @@ interface MatchResult {
   readonly cultureCenters: number;
   readonly policeStations: number;
   readonly cultureEarned: number;
+  /** Religion (decision 0084): temples standing at the end, the sides' best temple level (average), soldiers won over and missionaries caught. */
+  readonly religion?: { readonly temples: number; readonly level: number; readonly wonOver: number; readonly caught: number };
   readonly citiesAtEnd: readonly number[];
+  /** Nation index and whole resources gathered, per side. */
+  readonly nations: readonly number[];
+  readonly earned: readonly number[];
   /** Minute a city first changed hands between sides (-1 = never). */
   readonly firstCapture: number;
   /** Cities that changed hands between sides. */
@@ -82,8 +90,15 @@ function commandLabel(world: ReturnType<typeof createMatch>['world'], player: nu
     case 'build':
       if (cmd.building === HERO_HALL_KIND) return 'hero:hall';
       return BUILDING_KINDS[cmd.building]?.id === 'siege_workshop' ? 'siege:workshop' : null;
+    // Religion (decision 0084): clergy and missionaries ordered, missions sent and soldiers set upon.
+    case 'gatherIntel':
+      return 'faith:intel';
+    case 'winOver':
+      return 'faith:winOver';
     case 'train':
       if (cmd.unit === HERO_KIND) return 'hero:trained';
+      if (cmd.unit === CLERGY_KIND) return 'faith:clergy';
+      if (cmd.unit === MISSIONARY_KIND) return 'faith:missionary';
       return UNIT_KINDS[cmd.unit]?.unitClass === 'siege' ? `siege:${UNIT_KINDS[cmd.unit]!.id}` : null;
     default:
       return null;
@@ -93,7 +108,7 @@ function commandLabel(world: ReturnType<typeof createMatch>['world'], player: nu
 function playMatch(job: Job): MatchResult {
   const started = process.hrtime.bigint();
   const players = job.difficulties.length;
-  const setup: MatchSetup = { seed: job.seed, playerCount: players, unitsPerSide: 0, difficulties: job.difficulties, ...(job.map ? { map: job.map } : {}) };
+  const setup: MatchSetup = { seed: job.seed, playerCount: players, unitsPerSide: 0, difficulties: job.difficulties, ...(job.map ? { map: job.map } : {}), ...(job.nations ? { nations: job.nations } : {}) };
   const { world } = createMatch(setup);
   // War times are staggered in an order that rotates with the seed, so no side always goes first.
   const order = Array.from({ length: players }, (_, k) => (k + job.seed) % players);
@@ -165,12 +180,23 @@ function playMatch(job: Job): MatchResult {
     cultureCenters += countBuildings(world, p, buildingKindIndex('culture_center'));
     policeStations += countBuildings(world, p, buildingKindIndex('police_station'));
   }
+  let temples = 0;
+  let level = 0;
+  let wonOver = 0;
+  let caught = 0;
+  for (let p = 0; p < players; p++) {
+    temples += countBuildings(world, p, TEMPLE_KIND);
+    level += bestTempleLevel(world, p);
+    wonOver += world.sides.wonOver[p]!;
+    caught += world.sides.lostSeq[p]!;
+  }
   const replayOk = recorder ? verifyReplay(recorder.finish(world)).ok : null;
   const ms = Number(process.hrtime.bigint() - started) / 1e6;
   return {
     id: job.id, seed: job.seed, difficulties: job.difficulties, minutes: world.tick / TICKS_PER_MIN, winner, reason: winner >= 0 ? victoryReason(world, winner) : 'none',
-    ageAt, revoltCitySeconds, independentCities, commands, cultureCenters, policeStations, cultureEarned,
-    citiesAtEnd: Array.from({ length: players }, (_, p) => citySlots(world, p).length), firstCapture, captures, earnedCurve, msPerTick: ms / world.tick, replayOk,
+    ageAt, revoltCitySeconds, independentCities, commands, cultureCenters, policeStations, cultureEarned, religion: { temples, level: level / players, wonOver, caught },
+    citiesAtEnd: Array.from({ length: players }, (_, p) => citySlots(world, p).length), nations: Array.from({ length: players }, (_, p) => world.sides.nation[p]!),
+    earned: Array.from({ length: players }, (_, p) => RESOURCES.reduce((sum, _r, r) => sum + Math.floor(world.sides.earned[p * RESOURCE_COUNT + r]! / MILLI), 0)), firstCapture, captures, earnedCurve, msPerTick: ms / world.tick, replayOk,
   };
 }
 
@@ -193,7 +219,7 @@ if (process.argv.includes('--child')) {
 function failure(job: Job, error: string): MatchResult {
   return {
     id: job.id, seed: job.seed, difficulties: job.difficulties, minutes: 0, winner: -1, reason: 'none', ageAt: [], revoltCitySeconds: 0, independentCities: 0, commands: {},
-    cultureCenters: 0, policeStations: 0, cultureEarned: 0, citiesAtEnd: [], firstCapture: -1, captures: 0, earnedCurve: [], msPerTick: 0, replayOk: null, error,
+    cultureCenters: 0, policeStations: 0, cultureEarned: 0, citiesAtEnd: [], nations: [], earned: [], firstCapture: -1, captures: 0, earnedCurve: [], msPerTick: 0, replayOk: null, error,
   };
 }
 
@@ -256,6 +282,27 @@ function tally(list: readonly string[]): string {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`).join(', ');
 }
 
+/** Who sits where: all eight nations over each two matches of four, in an order that follows the pair's number, so each plays equally often. */
+function nationSeats(match: number, players: number): number[] {
+  const order = NATIONS.map((_, i) => i);
+  let h = Math.imul(Math.floor((match * players) / NATIONS.length) + 1, 0x9e3779b1) >>> 0;
+  for (let i = order.length - 1; i > 0; i--) {
+    h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0;
+    const j = h % (i + 1);
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return Array.from({ length: players }, (_, p) => order[(match * players + p) % NATIONS.length]!);
+}
+
+function reportNations(ok: readonly MatchResult[]): void {
+  NATIONS.forEach((n, i) => {
+    const sides = ok.flatMap((r) => r.nations.flatMap((x, p) => (x === i ? [{ won: r.winner === p, earned: r.earned[p]!, cities: r.citiesAtEnd[p]! }] : [])));
+    if (sides.length === 0) return;
+    const won = sides.filter((s) => s.won).length;
+    console.log(`  ${n.id.padEnd(9)} won ${won} of ${sides.length} (${fixed((won * 100) / sides.length, 0)}%), gathered ${fixed(avg(sides.map((s) => s.earned)), 0)}, cities at the end ${fixed(avg(sides.map((s) => s.cities)))}`);
+  });
+}
+
 function report(results: readonly MatchResult[], mirror: boolean): boolean {
   const failed = results.filter((r) => r.error || r.winner < 0);
   const ok = results.filter((r) => !r.error && r.winner >= 0);
@@ -274,11 +321,14 @@ function report(results: readonly MatchResult[], mirror: boolean): boolean {
   console.log(`culture: ${fixed(avg(ok.map((r) => r.cultureCenters)))} centers and ${fixed(avg(ok.map((r) => r.cultureEarned)), 0)} Culture per match`);
   console.log(`police: ${fixed(avg(ok.map((r) => r.policeStations)))} stations and ${fixed(avg(ok.map((r) => r.commands['upgradePolice'] ?? 0)))} upgrades per match`);
   const all = [...new Set(ok.flatMap((r) => Object.keys(r.commands)))].filter((k) => k !== 'upgradePolice').sort();
-  const keys = all.filter((k) => !k.startsWith('siege:') && !k.startsWith('hero:'));
+  const keys = all.filter((k) => !k.startsWith('siege:') && !k.startsWith('hero:') && !k.startsWith('faith:'));
   const siege = all.filter((k) => k.startsWith('siege:'));
   console.log(`diplomacy per match: ${keys.map((k) => `${k} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
   console.log(`siege per match: ${siege.length === 0 ? 'none' : siege.map((k) => `${k.slice(6)} ${fixed(avg(ok.map((r) => r.commands[k] ?? 0)))}`).join(', ')}`);
   console.log(`heroes per match: ${fixed(avg(ok.map((r) => r.commands['hero:hall'] ?? 0)))} Halls, ${fixed(avg(ok.map((r) => r.commands['hero:trained'] ?? 0)))} heroes`);
+  const rel = ok.flatMap((r) => (r.religion ? [r.religion] : []));
+  const per = (k: string): string => fixed(avg(ok.map((r) => r.commands[k] ?? 0)));
+  console.log(`religion per match: ${fixed(avg(rel.map((r) => r.temples)))} temples (best level ${fixed(avg(rel.map((r) => r.level)))}), clergy ${per('faith:clergy')}, missionaries ${per('faith:missionary')}, missions ${per('faith:intel')} (${fixed(avg(rel.map((r) => r.caught)))} caught), win-overs begun ${per('faith:winOver')} (${fixed(avg(rel.map((r) => r.wonOver)))} soldiers won)`);
   const firsts = ok.map((r) => r.firstCapture).filter((m) => m >= 0).sort((a, b) => a - b);
   const median = firsts.length === 0 ? 0 : firsts[Math.floor(firsts.length / 2)]!;
   console.log(`cities taken: ${fixed(avg(ok.map((r) => r.captures)))} per match; first one at minute ${fixed(median)} (median of ${firsts.length}), ${fixed(avg(firsts))} on average`);
@@ -288,6 +338,7 @@ function report(results: readonly MatchResult[], mirror: boolean): boolean {
     const row = RESOURCES.map((res, x) => `${res} ${fixed(avg(ok.flatMap((r) => (r.earnedCurve[i] ? [r.earnedCurve[i]![x]!] : []))), 0)}`).join(', ');
     console.log(`  gathered per side by minute ${(i + 1) * 5}: ${row}`);
   }
+  reportNations(ok);
   if (mirror) {
     const hardWins = ok.filter((r) => r.difficulties[r.winner] === 'hard').length;
     console.log(`Hard vs Normal, mirrored: Hard won ${hardWins} of ${ok.length} (${fixed((hardWins * 100) / Math.max(1, ok.length), 0)}%)`);
@@ -305,19 +356,20 @@ async function main(): Promise<void> {
   const map = strArg(argv, 'map', '') || undefined;
   const players = Math.min(4, Math.max(2, intArg(argv, 'players', 4)));
   const noSiege = argv.includes('--no-siege');
+  const nations = argv.includes('--nations');
   const jobs: Job[] = [];
   for (let i = 0; i < n; i++) {
     const verify = i % 10 === 0;
     if (mirror) {
       jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['hard', 'normal'], verify, ...(map ? { map } : {}) });
       jobs.push({ id: jobs.length, seed: seed + i, difficulties: ['normal', 'hard'], verify: false, ...(map ? { map } : {}) });
-    } else jobs.push({ id: jobs.length, seed: seed + i, difficulties: Array.from({ length: players }, () => 'normal' as const), verify, ...(map ? { map } : {}), ...(noSiege ? { noSiege } : {}) });
+    } else jobs.push({ id: jobs.length, seed: seed + i, difficulties: Array.from({ length: players }, () => 'normal' as const), verify, ...(map ? { map } : {}), ...(noSiege ? { noSiege } : {}), ...(nations ? { nations: nationSeats(i, players) } : {}) });
   }
   const started = Date.now();
   const results = await runAll(jobs, parallel);
   const out = new URL('../out/', import.meta.url);
   mkdirSync(out, { recursive: true });
-  writeFileSync(new URL(mirror ? 'ai-matches-mirror.json' : noSiege ? 'ai-matches-no-siege.json' : 'ai-matches.json', out), `${JSON.stringify(results, null, 1)}\n`);
+  writeFileSync(new URL(mirror ? 'ai-matches-mirror.json' : noSiege ? 'ai-matches-no-siege.json' : nations ? 'ai-matches-nations.json' : 'ai-matches.json', out), `${JSON.stringify(results, null, 1)}\n`);
   const allGood = report(results, mirror);
   console.log(`done in ${fixed((Date.now() - started) / 60000)} min on ${parallel} processes; details in tools/out/`);
   if (!allGood) process.exitCode = 1;

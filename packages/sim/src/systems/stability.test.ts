@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RESOURCES, RESOURCE_COUNT, STABILITY, TECHS, resourceIndex, stabilityState, unitKindIndex } from '@truce-or-war/content';
+import { plainNations } from '../testing.js';
 import { slotOf } from '../ecs/entities.js';
 import { submitCommand } from '../commands.js';
 import { FX_ONE, fxFromInt } from '../math/fixed.js';
@@ -26,6 +27,7 @@ const SECOND = 20;
 
 function setup(): { w: World; city: number; slot: number } {
   const w = createWorld({ seed: 2, map: { width: 96, height: 96 }, playerCount: 2 });
+  plainNations(w);
   w.sides.smartCitizens[0] = 0;
   w.sides.smartCitizens[1] = 0;
   const city = spawnBuilding(w, 0, CITY, 30, 30, { complete: true });
