@@ -6,8 +6,9 @@ Every song in the game, in order. The songs live in [`apps/web/src/music/songs/`
 |---|---|---|---|
 | 1 | **Hearth Songs** | Lute, soft flute, held strings; a hand drum in battle | In the game, approved by the owner |
 | 2 | **Candlelit Court** | Harp, viol, flute, held strings, some lute | In the game, waiting for the owner's ear |
+| 3 | **Autumn Orchard** | Lute throughout, with viol, flute, harp and held strings | In the game, waiting for the owner's ear |
 
-To hear one song only, open the game with `?song=1` or `?song=2` and click once (browsers allow no sound before a click).
+To hear one song only, open the game with `?song=1`, `?song=2` or `?song=3` and click once (browsers allow no sound before a click).
 
 ## 1. Hearth Songs
 
@@ -37,14 +38,31 @@ A slow court dance in D minor, in 6/8, 2:26 long. It plays when things are calm.
 6. The brighter part with both voices, the fullest moment.
 7. The first melody once more, slowing down, and a last spread chord on the harp.
 
+## 3. Autumn Orchard
+
+File: [`03-autumn-orchard.ts`](../apps/web/src/music/songs/03-autumn-orchard.ts)
+
+A walking song in E minor, in 4/4, 2:51 long. It plays when things are calm. The lute walks from beginning to end and the others join it: it has the lute of song 1, the harp and viol of song 2, and the same slightly raised notes as both.
+
+1. The lute alone.
+2. The first melody, on the viol and then the flute, or the other way round.
+3. A wider part, with the harp rising under it.
+4. A quiet middle part, with the lute in front.
+5. The first melody on the viol, with a second one above it on the flute.
+6. The wider part with both, the fullest moment.
+7. The lute walks off alone and ends on a spread chord.
+
 ## How the game chooses
 
-- A tune plays, then there is a pause, then another tune. The same one never plays twice in a row while there is another to choose.
-- When there is fighting, a battle tune takes over. Only song 1 has battle tunes so far.
+- Songs take turns in the player's order, from top to bottom and over again. A song with several tunes plays its next one each time round. There is a pause after every tune.
+- Players change the order and turn songs off in Settings, under Music (decision [0079](decisions/0079-song-list.md)). A song that is off never plays by itself.
+- When there is fighting, a battle tune takes over, and afterwards the calm tune goes on from where it was. Only song 1 has battle tunes so far: with it turned off, the calm music plays on.
+- The music keeps its place when the game is hidden (Alt+Tab), when music is turned off and on, and between the menu and a match.
 - No tune is played quite the same way twice.
 
 ## Adding a song
 
 1. Write it in `apps/web/src/music/songs/` with the next number.
 2. Add it to the end of `SONGS` in [`songs.ts`](../apps/web/src/music/songs.ts).
-3. Give it a row and a section here.
+3. Give it a name and a short description in `en.json`, under `song.<id>`. Players find it at the end of their list, turned on.
+4. Give it a row and a section here.

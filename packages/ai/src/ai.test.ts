@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTIES, DIPLOMACY, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
-import { C_UNIT, ReplayRecorder, allied, handleOf, popCap, atWar, buildingKindIndex, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
-import { lastAnswer, pendingProposal, trading } from '@truce-or-war/sim';
+import { CLERGY_KIND, DIFFICULTIES, DIPLOMACY, RESOURCES, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
+import { C_UNIT, ReplayRecorder, ageOf, allied, handleOf, popCap, atWar, buildingKindIndex, checkAdvance, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
+import { lastAnswer, pendingProposal, regionAt, regionSize, trading } from '@truce-or-war/sim';
 import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
 import { OFFER_TURN_TICKS, firstTradeOffer } from './diplomacy.js';
+import { overseas } from './naval.js';
 import { siteRegion, takeBuilders, type AiOptions, type Ctx } from './context.js';
 
 const MIN = 20 * 60;
@@ -58,17 +59,71 @@ describe('scripted opponent', () => {
     expect(ais.map((a) => a.options.enemies)).toEqual([[2, 3], [0, 1], [0, 1]]);
   });
 
-  it('builds a Culture Center with artists and a Police Station', () => {
+  it('builds a Culture Center with artists, a Police Station and a temple with worshippers and clergy (decision 0084)', () => {
     const { w } = run(1, 16, { warAtTick: 40 * MIN });
     for (const p of [1, 2, 3]) {
+      expect(countBuildings(w, p, buildingKindIndex('temple')), `side ${p}`).toBeGreaterThanOrEqual(1);
+      expect(w.sides.stock[p * RESOURCES.length + resourceIndex('faith')], `side ${p}`).toBeGreaterThan(0);
+      let clergy = 0;
+      for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && w.cols.owner[s] === p && w.cols.kind[s] === CLERGY_KIND) clergy++;
+      expect(clergy, `side ${p} clergy`).toBeGreaterThanOrEqual(1);
       expect(countBuildings(w, p, buildingKindIndex('culture_center')), `side ${p}`).toBeGreaterThanOrEqual(1);
       expect(countBuildings(w, p, buildingKindIndex('police_station')), `side ${p}`).toBeGreaterThanOrEqual(1);
     }
   }, 60_000);
 
-  it('expands to a second city when it can', () => {
-    const { w } = run(1, 20, { warAtTick: 40 * MIN });
-    expect(Math.max(...[1, 2, 3].map((p) => citySlots(w, p).length))).toBeGreaterThanOrEqual(2);
+  it('founds a second city soon after the Classical age, even while it saves for the next one (decision 0081)', () => {
+    const { w } = run(1, 12, { warAtTick: 40 * MIN });
+    for (const p of [1, 2, 3]) expect(citySlots(w, p).length, `side ${p}`).toBeGreaterThanOrEqual(2);
+  }, 60_000);
+
+  it('goes on with its opening when a building of it has nowhere to stand (regression: idle all match)', () => {
+    const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0 });
+    const camp = buildingKindIndex('woodcutter_camp');
+    // No forest anywhere, so no Woodcutter Camp, the opening's second building; Timber enough for the rest.
+    w.terrain.tiles.fill(0);
+    w.sides.stock[RESOURCES.length + resourceIndex('timber')] = 5_000_000;
+    const ai = new AiPlayer(1, { ...DEFAULT_AI, warAtTick: 40 * MIN });
+    while (w.tick < 5 * MIN && countBuildings(w, 1, buildingKindIndex('library')) === 0) {
+      for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+      step(w);
+    }
+    expect(countBuildings(w, 1, camp)).toBe(0);
+    expect(countBuildings(w, 1, buildingKindIndex('library'))).toBe(1);
+  }, 60_000);
+
+  it('does not take a gap between its own buildings for an island (regression)', () => {
+    const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0 });
+    const home = capitalSlot(w, 1);
+    const ctx = { w, p: 1, home, options: { ...DEFAULT_AI, enemies: [0] } } as unknown as Ctx;
+    expect(overseas(ctx)).toBe(false);
+    // Towers all along the city centre, one tile off: the ring between them is a pocket of its own.
+    const [x0, y0] = [w.cols.tileX[home]! - 3, w.cols.tileY[home]! - 3];
+    const tower = buildingKindIndex('tower');
+    const spots = [0, 2, 4, 6, 8].flatMap((i) => [[x0 + i, y0], [x0 + 9, y0 + i], [x0 + 1 + i, y0 + 9], [x0, y0 + 1 + i]] as const);
+    for (const [x, y] of spots) spawnBuilding(w, 1, tower, x, y, { complete: true });
+    step(w);
+    expect(regionSize(w.nav.grid, regionAt(w.nav.grid, x0 + 2, y0 + 2))).toBeLessThan(30);
+    expect(overseas(ctx)).toBe(false);
+  });
+
+  it('does not wait for an age whose price it cannot earn: without a University it builds one', () => {
+    const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
+    const cap = capitalSlot(w, 1);
+    const university = buildingKindIndex('university');
+    // The Medieval age is open to it and only Knowledge is missing, with nobody making any.
+    w.sides.age[1] = 1;
+    for (const id of ['drill', 'census', 'irrigation', 'lumber_trade', 'horse_breeding']) w.sides.techs[TECHS.length + TECHS.findIndex((k) => k.id === id)] = 1;
+    for (let r = 0; r < 6; r++) w.sides.stock[6 + r] = r === resourceIndex('knowledge') ? 0 : 5_000_000;
+    expect(ageOf(w, 1)).toBe(1);
+    expect(checkAdvance(w, 1)).toBe('age.cannotAfford');
+    const ai = new AiPlayer(1, { ...DEFAULT_AI, warAtTick: 40 * MIN });
+    while (w.tick < 8 * MIN && countBuildings(w, 1, university) === 0) {
+      for (const cmd of ai.think(w)) submitCommand(w, 1, cmd);
+      step(w);
+    }
+    expect(cap).toBeGreaterThanOrEqual(0);
+    expect(countBuildings(w, 1, university)).toBe(1);
   }, 60_000);
 
   it('answers an unsettled city with police upgrades or artists', () => {
@@ -372,6 +427,7 @@ describe('difficulty', () => {
     const income = (d: 'easy' | 'normal' | 'hard'): number => {
       const setup = { seed: 3, playerCount: 2, unitsPerSide: 0, difficulties: [d, 'normal'] as const };
       const { world: w } = createMatch(setup);
+      w.sides.nation[0] = 255; // no nation, so no trade power (decision 0083)
       w.sides.smartCitizens[0] = 0;
       w.sides.smartCitizens[1] = 0;
       const city = capitalSlot(w, 0);

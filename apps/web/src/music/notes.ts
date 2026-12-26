@@ -59,3 +59,23 @@ export function barsOf(melody: string): (readonly [number | null, number])[][] {
 
 /** The pitch of a class at or above `from`. */
 export const above = (cls: number, from: number): number => from + ((((cls - from) % 12) + 12) % 12);
+
+/** Two held voices that start near `low` and `high` and move as little as they can from chord to chord. */
+export function heldPair(low: number, high: number): (chord: readonly number[]) => readonly [number, number] {
+  let held: readonly [number, number] = [low, high];
+  return (chord) => {
+    const near = (from: number, not: number): number => {
+      let best = -1;
+      for (let p = 50; p <= 67; p++) if (chord.includes(p % 12) && p !== not && (best < 0 || Math.abs(p - from) < Math.abs(best - from))) best = p;
+      return best;
+    };
+    const first = near(held[0], -1);
+    return (held = [first, near(held[1], first)]);
+  };
+}
+
+/** Chance from a seed: the same seed always arranges a tune the same way, so it can go on from where it was. */
+export function seeded(seed: number): () => number {
+  let s = (Math.floor(seed) % 2147483646) + 1;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}

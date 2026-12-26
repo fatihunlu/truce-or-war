@@ -8,21 +8,23 @@
  * One entry can yield a batch of 1-3 soldiers, by the side's nation and age
  * when it was queued. A queue value is `kind + 1 + 64 * (batch - 1)`.
  */
-import { BUILDING_KINDS, ECONOMY, HERO, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, HERO, MISSIONARY, MISSIONARY_KIND, UNIT_KINDS } from '@truce-or-war/content';
 import { C_BUILDING, C_CARRIED, C_COMPLETE, C_UNIT, type Columns } from '../ecs/columns.js';
 import { regionAt, regionSize, tileCenter, spiralPassable, type NavGrid } from '../nav/grid.js';
 import { canAfford, pay, refund, terracedCost } from '../sides.js';
 import { buildingSlot, kindOf } from '../buildings/buildings.js';
 import { cityOutputMilli, isAssimilating } from '../buildings/cities.js';
-import { batchCostMilli, batchSize, unitAge, unitSpeed } from '../units/stats.js';
+import { batchCostMilli, batchSize, powerOf, unitAge, unitSpeed } from '../units/stats.js';
 import { priceOffAt, trainTicksAt } from './siege.js';
 import { spawnUnit, type World } from '../world.js';
 import { slotOf } from '../ecs/entities.js';
-import { FX_ONE } from '../math/fixed.js';
+import { FX_ONE, floorDiv } from '../math/fixed.js';
 import { commandExplore, commandMove } from './combat.js';
 import { TASK_NONE, setTask, taskFor } from './tasks.js';
 import { harborBoats } from './harbor.js';
 import { assignFishing, fishersAt } from './fishing.js';
+import { bestTempleLevel, clergyLimit } from './religion.js';
+import { missionaryLimit, missionsAway } from './missionary.js';
 import { handleOf } from '../ecs/entities.js';
 
 export const QUEUE_COLUMNS = ['q0', 'q1', 'q2', 'q3', 'q4'] as const;
@@ -84,15 +86,17 @@ export function popUsed(w: World, player: number): number {
       }
     }
   }
-  return n;
+  // Missionaries away on a mission keep their place (decision 0084), so one coming back never goes past the limit.
+  return n + missionsAway(w, player) * (UNIT_KINDS[MISSIONARY_KIND]?.pop ?? 0);
 }
 
 export function popCap(w: World, player: number): number {
-  return Math.min(w.sides.popCap[player]!, ECONOMY.maxPopCap);
+  // A populous nation's limit is higher, and so is its highest (decision 0083).
+  return floorDiv(Math.min(w.sides.popCap[player]!, ECONOMY.maxPopCap) * (1000 + powerOf(w, player, 'population')), 1000);
 }
 
 /** Units of a kind a side owns or has queued (the terraced-price count). */
-function unitCount(w: World, player: number, kind: number): number {
+export function unitCount(w: World, player: number, kind: number): number {
   const c = w.cols;
   let n = 0;
   for (let s = 0; s < w.entities.highWater; s++) {
@@ -108,27 +112,28 @@ function unitCount(w: World, player: number, kind: number): number {
   return n;
 }
 
-/** Per mille of the price paid at building slot `b` (-1 = anywhere): a Siege Workshop's levels take some off (decision 0072). */
-function priceMilliAt(w: World, b: number): number {
-  return b >= 0 ? 1000 - priceOffAt(w, b) : 1000;
+/** Per mille of the price paid at building slot `b` (-1 = anywhere): a Siege Workshop's levels take some off (decision 0072), and a seafaring nation's ships cost less (decision 0083). */
+function priceMilliAt(w: World, b: number, player: number, kind: number): number {
+  const ships = UNIT_KINDS[kind]?.naval ? powerOf(w, player, 'shipCost') : 0;
+  return (b >= 0 ? 1000 - priceOffAt(w, b) : 1000) - ships;
 }
 
 /** Price of one production (a whole batch) of `kind` for the side now, at building handle `building` when given. */
 export function unitPrice(w: World, player: number, kind: number, building = 0): number[] {
   const k = UNIT_KINDS[kind]!;
   const milli = batchCostMilli(batchSize(w, player, kind));
-  const at = priceMilliAt(w, building !== 0 ? buildingSlot(w, building) : -1);
+  const at = priceMilliAt(w, building !== 0 ? buildingSlot(w, building) : -1, player, kind);
   return terracedCost(k.cost, unitCount(w, player, kind), k.terraceMilli).map((v) => Math.floor((Math.floor((v * milli) / 1000) * at) / 1000));
 }
 
 /** Base price of a batch at building slot `b` (no terrace): what cancelling refunds. */
 function basePrice(w: World, b: number, kind: number, batch: number): number[] {
   const milli = batchCostMilli(batch);
-  const at = priceMilliAt(w, b);
+  const at = priceMilliAt(w, b, w.cols.owner[b]!, kind);
   return terracedCost(UNIT_KINDS[kind]!.cost, 0, 0).map((v) => Math.floor((Math.floor((v * milli) / 1000) * at) / 1000));
 }
 
-export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford', 'train.fleetFull', 'train.heroLimit'] as const;
+export const TRAIN_CODES = ['ok', 'train.notTrainable', 'train.age', 'train.queueFull', 'train.popCap', 'train.cannotAfford', 'train.fleetFull', 'train.heroLimit', 'train.clergyLimit', 'train.missionaryLimit', 'train.templeLevel'] as const;
 export type TrainCode = (typeof TRAIN_CODES)[number];
 
 /** Why one more unit of `kind` cannot be queued at a building, or 'ok'. */
@@ -140,6 +145,13 @@ export function checkTrain(w: World, player: number, building: number, kind: num
   if (unitAge(kind) > w.sides.age[player]!) return 'train.age';
   // One hero at a time, the one in training and one aboard a ship included (decision 0076).
   if (unit.hero && unitCount(w, player, kind) >= HERO.limit) return 'train.heroLimit';
+  // Clergy by the side's temples, those in training included (decision 0084).
+  if (unit.role === 'clergy' && unitCount(w, player, kind) >= clergyLimit(w, player)) return 'train.clergyLimit';
+  // Missionaries by the side's temples, those away included, and only once a temple has a skill to give them.
+  if (unit.role === 'missionary') {
+    if (bestTempleLevel(w, player) < MISSIONARY.intelLevel) return 'train.templeLevel';
+    if (unitCount(w, player, kind) + missionsAway(w, player) >= missionaryLimit(w, player)) return 'train.missionaryLimit';
+  }
   if (queueLength(w, b) >= ECONOMY.queueLength) return 'train.queueFull';
   if (popUsed(w, player) + unit.pop * batchSize(w, player, kind) > popCap(w, player)) return 'train.popCap';
   // A Harbor keeps as many fishing boats as its level allows (decision 0069), those in its queue included.

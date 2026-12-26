@@ -1,6 +1,7 @@
 /**
  * Catalog completeness: every literal t('key') in UI code and every
- * translation key referenced by content exists in the English catalog.
+ * translation key referenced by content exists in the English catalog, and
+ * every other language has all of the English texts (decision 0082).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { AGES, TECHS, UNIT_CLASSES, VICTORY_REASONS, contentTranslationKeys } from '@truce-or-war/content';
 import { ADVANCE_CODES, RESEARCH_CODES, TRAIN_CODES, UPGRADE_CODES } from '@truce-or-war/sim';
 import en from '../../packages/ui/src/i18n/en.json';
+import { LANGUAGES, type Catalog } from '../../packages/ui/src/i18n/languages.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -62,5 +64,52 @@ describe('English catalog', () => {
       ...VICTORY_REASONS.map((r) => `end.reason.${r}`),
     ];
     expect(keys.filter((k) => !has(k))).toEqual([]);
+  });
+});
+
+/** Every text of a catalog by its full key. */
+function texts(catalog: Catalog, prefix = ''): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [key, value] of Object.entries(catalog)) {
+    if (typeof value === 'string') out.set(prefix + key, value);
+    else for (const [k, v] of texts(value, `${prefix}${key}.`)) out.set(k, v);
+  }
+  return out;
+}
+
+const PLURAL = /_(zero|one|two|few|many|other)$/;
+
+/** The plural forms a language needs, such as one and other in English. */
+function forms(id: string): string[] {
+  return new Intl.PluralRules(id).resolvedOptions().pluralCategories;
+}
+
+function placeholders(text: string): string[] {
+  return [...new Set([...text.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]!))].sort();
+}
+
+describe.each(LANGUAGES.flatMap((l) => ('load' in l ? [l] : [])))('$name catalog', ({ id, load }) => {
+  const english = texts(en);
+  // A text with English plural forms needs the forms of this language instead.
+  const expected = new Map(
+    [...english].flatMap(([key, text]) => {
+      if (!PLURAL.test(key)) return [[key, text] as const];
+      return key.endsWith('_other') ? forms(id).map((f) => [key.replace(PLURAL, `_${f}`), text] as const) : [];
+    }),
+  );
+
+  it('has every English text and no others', async () => {
+    const own = texts((await load()).default);
+    expect([...expected.keys()].filter((k) => !own.has(k)), 'missing').toEqual([]);
+    expect([...own.keys()].filter((k) => !expected.has(k)), 'not in English').toEqual([]);
+  });
+
+  it('uses the same values in every text, and leaves none empty', async () => {
+    const own = texts((await load()).default);
+    const wrong = [...expected].filter(([key, text]) => {
+      const mine = own.get(key) ?? '';
+      return placeholders(mine).join() !== placeholders(text).join() || (mine === '') !== (text === '');
+    });
+    expect(wrong.map(([key]) => key)).toEqual([]);
   });
 });

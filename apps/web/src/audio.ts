@@ -14,13 +14,14 @@
  * heard; the music steps back while something important sounds.
  */
 import type { CombatEvent, CombatSound } from '@truce-or-war/render';
-import { gameStore, type SoundId } from '@truce-or-war/ui';
+import { gameStore, songsToPlay, type SoundId } from '@truce-or-war/ui';
 import { BattleMix, type Corner, type Voice } from './battle-mix.js';
 import { record } from './music/instruments.js';
+import { readMemory, writeMemory } from './music/memory.js';
 import { MusicPlayer } from './music/player.js';
-import { songsFor } from './music/songs.js';
+import { SONGS, onlySong } from './music/songs.js';
 import { ageBuffer, murmurBuffer, researchBuffer } from './synth.js';
-import type { Mood } from './music/notes.js';
+import type { Mood, Song } from './music/notes.js';
 
 /** Sounds loaded from files; the rest of SoundId is made in code (MADE). */
 const SOUNDS: readonly SoundId[] = ['click', 'order', 'build', 'notice', 'war', 'alarm', 'victory', 'defeat'];
@@ -149,14 +150,19 @@ export class SoundBoard {
   private buses: { effects: GainNode; battle: GainNode; battleBack: GainNode; murmur: GainNode; music: GainNode; musicBack: GainNode } | null = null;
   private player: MusicPlayer | null = null;
   private foughtAt = -1e9;
+  /** A song asked for while the instruments were still being made. */
+  private asked: Song | null = null;
 
-  /** `song`: play only this one of the list (docs/music.md); 0 plays them all. */
+  /** `song`: play only this one of the game's list (docs/music.md); 0 follows the player's list. */
   constructor(private readonly base: string, private readonly song = 0) {
     window.addEventListener('pointerdown', () => this.unlock(), { capture: true });
     window.addEventListener('keydown', () => this.unlock(), { capture: true });
     gameStore.subscribe((s, before) => { if (s.settings !== before.settings) this.applySettings(); });
-    // No music from a tab nobody is looking at.
+    // No music from a tab nobody is looking at; it goes on from the same place on return.
     document.addEventListener('visibilitychange', () => this.applySettings());
+    // The menu and a match are pages of their own: the next one takes the music up where this one left it.
+    window.addEventListener('pagehide', () => { if (this.player) writeMemory(this.player.memory()); });
+    gameStore.setState({ songs: SONGS.map((s) => ({ id: s.id, battle: s.tunes.some((t) => t.mood === 'battle') })) });
   }
 
   private unlock(): void {
@@ -224,8 +230,21 @@ export class SoundBoard {
 
   private async startMusic(ctx: AudioContext): Promise<void> {
     const samples = await record(ctx, () => new Promise((done) => setTimeout(done, 30)));
-    this.player = new MusicPlayer(ctx, samples, this.buses!.musicBack, () => this.mood(), songsFor(this.song));
+    this.player = new MusicPlayer(ctx, samples, this.buses!.musicBack, () => this.mood(), this.songs(), Math.random, readMemory(), (nowPlaying) => gameStore.setState({ nowPlaying }));
+    if (this.asked) this.player.play(this.asked);
     this.applySettings();
+  }
+
+  /** What the player wants to hear, in order (decision 0079). */
+  private songs(): readonly Song[] {
+    return onlySong(this.song) ?? songsToPlay(SONGS, gameStore.getState().settings);
+  }
+
+  /** Plays a song now; the list goes on after it. */
+  playSong(id: string): void {
+    const song = SONGS.find((s) => s.id === id);
+    if (this.player && song) this.player.play(song);
+    else this.asked = song ?? null;
   }
 
   private mood(): Mood {
@@ -241,6 +260,7 @@ export class SoundBoard {
     buses.effects.gain.setTargetAtTime(effects, now, 0.03);
     buses.battle.gain.setTargetAtTime(effects * loudness(battleVolume), now, 0.03);
     buses.music.gain.setTargetAtTime(loudness(musicVolume) * MUSIC_GAIN, now, 0.05);
+    this.player?.setSongs(this.songs());
     this.player?.set(music && musicVolume > 0 && !document.hidden);
   }
 

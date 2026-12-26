@@ -12,6 +12,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } fro
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
+import { packModels } from '@truce-or-war/content';
 import { GALLERY_MODELS, SOUNDS, type Part, type Recipe } from './asset-recipes.js';
 
 type Vec3 = [number, number, number];
@@ -262,6 +263,13 @@ function isCloth([r, g, b]: Vec3): boolean {
   return !skin && (max - min > 0.1 || max < 0.5);
 }
 
+/** Dyed cloth keeps a little of its own shading; eyes and other near-black details stay as they are. */
+function dyed(c: Vec3, dye: Vec3): Vec3 {
+  if (!isCloth(c) || Math.max(...c) < 0.3) return c;
+  const shade = 0.9 + 0.2 * (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+  return dye.map((v) => Math.min(1, v * shade)) as Vec3;
+}
+
 /** Team surfaces are stored as grey shading, so the renderer's tint decides the hue. */
 function grey([r, g, b]: Vec3): Vec3 {
   const l = 0.55 + 0.45 * Math.min(1, 0.3 * r + 0.59 * g + 0.11 * b + 0.15);
@@ -336,6 +344,26 @@ function latheTriangles(outline: readonly (readonly [number, number])[], sides: 
   return out;
 }
 
+/** A skin over rows of points, or one row as a flat face. */
+function loftTriangles(rows: readonly (readonly (readonly [number, number, number])[])[], color: Vec3, cap: boolean): Triangle[] {
+  const out: Triangle[] = [];
+  const add = (a: readonly number[], b: readonly number[], c: readonly number[]): void => {
+    const v = [...a, ...b, ...c];
+    if (!meets(v, 0, 3) && !meets(v, 3, 6) && !meets(v, 0, 6)) out.push({ v, color, joint: null });
+  };
+  if (cap) for (const row of rows) for (let k = 2; k < row.length; k++) add(row[0]!, row[k - 1]!, row[k]!);
+  else {
+    for (let r = 1; r < rows.length; r++) {
+      const [p, q] = [rows[r - 1]!, rows[r]!];
+      for (let k = 1; k < p.length; k++) {
+        add(p[k - 1]!, p[k]!, q[k]!);
+        add(p[k - 1]!, q[k]!, q[k - 1]!);
+      }
+    }
+  }
+  return out;
+}
+
 /** A flat octagon just above the ground. */
 function discTriangles(r: number, color: Vec3): Triangle[] {
   const out: Triangle[] = [];
@@ -390,6 +418,7 @@ function trianglesOf(part: Part, packs: Packs): Triangle[] {
   if ('taper' in part) return taperTriangles(...part.taper, hex(part.color));
   if ('gable' in part) return gableTriangles(part.gable[0], part.gable[1], part.gable[2], hex(part.color));
   if ('lathe' in part) return latheTriangles(part.lathe, part.sides, hex(part.color), part.open === true);
+  if ('loft' in part) return loftTriangles(part.loft, hex(part.color), part.cap === true);
   if ('disc' in part) return discTriangles(part.disc, hex(part.color));
   return readGlb(packs.file(part.glb), part.pose).tris;
 }
@@ -398,6 +427,10 @@ function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
   let tris = trianglesOf(part, packs);
   // A rigged part keeps only the triangles its joints move (decision 0053).
   if ('glb' in part && part.joints) tris = tris.filter((t) => t.joint !== null && part.joints!.includes(t.joint));
+  if ('glb' in part && part.dye) {
+    const dye = hex(part.dye);
+    tris = tris.map((t) => ({ ...t, color: dyed(t.color, dye) }));
+  }
   // A chimney's mouth: the middle of its top.
   let x0 = Infinity, x1 = -Infinity, top = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const t of tris) {
@@ -407,7 +440,8 @@ function placePart(part: Part, packs: Packs, out: Baked, origin: Vec3): void {
     const list = team ? out.team : out.body;
     const color = team ? grey(t.color) : toLinear(t.color);
     for (let i = 0; i < 9; i += 3) {
-      const [x, y, z] = placePoint(part, t.v[i]!, t.v[i + 1]!, t.v[i + 2]!);
+      const [x, yFree, z] = placePoint(part, t.v[i]!, t.v[i + 1]!, t.v[i + 2]!);
+      const y = 'glb' in part && part.flat !== undefined ? Math.min(yFree, part.flat) : yFree;
       list.push(x - origin[0], y - origin[1], z - origin[2], ...color);
       x0 = Math.min(x0, x); x1 = Math.max(x1, x);
       z0 = Math.min(z0, z); z1 = Math.max(z1, z);
@@ -442,16 +476,14 @@ function main(): void {
   const i = argv.indexOf('--from');
   const from = i >= 0 ? resolve(argv[i + 1]!) : join(repo, 'assets/incoming/extracted');
   const packs = new Packs(from);
-  const manifest: Record<string, { height: number; body: [number, number]; team: [number, number]; pivot?: Vec3; smoke?: Vec3[]; mount?: Vec3 }> = {};
-  const chunks: Float32Array[] = [];
-  let offset = 0;
+  const manifest: Record<string, { height: number; body: [number, number]; team: [number, number]; pivot?: Vec3; smoke?: Vec3[]; mount?: Vec3; spots?: Vec3[] }> = {};
+  // Interleaved x y z r g b per vertex.
+  const vertices: number[] = [];
   let triangles = 0;
   const section = (values: number[]): [number, number] => {
-    // Interleaved x y z r g b per vertex.
-    const start = offset;
-    chunks.push(new Float32Array(values));
-    offset += values.length;
-    return [start, values.length / 6];
+    const first = vertices.length / 6;
+    for (const v of values) vertices.push(v);
+    return [first, values.length / 6];
   };
   // Models made the same way share their data: a hero's limbs are the same in every dress.
   const made = new Map<string, string>();
@@ -468,13 +500,14 @@ function main(): void {
     for (const list of [baked.body, baked.team]) for (let v = 1; v < list.length; v += 6) height = Math.max(height, list[v]!);
     manifest[recipe.id] = { height: Math.round(height * 100) / 100, body: section(baked.body), team: section(baked.team) };
     if (baked.pivot) manifest[recipe.id]!.pivot = baked.pivot.map((v) => Math.round(v * 1e4) / 1e4) as Vec3;
+    if (recipe.spots) manifest[recipe.id]!.spots = recipe.spots.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3) as Vec3);
     if (recipe.mount) manifest[recipe.id]!.mount = recipe.mount.map((v) => Math.round(v * 1e3) / 1e3) as Vec3;
     if (baked.smoke.length > 0) manifest[recipe.id]!.smoke = baked.smoke.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3) as Vec3);
     triangles += (baked.body.length + baked.team.length) / 18;
   }
   const outDir = join(repo, 'assets/game');
   mkdirSync(outDir, { recursive: true });
-  const bytes = Buffer.concat(chunks.map((c) => Buffer.from(c.buffer)));
+  const bytes = packModels(vertices);
   writeFileSync(join(outDir, 'models.bin'), bytes);
   writeFileSync(join(outDir, 'models.json'), `${JSON.stringify(manifest)}\n`);
   const audioDir = join(outDir, 'audio');

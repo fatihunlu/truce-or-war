@@ -20,13 +20,13 @@
  *   Escape                   clear selection (or cancel placement)
  *   placement mode           left click builds (Shift: keep placing), right click cancels
  */
-import { BUILDING_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, MISSIONARY_KIND } from '@truce-or-war/content';
 import { ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
 import { sceneCursor } from './scene-cursor.js';
 import {
-  ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, forEachOwnUnit, isLandAt, ownTransportAt, ownerOf, pickBuilding, pickOther, prune, seaSelection, unitsInRect,
+  ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, forEachOwnUnit, isLandAt, ownTransportAt, ownerOf, pickBuilding, pickOther, prune, seaSelection, selectedOfKind, unitsInRect, winOverSplit,
   type SnapshotView,
 } from './selection.js';
 
@@ -215,6 +215,12 @@ export class InputController {
     if (this.selection.size > 0) this.d.send({ kind: 'explore', units: [...this.selection] });
   }
 
+  /** The selected missionaries leave to gather intelligence on side `target` (decision 0084). */
+  gatherIntel(target: number): void {
+    const missionaries = selectedOfKind(this.d.snapshot(), this.d.owner, this.selection, MISSIONARY_KIND);
+    if (missionaries.length > 0) this.d.send({ kind: 'gatherIntel', units: missionaries, target });
+  }
+
   /** True when the side `p` is at war with us, per the latest digest. */
   /** At war with that side; rebels (a side outside the match list) are always hostile. */
   private atWarWith(p: number): boolean {
@@ -257,7 +263,7 @@ export class InputController {
       gameStore.setState({
         hover: target
           ? { x: at.x, y: at.y, kind: target.kind, action: target.action, workers: target.workers, slots: target.slots }
-          : { x: at.x, y: at.y, kind: enemy!.kind, action: 'attack', unit: !enemy!.building, workers: 0, slots: 0 },
+          : { x: at.x, y: at.y, kind: enemy!.kind, action: 'attack', owner: enemy!.owner, unit: !enemy!.building, workers: 0, slots: 0 },
       });
     }
     if (key === this.hoverKey) return;
@@ -327,7 +333,11 @@ export class InputController {
       if (!e.ctrlKey) {
         const enemy = pickOther(snap, this.d.owner, p.x, p.z, PICK_RADIUS_TILES);
         if (enemy !== 0 && this.atWarWith(ownerOf(snap, enemy))) {
-          this.d.send({ kind: 'attack', units: [...this.selection], target: enemy });
+          // Missionaries win a soldier over; everyone else attacks it (decision 0084). The missionaries get the attack
+          // first, so those who cannot win anyone over now (temple level, resting) go along with the army.
+          const split = winOverSplit(snap, this.d.owner, this.selection, enemy);
+          if (split.others.length > 0) this.d.send({ kind: 'attack', units: [...this.selection], target: enemy });
+          if (split.missionaries.length > 0) this.d.send({ kind: 'winOver', units: split.missionaries, target: enemy });
           return;
         }
         const target = pickBuilding(snap, this.d.owner, p.x, p.z);

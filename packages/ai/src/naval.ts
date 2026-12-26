@@ -29,14 +29,31 @@ export function unitRegion(w: World, slot: number): number {
   return landRegionNear(w, tile(w.cols.posX[slot]!), tile(w.cols.posY[slot]!));
 }
 
+/** Fewer tiles than this are a pocket between buildings, not a land. */
+const LAND_TILES = 200;
+
+/** The land a city centre at (x, y) stands on: the nearest walkable region around it that is no mere pocket between buildings, or -1. */
+export function landAround(w: World, x: number, y: number): number {
+  for (let r = 1; r <= 24; r++) {
+    for (let ty = y - r; ty <= y + r; ty++) {
+      // Only the edge of the square: the inside was looked at before.
+      for (let tx = x - r; tx <= x + r; tx += ty === y - r || ty === y + r ? 1 : 2 * r) {
+        const region = regionAt(w.nav.grid, tx, ty);
+        if (region >= 0 && regionSize(w.nav.grid, region) >= LAND_TILES) return region;
+      }
+    }
+  }
+  return -1;
+}
+
 /** True when some enemy's start cannot be reached on foot from home: armies must cross by sea. */
 export function overseas(c: Ctx): boolean {
   const { w, home, options } = c;
   if (home < 0) return false;
-  const own = landRegionNear(w, tile(w.cols.posX[home]!), tile(w.cols.posY[home]!));
+  const own = landAround(w, tile(w.cols.posX[home]!), tile(w.cols.posY[home]!));
   return options.enemies.some((e) => {
     const s = w.terrain.starts[e];
-    return s !== undefined && e < w.playerCount && landRegionNear(w, s.x, s.y) !== own;
+    return s !== undefined && e < w.playerCount && landAround(w, s.x, s.y) !== own;
   });
 }
 

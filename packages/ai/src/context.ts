@@ -70,6 +70,7 @@ export interface Ctx {
 export const B = (id: string): number => buildingKindIndex(id);
 export const U = (id: string): number => UNIT_KINDS.findIndex((k) => k.id === id);
 export const CULTURE = RESOURCES.indexOf('culture');
+export const FAITH = RESOURCES.indexOf('faith');
 
 /** Tile of a Q16.16 position. */
 export const tile = (fx: number): number => Math.floor(fx / FX_ONE);

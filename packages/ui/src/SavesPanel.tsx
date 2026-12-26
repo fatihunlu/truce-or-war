@@ -1,9 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
-import { formatNumber, t } from './i18n/index.js';
+import { useEffect, useState, type ReactNode } from 'react';
+import { LANGUAGES, formatDateTime, formatNumber, showLanguage, t, useLanguage, type LanguageId } from './i18n/index.js';
 import { GRAPHICS_CHOICES, hudActions, useGame, type GameSettings, type SaveSummary } from './game-store.js';
 import { updateSettings } from './settings.js';
+import { Dropdown } from './Dropdown.js';
 import { MenuGlyph } from './menu-icons.js';
 import { ActionIcon } from './icons.js';
+import { MusicList } from './MusicList.js';
 
 const TICKS_PER_SECOND = 20;
 
@@ -13,11 +15,6 @@ export function matchTime(tick: number): string {
   return t('hud.clockValue', { minutes: formatNumber(Math.floor(s / 60)), seconds: String(s % 60).padStart(2, '0') });
 }
 
-/** When a save was made, in the browser's short date and time format. */
-export function savedDate(savedAt: number): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(savedAt);
-}
-
 function SaveRow({ save }: { save: SaveSummary }) {
   return (
     <div className="tow-save" data-testid={`save-${save.id}`}>
@@ -25,7 +22,7 @@ function SaveRow({ save }: { save: SaveSummary }) {
       <span className="tow-save-text">
         <span className="tow-save-name">{save.auto ? t('save.autosave') : t('save.manual')}</span>
         <span className="tow-hint">
-          {t('save.detail', { time: matchTime(save.tick), date: savedDate(save.savedAt) })}
+          {t('save.detail', { time: matchTime(save.tick), date: formatDateTime(save.savedAt) })}
         </span>
       </span>
       <span className="tow-save-buttons">
@@ -140,17 +137,21 @@ function SettingsGroup({ glyph, title, children }: { glyph: string; title: strin
   );
 }
 
-/** Every setting, in groups: sound, play and display. Shared by the main menu and the game menu. */
+/** Every setting, in groups: language, sound, play and display. Shared by the main menu and the game menu. */
 export function SettingsSection() {
   const sound = useGame((s) => s.settings.sound);
   return (
     <div className="tow-settings" data-testid="settings">
+      <SettingsGroup glyph="globe" title={t('settings.language')}>
+        <LanguageSetting />
+      </SettingsGroup>
       <SettingsGroup glyph="speaker" title={t('settings.groupSound')}>
         <div className="tow-mixer">
           <Channel id="setting-volume" label={t('settings.volume')} hint={t('settings.volumeHint')} setting="volume" toggle={{ id: 'setting-sound', setting: 'sound' }} />
           <Channel id="setting-battle-volume" label={t('settings.battleVolume')} hint={t('settings.battleVolumeHint')} setting="battleVolume" off={!sound} />
           <Channel id="setting-music-volume" label={t('settings.music')} hint={t('settings.musicHint')} setting="musicVolume" toggle={{ id: 'setting-music', setting: 'music' }} />
         </div>
+        <MusicList />
       </SettingsGroup>
       <SettingsGroup glyph="map" title={t('settings.groupPlay')}>
         <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
@@ -160,6 +161,26 @@ export function SettingsSection() {
         <GraphicsSetting />
         <Toggle id="setting-stats" label={t('settings.showStats')} hint={t('settings.showStatsHint')} setting="showStats" />
       </SettingsGroup>
+    </div>
+  );
+}
+
+/** Each language under its own name, so it can be found from any other. */
+const LANGUAGE_OPTIONS = LANGUAGES.map(({ id, name }) => ({ id, name, lang: id }));
+
+/** The game's language (decision 0082). */
+function LanguageSetting() {
+  const shown = useLanguage();
+  const [failed, setFailed] = useState(false);
+  const choose = async (id: LanguageId): Promise<void> => {
+    setFailed(false);
+    if (await showLanguage(id)) updateSettings({ language: id });
+    else setFailed(true);
+  };
+  return (
+    <div className="tow-lang">
+      <span className="tow-hint" role={failed ? 'alert' : undefined}>{t(failed ? 'settings.languageFailed' : 'settings.languageHint')}</span>
+      <Dropdown value={shown} options={LANGUAGE_OPTIONS} onChange={(id) => void choose(id as LanguageId)} label={t('settings.language')} testId="setting-language" />
     </div>
   );
 }

@@ -114,6 +114,7 @@ describe('research', () => {
     const { w, library } = base();
     const town = spawnBuilding(w, 0, CITY, 44, 44, { complete: true });
     const second = spawnBuilding(w, 0, LIBRARY, 40, 44, { complete: true, city: town });
+    w.sides.incomeMilli[0] = 0; // the second city earns by itself (decision 0081); here only prices count
     const before = Array.from(w.sides.stock.subarray(0, RESOURCE_COUNT));
     submitCommand(w, 0, { kind: 'research', units: [], building: library, tech: T('census') });
     submitCommand(w, 0, { kind: 'research', units: [], building: second, tech: T('drill') });
@@ -249,7 +250,7 @@ describe('age advancement', () => {
     stepN(w, AGES[1]!.advance.ticks);
     expect(ageOf(w, 0)).toBe(1);
     expect(w.sides.advancing[0]).toBe(0);
-    expect(w.sides.popCap[0]).toBe(pop + 10);
+    expect(w.sides.popCap[0]).toBe(pop + 15);
     expect(w.sides.commerce[0]).toBe(commerce + 50);
   });
 
@@ -285,7 +286,8 @@ describe('age advancement', () => {
       expect(hasTech(w, 0, t)).toBe(true);
     }
     expect(ageOf(w, 0)).toBe(AGES.length - 1);
-    expect(w.sides.popCap[0]).toBeGreaterThanOrEqual(ECONOMY.maxPopCap);
+    // Everything together gives exactly the most allowed: no research is paid for in vain (decision 0080).
+    expect(w.sides.popCap[0]).toBe(ECONOMY.maxPopCap);
   });
 
   it('survives snapshot and restore mid-research and mid-advance', () => {

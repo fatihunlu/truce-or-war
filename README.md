@@ -22,6 +22,12 @@ No install, no account: it runs in a browser tab.
 
 > ⭐ **Enjoying it? [Give the project a star](https://github.com/fatihunlu/truce-or-war).** It takes one click and helps a lot: every star brings the game to more players and keeps us building.
 
+## Two armies, one city
+
+<a href="docs/media/battle-film.mp4"><img src="docs/media/battle-film.webp" alt="Film: a French army of spearmen, musketeers, cavalry and siege engines marches on a Turkish city, and the two lines clash in front of it." width="100%"></a>
+
+Every soldier wears the dress of their nation and carries the arms you paid for. This battle runs in the game itself. **[Watch it in full quality](docs/media/battle-film.mp4)** (1080p, 10 seconds, 19 MB).
+
 ## A look around
 
 <table>
@@ -45,24 +51,26 @@ Build a Harbor and the water becomes your second front: fishing boats and sea tr
 
 We write every release up with care: what changed, how it plays, and pictures of it all. They are the best way to see how the game is growing.
 
+- **[v0.7.0: Nations and faith](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.7.0).** Nations with powers and special units of their own, temples and clergy, soldiers, engines and ships redrawn, and the game in Turkish.
 - **[v0.6.0: Heroes and trades](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.6.0).** Heroes to lead your army, cities that grow a trade of their own, and music and battle sounds.
 - **[v0.5.0: Sea and siege](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.5.0).** Harbors, fleets and landings, siege engines, and six lands to fight over.
-- **[v0.4.0: A new look](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.4.0).** Light and shadow, lakes, mountains and woods, formations, and a new tech tree.
 
 **[See all releases →](https://github.com/fatihunlu/truce-or-war/releases)**
 
 ## What's in the game
 
 - **Up to four sides on a generated map,** in matches of 20 to 30 minutes: 1 v 1, free for all with 3 or 4 sides, or 2 v 2. Six lands to choose from (Heartland, Wildwood, Silver Sea, Iron Ridges, Sapphire Isles and Sundered Realms), each sized for the number of sides.
-- **Eight nations:** England, Türkiye, France, Germany, Mongolia, China, Japan and Russia, each training its troops in its own way.
-- **Six resources, a research tree and four ages,** from the Ancient to the Gunpowder Age.
+- **Eight nations:** England, Türkiye, France, Germany, Mongolia, China, Japan and Russia, each with powers and a special unit of its own.
+- **Seven resources, a research tree and four ages,** from the Ancient to the Gunpowder Age.
 - **Cities with a mood.** Culture and police keep a city calm; conquest, hunger and war unsettle it. Let it slide and rebels rise.
+- **Faith and temples.** Priests, imams, lamas and monks march with your army and heal it; missionaries gather intelligence and win enemy soldiers over.
 - **Diplomacy that remembers:** trust, trade pacts, alliances, and the price of breaking them.
 - **A hero of your own.** Each nation raises its champion in its capital. Soldiers fight better around them, and their dress changes with every age.
 - **Siege warfare.** Battering rams, catapults, trebuchets and siege cannons break towers, forts and cities from outside their reach.
 - **War and trade at sea,** with harbors, fishing boats, warships and landings.
 - **AI opponents** on three difficulty levels. They play by the same rules as you, fog of war included.
 - **A guided first match,** saved games, sound and music.
+- **English and Turkish,** changed at any time in Settings.
 
 This is an early demo: single player against the AI, and plenty still to come.
 
@@ -118,7 +126,7 @@ packages/content  game data, IDs and translation keys
 packages/sim      deterministic rules
 packages/ai       deterministic AI
 packages/render   Three.js WebGPURenderer, TSL shaders
-packages/ui       React overlay and the English text catalog
+packages/ui       React overlay and the text catalogs, one per [language](docs/localization.md)
 tools             headless runners, benchmarks, asset builder
 ```
 

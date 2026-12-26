@@ -4,6 +4,7 @@
  * colour. Positions are in tile units, base at y = 0, facing +z.
  */
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
+import { unpackModels, type ModelFile } from '@truce-or-war/content';
 
 export interface Model {
   readonly height: number;
@@ -15,33 +16,29 @@ export interface Model {
   readonly smoke: readonly (readonly [number, number, number])[];
   /** Where a moving part sits (a tower's gun), or null. */
   readonly mount: readonly [number, number, number] | null;
+  /** Where figures stand on it (a ship's people). */
+  readonly spots?: readonly (readonly [number, number, number])[];
 }
 
 export type Models = ReadonlyMap<string, Model>;
 
 interface ManifestEntry {
   readonly height: number;
-  /** [first float, vertex count] of interleaved x y z r g b data. */
+  /** [first vertex, vertex count] in the model file. */
   readonly body: readonly [number, number];
   readonly team: readonly [number, number];
   readonly pivot?: readonly [number, number, number];
   readonly smoke?: readonly (readonly [number, number, number])[];
   readonly mount?: readonly [number, number, number];
+  readonly spots?: readonly (readonly [number, number, number])[];
 }
 
-function geometry(data: Float32Array, [start, count]: readonly [number, number]): BufferGeometry | null {
+function geometry(file: ModelFile, [first, count]: readonly [number, number]): BufferGeometry | null {
   if (count === 0) return null;
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  for (let v = 0; v < count; v++) {
-    for (let c = 0; c < 3; c++) {
-      pos[v * 3 + c] = data[start + v * 6 + c]!;
-      col[v * 3 + c] = data[start + v * 6 + 3 + c]!;
-    }
-  }
+  const own = (of: Float32Array): BufferAttribute => new BufferAttribute(of.slice(first * 3, (first + count) * 3), 3);
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(pos, 3));
-  g.setAttribute('color', new BufferAttribute(col, 3));
+  g.setAttribute('position', own(file.positions));
+  g.setAttribute('color', own(file.colors));
   return g;
 }
 
@@ -57,11 +54,11 @@ export async function loadModels(base: string): Promise<Models> {
       return r.arrayBuffer();
     }),
   ]);
-  const data = new Float32Array(bin);
+  const file = unpackModels(bin);
   const out = new Map<string, Model>();
   for (const [id, e] of Object.entries(manifest)) {
-    const body = geometry(data, e.body);
-    if (body) out.set(id, { height: e.height, body, team: geometry(data, e.team), pivot: e.pivot ?? null, smoke: e.smoke ?? [], mount: e.mount ?? null });
+    const body = geometry(file, e.body);
+    if (body) out.set(id, { height: e.height, body, team: geometry(file, e.team), pivot: e.pivot ?? null, smoke: e.smoke ?? [], mount: e.mount ?? null, ...(e.spots ? { spots: e.spots } : {}) });
   }
   return out;
 }

@@ -216,7 +216,7 @@ test('stability and police: the conquered-city scenario shows a city under press
   await expect(page.getByTestId('build-culture_center')).toBeVisible();
 });
 
-test('city additions: the City Center shows them, and one can be started and cancelled (decision 0073)', async ({ page }, info) => {
+test('city additions: the City Center shows them, and several can be queued and cancelled (decision 0073)', async ({ page }, info) => {
   test.slow(); // a full city, slow without a graphics card
   const errors = await collectErrors(page);
   await page.goto('/?scenario=works&noai');
@@ -229,15 +229,27 @@ test('city additions: the City Center shows them, and one can be started and can
   for (const id of ['bakery', 'sawmill', 'foundry', 'printing_house', 'mint', 'playhouse']) await expect(page.getByTestId(`city-work-${id}`)).toBeInViewport({ ratio: 1 });
   await page.getByTestId('city-work-bakery').hover();
   await expect(page.getByTestId('city-work-tooltip')).toContainText('+10%');
-  await page.getByTestId('city-work-bakery').click();
-  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-working', { timeout: 10_000 });
-  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('aria-disabled', 'true');
+  // Orders are given and read with the clock stopped: a slow machine takes longer over a few clicks than a work takes.
+  const pause = async (on: boolean): Promise<void> => {
+    await page.getByTestId('toggle-pause').click();
+    await expect(page.getByTestId('paused')).toBeVisible({ visible: on });
+  };
+  await pause(true);
+  for (const id of ['bakery', 'mint', 'playhouse']) await page.getByTestId(`city-work-${id}`).click();
+  await pause(false);
+  await expect(page.getByTestId('city-work-playhouse')).toHaveAttribute('data-state', 'is-queued', { timeout: 10_000 });
+  await pause(true);
+  // One is under way; the others wait in the queue.
+  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-working');
+  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('data-state', 'is-queued');
+  await expect(page.getByTestId('city-work-playhouse')).toContainText('2');
   await page.screenshot({ path: info.outputPath('city-works.png') });
-  // Cancelling the one under way frees the city for another.
-  await page.getByTestId('city-work-bakery').click();
-  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('aria-disabled', 'false', { timeout: 10_000 });
-  await page.getByTestId('city-work-mint').click();
+  // A click takes one off the queue; stopping the one under way starts the next.
+  for (const id of ['playhouse', 'bakery']) await page.getByTestId(`city-work-${id}`).click();
+  await pause(false);
   await expect(page.getByTestId('city-work-mint')).toHaveAttribute('data-state', 'is-working', { timeout: 10_000 });
+  await expect(page.getByTestId('city-work-playhouse')).toHaveAttribute('data-state', 'is-ready', { timeout: 10_000 });
+  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-ready', { timeout: 10_000 });
   expect(errors).toEqual([]);
 });
 
@@ -276,10 +288,40 @@ test('the sea: a Harbor at its top level with its towers, boats at work and the 
   expect(errors).toEqual([]);
 });
 
+test('nations: the soldiers become the special unit when its age comes, under its own name (decision 0083)', async ({ page }, info) => {
+  test.slow();
+  const errors = await collectErrors(page);
+  // The tech tree says what the next age brings: a normal match, as the showcase below turns an age seconds after its start.
+  await page.goto('/?noai&nation=mongolia');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('open-tech-tree').click();
+  await expect(page.getByTestId('special-arrives')).toContainText('Horse Archer');
+
+  // The news shows for a few seconds only, which a slow machine can miss: the page itself notes that it was there.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes('your Musketeer units are now Janissary units')) document.documentElement.dataset['turned'] = 'yes';
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  await page.goto('/?scenario=nations&noai&nation=turkiye');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('age')).toHaveText('Gunpowder Age', { timeout: 60_000 });
+  await expect(page.locator('html')).toHaveAttribute('data-turned', 'yes', { timeout: 20_000 });
+  // The company stands below the capital: a drag over it selects soldiers, shown by their new name.
+  await page.mouse.move(520, 400);
+  await page.mouse.down();
+  await page.mouse.move(760, 600, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('selection-panel')).toContainText('Janissary');
+  await page.screenshot({ path: info.outputPath('nations.png') });
+  expect(errors).toEqual([]);
+});
+
 test('heroes: the resource bar finds the hero, its Hall shows it, and only one can be had (decision 0076)', async ({ page }, info) => {
   test.slow(); // the Hall is found by clicking across the screen
   const errors = await collectErrors(page);
-  await page.goto('/?scenario=heroes&noai&nation=turkiye');
+  // `play`: no stats overlay, which now covers the end of the wider resource bar at this width.
+  await page.goto('/?scenario=heroes&noai&nation=turkiye&play');
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   // The button selects the hero and moves the camera to it.
   await expect(page.getByTestId('hero-button')).toContainText('Alp');
@@ -389,9 +431,18 @@ test('main menu: choose a nation and difficulty, start, and return', async ({ pa
   // Skirmish: the player's nation starts as random.
   await page.getByTestId('menu-skirmish').click();
   await expect(page.getByTestId('menu-nation')).toContainText('Random nation');
+  await expect(page.getByTestId('menu-powers')).toBeHidden();
   await page.getByTestId('menu-nation').click();
+  // A nation under the pointer shows what it is good at beside the list; "random" shows nothing.
+  await page.getByTestId('menu-nation-france').hover();
+  await expect(page.getByTestId('menu-nation-aside')).toContainText('Gendarme');
+  await page.getByTestId('menu-nation-random').hover();
+  await expect(page.getByTestId('menu-nation-aside')).toBeHidden();
   await page.getByTestId('menu-nation-england').click();
+  await expect(page.getByTestId('menu-nation-aside')).toBeHidden();
   await expect(page.getByTestId('menu-nation')).toContainText('England');
+  // What the nation is good at (decision 0083).
+  await expect(page.getByTestId('menu-powers')).toContainText('Longbowman');
   await page.getByTestId('menu-difficulty-hard').click();
   await page.getByTestId('menu-format-duel').click();
   await page.getByTestId('menu-side-1-nation').click();
@@ -451,6 +502,15 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
   await expect(page.getByTestId('setting-music')).toBeChecked();
   await expect(page.getByTestId('setting-sound')).toBeChecked();
   await page.getByTestId('setting-battle-volume').fill('30');
+  // The song list (decision 0079): three songs, all on; turn one off and move another to the top.
+  await page.getByTestId('songs-edit').click();
+  const songs = page.getByTestId('song-list').locator('li');
+  await expect(songs).toHaveCount(3);
+  await page.getByTestId('song-on-candlelit-court').uncheck();
+  await page.getByTestId('song-up-autumn-orchard').click();
+  await page.getByTestId('song-up-autumn-orchard').click();
+  await expect(songs.first()).toContainText('1. Autumn Orchard');
+  await expect(page.getByTestId('songs-count')).toHaveText('2 of 3 songs on');
   await page.getByTestId('setting-music').uncheck();
   await expect(page.getByTestId('setting-music-volume')).toBeDisabled();
   await page.getByTestId('setting-sound').uncheck();
@@ -461,6 +521,42 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
   await expect(page.getByTestId('setting-music')).not.toBeChecked();
   await expect(page.getByTestId('setting-sound')).not.toBeChecked();
   await expect(page.getByTestId('setting-battle-volume')).toHaveValue('30');
+  await page.getByTestId('songs-edit').click();
+  await expect(page.getByTestId('song-list').locator('li').first()).toContainText('1. Autumn Orchard');
+  await expect(page.getByTestId('song-on-candlelit-court')).not.toBeChecked();
+  await page.getByTestId('songs-reset').click();
+  await expect(page.getByTestId('song-list').locator('li').first()).toContainText('1. Hearth Songs');
+  await expect(page.getByTestId('songs-count')).toHaveText('3 of 3 songs on');
+});
+
+test('language: Turkish shows at once, is remembered, and holds in a match', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-settings-open').click();
+  const language = page.getByTestId('setting-language');
+  await expect(language).toHaveText('English');
+  await language.click();
+  await page.getByTestId('setting-language-tr').click();
+  // The settings stay open, now in Turkish (decision 0082).
+  await expect(page.getByTestId('settings')).toContainText('Hemen değişir');
+  await expect(language).toHaveText('Türkçe');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+  await page.goto('/?play&noai');
+  await expect(page.getByTestId('open-saves')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#ui')).toContainText('Teknoloji Ağacı');
+  // Back to English from the menu of a running match, without a reload.
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('game-menu-settings').click();
+  // Escape closes the open list, not the menu around it; then choose with the keyboard.
+  await language.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('setting-language-en')).toBeHidden();
+  await expect(language).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#ui')).toContainText('Tech tree');
+  await expect(page.getByTestId('setting-language')).toBeVisible();
+  await expect(page.locator('#ui')).not.toContainText('Teknoloji Ağacı');
 });
 
 test('graphics quality: auto picks a level, each level renders, and the choice is remembered', async ({ page }, info) => {

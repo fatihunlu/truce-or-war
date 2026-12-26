@@ -8,15 +8,22 @@
  */
 import { DIFFICULTIES, STABILITY, type DifficultyId } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
-import { C_COMPLETE, agePrice, atWar, capitalSlot, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, stationOf, type World } from '@truce-or-war/sim';
+import { C_COMPLETE, agePrice, atWar, capitalSlot, cappedRate, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, rawRates, stationOf, stockOf, type World } from '@truce-or-war/sim';
 import { buildManager } from './build.js';
 import { diplomacyManager } from './diplomacy.js';
 import type { AiOptions, Ctx, Memory } from './context.js';
 import { citizensManager, laborManager, scoutManager } from './economy.js';
 import { armyManager, intruder, trainManager } from './military.js';
+import { clergyManager, trainClergy } from './clergy.js';
 import { researchManager } from './research.js';
 import { navalManager } from './naval.js';
 import { upgradeManager } from './upgrades.js';
+
+/** True when the side has, or is earning, everything its next age costs. */
+function agePriceComesIn(w: World, p: number): boolean {
+  const raw = rawRates(w);
+  return agePrice(w.sides.age[p]! + 1).every((price, r) => stockOf(w.sides, p, r) >= price || cappedRate(w, raw, p, r) > 0);
+}
 
 export const DEFAULT_AI: AiOptions = {
   enemies: [0],
@@ -88,7 +95,8 @@ export class AiPlayer {
     const ctxBase = { ...base, home, cities: finished, unsettled, warFooting };
     const advance = checkAdvance(w, p);
     if (advance === 'ok') out.push({ kind: 'advanceAge', units: [] });
-    const saving = advance === 'age.cannotAfford' && unsettled.length === 0 && intruder({ ...ctxBase, saving: false }) === null;
+    // Waiting for something that does not come in would be waiting for ever: the side builds on instead, a University first.
+    const saving = advance === 'age.cannotAfford' && agePriceComesIn(w, p) && unsettled.length === 0 && intruder({ ...ctxBase, saving: false }) === null;
     const c: Ctx = { ...ctxBase, saving };
     citizensManager(c);
     scoutManager(c);
@@ -99,8 +107,10 @@ export class AiPlayer {
     researchManager(c);
     upgradeManager(c);
     trainManager(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
+    trainClergy(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
     diplomacyManager(c);
     armyManager(c);
+    clergyManager(c);
     return out;
   }
 

@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla';
 import type { BuildingCategory } from '@truce-or-war/content';
 import { useStore } from 'zustand';
+import { DEFAULT_LANGUAGE, type LanguageId } from './i18n/languages.js';
 import type { DigestMessage } from '@truce-or-war/protocol';
 
 export interface DragRect {
@@ -39,6 +40,8 @@ export const GRAPHICS_CHOICES: readonly GraphicsChoice[] = ['auto', 'low', 'medi
 
 /** Player settings; see settings.ts. */
 export interface GameSettings {
+  /** The language the player chose (decision 0082). */
+  readonly language: LanguageId;
   readonly smartCitizens: boolean;
   readonly edgePan: boolean;
   readonly showStats: boolean;
@@ -50,9 +53,18 @@ export interface GameSettings {
   /** Background music, and how loud it is, 0-100. It does not follow the sound volume. */
   readonly music: boolean;
   readonly musicVolume: number;
+  /** The player's song list (decision 0079): ids in the order chosen, and the ones turned off. See song-list.ts. */
+  readonly musicOrder: readonly string[];
+  readonly musicOff: readonly string[];
   readonly graphics: GraphicsChoice;
   /** The match panel lists every city under the average calm. */
   readonly citiesOpen: boolean;
+}
+
+/** A song the settings can list; its words are `song.<id>`. `battle`: it has tunes for fighting too. */
+export interface SongInfo {
+  readonly id: string;
+  readonly battle: boolean;
 }
 
 export type SoundId = 'click' | 'order' | 'build' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
@@ -61,6 +73,9 @@ export type SoundId = 'click' | 'order' | 'build' | 'notice' | 'age' | 'war' | '
 export interface GameUiState {
   /** The graphics level in use during a match (what "auto" chose); null in the menu. */
   readonly graphicsLevel: GraphicsLevel | null;
+  /** Every song in the game, in the game's order, and the one sounding now. */
+  readonly songs: readonly SongInfo[];
+  readonly nowPlaying: string | null;
   /** Selected unit count and per-kind counts as [kindIndex, count]. */
   /** `aboard` and `hold`: units riding in the selected transports and their room (decision 0069). */
   readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[]; readonly aboard?: number; readonly hold?: number };
@@ -113,6 +128,8 @@ export interface HoverHint {
   readonly kind: number;
   /** Over an enemy of a side at war, with soldiers selected: a right click attacks it. */
   readonly action: 'work' | 'build' | 'repair' | 'full' | 'attack';
+  /** The side that owns the hovered thing (attack only). */
+  readonly owner?: number;
   /** The hovered thing is a unit (attack only). */
   readonly unit?: boolean;
   readonly workers: number;
@@ -131,8 +148,10 @@ export const gameStore = createStore<GameUiState>(() => ({
   resume: null,
   saveNotice: null,
   // Smart citizens start off (owner's choice, 2026-11-10): citizens wait for orders or a rally point.
-  settings: { smartCitizens: false, edgePan: true, showStats: false, sound: true, volume: 60, battleVolume: 70, music: true, musicVolume: 50, graphics: 'auto', citiesOpen: false },
+  settings: { language: DEFAULT_LANGUAGE, smartCitizens: false, edgePan: true, showStats: false, sound: true, volume: 60, battleVolume: 70, music: true, musicVolume: 50, musicOrder: [], musicOff: [], graphics: 'auto', citiesOpen: false },
   graphicsLevel: null,
+  songs: [],
+  nowPlaying: null,
   forceStats: false,
   paused: false,
   tutorial: false,
@@ -180,6 +199,8 @@ export interface HudActions {
   setFormation?: (formation: number) => void;
   stop?: () => void;
   explore?: () => void;
+  /** The selected missionaries leave to gather intelligence on a side (decision 0084). */
+  gatherIntel?: (target: number) => void;
   /** Loaded transports in the selection put their army ashore where they lie (decision 0069). */
   unload?: () => void;
   /** The side's next Sea Trade level at the selected Harbor, and stopping it. */
@@ -189,6 +210,8 @@ export interface HudActions {
   upgradePolice?: () => void;
   saveGame?: () => void;
   sound?: (id: SoundId) => void;
+  /** Plays a song now; the list goes on after it. */
+  playSong?: (id: string) => void;
   /** `opponents`: nation id per other side in side order, or RANDOM_NATION. `map`: a land's id, or RANDOM_MAP. */
   startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[], map: string) => void;
   startTutorial?: () => void;
@@ -199,7 +222,7 @@ export interface HudActions {
   cancelBuildingUpgrade?: () => void;
   /** The next level of a city work at the selected City Center, and stopping the one in progress (decision 0073). */
   upgradeCityWork?: (work: number) => void;
-  cancelCityWork?: () => void;
+  cancelCityWork?: (work: number) => void;
   /** Continues the match the menu offers (GameUiState.resume). */
   continueGame?: () => void;
   mainMenu?: () => void;

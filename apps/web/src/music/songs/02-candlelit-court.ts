@@ -7,7 +7,7 @@
  * Form: harp alone, A on one voice, A on the other, B, a breath, the quiet
  * middle part, A with a second melody above it, B by both, A dying away.
  */
-import { above, barsOf, chordOf, type Instrument, type Note, type Song } from '../notes.js';
+import { above, barsOf, chordOf, heldPair, type Instrument, type Note, type Song } from '../notes.js';
 
 interface CourtPart {
   /** One chord a bar, or two parted by a space. */
@@ -87,17 +87,7 @@ function arrange(random: () => number): Note[] {
   };
 
   let start = 0;
-  /** The held strings move as little as they can from chord to chord. */
-  let held: readonly [number, number] = [57, 62];
-  const voice = (chord: readonly number[]): readonly [number, number] => {
-    const near = (from: number, not: number): number => {
-      let best = -1;
-      for (let p = 50; p <= 67; p++) if (chord.includes(p % 12) && p !== not && (best < 0 || Math.abs(p - from) < Math.abs(best - from))) best = p;
-      return best;
-    };
-    const low = near(held[0], -1);
-    return (held = [low, near(held[1], low)]);
-  };
+  const voice = heldPair(57, 62);
 
   const sing = (melody: ReturnType<typeof barsOf>[number], who: readonly [Instrument, number], at: number, eighth: number, loud: number): void => {
     const [instrument, shift] = who;

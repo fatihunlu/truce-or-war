@@ -10,7 +10,7 @@
 import { nextU32, type Prng } from '../prng.js';
 
 /** Stream names in a fixed order. Append only; reordering changes every replay. */
-export const RNG_STREAMS = ['map', 'spawn', 'combat', 'stability', 'ai.0', 'ai.1', 'ai.2', 'ai.3'] as const;
+export const RNG_STREAMS = ['map', 'spawn', 'combat', 'stability', 'ai.0', 'ai.1', 'ai.2', 'ai.3', 'religion'] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
 const STREAM_INDEX: Readonly<Record<RngStream, number>> = Object.fromEntries(

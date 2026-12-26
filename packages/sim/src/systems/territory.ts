@@ -6,7 +6,7 @@
  * owner still covers it. Otherwise it goes to the nearest covering source
  * (ties to the lower slot), or becomes unowned.
  */
-import { BUILDING_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, nationPower } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE } from '../ecs/columns.js';
 import { FX_HALF, FX_ONE, FX_SHIFT } from '../math/fixed.js';
 import { NO_OWNER, type World } from '../world.js';
@@ -36,7 +36,9 @@ export function recomputeTerritory(w: World): void {
     const base = BUILDING_KINDS[c.kind[s]!]?.territoryRadius;
     if (!base) continue;
     const owner = c.owner[s]!;
-    const r = base + w.sides.borderBonus[owner]!;
+    // A vast nation's borders reach further (decision 0083).
+    const wide = owner < w.playerCount ? nationPower(w.sides.nation[owner]!, 'borders') : 0;
+    const r = base + Math.floor((base * wide) / 1000) + w.sides.borderBonus[owner]!;
     const rFx = r * FX_ONE;
     const r2 = rFx * rFx;
     const px = c.posX[s]!;

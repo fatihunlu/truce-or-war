@@ -74,6 +74,22 @@ export interface DemolishCommand {
 }
 
 /** Scouts: explore unexplored land on their own until given another order. */
+/** Sends missionaries away to gather intelligence on another side (decision 0084). */
+export interface GatherIntelCommand {
+  readonly kind: 'gatherIntel';
+  readonly units: readonly number[];
+  /** The side to learn about. */
+  readonly target: number;
+}
+
+/** Sends missionaries to win an enemy soldier over (decision 0084). */
+export interface WinOverCommand {
+  readonly kind: 'winOver';
+  readonly units: readonly number[];
+  /** The soldier's handle. */
+  readonly target: number;
+}
+
 export interface ExploreCommand {
   readonly kind: 'explore';
   readonly units: readonly number[];
@@ -226,7 +242,7 @@ export interface CancelSeaTradeCommand {
   readonly units: readonly number[];
 }
 
-/** Starts the next level of a city work (content CITY_WORKS index) at an own City Center (decision 0073). */
+/** Starts the next level of a city work (content CITY_WORKS index), or queues it behind the one being built, at an own City Center (decision 0073). */
 export interface UpgradeCityWorkCommand {
   readonly kind: 'upgradeCityWork';
   readonly units: readonly number[];
@@ -234,11 +250,12 @@ export interface UpgradeCityWorkCommand {
   readonly work: number;
 }
 
-/** Stops the city work in progress at an own City Center and refunds it. */
+/** Stops a city work in progress at an own City Center, or takes it off the queue, and refunds it. */
 export interface CancelCityWorkCommand {
   readonly kind: 'cancelCityWork';
   readonly units: readonly number[];
   readonly building: number;
+  readonly work: number;
 }
 
 /** Offers peace, an alliance or a trade pact to another side. */
@@ -305,6 +322,8 @@ export type Command =
   | DeclareWarCommand
   | DemolishCommand
   | ExploreCommand
+  | GatherIntelCommand
+  | WinOverCommand
   | UpgradePoliceCommand
   | ProposeCommand
   | RespondProposalCommand
@@ -392,6 +411,15 @@ export function extraPoliceTier(extra: number): number {
 
 /** Police Station: officers are on duty as real units, so no cosmetic patrol is drawn. */
 export function extraPoliceActive(extra: number): boolean {
+  return (extra & EXTRA_POLICE_ACTIVE_BIT) !== 0;
+}
+
+/** Unit: its nation's special unit (decision 0083). Shares the bit only a Police Station uses. */
+export function withSpecial(extra: number): number {
+  return extra | EXTRA_POLICE_ACTIVE_BIT;
+}
+
+export function extraSpecial(extra: number): boolean {
   return (extra & EXTRA_POLICE_ACTIVE_BIT) !== 0;
 }
 
@@ -652,7 +680,7 @@ export interface StartMessage {
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'victory' | 'defeat';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'nations' | 'religion' | 'army' | 'march' | 'victory' | 'defeat';
   /** The opponents' difficulty; omitted = Normal. */
   readonly difficulty?: 'easy' | 'normal' | 'hard';
   /** Save automatically every two minutes (off while benchmarking). */
@@ -744,7 +772,7 @@ export interface MatchSetup {
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'victory' | 'defeat';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'nations' | 'religion' | 'army' | 'march' | 'victory' | 'defeat';
   /** Difficulty per side, by side index; missing sides are Normal. */
   readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
   /** Team id per side: teammates start allied and stay so. Missing = every side for itself. */
@@ -941,6 +969,8 @@ export interface CityWorksInfo {
   /** The work in progress, or -1, and its progress, 0..1000. */
   readonly now: number;
   readonly progressMilli: number;
+  /** The works waiting after it, paid for, in order. */
+  readonly queue: readonly number[];
 }
 
 /** A Harbor's own state and the side's Sea Trade (decision 0069). */
@@ -1012,6 +1042,8 @@ export interface TrainOption {
 export interface StabilityBreakdown {
   readonly base: number;
   readonly culture: number;
+  /** From the worshippers in the city's temple (decision 0084). */
+  readonly faith: number;
   readonly research: number;
   readonly police: number;
   readonly conquest: number;
@@ -1102,6 +1134,8 @@ export interface BuildingInfo {
   readonly cityBuildings: readonly CityBuildingRow[];
   /** Seconds of assimilation left after a capture (0 = none). */
   readonly assimilateSeconds: number;
+  /** Own finished city beyond the capital only (decision 0081): what it brings by itself now, per minute and resource. */
+  readonly brings: readonly number[] | null;
   /** The building's own city, when it belongs to the digest's side. */
   readonly city: CityStatus | null;
   /** Police Station only. */
@@ -1205,6 +1239,36 @@ export interface SideInfo {
   readonly age: number;
   readonly tiles: number;
   readonly score: ScoreInfo;
+  /** 'ok' or a faith.* code: whether the digest's side can send a missionary to gather intelligence on this side (decision 0084). */
+  readonly intelCode: string;
+  /** The chance, per mille, that a missionary sent there now comes back (decision 0084). */
+  readonly intelOdds: number;
+  /** The digest's side's last report on this side, or null. */
+  readonly intel: IntelInfo | null;
+}
+
+/** What a missionary brought back about a side (decision 0084). */
+export interface IntelInfo {
+  readonly soldiers: number;
+  /** The sum of the soldiers' prices. */
+  readonly strength: number;
+  /** The side's age when the report was taken. */
+  readonly age: number;
+  /** How long ago, in whole seconds. */
+  readonly secondsAgo: number;
+}
+
+/** The side's missionaries away and its news about missionaries (decision 0084); each `*Seq` changes with every event. */
+export interface FaithInfo {
+  readonly missions: readonly { readonly target: number; readonly seconds: number }[];
+  /** The side whose missionary this side last caught (-1 = none yet), and the side that last caught its own. */
+  readonly caughtFrom: number;
+  readonly caughtSeq: number;
+  readonly lostTo: number;
+  readonly lostSeq: number;
+  /** Enemy soldiers this side's missionaries won over, and own soldiers enemy missionaries took. */
+  readonly wonOver: number;
+  readonly wonAway: number;
 }
 
 export interface MatchInfo {
@@ -1248,6 +1312,13 @@ export interface ProductionEntry {
 }
 
 /** Throttled summary of the local side's economy for the HUD. */
+/** The side's clergy (decision 0084): how many it has (in training included), how many it may have, and its best temple level, which sets their strength. */
+export interface ClergyInfo {
+  readonly count: number;
+  readonly limit: number;
+  readonly level: number;
+}
+
 /** The side's hero while it lives (decision 0076). */
 export interface HeroInfo {
   readonly handle: number;
@@ -1304,6 +1375,10 @@ export interface DigestMessage {
   readonly match: MatchInfo;
   /** The side's hero, or null while it has none. */
   readonly hero: HeroInfo | null;
+  readonly clergy: ClergyInfo;
+  readonly faith: FaithInfo;
+  /** Whole resources carried off from razed enemy buildings so far (decision 0083). */
+  readonly loot: number;
 }
 
 /** Answer to a placement query; `code` is 'ok' or a place.* code. */

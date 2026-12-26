@@ -1,15 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { barsOf, chordOf, pitchOf, type Mood } from './notes.js';
-import { SONGS, nextTune, songsFor } from './songs.js';
+import { barsOf, chordOf, pitchOf, seeded, type Mood } from './notes.js';
+import { NO_TURNS, SONGS, keptTurns, moodFor, nextTune, onlySong, took, type Turns } from './songs.js';
 import { HEARTH_PARTS } from './songs/01-hearth-songs.js';
 import { COURT, COURT_SCALE } from './songs/02-candlelit-court.js';
+import { ORCHARD, ORCHARD_SCALE } from './songs/03-autumn-orchard.js';
 
 const TUNES = SONGS.flatMap((s) => s.tunes);
 
-/** Seeded, so a failure repeats. */
-function seeded(seed: number): () => number {
-  let s = seed;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+/** Pitches sounding at a beat of a bar. */
+function soundingAt(voice: string, bar: number, at: number): number | null {
+  let t = 0;
+  for (const [pitch, beats] of barsOf(voice)[bar]!) {
+    if (at >= t && at < t + beats) return pitch;
+    t += beats;
+  }
+  return null;
+}
+
+/** The ids of the next `n` tunes in a mood, and the turns after them. */
+function play(n: number, mood: Mood, songs = SONGS, turns: Turns = NO_TURNS): { readonly ids: readonly string[]; readonly turns: Turns } {
+  const ids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const next = nextTune(mood, turns, songs)!;
+    ids.push(next.tune.id);
+    turns = took(turns, next.song, next.tune);
+  }
+  return { ids, turns };
 }
 
 describe('songs (decision 0075)', () => {
@@ -63,19 +79,40 @@ describe('songs (decision 0075)', () => {
 
   it('Candlelit Court: where melody and descant sound together on a beat, they agree', () => {
     const part = COURT.a;
-    const soundingAt = (voice: string, bar: number, at: number): number | null => {
-      let t = 0;
-      for (const [pitch, beats] of barsOf(voice)[bar]!) {
-        if (at >= t && at < t + beats) return pitch;
-        t += beats;
-      }
-      return null;
-    };
     for (let bar = 0; bar < part.chords.length; bar++) {
       for (const beat of [0, 3]) {
         const low = soundingAt(part.melody, bar, beat);
         const high = soundingAt(part.descant!, bar, beat);
         if (low !== null && high !== null) expect([0, 3, 4, 5, 7, 8, 9], `bar ${bar + 1}, eighth ${beat + 1}`).toContain((high - low + 120) % 12);
+      }
+    }
+  });
+
+  it('Autumn Orchard keeps its bars full and in the scale, its strong beats in the chord, and its two voices in agreement', () => {
+    for (const [name, part] of Object.entries(ORCHARD)) {
+      for (const voice of [part.melody, ...(part.descant ? [part.descant] : [])]) {
+        const bars = barsOf(voice);
+        expect(bars.length, name).toBe(part.chords.length);
+        bars.forEach((bar, i) => {
+          const where = `${name} bar ${i + 1}`;
+          expect(bar.reduce((n, [, beats]) => n + beats, 0), where).toBeCloseTo(4);
+          const chords = part.chords[i]!.split(' ');
+          let t = 0;
+          for (const [pitch, beats] of bar) {
+            if (pitch !== null) expect(ORCHARD_SCALE, where).toContain(pitch % 12);
+            if (pitch !== null && t % (4 / chords.length) === 0) expect(chordOf(chords[t / (4 / chords.length)]!), `${where}, beat ${t + 1}`).toContain(pitch % 12);
+            t += beats;
+          }
+          for (const c of chords) for (const p of chordOf(c)) expect(ORCHARD_SCALE, where).toContain(p);
+        });
+      }
+      if (!part.descant) continue;
+      for (let bar = 0; bar < part.chords.length; bar++) {
+        for (const beat of [0, 2]) {
+          const low = soundingAt(part.melody, bar, beat);
+          const high = soundingAt(part.descant, bar, beat);
+          if (low !== null && high !== null) expect([0, 3, 4, 5, 7, 8, 9], `bar ${bar + 1}, beat ${beat + 1}`).toContain((high - low + 120) % 12);
+        }
       }
     }
   });
@@ -101,24 +138,36 @@ describe('songs (decision 0075)', () => {
     }
   });
 
-  it('do not repeat one after the other, and fit the mood', () => {
-    const random = seeded(3);
-    let last: string | null = null;
-    for (let i = 0; i < 40; i++) {
-      const tune = nextTune(i % 10 < 5 ? 'calm' : 'battle', last, random);
-      expect(tune.id).not.toBe(last);
-      expect(tune.mood).toBe(i % 10 < 5 ? 'calm' : 'battle');
-      last = tune.id;
-    }
+  it('are arranged the same way again from the same seed, so a tune can go on from its middle', () => {
+    for (const tune of TUNES) expect(tune.arrange(seeded(7)), tune.id).toEqual(tune.arrange(seeded(7)));
   });
 
-  it('can be told to play one song only, in any mood', () => {
-    expect(songsFor(0)).toBe(SONGS);
-    expect(songsFor(99)).toBe(SONGS);
-    const random = seeded(5);
-    for (const mood of ['calm', 'battle'] as Mood[]) {
-      for (let i = 0; i < 5; i++) expect(SONGS[1]!.tunes).toContain(nextTune(mood, null, random, songsFor(2)));
-    }
+  it('take turns in the order of the list, each with its next tune (decision 0079)', () => {
+    expect(play(7, 'calm').ids).toEqual(['field_morning', 'candlelit_court', 'autumn_orchard', 'river_road', 'candlelit_court', 'autumn_orchard', 'lantern_evening']);
+    expect(play(2, 'calm', [SONGS[2]!, SONGS[0]!]).ids).toEqual(['autumn_orchard', 'field_morning']);
+    expect(play(3, 'battle').ids).toEqual(['iron_sky', 'long_march', 'iron_sky']);
+    // A fight does not cost the calm songs their turn.
+    expect(play(1, 'calm', SONGS, play(1, 'battle', SONGS, play(1, 'calm').turns).turns).ids).toEqual(['candlelit_court']);
+  });
+
+  it('never play one that is turned off: calm music goes on when no song has battle tunes', () => {
+    const calmOnly = [SONGS[1]!, SONGS[2]!];
+    expect(nextTune('battle', NO_TURNS, calmOnly)).toBeNull();
+    expect(moodFor('battle', calmOnly)).toBe('calm');
+    expect(moodFor('battle', SONGS)).toBe('battle');
+    expect(nextTune('calm', NO_TURNS, [])).toBeNull();
+  });
+
+  it('go on from the same spot in the list when the song just played is turned off', () => {
+    const { turns } = play(2, 'calm');
+    const after = [SONGS[0]!, SONGS[2]!];
+    expect(nextTune('calm', keptTurns(turns, SONGS, after), after)!.song).toBe(SONGS[2]);
+  });
+
+  it('can be told to play one song only', () => {
+    expect(onlySong(0)).toBeNull();
+    expect(onlySong(99)).toBeNull();
+    expect(onlySong(2)).toEqual([SONGS[1]]);
   });
 
   it('have ids of their own', () => {

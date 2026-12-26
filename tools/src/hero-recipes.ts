@@ -1,52 +1,49 @@
 /**
- * Heroes (decision 0076): one look per nation and age, 'hero:<nation>@<age>'.
- * Each is a rig like the city guards: a character cut at its joints, dressed
- * in code-built armour, hats, cloaks and weapons, so the renderer can walk it
- * and swing its arms. Limbs under the dress are the same models in every look
- * and are kept once in the built file.
+ * What heroes wear (decision 0076): one look per nation and age, and the
+ * code-built armour, hats, cloaks and weapons that soldiers borrow too.
+ * hero-rigs.ts puts them on figures.
  *
  * Dress is told by silhouette: the camera looks from above, so the hat, the
  * cloak and the standard on the back carry the nation. Cloaks and standards
  * take the side's colour. Parts are placed in the standing figure's own space:
  * eyes at y = 0.6, crown at 0.83, right hand at HAND, left at its mirror.
  */
-import type { Part, Recipe } from './asset-recipes.js';
+import type { Part } from './asset-recipes.js';
 
 type P3 = readonly [number, number, number];
 type Dress = readonly Part[];
 type More = Partial<{ rx: number; ry: number; rz: number; team: true; sides: number; open: boolean }>;
 
-const S = 1.25;
-const POSE = 'idle';
-const HAND: P3 = [-0.37, 0.1, 0.06];
+export const S = 1.25;
+export const HAND: P3 = [-0.37, 0.1, 0.06];
 const LEFT: P3 = [0.37, 0.1, 0.06];
 
-const GOLD = '#e0b040';
-const STEEL = '#bcc4cc';
-const IRON = '#70777f';
-const BRONZE = '#b98544';
-const LEATHER = '#6b4528';
-const WOOD = '#6b4a2f';
-const FUR = '#6e4e33';
-const DARK_FUR = '#3c2d22';
-const CREAM = '#f2ebdb';
-const RED = '#b3302b';
-const BLUE = '#2f4f9e';
-const BLACK = '#27272c';
-const SILK = '#2f7f86';
-const BLADE = '#dfe5ea';
+export const GOLD = '#e0b040';
+export const STEEL = '#bcc4cc';
+export const IRON = '#70777f';
+export const BRONZE = '#b98544';
+export const LEATHER = '#6b4528';
+export const WOOD = '#6b4a2f';
+export const FUR = '#6e4e33';
+export const DARK_FUR = '#3c2d22';
+export const CREAM = '#f2ebdb';
+export const RED = '#b3302b';
+export const BLUE = '#2f4f9e';
+export const BLACK = '#27272c';
+export const SILK = '#2f7f86';
+export const BLADE = '#dfe5ea';
 
 /* ------------------------------------------------------------------- pieces */
 
-const box = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ box: [w, h, d], color, p: [x, y, z], ...more });
-const taper = (w: number, d: number, topW: number, topD: number, h: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ taper: [w, d, topW, topD, h], color, p: [x, y, z], ...more });
-const turned = (lathe: readonly (readonly [number, number])[], color: string, p: P3, more: More = {}): Part => ({ lathe, sides: 10, color, p, ...more });
-const pair = (make: (side: -1 | 1) => Part[]): Part[] => [...make(-1), ...make(1)];
-const TEAM = { team: true } as const;
-const WHITE = '#ffffff';
+export const box = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ box: [w, h, d], color, p: [x, y, z], ...more });
+export const taper = (w: number, d: number, topW: number, topD: number, h: number, color: string, x: number, y: number, z: number, more: More = {}): Part => ({ taper: [w, d, topW, topD, h], color, p: [x, y, z], ...more });
+export const turned = (lathe: readonly (readonly [number, number])[], color: string, p: P3, more: More = {}): Part => ({ lathe, sides: 10, color, p, ...more });
+export const pair = (make: (side: -1 | 1) => Part[]): Part[] => [...make(-1), ...make(1)];
+export const TEAM = { team: true } as const;
+export const WHITE = '#ffffff';
 
 /** Segments along an arc of radius `r` about `c`, from `from` to `to` degrees clockwise from the top, seen from the front. */
-function arc(c: P3, r: number, from: number, to: number, n: number, thick: number, color: string, depth = 0.03): Part[] {
+export function arc(c: P3, r: number, from: number, to: number, n: number, thick: number, color: string, depth = 0.03): Part[] {
   const step = (to - from) / n;
   const len = 2 * r * Math.tan((Math.abs(step) * Math.PI) / 360) + thick * 0.4;
   return Array.from({ length: n }, (_, i) => {
@@ -57,7 +54,7 @@ function arc(c: P3, r: number, from: number, to: number, n: number, thick: numbe
 }
 
 /** A blade rising from `p` in `n` pieces, each leaning `bend` degrees further outward (-x); `grow` widens it toward the tip. */
-function blade(p: P3, len: number, n: number, bend: number, w: number, grow = 0): Part[] {
+export function blade(p: P3, len: number, n: number, bend: number, w: number, grow = 0): Part[] {
   const out: Part[] = [];
   let [x, y] = p;
   for (let i = 0; i < n; i++) {
@@ -72,20 +69,20 @@ function blade(p: P3, len: number, n: number, bend: number, w: number, grow = 0)
 }
 
 /** A hilt in the right hand: grip, guard and pommel. */
-function hilt(guard: number, color = GOLD): Part[] {
+export function hilt(guard: number, color = GOLD): Part[] {
   return [box(0.045, 0.17, 0.045, LEATHER, HAND[0], 0, HAND[2]), box(guard, 0.04, 0.06, color, HAND[0], 0.16, HAND[2]), box(0.07, 0.05, 0.07, color, HAND[0], -0.04, HAND[2])];
 }
-const broadsword = (len = 0.72): Part[] => [...hilt(0.24), ...blade([HAND[0], 0.19, HAND[2]], len, 1, 0, 0.075)];
-const sabre = (): Part[] => [...hilt(0.17), ...blade([HAND[0], 0.19, HAND[2]], 0.66, 4, 11, 0.065, 0.006)];
-const katana = (): Part[] => [box(0.04, 0.26, 0.04, BLACK, HAND[0], -0.06, HAND[2]), turned([[0.07, 0], [0.07, 0.025]], GOLD, [HAND[0], 0.19, HAND[2]]), ...blade([HAND[0], 0.21, HAND[2]], 0.7, 4, 5, 0.045)];
+export const broadsword = (len = 0.72): Part[] => [...hilt(0.24), ...blade([HAND[0], 0.19, HAND[2]], len, 1, 0, 0.075)];
+export const sabre = (): Part[] => [...hilt(0.17), ...blade([HAND[0], 0.19, HAND[2]], 0.66, 4, 11, 0.065, 0.006)];
+export const katana = (): Part[] => [box(0.04, 0.26, 0.04, BLACK, HAND[0], -0.06, HAND[2]), turned([[0.07, 0], [0.07, 0.025]], GOLD, [HAND[0], 0.19, HAND[2]]), ...blade([HAND[0], 0.21, HAND[2]], 0.7, 4, 5, 0.045)];
 const rapier = (): Part[] => [box(0.035, 0.15, 0.035, LEATHER, HAND[0], 0, HAND[2]), turned([[0.02, 0], [0.09, 0.03], [0.1, 0.07]], GOLD, [HAND[0], 0.13, HAND[2]]), ...blade([HAND[0], 0.18, HAND[2]], 0.74, 1, 0, 0.032)];
 /** A pole in the right hand, `h` tall, with what sits on its head. */
-const pole = (h: number, ...head: readonly Part[]): Part[] => [box(0.045, h, 0.045, WOOD, HAND[0], -0.06, HAND[2]), ...head];
-const tassel = (y: number, color: string): Part => taper(0.16, 0.16, 0.05, 0.05, 0.14, color, HAND[0], y, HAND[2]);
+export const pole = (h: number, ...head: readonly Part[]): Part[] => [box(0.045, h, 0.045, WOOD, HAND[0], -0.06, HAND[2]), ...head];
+export const tassel = (y: number, color: string): Part => taper(0.16, 0.16, 0.05, 0.05, 0.14, color, HAND[0], y, HAND[2]);
 /** A crest along the crown of a helmet, from brow to nape. */
-const ridge = (color: string, y: number): Part[] => [box(0.06, 0.07, 0.24, color, 0, y, -0.02), ...[-1, 1].map((k) => box(0.06, 0.06, 0.24, color, 0, y - 0.07, -0.02 + k * 0.2, { rx: k * 38 }))];
+export const ridge = (color: string, y: number): Part[] => [box(0.06, 0.07, 0.24, color, 0, y, -0.02), ...[-1, 1].map((k) => box(0.06, 0.06, 0.24, color, 0, y - 0.07, -0.02 + k * 0.2, { rx: k * 38 }))];
 /** A long axe whose crescent blade faces outward. */
-const greatAxe = (h: number, r: number): Part[] => pole(h, taper(r * 0.6, 0.03, r * 1.9, 0.02, r * 0.95, BLADE, HAND[0], h - r - 0.06, HAND[2], { rz: 90 }), box(0.09, 0.14, 0.07, IRON, HAND[0], h - r - 0.13, HAND[2]));
+export const greatAxe = (h: number, r: number): Part[] => pole(h, taper(r * 0.6, 0.03, r * 1.9, 0.02, r * 0.95, BLADE, HAND[0], h - r - 0.06, HAND[2], { rz: 90 }), box(0.09, 0.14, 0.07, IRON, HAND[0], h - r - 0.13, HAND[2]));
 const guandao = (h: number): Part[] => pole(h, tassel(h - 0.2, RED), box(0.11, 0.05, 0.08, GOLD, HAND[0], h - 0.07, HAND[2]), ...blade([HAND[0], h - 0.04, HAND[2]], 0.4, 4, 13, 0.1, 0.015));
 const mace = (): Part[] => pole(0.62, turned([[0.05, 0], [0.12, 0.07], [0.12, 0.14], [0.05, 0.2]], GOLD, [HAND[0], 0.52, HAND[2]], { sides: 6 }));
 
@@ -115,7 +112,7 @@ function pointedShield(face: string, cross: string, rim: string, long = false): 
 }
 
 /** Body armour over the chest: a block with a lighter band and a belt with its buckle. */
-function cuirass(color: string, band: string, belt = LEATHER): Part[] {
+export function cuirass(color: string, band: string, belt = LEATHER): Part[] {
   return [
     taper(0.44, 0.36, 0.5, 0.38, 0.2, color, 0, 0.245, -0.03),
     box(0.47, 0.035, 0.385, band, 0, 0.33, -0.03),
@@ -125,16 +122,16 @@ function cuirass(color: string, band: string, belt = LEATHER): Part[] {
 }
 
 /** Scale or lamellar armour: rows of plates laced over each other. */
-const lamellar = (color: string, lace: string): Part[] => [0, 1, 2, 3].map((i) => taper(0.5 - i * 0.012, 0.4 - i * 0.012, 0.44, 0.35, 0.062, i % 2 === 0 ? color : lace, 0, 0.2 + i * 0.058, -0.03));
+export const lamellar = (color: string, lace: string): Part[] => [0, 1, 2, 3].map((i) => taper(0.5 - i * 0.012, 0.4 - i * 0.012, 0.44, 0.35, 0.062, i % 2 === 0 ? color : lace, 0, 0.2 + i * 0.058, -0.03));
 /** A cross painted on the chest. */
-const chestCross = (color: string): Part[] => [box(0.09, 0.22, 0.02, color, 0, 0.23, 0.175), box(0.34, 0.07, 0.02, color, 0, 0.32, 0.175)];
+export const chestCross = (color: string): Part[] => [box(0.09, 0.22, 0.02, color, 0, 0.23, 0.175), box(0.34, 0.07, 0.02, color, 0, 0.32, 0.175)];
 /** A round plate on the chest. */
-const disc = (r: number, color: string, x = 0): Part => turned([[r, 0], [r * 0.9, 0.035]], color, [x, 0.34, 0.155], { rx: 90 });
+export const disc = (r: number, color: string, x = 0): Part => turned([[r, 0], [r * 0.9, 0.035]], color, [x, 0.34, 0.155], { rx: 90 });
 /** Rows of frogging down the front of a coat. */
-const frogs = (w: number): Part[] => [0.25, 0.31, 0.37].map((y) => box(w, 0.025, 0.02, GOLD, 0, y, 0.17));
+export const frogs = (w: number): Part[] => [0.25, 0.31, 0.37].map((y) => box(w, 0.025, 0.02, GOLD, 0, y, 0.17));
 
 /** The skirts of a coat or surcoat, open enough for the legs, with a hem. `h` is how low they hang. */
-const skirts = (color: string, hem: string, h = 0.17): Part[] => [
+export const skirts = (color: string, hem: string, h = 0.17): Part[] => [
   { lathe: [[0.31, 0], [0.24, h]], sides: 8, color, open: true, p: [0, 0.23 - h, -0.03] },
   { lathe: [[0.325, 0], [0.315, 0.045]], sides: 8, color: hem, open: true, p: [0, 0.225 - h, -0.03] },
 ];
@@ -147,48 +144,48 @@ const cloak = (collar: string, long = 0.4): Part[] => [
 ];
 
 /** A rounded plate on each shoulder. */
-const shoulder = (side: -1 | 1, color: string, rim = GOLD): Part[] => [
+export const shoulder = (side: -1 | 1, color: string, rim = GOLD): Part[] => [
   turned([[0.14, 0], [0.12, 0.08], [0.05, 0.13]], color, [side * 0.22, 0.3, -0.01], { sides: 8 }),
   turned([[0.15, 0], [0.15, 0.03]], rim, [side * 0.22, 0.285, -0.01], { sides: 8 }),
 ];
 /** The square hanging shoulder guard of Japan and of the steppe. */
-const squareShoulder = (side: -1 | 1, color: string, lace: string): Part[] => [0, 1, 2].map((i) => box(0.06, 0.085, 0.3, i % 2 === 0 ? color : lace, side * (0.25 + i * 0.045), 0.35 - i * 0.07, -0.01, { rz: side * 18 }));
+export const squareShoulder = (side: -1 | 1, color: string, lace: string): Part[] => [0, 1, 2].map((i) => box(0.06, 0.085, 0.3, i % 2 === 0 ? color : lace, side * (0.25 + i * 0.045), 0.35 - i * 0.07, -0.01, { rz: side * 18 }));
 /** A wide sleeve from shoulder to wrist with a cuff. */
-const sleeve = (side: -1 | 1, color: string, cuff: string): Part[] => [
+export const sleeve = (side: -1 | 1, color: string, cuff: string): Part[] => [
   box(0.17, 0.19, 0.19, color, side * 0.17, 0.27, -0.005, { rz: side * 45 }),
   box(0.19, 0.17, 0.21, color, side * 0.26, 0.19, 0, { rz: side * 45 }),
   box(0.205, 0.045, 0.225, cuff, side * 0.31, 0.135, 0, { rz: side * 45 }),
 ];
 
 /** A helmet bowl over the crown with a rim; eyes stay clear below it. */
-const bowl = (color: string, rim: string, h = 0.28): Part[] => [
+export const bowl = (color: string, rim: string, h = 0.28): Part[] => [
   turned([[0.325, 0], [0.32, 0.08], [0.26, h * 0.68], [0.1, h]], color, [0, 0.68, -0.01]),
   turned([[0.345, 0], [0.345, 0.06]], rim, [0, 0.67, -0.01]),
 ];
 /** A tall helmet drawn up into a spike: the steppe, Anatolia and Rus. */
-const spired = (color: string, rim: string, h = 0.5): Part[] => [
+export const spired = (color: string, rim: string, h = 0.5): Part[] => [
   turned([[0.325, 0], [0.32, 0.08], [0.24, h * 0.42], [0.11, h * 0.66], [0.035, h * 0.8], [0.012, h]], color, [0, 0.68, -0.01]),
   turned([[0.345, 0], [0.345, 0.06]], rim, [0, 0.67, -0.01]),
 ];
 /** A closed knight's helm with its sight and a ridge down the front. */
-const greatHelm = (): Part[] => [turned([[0.31, 0], [0.33, 0.06], [0.33, 0.42], [0.25, 0.48]], STEEL, [0, 0.42, 0]), box(0.5, 0.05, 0.05, BLACK, 0, 0.62, 0.3), box(0.05, 0.4, 0.04, GOLD, 0, 0.45, 0.32)];
+export const greatHelm = (): Part[] => [turned([[0.31, 0], [0.33, 0.06], [0.33, 0.42], [0.25, 0.48]], STEEL, [0, 0.42, 0]), box(0.5, 0.05, 0.05, BLACK, 0, 0.62, 0.3), box(0.05, 0.4, 0.04, GOLD, 0, 0.45, 0.32)];
 /** Points standing round the helmet at these degrees, 0 at the front: a crown, or lilies when they open upward. */
-const points = (degrees: readonly number[], w: number, topW: number, h: number, y: number): Part[] => degrees.map((d) => taper(w, 0.04, topW, 0.03, h, GOLD, Math.sin((d * Math.PI) / 180) * 0.34, y, Math.cos((d * Math.PI) / 180) * 0.34, { ry: d }));
+export const points = (degrees: readonly number[], w: number, topW: number, h: number, y: number): Part[] => degrees.map((d) => taper(w, 0.04, topW, 0.03, h, GOLD, Math.sin((d * Math.PI) / 180) * 0.34, y, Math.cos((d * Math.PI) / 180) * 0.34, { ry: d }));
 /** Mail or lacing round the back and sides of the head, the face left open. */
-const neckGuard = (color: string, flare = 0): Part[] => [
+export const neckGuard = (color: string, flare = 0): Part[] => [
   taper(0.64 + flare, 0.06, 0.6, 0.06, 0.3, color, 0, 0.4, -0.28 - flare * 0.3, { rx: flare > 0 ? 12 : 0 }),
   ...pair((x) => [box(0.05, 0.3, 0.36, color, x * (0.31 + flare * 0.2), 0.41, -0.12)]),
 ];
 /** Long hair at the back of the neck. */
-const hair = (color: string): Part => taper(0.6, 0.1, 0.56, 0.08, 0.3, color, 0, 0.4, -0.27);
-const nose = (color: string): Part => box(0.06, 0.2, 0.04, color, 0, 0.53, 0.29);
+export const hair = (color: string): Part => taper(0.6, 0.1, 0.56, 0.08, 0.3, color, 0, 0.4, -0.27);
+export const nose = (color: string): Part => box(0.06, 0.2, 0.04, color, 0, 0.53, 0.29);
 /** A feather standing at (x, y, z), leaning `rz` across and `rx` back (negative). */
-const feather = (x: number, y: number, z: number, h: number, color: string, rz = 0, rx = 0): Part => taper(0.09, 0.035, 0.03, 0.02, h, color, x, y, z, { rz, rx });
+export const feather = (x: number, y: number, z: number, h: number, color: string, rz = 0, rx = 0): Part => taper(0.09, 0.035, 0.03, 0.02, h, color, x, y, z, { rz, rx });
 /** A plume arching back over the crown. */
-const plume = (color: string, y: number): Part[] => [feather(0, y, 0, 0.2, color, 0, -20), taper(0.11, 0.1, 0.07, 0.06, 0.24, color, 0, y + 0.13, -0.05, { rx: -75 }), taper(0.07, 0.06, 0.03, 0.03, 0.18, color, 0, y + 0.17, -0.26, { rx: -120 })];
-const beard = (color: string, long = 0.16): Part => taper(0.16, 0.06, 0.42, 0.1, long, color, 0, 0.56 - long, 0.21);
+export const plume = (color: string, y: number): Part[] => [feather(0, y, 0, 0.2, color, 0, -20), taper(0.11, 0.1, 0.07, 0.06, 0.24, color, 0, y + 0.13, -0.05, { rx: -75 }), taper(0.07, 0.06, 0.03, 0.03, 0.18, color, 0, y + 0.17, -0.26, { rx: -120 })];
+export const beard = (color: string, long = 0.16): Part => taper(0.16, 0.06, 0.42, 0.1, long, color, 0, 0.56 - long, 0.21);
 /** A pair of wings rising from the helmet. */
-const wings = (color: string, h: number, spread = 24): Part[] => pair((x) => [0, 1, 2].map((i) => taper(0.12, 0.05, 0.07, 0.03, h * (1 - i * 0.22), color, x * (0.31 + i * 0.05), 0.74 - i * 0.03, -0.04 - i * 0.02, { rz: -x * (spread + i * 13) })));
+export const wings = (color: string, h: number, spread = 24): Part[] => pair((x) => [0, 1, 2].map((i) => taper(0.12, 0.05, 0.07, 0.03, h * (1 - i * 0.22), color, x * (0.31 + i * 0.05), 0.74 - i * 0.03, -0.04 - i * 0.02, { rz: -x * (spread + i * 13) })));
 /** A wide-brimmed felt hat, one side pinned up, with ostrich plumes. */
 const feltHat = (color: string, plumeColor: string): Part[] => [
   turned([[0.5, 0], [0.5, 0.025], [0.3, 0.04]], color, [0, 0.69, -0.01], { sides: 12, rz: 6 }),
@@ -246,7 +243,7 @@ const backFlags = (n: number): Part[] => Array.from({ length: n }, (_, i): Part[
 
 /* -------------------------------------------------------------------- looks */
 
-interface HeroLook {
+export interface HeroLook {
   /** The character under the dress: clean-shaven and fair, moustached, or dark-haired. */
   readonly face: 'male-b' | 'male-d' | 'male-f';
   readonly head: Dress;
@@ -343,76 +340,3 @@ export const HERO_LOOKS: Readonly<Record<string, { readonly mounted?: boolean; r
     ],
   },
 };
-
-/* --------------------------------------------------------------------- rigs */
-
-/** A gilded ring under the hero, the side's colour inside it: it reads from far above. */
-const groundRing = (r: number): Part[] => [
-  { lathe: [[r, 0.012], [r, 0.03], [r * 0.82, 0.03]], sides: 16, color: GOLD, open: true },
-  { lathe: [[r * 0.84, 0.026]], sides: 16, color: WHITE, team: true },
-  ...[0, 90, 180, 270].map((d) => taper(r * 0.3, r * 0.22, r * 0.1, 0.02, 0.03, GOLD, Math.sin((d * Math.PI) / 180) * r, 0.005, Math.cos((d * Math.PI) / 180) * r, { ry: d })),
-];
-
-/** How a rider sits: the whole figure this much smaller, and this high and far back. */
-const SEAT = { s: 0.86, y: 0.63, z: -0.12 } as const;
-const seated = (part: Part): Part => {
-  const p = part.p ?? [0, 0, 0];
-  return { ...part, s: (part.s ?? 1) * SEAT.s, p: [p[0] * SEAT.s, p[1] * SEAT.s + SEAT.y, p[2] * SEAT.s + SEAT.z] };
-};
-
-/** Height of the joints the horse's legs swing about. */
-const LEG_Y = 0.48;
-/** The steppe horse under its trappings, richer each age; its legs are the rig's (front pair left, hind pair right). */
-function horseBody(age: number): Part[] {
-  const coat = ['#8a6444', '#4c3a2c', '#e6ddca', '#3a2f2a'][age]!;
-  const mane = age === 2 ? '#b9ad94' : '#221a14';
-  const trim = [LEATHER, BRONZE, GOLD, GOLD][age]!;
-  return [
-    taper(0.4, 1.06, 0.46, 1, 0.42, coat, 0, 0.42, 0),
-    taper(0.26, 0.36, 0.2, 0.24, 0.5, coat, 0, 0.7, 0.4, { rx: 24 }),
-    taper(0.2, 0.24, 0.17, 0.2, 0.42, coat, 0, 1.08, 0.58, { rx: 105 }),
-    box(0.07, 0.46, 0.14, mane, 0, 0.8, 0.3, { rx: 24 }),
-    ...pair((x) => [taper(0.06, 0.04, 0.02, 0.02, 0.12, coat, x * 0.07, 1.2, 0.58)]),
-    taper(0.05, 0.06, 0.12, 0.14, 0.5, mane, 0, 0.3, -0.62, { rx: 12 }),
-    // Saddle cloth in the side's colour, its border, and the straps.
-    taper(0.62, 0.66, 0.5, 0.6, 0.34, WHITE, 0, 0.54, -0.1, TEAM),
-    taper(0.64, 0.68, 0.62, 0.66, 0.05, trim, 0, 0.52, -0.1),
-    box(0.49, 0.07, 1.04, trim, 0, 0.66, 0.01),
-    box(0.24, 0.05, 0.06, trim, 0, 1.06, 0.8),
-    ...(age >= 1 ? [box(0.3, 0.12, 0.3, trim, 0, 0.74, 0.47, { rx: 24 })] : []),
-    ...(age >= 2 ? [taper(0.5, 0.08, 0.36, 0.06, 0.32, trim, 0, 0.42, 0.56), feather(0, 1.2, 0.62, 0.2, '#c9382f')] : []),
-    // The rider's boots in the stirrups.
-    ...pair((x) => [box(0.11, 0.34, 0.15, age === 3 ? KHAN : LEATHER, x * 0.31, 0.5, -0.04), box(0.11, 0.09, 0.24, BLACK, x * 0.31, 0.42, 0.02)]),
-  ];
-}
-const horseLegs = (z: number): Part[] => pair((x) => [taper(0.11, 0.12, 0.15, 0.17, LEG_Y - 0.06, '#4a382a', x * 0.14, 0.07, z), box(0.13, 0.09, 0.15, BLACK, x * 0.14, 0, z)]);
-
-export const HERO_PARTS = ['base', 'torso', 'head', 'arm-left', 'arm-right', 'leg-left', 'leg-right'] as const;
-type Limb = Exclude<(typeof HERO_PARTS)[number], 'base'>;
-
-/** 'hero:<nation>@<age>:<part>' for what is under the dress, and '...:<part>+' for the dress on it. */
-function rig(nation: string, age: number, look: HeroLook, mounted: boolean): Recipe[] {
-  const id = `hero:${nation}@${age}`;
-  const glb = `mini:character-${look.face}`;
-  const put = mounted ? seated : (p: Part): Part => p;
-  const at = mounted ? { s: S * SEAT.s, p: [0, SEAT.y, SEAT.z] as P3 } : { s: S };
-  const limb = (joint: Limb, dress: Dress = []): Recipe[] => {
-    const pivot = { glb, pose: POSE, joint, ...at };
-    const under: Recipe = { id: `${id}:${joint}`, pivot, parts: [{ glb, pose: POSE, ...at, joints: [joint] }] };
-    return dress.length > 0 ? [under, { id: `${id}:${joint}+`, pivot, parts: dress.map(put) }] : [under];
-  };
-  const horse: Recipe[] = [
-    { id: `${id}:mount`, parts: horseBody(age) },
-    ...([['leg-left', 0.36], ['leg-right', -0.38]] as const).map(([part, z]): Recipe => ({ id: `${id}:${part}`, pivot: { at: [0, LEG_Y, z] }, parts: horseLegs(z) })),
-  ];
-  return [
-    { id: `${id}:base`, parts: groundRing(mounted ? 0.82 : 0.56) },
-    ...limb('torso', look.body),
-    ...limb('head', look.head),
-    ...limb('arm-left', [...(look.arms?.(1) ?? []), ...(look.left ?? [])]),
-    ...limb('arm-right', [...(look.arms?.(-1) ?? []), ...look.right]),
-    ...(mounted ? horse : [...limb('leg-left'), ...limb('leg-right')]),
-  ];
-}
-
-export const HEROES: readonly Recipe[] = Object.entries(HERO_LOOKS).flatMap(([nation, { mounted, ages }]) => ages.flatMap((look, age) => rig(nation, age, look, mounted === true)));

@@ -9,8 +9,9 @@ import { CITY_WORKS, MAX_CITY_WORKS, MAX_WORK_LEVELS, WORKS_AGE } from './city-w
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
 import { DEFAULT_MAP, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, START_LAYOUTS, TILE, TILE_TYPES, mapGenFor } from './map.js';
 import { HERO, heroDescKey, heroNameKey } from './hero.js';
+import { CLERGY, MISSIONARY } from './religions.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
-import { BATCH, NATIONS } from './nations.js';
+import { BATCH, NATIONS, NATION_POWER_KINDS, RELIGIONS } from './nations.js';
 import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
 import { VICTORY } from './victory.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
@@ -36,7 +37,7 @@ const perResource = z.record(resource, nonNegInt.max(1000000));
 export const UnitKindSchema = z.object({
   id,
   nameKey: translationKey,
-  role: z.enum(['citizen', 'scout', 'military', 'police', 'fisher', 'transport']),
+  role: z.enum(['citizen', 'scout', 'military', 'police', 'fisher', 'transport', 'clergy', 'missionary']),
   speedMilli: posInt.max(20000),
   sightTiles: posInt.max(32),
   cost: CostSchema,
@@ -61,6 +62,7 @@ export const UnitKindSchema = z.object({
   flightTicks: posInt.max(200).optional(),
   deployTicks: posInt.max(1000).optional(),
   packTicks: posInt.max(1000).optional(),
+  closeBonusMilli: posInt.max(3000).optional(),
   hero: z.boolean().optional(),
 });
 
@@ -79,6 +81,9 @@ export const NationSchema = z.object({
   nameKey: translationKey,
   batch: z.record(id, z.array(z.number().int().min(1).max(3)).length(AGES.length)),
   tradePaceMilli: posInt.min(500).max(2000),
+  powers: z.array(z.object({ kind: z.enum(NATION_POWER_KINDS), milli: posInt.max(1000) })).length(2).optional(),
+  special: z.object({ id, nameKey: translationKey, replaces: id, age: id, stats: UnitKindSchema.pick({ hp: true, attack: true, attackTicks: true, rangeMilli: true, speedMilli: true, sightTiles: true, bonus: true, closeBonusMilli: true }).partial() }).optional(),
+  religion: z.enum(RELIGIONS),
   /** The first layer must cover the whole flag. */
   flag: z.array(FlagLayerSchema).min(1).refine((f) => f[0]!.kind !== 'rect' && f[0]!.kind !== 'disc' && f[0]!.kind !== 'star', 'a flag starts with a field or stripes'),
 });
@@ -89,6 +94,7 @@ export const CombatSchema = z.object({
   maxWaypoints: posInt.max(8),
   leashTiles: nonNegInt.max(32),
   attritionPerSecMilli: nonNegInt.max(1000),
+  closeMilli: posInt.max(5000),
   captureRadiusTiles: posInt.max(32),
   captureSuperiorityMilli: posInt.max(10000),
   assimilateTicks: nonNegInt.max(65535),
@@ -138,6 +144,7 @@ export const EconomySchema = z
     startingPopCap: posInt,
     maxPopCap: posInt.max(255),
     startingCityLimit: posInt.max(32),
+    province: z.object({ incomePerMin: perResource, perAgeMilli: nonNegInt.max(1000), commercePerMin: perResource }),
     farmsPerCity: posInt.max(255),
     minCityDistance: posInt,
     foundingReach: nonNegInt.max(32),
@@ -329,6 +336,7 @@ function validateUpgrades(): void {
     priceMilli: nonNegInt.max(500).optional(),
     repairMilli: nonNegInt.max(100).optional(),
     siegeDamageMilli: nonNegInt.max(1000).optional(),
+    faithMilli: nonNegInt.max(1000).optional(),
   });
   for (const [id, paths] of Object.entries(BUILDING_UPGRADES)) {
     const kind = BUILDING_KINDS.findIndex((x) => x.id === id);
@@ -414,6 +422,7 @@ export function validateContent(): void {
   validateSiege();
   validateCityWorks();
   validateHero();
+  validateClergy();
 }
 
 /** Siege (decision 0072): engines are of the siege class, trained only where buildings open in a later age allow; sane reach and timings. */
@@ -457,6 +466,52 @@ function validateHero(): void {
   if (halls.length !== 1 || !halls[0]!.capitalOnly) throw new Error('content: the hero is trained in one building, of the capital only');
   for (const b of BUILDING_KINDS) if (b.capitalOnly && (b.category === 'city' || !b.needsEconomicRadius || b.perCity !== 1)) throw new Error(`content: capital building "${b.id}" belongs to a city, one each`);
   for (const n of NATIONS) if (n.batch[k.id]) throw new Error(`content: nation "${n.id}" trains heroes in batches`);
+}
+
+/** Clergy (decision 0084): one unarmed kind, trained at the temple alone, with a value for every temple level that never falls. */
+function validateClergy(): void {
+  const byLevel = z.array(nonNegInt.max(200)).length(5);
+  z.object({
+    perTemple: posInt.max(4),
+    perGrandTemple: z.object({ level: posInt.max(4), count: posInt.max(4) }),
+    reachTiles: posInt.max(16),
+    pulseTicks: posInt.max(1200),
+    battleTiles: posInt.max(24),
+    heal: byLevel,
+    healInBattle: byLevel,
+    auraArmor: byLevel,
+  }).parse(CLERGY);
+  const kinds = UNIT_KINDS.filter((k) => k.role === 'clergy');
+  if (kinds.length !== 1 || kinds[0]!.attack !== 0) throw new Error('content: exactly one clergy kind, unarmed');
+  const at = BUILDING_KINDS.filter((b) => b.trains?.includes(kinds[0]!.id));
+  if (at.length !== 1 || at[0]!.id !== 'temple') throw new Error('content: clergy are trained at the temple alone');
+  z.object({
+    perTemple: posInt.max(4),
+    intelLevel: posInt.max(4),
+    winOverLevel: posInt.max(4),
+    intelTicks: z.array(nonNegInt.max(12000)).length(5),
+    back: z.object({ base: posInt.max(1000), perLevel: nonNegInt.max(500), perAgeLead: nonNegInt.max(500), freeSoldiers: nonNegInt.max(200), perSoldier: nonNegInt.max(100), soldiersMax: nonNegInt.max(1000), min: nonNegInt.max(1000), max: posInt.max(1000) }),
+    relationDrop: posInt.max(100),
+    winOverMilli: posInt.max(16000),
+    winOverTicks: z.array(nonNegInt.max(1200)).length(5),
+    guardedMilli: posInt.max(1000),
+    waitTicks: posInt.max(6000),
+  }).parse(MISSIONARY);
+  const missionaries = UNIT_KINDS.filter((k) => k.role === 'missionary');
+  if (missionaries.length !== 1 || missionaries[0]!.attack !== 0) throw new Error('content: exactly one missionary kind, unarmed');
+  if (!BUILDING_KINDS.some((b) => b.id === 'temple' && b.trains?.includes(missionaries[0]!.id))) throw new Error('content: missionaries are trained at the temple');
+  if (MISSIONARY.winOverLevel < MISSIONARY.intelLevel || MISSIONARY.back.min > MISSIONARY.back.max) throw new Error('content: missionary settings out of order');
+  MISSIONARY.intelTicks.forEach((v, i) => {
+    if (i >= MISSIONARY.intelLevel && v === 0) throw new Error('content: a missionary mission without a length');
+    if (i > MISSIONARY.intelLevel && v > MISSIONARY.intelTicks[i - 1]!) throw new Error('content: missions grow longer with a better temple');
+  });
+  for (const list of [CLERGY.heal, CLERGY.healInBattle, CLERGY.auraArmor]) list.forEach((v, i) => {
+    if (i > 0 && v < list[i - 1]!) throw new Error('content: clergy grow weaker with a better temple');
+  });
+  CLERGY.heal.forEach((v, i) => {
+    if (v < CLERGY.healInBattle[i]!) throw new Error('content: clergy heal more in battle than out of it');
+  });
+  if (CLERGY.perGrandTemple.count < CLERGY.perTemple) throw new Error('content: a grand temple keeps fewer clergy');
 }
 
 /** City works (decision 0073): known resources, levels within what a city can hold and no more than one per age. */
@@ -523,6 +578,14 @@ function validateMilitary(): void {
       const k = UNIT_KINDS.find((x) => x.id === u);
       if (!k || k.role !== 'military') throw new Error(`content: nation "${n.id}" batches non-military unit "${u}"`);
     }
+    if (n.powers && n.powers[0]!.kind === n.powers[1]!.kind) throw new Error(`content: nation "${n.id}" has the same power twice`);
+    const sp = n.special;
+    if (!sp) continue;
+    const base = UNIT_KINDS.find((x) => x.id === sp.replaces);
+    const from = AGES.findIndex((a) => a.id === sp.age);
+    if (!base || base.role !== 'military' || base.naval || base.hero) throw new Error(`content: special unit "${sp.id}" replaces no soldier`);
+    if (from < AGES.findIndex((a) => a.id === base.age)) throw new Error(`content: special unit "${sp.id}" comes before the "${base.id}" it replaces`);
+    if (UNIT_KINDS.some((x) => x.id === sp.id) || NATIONS.some((x) => x !== n && x.special?.id === sp.id)) throw new Error(`content: special unit "${sp.id}" is not the only one of its name`);
   }
   if (BATCH.costMilli.length !== 3 || BATCH.timeMilli.length !== 3) throw new Error('content: batch tables need sizes 1-3');
   for (const k of UNIT_KINDS) {
@@ -553,6 +616,9 @@ export function contentTranslationKeys(): string[] {
     ...TECHS.flatMap((t) => [t.nameKey, t.descKey]),
     ...RESEARCH_FIELDS.map(fieldNameKey),
     ...NATIONS.map((n) => n.nameKey),
+    ...NATION_POWER_KINDS.flatMap((k) => [`power.${k}.name`, `power.${k}.desc`]),
+    ...RELIGIONS.flatMap((r) => [`religion.${r}.name`, `religion.${r}.temple`, `religion.${r}.clergy`, `religion.${r}.missionary`, ...[1, 2, 3, 4].map((n) => `religion.${r}.level${n}`)]),
+    ...NATIONS.flatMap((n) => (n.special ? [n.special.nameKey, `unit.${n.special.id}.desc`] : [])),
     ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
     ...MATCH_FORMATS.flatMap((f) => [f.nameKey, f.descKey]),
     ...FORMATIONS.flatMap((f) => [f.nameKey, f.hintKey]),

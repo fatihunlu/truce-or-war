@@ -24,7 +24,7 @@ describe('city watch showcase and looks (decision 0053)', () => {
     }
   });
 
-  it('shows Guardhouses and officers in the age look of their side', () => {
+  it('shows Guardhouses, officers and citizens in the age look of their side', () => {
     const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0, scenario: 'watch' });
     const officer = spawnUnit(w, { kind: unitKindIndex('officer'), owner: 3, x: 20 * FX_ONE, y: 20 * FX_ONE, speed: 0 });
     const out = new Int32Array(w.entities.highWater * ENT_STRIDE + ENT_STRIDE);
@@ -37,5 +37,9 @@ describe('city watch showcase and looks (decision 0053)', () => {
     for (let s = 0; s < w.entities.highWater; s++) {
       if (w.entities.alive[s] === 1 && w.cols.kind[s] === POLICE_STATION) expect(extraAge(extraOf(handleOf(w.entities, s)))).toBe(w.cols.owner[s]);
     }
+    // Citizens dress by their side's age (decision 0078), not by an upgrade level.
+    const citizens = Array.from({ length: w.entities.highWater }, (_, s) => s).filter((s) => w.entities.alive[s] === 1 && w.cols.kind[s] === unitKindIndex('citizen'));
+    expect(new Set(citizens.map((s) => w.cols.owner[s])).size).toBe(4);
+    for (const s of citizens) expect(extraAge(extraOf(handleOf(w.entities, s)))).toBe(w.cols.owner[s]);
   });
 });

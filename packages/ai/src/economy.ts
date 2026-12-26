@@ -1,7 +1,7 @@
 /** Economy manager: how many citizens to train and where they work. */
 import { BUILDING_KINDS, RESOURCES } from '@truce-or-war/content';
 import { C_UNIT, agePrice, checkTrain, handleOf, idleCitizens, isCitizen, popCap, queueKinds, queueLength, stockOf } from '@truce-or-war/sim';
-import { CULTURE, U, freeSlots, gatherers, type Ctx } from './context.js';
+import { CULTURE, FAITH, U, freeSlots, gatherers, type Ctx } from './context.js';
 
 const CITIZEN = U('citizen');
 const SCOUT = U('scout');
@@ -12,8 +12,8 @@ const MAX_CITIZENS = 48;
 
 /** Target share of gathering citizens per resource index, per mille: Ancient, then later ages. */
 const LABOR_SHARE_MILLI: readonly (readonly number[])[] = [
-  [450, 350, 100, 100, 0, 0],
-  [340, 240, 140, 180, 0, 100],
+  [450, 350, 100, 100, 0, 0, 0],
+  [320, 230, 130, 170, 0, 90, 60],
 ];
 /** Extra share for artists while a city is unsettled. */
 const UNSETTLED_CULTURE_MILLI = 150;
@@ -51,7 +51,8 @@ export function scoutManager(c: Ctx): void {
  * Sends idle citizens to the resource furthest below its target share. When
  * one stock is far above another, moves one worker across; while saving for
  * an age, only what its price still lacks counts as poor. Culture is not
- * spent on prices, so it pulls workers only when a city needs calming.
+ * spent on prices, so it pulls workers only when a city needs calming; Faith
+ * only pays for temple levels and clergy, so it keeps its share and no more.
  */
 export function laborManager(c: Ctx): void {
   const { w, p, out, used } = c;
@@ -85,7 +86,7 @@ export function laborManager(c: Ctx): void {
   const price = c.saving ? agePrice(w.sides.age[p]! + 1) : null;
   let low = -1;
   for (const [r, list] of free) {
-    if (list.length === 0 || r === CULTURE || (price && stockOf(w.sides, p, r) >= price[r]!)) continue;
+    if (list.length === 0 || r === CULTURE || r === FAITH || (price && stockOf(w.sides, p, r) >= price[r]!)) continue;
     if (low < 0 || stockOf(w.sides, p, r) < stockOf(w.sides, p, low)) low = r;
   }
   if (low < 0 || (!price && stockOf(w.sides, p, low) > REBALANCE_LOW)) return;
@@ -96,7 +97,7 @@ export function laborManager(c: Ctx): void {
 function moveWorker(c: Ctx, gath: Map<number, number[]>, target: number, minStock: number, exclude = -1): boolean {
   const { w, p, out, used } = c;
   const sources = [...gath]
-    .filter(([r, list]) => r !== exclude && r !== CULTURE && list.length >= WORKERS_PER_RESOURCE_FLOOR && stockOf(w.sides, p, r) >= minStock)
+    .filter(([r, list]) => r !== exclude && r !== CULTURE && r !== FAITH && list.length >= WORKERS_PER_RESOURCE_FLOOR && stockOf(w.sides, p, r) >= minStock)
     .sort((a, b) => stockOf(w.sides, p, b[0]) - stockOf(w.sides, p, a[0]) || a[0] - b[0]);
   for (const [, list] of sources) {
     const h = list.find((x) => !used.has(x));

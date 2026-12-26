@@ -1,17 +1,16 @@
 /**
  * The hero's aura (decision 0076): a side's soldiers within HERO.auraTiles of
- * its hero hit a little harder and take a little less. It comes from where
+ * its hero (further for some nations, decision 0083) hit a little harder and take a little less. It comes from where
  * they stand when a blow falls, so nothing is kept in state: the list of
  * heroes is found once per tick and their place and life are read live.
  * Two auras never add up, and allies' soldiers are not helped.
  */
-import { HERO, HERO_KIND, takesAura } from '@truce-or-war/content';
+import { HERO, HERO_KIND, heroAuraMilli, takesAura } from '@truce-or-war/content';
 import { C_UNIT } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, floorDiv } from '../math/fixed.js';
 import type { World } from '../world.js';
 
-const RADIUS = HERO.auraTiles * FX_ONE;
 
 /** Heroes on the map, ascending by slot, as of the last findHeroes(). */
 const found = new WeakMap<World, Handle[]>();
@@ -36,7 +35,9 @@ export function inHeroAura(w: World, s: number): boolean {
     if (c.owner[at] !== c.owner[s] || (c.mask[at]! & C_UNIT) === 0) continue;
     const dx = c.posX[at]! - c.posX[s]!;
     const dy = c.posY[at]! - c.posY[s]!;
-    if (dx * dx + dy * dy <= RADIUS * RADIUS) return true;
+    // Some nations' heroes reach further (decision 0083).
+    const radius = floorDiv(heroAuraMilli(w.sides.nation[c.owner[s]!]!) * FX_ONE, 1000);
+    if (dx * dx + dy * dy <= radius * radius) return true;
   }
   return false;
 }

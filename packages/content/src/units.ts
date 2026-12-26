@@ -5,8 +5,8 @@
 import type { Cost } from './economy.js';
 import type { UnitClass } from './research.js';
 
-/** Fishing boats and transports are ships without weapons (decision 0069). */
-export type UnitRole = 'citizen' | 'scout' | 'military' | 'police' | 'fisher' | 'transport';
+/** Fishing boats and transports are ships without weapons (decision 0069). Clergy heal and steady soldiers, missionaries gather intelligence and win soldiers over; neither carries a weapon (decision 0084). */
+export type UnitRole = 'citizen' | 'scout' | 'military' | 'police' | 'fisher' | 'transport' | 'clergy' | 'missionary';
 
 /** What a unit counts as when it is attacked (counter bonuses target these). Every ship counts as 'naval', every engine as 'siege'. */
 export type TargetClass = UnitClass | 'civilian' | 'building';
@@ -62,6 +62,8 @@ export interface EntityKind {
   /** Siege: must stand set up this many ticks before it shoots, and takes `packTicks` to pack up before it moves. */
   readonly deployTicks?: number;
   readonly packTicks?: number;
+  /** Hits harder at anything within COMBAT.closeMilli, by this much, per mille (decision 0083). */
+  readonly closeBonusMilli?: number;
   /** A hero (decision 0076): few at once, grows with its side's age, steadies the soldiers around it. Settings in hero.ts. */
   readonly hero?: boolean;
 }
@@ -153,6 +155,16 @@ export const UNIT_KINDS: readonly EntityKind[] = [
     id: 'hero', nameKey: 'unit.hero.name', role: 'military', unitClass: 'infantry', speedMilli: 2200, sightTiles: 9, cost: { food: 150, metal: 60, wealth: 80 }, trainTicks: 700, pop: 2, terraceMilli: 0,
     hp: 420, attack: 18, attackTicks: 20, rangeMilli: 800, bonus: { infantry: 1200, cavalry: 1200, building: 700, siege: 1200 }, age: 'ancient', hero: true,
   },
+  // Clergy (decision 0084): trained at the temple, heal and steady the soldiers around them. Settings in religions.ts.
+  {
+    id: 'clergy', nameKey: 'unit.clergy.name', role: 'clergy', speedMilli: 1900, sightTiles: 8, cost: { faith: 60, food: 20 }, trainTicks: 400, pop: 1, terraceMilli: 0,
+    hp: 90, attack: 0, attackTicks: 20, rangeMilli: 600, bonus: {}, age: 'ancient',
+  },
+  // Missionaries (decision 0084): trained at the temple from the Medieval Age; their skills open with its levels. Settings in religions.ts.
+  {
+    id: 'missionary', nameKey: 'unit.missionary.name', role: 'missionary', speedMilli: 2100, sightTiles: 9, cost: { faith: 150, wealth: 50 }, trainTicks: 500, pop: 1, terraceMilli: 0,
+    hp: 80, attack: 0, attackTicks: 20, rangeMilli: 600, bonus: {}, age: 'medieval',
+  },
 ];
 
 /** True for ships (they move on water only). */
@@ -186,6 +198,8 @@ export interface CombatConfig {
   readonly leashTiles: number;
   /** Units on another side's (non-allied) territory lose this much of their full hit points per second, per mille. */
   readonly attritionPerSecMilli: number;
+  /** How near counts as close, centre to target edge, in per mille tiles (`closeBonusMilli`). */
+  readonly closeMilli: number;
   /** Strength around a fallen city centre is counted within this radius of its centre (tiles). */
   readonly captureRadiusTiles: number;
   /** The capturer's strength must exceed the defender's times this, per mille. */
@@ -202,6 +216,7 @@ export const COMBAT: CombatConfig = {
   maxWaypoints: 4,
   leashTiles: 4,
   attritionPerSecMilli: 8,
+  closeMilli: 1500,
   captureRadiusTiles: 10,
   captureSuperiorityMilli: 1000,
   assimilateTicks: 1200,
