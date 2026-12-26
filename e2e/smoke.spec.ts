@@ -229,20 +229,27 @@ test('city additions: the City Center shows them, and several can be queued and 
   for (const id of ['bakery', 'sawmill', 'foundry', 'printing_house', 'mint', 'playhouse']) await expect(page.getByTestId(`city-work-${id}`)).toBeInViewport({ ratio: 1 });
   await page.getByTestId('city-work-bakery').hover();
   await expect(page.getByTestId('city-work-tooltip')).toContainText('+10%');
-  await page.getByTestId('city-work-bakery').click();
-  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-working', { timeout: 10_000 });
-  // The others can be asked for at once: they wait in the queue.
-  await page.getByTestId('city-work-mint').click();
-  await page.getByTestId('city-work-playhouse').click();
-  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('data-state', 'is-queued', { timeout: 10_000 });
+  // Orders are given and read with the clock stopped: a slow machine takes longer over a few clicks than a work takes.
+  const pause = async (on: boolean): Promise<void> => {
+    await page.getByTestId('toggle-pause').click();
+    await expect(page.getByTestId('paused')).toBeVisible({ visible: on });
+  };
+  await pause(true);
+  for (const id of ['bakery', 'mint', 'playhouse']) await page.getByTestId(`city-work-${id}`).click();
+  await pause(false);
   await expect(page.getByTestId('city-work-playhouse')).toHaveAttribute('data-state', 'is-queued', { timeout: 10_000 });
+  await pause(true);
+  // One is under way; the others wait in the queue.
+  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-working');
+  await expect(page.getByTestId('city-work-mint')).toHaveAttribute('data-state', 'is-queued');
   await expect(page.getByTestId('city-work-playhouse')).toContainText('2');
   await page.screenshot({ path: info.outputPath('city-works.png') });
   // A click takes one off the queue; stopping the one under way starts the next.
-  await page.getByTestId('city-work-playhouse').click();
-  await expect(page.getByTestId('city-work-playhouse')).toHaveAttribute('data-state', 'is-ready', { timeout: 10_000 });
-  await page.getByTestId('city-work-bakery').click();
+  for (const id of ['playhouse', 'bakery']) await page.getByTestId(`city-work-${id}`).click();
+  await pause(false);
   await expect(page.getByTestId('city-work-mint')).toHaveAttribute('data-state', 'is-working', { timeout: 10_000 });
+  await expect(page.getByTestId('city-work-playhouse')).toHaveAttribute('data-state', 'is-ready', { timeout: 10_000 });
+  await expect(page.getByTestId('city-work-bakery')).toHaveAttribute('data-state', 'is-ready', { timeout: 10_000 });
   expect(errors).toEqual([]);
 });
 
