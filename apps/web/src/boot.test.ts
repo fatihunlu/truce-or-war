@@ -9,6 +9,11 @@ describe('boot plan', () => {
     expect(plan('?saveError=save.missing')).toEqual({ kind: 'menu' });
   });
 
+  it('opens the menu under the version parameter itch.io adds', () => {
+    expect(plan('?v=1766250000')).toEqual({ kind: 'menu' });
+    expect(plan('?v=1766250000&seed=1')).toEqual({ kind: 'start', resume: false });
+  });
+
   it('a match from the menu keeps a resume save; tests and benchmarks do not', () => {
     expect(plan('?play&nation=england&seed=5')).toEqual({ kind: 'start', resume: true });
     expect(plan('?play&tutorial&difficulty=easy&seed=3')).toEqual({ kind: 'start', resume: true });

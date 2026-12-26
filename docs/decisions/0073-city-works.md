@@ -9,8 +9,8 @@ Owner's request: from the fourth age on, every area of production gets an extra 
 - A **city work** belongs to one City Center and one resource (`CITY_WORKS`, `packages/content/src/city-works.ts`). All values are our own.
 - The first level opens with `WORKS_AGE` (Gunpowder). **Every later age opens one more level**, computed from `AGES`: a new age needs no new data here. Gunpowder is the last age today, so there is one level today. Later levels add 30% of the first gain, from half the first price up; see "Balance".
 - A work raises what **its own city** makes of the resource (per mille) and, a little, the **side's commerce limit** for it. Without the second part a side at its limit would gain nothing.
-- One at a time per city. The price is paid at the start; cancelling refunds it all.
-- A captured city brings its finished works, which count once it has assimilated. Work in progress is lost.
+- A city builds one at a time. All of them can be asked for at once: the rest wait in a queue (owner request, 2026-12-26). The price is paid on the click, as in training; stopping one or taking it off the queue refunds it all, and the next one begins. Each work is under way or queued once at most.
+- A captured city brings its finished works, which count once it has assimilated. Work in progress and the queue are lost.
 - The AI builds them with spare resources (1.8 times the price in stock), for the resource it holds least of first, never while saving for an age.
 
 ## Balance (revised 2026-12-18, at the owner's request)
@@ -33,6 +33,7 @@ A full city (`?scenario=works`) goes from 1,092 to 1,221 a minute. 60 AI matches
 ## State and protocol
 
 - Columns `works0`, `works1` (four bits per work), `workNow`, `workTimer`. Room for 12 works of 15 levels. Snapshot version 14.
+- The queue is `workQ0`, `workQ1` (four bits per place, 16 places; snapshot version 16). `cancelCityWork` names the work. The AI still asks for one at a time, so its resources are not tied up.
 - Commands `upgradeCityWork` and `cancelCityWork`. The render record grew to six integers (`ENT_WORKS`).
 - The content fingerprint now also covers the upgrade tables and the city works, so a change to them refuses older saves and replays instead of loading them wrongly.
 

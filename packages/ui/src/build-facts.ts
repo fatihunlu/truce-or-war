@@ -2,7 +2,7 @@
  * Facts about a building kind for the build bar tooltip.
  * Pure data from `content`, turned into translation keys and parameters; no sim rules live here.
  */
-import { BUILDING_KINDS, HERO, RESOURCES, UNIT_KINDS, resourceNameKey, type BuildingKind, type EntityKind } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, HERO, heroAuraMilli, RESOURCES, UNIT_KINDS, resourceNameKey, type BuildingKind, type EntityKind } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 
 export interface Fact {
@@ -35,6 +35,10 @@ export function buildingFacts(k: BuildingKind): Fact[] {
   }
   if (k.passiveIncome) {
     out.push({ key: 'build.fact.income', params: { resource: resourceNameKey(k.passiveIncome.resource), rate: k.passiveIncome.perMin } });
+  }
+  if (k.category === 'city') {
+    const { incomePerMin, perAgeMilli } = ECONOMY.province;
+    out.push({ key: 'build.fact.province', params: { rate: RESOURCES.reduce((sum, r) => sum + incomePerMin[r], 0), percent: perAgeMilli / 10 } });
   }
   if (k.territoryRadius) out.push({ key: 'build.fact.territory', params: { tiles: k.territoryRadius } });
   if (k.trains && k.trains.length > 0) {
@@ -85,7 +89,8 @@ export function strongAgainst(u: EntityKind): string[] {
 }
 
 /** Facts for a unit's tooltip, in display order. Values are raw numbers; the caller formats them. */
-export function unitFacts(u: EntityKind): Fact[] {
+/** `nation`: the side's nation, for what its powers change (the hero's aura, decision 0083). */
+export function unitFacts(u: EntityKind, nation = -1): Fact[] {
   const out: Fact[] = [];
   out.push({ key: 'unit.fact.time', params: { seconds: Math.ceil(u.trainTicks / TICK_RATE) } });
   out.push({ key: 'unit.fact.pop', params: { pop: u.pop } });
@@ -93,6 +98,8 @@ export function unitFacts(u: EntityKind): Fact[] {
   if (u.attack > 0) {
     out.push({ key: 'unit.fact.attack', params: { damage: u.attack, seconds: u.attackTicks / TICK_RATE } });
     if (u.rangeMilli >= 2000) out.push({ key: 'unit.fact.range', params: { tiles: u.rangeMilli / 1000 } });
+    // A gunner with a blade (decision 0083).
+    if (u.closeBonusMilli) out.push({ key: 'unit.fact.close', params: { percent: u.closeBonusMilli / 10 } });
     // Siege engines (decision 0072): what they strike, how close, how long to set up, how slow the shot.
     if (u.buildingsOnly) out.push({ key: 'unit.fact.buildingsOnly' });
     if (u.minRangeMilli) out.push({ key: 'unit.fact.minRange', params: { tiles: u.minRangeMilli / 1000 } });
@@ -103,7 +110,7 @@ export function unitFacts(u: EntityKind): Fact[] {
   }
   // A hero (decision 0076): what it does for those around it, and that there is one at a time.
   if (u.hero) {
-    out.push({ key: 'unit.fact.aura', params: { tiles: HERO.auraTiles, percent: HERO.auraAttackMilli / 10, armor: HERO.auraArmor } });
+    out.push({ key: 'unit.fact.aura', params: { tiles: Math.floor(heroAuraMilli(nation) / 1000), percent: HERO.auraAttackMilli / 10, armor: HERO.auraArmor } });
     out.push({ key: 'unit.fact.heroGrows', params: { hp: HERO.perAge.hp, attack: HERO.perAge.attack, armor: HERO.perAge.armor } });
     out.push({ key: 'unit.fact.oneHero' });
   }

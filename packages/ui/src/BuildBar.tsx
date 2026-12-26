@@ -2,11 +2,12 @@
  * The build bar: a dock along the bottom of the screen with one tab per building category,
  * icon tiles for the buildings in the open tab, and a detail tooltip on hover or focus.
  */
-import { AGES, BUILDING_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, buildingNameKey } from '@truce-or-war/content';
 import type { BuildOption, DigestMessage } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
 import { ActionIcon, BuildingIcon } from './icons.js';
+import { ownNation } from './hero-ui.js';
 import { BUILD_CATEGORIES, buildingFacts, descriptionKey, kindsInCategory } from './build-facts.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, affordable, useDockTip, type TipAt } from './dock-tip.js';
 
@@ -25,14 +26,14 @@ function ageName(option: BuildOption): string {
   return t(AGES[option.age]?.nameKey ?? '');
 }
 
-function BuildTip({ option, stock, at }: { option: BuildOption; stock: readonly number[]; at: TipAt }) {
+function BuildTip({ option, stock, at, nation }: { option: BuildOption; stock: readonly number[]; at: TipAt; nation: number }) {
   const k = BUILDING_KINDS[option.building]!;
   const locked = isLocked(option);
   const closed = closedKey(option);
   const ok = !locked && closed === null && affordable(stock, option.price);
   return (
     <TipFrame at={at} testId="build-tooltip">
-      <TipHead icon={<BuildingIcon id={k.id} className="tow-icon tow-tip-icon" />} name={t(k.nameKey)} kicker={t(`build.category.${k.category}`)} />
+      <TipHead icon={<BuildingIcon id={k.id} className="tow-icon tow-tip-icon" />} name={t(buildingNameKey(k, nation))} kicker={t(`build.category.${k.category}`)} />
       <div className="tow-tip-desc">{t(descriptionKey(k))}</div>
       <TipCost price={option.price} stock={stock} />
       <TipFacts facts={buildingFacts(k)} />
@@ -47,6 +48,7 @@ export function BuildBar({ e }: { e: DigestMessage }) {
   const dock = useDockTip<number>();
   const tab = useGame((s) => s.buildTab);
   const options = new Map(e.build.map((b) => [b.building, b]));
+  const nation = ownNation(e);
   const tabs = BUILD_CATEGORIES.map((cat) => ({ cat, kinds: kindsInCategory(cat).filter((i) => options.has(i)) })).filter((x) => x.kinds.length > 0);
   const open = tabs.find((x) => x.cat === tab) ?? tabs[0];
 
@@ -85,7 +87,7 @@ export function BuildBar({ e }: { e: DigestMessage }) {
               className={ok ? 'tow-tile' : locked ? 'tow-tile tow-tile-off tow-tile-locked' : 'tow-tile tow-tile-off'}
               data-testid={`build-${k.id}`}
               aria-disabled={!ok}
-              aria-label={locked ? `${t(k.nameKey)} · ${t('build.locked', { age: ageName(o) })}` : t(k.nameKey)}
+              aria-label={locked ? `${t(buildingNameKey(k, nation))} · ${t('build.locked', { age: ageName(o) })}` : t(buildingNameKey(k, nation))}
               onClick={() => {
                 if (ok) hudActions.startPlacing?.(i);
               }}
@@ -99,13 +101,13 @@ export function BuildBar({ e }: { e: DigestMessage }) {
                 </span>
               )}
               <BuildingIcon id={k.id} className="tow-icon tow-tile-icon" />
-              <span className="tow-tile-name">{t(k.nameKey)}</span>
+              <span className="tow-tile-name">{t(buildingNameKey(k, nation))}</span>
               <TilePrice price={o.price} stock={e.stock} compact />
             </button>
           );
         })}
       </div>
-      {dock.tip && options.has(dock.tip.key) && <BuildTip option={options.get(dock.tip.key)!} stock={e.stock} at={dock.tip} />}
+      {dock.tip && options.has(dock.tip.key) && <BuildTip option={options.get(dock.tip.key)!} stock={e.stock} at={dock.tip} nation={nation} />}
     </div>
   );
 }

@@ -42,7 +42,7 @@ We are building an original RTS inspired by the mechanical feel of Rise of Natio
 
 ### 3.1 English first, ready for localization
 
-- The only language shipped in Stage 1 is English. Localization is added later, so make it cheap now.
+- The only language shipped in Stage 1 is English. Localization is added later, so make it cheap now. (Turkish was added in v0.7.0: decision 0082.)
 - Every user-facing string goes through a single `t()` function backed by `packages/ui/src/i18n/en.json`. No hardcoded UI text. Prefer i18next unless you record a good reason otherwise.
 - Content data stores stable IDs and translation keys, such as `unit.spearman.name`, not display text.
 - `sim` never contains display text. It emits event codes with parameters and the UI formats them.
@@ -178,7 +178,7 @@ All numbers below are initial values. Put them in `packages/content`, not in eng
 - Culture Center workers (artists) produce Culture. Culture requires workers and is never free.
 - **Smart citizens:** idle citizens automatically find nearby work. Toggle in settings.
 - **Terraced cost:** each extra unit of the same type costs slightly more.
-- **Population cap:** starts low and rises through research, with a maximum of about 125 per side so a match stays near 500 units.
+- **Population cap:** starts low and rises through research, with a maximum of 160 per side (about 125 until decision 0080, 135 until decision 0084), so four full sides come to about 640 units; the sim stays near 1 ms a tick at that count.
 
 ### 7.4 Ages and research
 

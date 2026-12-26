@@ -9,7 +9,7 @@ import { digestEvents } from './WarHud.js';
 
 const hero = (handle: number): HeroInfo => ({ handle, hp: 100, maxHp: 420, attack: 18, armor: 2, steadied: 3, aboard: false, tileX: 12, tileY: 30 });
 const digest = (h: HeroInfo | null): DigestMessage =>
-  ({ player: 0, sides: [{ player: 0, nation: 1, relation: 'self', age: 0 }], cityStatus: [], research: { active: [], done: [] }, ageInfo: { age: 0 }, hungerSeconds: -1, match: { capitalLostSeconds: 0 }, hero: h }) as unknown as DigestMessage;
+  ({ player: 0, sides: [{ player: 0, nation: 1, relation: 'self', age: 0 }], cityStatus: [], research: { active: [], done: [] }, ageInfo: { age: 0 }, hungerSeconds: -1, match: { capitalLostSeconds: 0 }, hero: h, faith: { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 } }) as unknown as DigestMessage;
 
 describe('the hero in the HUD (decision 0076)', () => {
   it('has a title and a line of its own in every nation', () => {

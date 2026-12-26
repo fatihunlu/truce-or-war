@@ -11,6 +11,8 @@ import { ECONOMY, RESEARCH, RESOURCES, UNIT_KINDS, RESOURCE_COUNT, TECHS, type C
 export const MILLI = 1000;
 /** Entries per side in the relation table (the most sides a world can have, plus the rebels). */
 export const RELATION_WIDTH = 9;
+/** Missionaries a side can have away at once (decision 0084). */
+export const MISSION_SLOTS = 8;
 
 export const SIDE_FIELDS = {
   /** Stock per resource, milli units. */
@@ -85,6 +87,24 @@ export const SIDE_FIELDS = {
   seaTrade: { array: Uint8Array, width: 1 },
   seaTradeTimer: { array: Uint16Array, width: 1 },
   seaTradeAt: { array: Int32Array, width: 1 },
+  /** Resources carried off from razed buildings over the match, whole units (decision 0083). */
+  loot: { array: Int32Array, width: 1 },
+  /** Missionaries away gathering intelligence (decision 0084), one per slot: the target side + 1 (0 = free), the tick they come back, and their chance to, per mille. */
+  mission: { array: Uint8Array, width: MISSION_SLOTS },
+  missionBack: { array: Int32Array, width: MISSION_SLOTS },
+  missionOdds: { array: Uint16Array, width: MISSION_SLOTS },
+  /** The last report on each other side: the tick it came back + 1 (0 = none), its soldiers, their strength (the sum of their prices) and its age. */
+  intelAt: { array: Int32Array, width: RELATION_WIDTH },
+  intelSoldiers: { array: Uint16Array, width: RELATION_WIDTH },
+  intelStrength: { array: Int32Array, width: RELATION_WIDTH },
+  intelAge: { array: Uint8Array, width: RELATION_WIDTH },
+  /** News for the side's HUD, each with a counter that changes with every event: the last side whose missionary it caught (+1), the last side that caught its own (+1), and soldiers it won over and lost to missionaries. */
+  caughtFrom: { array: Uint8Array, width: 1 },
+  caughtSeq: { array: Uint16Array, width: 1 },
+  lostTo: { array: Uint8Array, width: 1 },
+  lostSeq: { array: Uint16Array, width: 1 },
+  wonOver: { array: Uint16Array, width: 1 },
+  wonAway: { array: Uint16Array, width: 1 },
 } as const;
 
 /** Relation states. */

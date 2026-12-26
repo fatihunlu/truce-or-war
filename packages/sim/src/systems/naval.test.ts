@@ -4,8 +4,9 @@
  * strait between them.
  */
 import { describe, expect, it } from 'vitest';
-import { BUILDING_KINDS, BUILDING_UPGRADES, HARBOR, RESOURCES, RESOURCE_COUNT, SEA_TRADE, TILE, TILE_FISH, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
+import { BUILDING_KINDS, BUILDING_UPGRADES, HARBOR, NATIONS, RESOURCES, RESOURCE_COUNT, SEA_TRADE, TILE, TILE_FISH, UNIT_KINDS, nationPower, unitKindIndex } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
+import { plainNations } from '../testing.js';
 import { C_CARRIED, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { isAlive, slotOf } from '../ecs/entities.js';
 import { decodeCommand, encodeCommand, submitCommand } from '../commands.js';
@@ -48,6 +49,7 @@ function seaWorld(edit?: (tiles: Uint8Array) => void): { w: World; capital: numb
   for (const [x, y] of [[30, 22], [34, 40], [40, 14]] as const) tiles[y * W + x] = TILE.lake | TILE_FISH;
   edit?.(tiles);
   const w = createWorld({ seed: 3, map: { width: W, height: W }, playerCount: 2, terrain: { width: W, height: W, tiles, starts: [{ x: 13, y: 30 }, { x: 54, y: 30 }] } });
+  plainNations(w);
   const capital = spawnBuilding(w, 0, CITY, 12, 29, { complete: true });
   const enemy = spawnBuilding(w, 1, CITY, 53, 29, { complete: true });
   recomputeTerritory(w);
@@ -150,6 +152,23 @@ describe('fishing boats (decision 0069)', () => {
     for (let i = 0; i < 60 && !isFishing(w, boat!); i++) stepN(w, 20);
     expect(isFishing(w, boat!)).toBe(true);
     expect(rawRates(w)[FOOD]!).toBeGreaterThan(food0);
+  });
+
+  it('catch more for a nation of fishers (decision 0083)', () => {
+    const catchOf = (nation?: number): number => {
+      const { w, harbor } = withHarbor();
+      if (nation !== undefined) w.sides.nation[0] = nation;
+      const food0 = rawRates(w)[FOOD]!;
+      submitCommand(w, 0, { kind: 'train', units: [], building: harbor, unit: FISHING_BOAT, count: 1 });
+      stepN(w, UNIT_KINDS[FISHING_BOAT]!.trainTicks + 5);
+      const [boat] = unitsOf(w, 0, FISHING_BOAT);
+      for (let i = 0; i < 60 && !isFishing(w, boat!); i++) stepN(w, 20);
+      return rawRates(w)[FOOD]! - food0;
+    };
+    const japan = NATIONS.findIndex((n) => n.id === 'japan');
+    const plain = catchOf();
+    expect(plain).toBeGreaterThan(0);
+    expect(Math.abs(catchOf(japan) - Math.floor((plain * (1000 + nationPower(japan, 'fishing'))) / 1000))).toBeLessThanOrEqual(2);
   });
 
   it('are limited by what the Harbor keeps', () => {

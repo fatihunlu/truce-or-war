@@ -2,28 +2,46 @@
  * The building dock: the inspected building's panel along the bottom of the screen.
  * Status on the left, training tiles with tooltips in the middle, actions on the right.
  */
-import { BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, UNIT_KINDS, resourceNameKey } from '@truce-or-war/content';
+import { BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, RESOURCES, UNIT_KINDS, buildingNameKey, religionOf, resourceNameKey, unitForm } from '@truce-or-war/content';
 import type { BuildingInfo, CityStatus, DigestMessage, HarborInfo, PoliceInfo, SiegeWorkshopInfo, StabilityBreakdown, TrainOption } from '@truce-or-war/protocol';
-import { formatNumber, t } from './i18n/index.js';
+import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { gameStore, hudActions } from './game-store.js';
-import { ActionIcon, BuildingIcon, UnitIcon } from './icons.js';
+import { ActionIcon, BuildingIcon, ResourceIcon, UnitIcon } from './icons.js';
 import { CityWorks } from './CityWorks.js';
 import { unitFacts } from './build-facts.js';
-import { HeroSection, heroOf, ownNation, unitAboutKey, unitTitleKey } from './hero-ui.js';
+import { HeroSection, heroOf, ownNation, sideNation, unitAboutKey, unitTitleKey } from './hero-ui.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
-import { BuildingUpgrades, HarborTabs, SiegeWorksUpgrade, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
+import { BuildingUpgrades, HarborTabs, SiegeWorksUpgrade, TempleUpgrade, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
+
+const TEMPLE_KIND = BUILDING_KINDS.findIndex((k) => k.id === 'temple');
 
 /** Translation key for a sim result code such as 'place.blocked' or 'train.popCap'. */
 function codeKey(code: string): string {
   return code === 'ok' ? 'place.ok' : code;
 }
 
-const percentFormat = new Intl.NumberFormat(undefined, { style: 'percent' });
 
 /** Stability terms that are currently doing something, largest effect first within raises and pressures. */
 const PART_SIGN: readonly (readonly [keyof StabilityBreakdown, 1 | -1])[] = [
-  ['base', 1], ['culture', 1], ['research', 1], ['police', 1], ['conquest', -1], ['starvation', -1], ['enemies', -1], ['war', -1], ['revolt', -1],
+  ['base', 1], ['culture', 1], ['faith', 1], ['research', 1], ['police', 1], ['conquest', -1], ['starvation', -1], ['enemies', -1], ['war', -1], ['revolt', -1],
 ];
+
+/** What a city beyond the capital brings by itself (decision 0081). */
+function BringsSection({ brings }: { brings: readonly number[] }) {
+  return (
+    <div data-testid="city-brings" title={t('city.bringsHint')}>
+      <div className="tow-subtitle">{t('city.brings')}</div>
+      <div className="tow-brings">
+        {RESOURCES.map((id, i) => (
+          <span key={id} className={`tow-brings-item tow-price-${id}`} title={t(resourceNameKey(id))}>
+            <ResourceIcon id={id} className="tow-icon tow-brings-icon" />
+            {t('city.plus', { value: formatNumber(brings[i]!) })}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function StabilitySection({ city }: { city: CityStatus }) {
   return (
@@ -63,8 +81,6 @@ function PoliceSection({ p }: { p: PoliceInfo }) {
   );
 }
 
-const percentWhole = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 0 });
-const percentTenth = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
 
 /** A Harbor's state (decision 0069): its level, towers, fishing boats, trade and catch. */
 function HarborSection({ h }: { h: HarborInfo }) {
@@ -89,7 +105,7 @@ function HarborSection({ h }: { h: HarborInfo }) {
       {h.catchMilli > 0 && (
         <div className="tow-row">
           <span>{t('harbor.catch')}</span>
-          <span>{t('harbor.catchValue', { percent: percentWhole.format(h.catchMilli / 1000) })}</span>
+          <span>{t('harbor.catchValue', { percent: formatPercent(h.catchMilli) })}</span>
         </div>
       )}
     </div>
@@ -106,33 +122,33 @@ function SiegeSection({ s }: { s: SiegeWorkshopInfo }) {
       </div>
       <div className="tow-row">
         <span>{t('siege.train')}</span>
-        <span>{s.trainMilli > 0 ? t('siege.trainValue', { percent: percentWhole.format(s.trainMilli / 1000) }) : t('siege.none')}</span>
+        <span>{s.trainMilli > 0 ? t('siege.trainValue', { percent: formatPercent(s.trainMilli) }) : t('siege.none')}</span>
       </div>
       {s.priceMilli > 0 && (
         <div className="tow-row">
           <span>{t('siege.price')}</span>
-          <span>{t('siege.priceValue', { percent: percentWhole.format(s.priceMilli / 1000) })}</span>
+          <span>{t('siege.priceValue', { percent: formatPercent(s.priceMilli) })}</span>
         </div>
       )}
       {s.repairMilli > 0 && (
-        <div className="tow-row" title={t('siege.repairValue', { percent: percentTenth.format(s.repairMilli / 1000) })}>
+        <div className="tow-row" title={t('siege.repairValue', { percent: formatPercent(s.repairMilli, 1) })}>
           <span>{t('siege.repair')}</span>
-          <span>{percentTenth.format(s.repairMilli / 1000)}</span>
+          <span>{formatPercent(s.repairMilli, 1)}</span>
         </div>
       )}
       {s.siegeDamageMilli > 0 && (
         <div className="tow-row">
           <span>{t('siege.heavyShot')}</span>
-          <span>{t('siege.heavyShotValue', { percent: percentWhole.format(s.siegeDamageMilli / 1000) })}</span>
+          <span>{t('siege.heavyShotValue', { percent: formatPercent(s.siegeDamageMilli) })}</span>
         </div>
       )}
     </div>
   );
 }
 
-function TrainTip({ o, stock, nation, at }: { o: TrainOption; stock: readonly number[]; nation: number; at: TipAt }) {
-  const u = UNIT_KINDS[o.unit]!;
-  const name = t(unitTitleKey(o.unit, nation));
+function TrainTip({ o, stock, nation, age, at }: { o: TrainOption; stock: readonly number[]; nation: number; age: number; at: TipAt }) {
+  const u = unitForm(nation, age, o.unit)!;
+  const name = t(unitTitleKey(o.unit, nation, age));
   const ok = o.code === 'ok';
   return (
     <TipFrame at={at} testId="train-tooltip">
@@ -141,9 +157,9 @@ function TrainTip({ o, stock, nation, at }: { o: TrainOption; stock: readonly nu
         name={o.batch > 1 ? t('hud.trainBatchName', { name, count: formatNumber(o.batch) }) : name}
         kicker={o.unit === HERO_KIND ? heroOf(nation) : t(u.unitClass ? `unitClass.${u.unitClass}` : `role.${u.role}`)}
       />
-      <div className="tow-tip-desc">{t(unitAboutKey(o.unit, nation))}</div>
+      <div className="tow-tip-desc">{t(unitAboutKey(o.unit, nation, age))}</div>
       <TipCost price={o.price} stock={stock} />
-      <TipFacts facts={unitFacts(u)} />
+      <TipFacts facts={unitFacts(u, nation)} />
       <div className={ok ? 'tow-tip-foot tow-ok' : 'tow-tip-foot tow-short'}>{t(ok ? 'hud.clickToTrain' : codeKey(o.code))}</div>
     </TipFrame>
   );
@@ -176,6 +192,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
   const dock = useDockTip<number>();
   const byUnit = new Map(b.trains.map((o) => [o.unit, o]));
   const nation = ownNation(e);
+  const age = e.ageInfo.age;
   const upgradeOf = dock.tip && dock.tip.key < 0 ? byUnit.get(-1 - dock.tip.key) : undefined;
   return (
     <div className="tow-dock-col tow-dock-train" ref={dock.host} onMouseLeave={dock.hide}>
@@ -191,7 +208,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
                 className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
                 data-testid={`train-${u.id}`}
                 aria-disabled={!ok}
-                aria-label={t(unitTitleKey(o.unit, nation))}
+                aria-label={t(unitTitleKey(o.unit, nation, age))}
                 onClick={() => {
                   if (ok) hudActions.train?.(o.unit);
                 }}
@@ -200,11 +217,11 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
                 onBlur={dock.hide}
               >
                 {o.batch > 1 && <span className="tow-tile-badge">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
-                <UnitIcon id={u.id} className="tow-icon tow-tile-icon" />
-                <span className="tow-tile-name">{t(unitTitleKey(o.unit, nation))}</span>
+                <UnitIcon id={unitForm(nation, age, o.unit)!.id} className="tow-icon tow-tile-icon" />
+                <span className="tow-tile-name">{t(unitTitleKey(o.unit, nation, age))}</span>
                 <TilePrice price={o.price} stock={e.stock} compact />
               </button>
-              {o.upgrade && <UnitUpgradeChip o={o} onShow={(el) => dock.show(-1 - o.unit, el)} onHide={dock.hide} />}
+              {o.upgrade && <UnitUpgradeChip o={o} form={unitForm(nation, age, o.unit)!} onShow={(el) => dock.show(-1 - o.unit, el)} onHide={dock.hide} />}
             </div>
           );
         })}
@@ -215,8 +232,8 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           <div className="tow-queue" data-testid="queue">
             {b.queue.map((u, i) => (
               <button key={i} type="button" className="tow-queue-entry" title={t('hud.queueHint')} onClick={() => hudActions.cancelTrain?.(i)}>
-                <UnitIcon id={UNIT_KINDS[u]!.id} className="tow-icon tow-queue-icon" />
-                <span>{t(unitTitleKey(u, nation))}</span>
+                <UnitIcon id={unitForm(nation, age, u)!.id} className="tow-icon tow-queue-icon" />
+                <span>{t(unitTitleKey(u, nation, age))}</span>
                 {i === 0 && <span className="tow-progress" style={{ width: `${b.queueMilli / 10}%` }} />}
               </button>
             ))}
@@ -225,8 +242,8 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       )}
       {/* A city's additions take the dock's last column, so its rally point sits here. */}
       {b.works && b.rallyable && (b.rally || b.queue.length === 0) && <Rally b={b} hint={b.rally ? null : t('hud.rallyHintShort')} />}
-      {dock.tip && byUnit.has(dock.tip.key) && <TrainTip o={byUnit.get(dock.tip.key)!} stock={e.stock} nation={nation} at={dock.tip} />}
-      {dock.tip && upgradeOf?.upgrade && <UnitUpgradeTip o={upgradeOf} stock={e.stock} at={dock.tip} />}
+      {dock.tip && byUnit.has(dock.tip.key) && <TrainTip o={byUnit.get(dock.tip.key)!} stock={e.stock} nation={nation} age={age} at={dock.tip} />}
+      {dock.tip && upgradeOf?.upgrade && <UnitUpgradeTip o={upgradeOf} form={unitForm(nation, age, upgradeOf.unit)!} stock={e.stock} at={dock.tip} />}
     </div>
   );
 }
@@ -234,6 +251,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
 export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
   const k = BUILDING_KINDS[b.kind]!;
   const own = b.owner === e.player;
+  const nation = sideNation(e, b.owner);
   const hpShare = b.maxHp > 0 ? b.hp / b.maxHp : 0;
   const showTrain = own && b.complete && b.trains.length > 0;
   return (
@@ -243,7 +261,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           <BuildingIcon id={k.id} className="tow-icon tow-dock-icon" />
           <div className="tow-dock-title">
             <div className="tow-panel-title">
-              {t(k.nameKey)}
+              {t(buildingNameKey(k, nation))}
               {b.capital && <span className="tow-tag">{t('hud.capital')}</span>}
               {!own && <span className="tow-tag">{t('hud.enemy')}</span>}
             </div>
@@ -262,7 +280,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
         {!b.complete && (
           <>
             <div className="tow-row" data-testid="construction">
-              {t('hud.construction', { percent: percentFormat.format(b.progressMilli / 1000) })}
+              {t('hud.construction', { percent: formatPercent(b.progressMilli) })}
             </div>
             <div className="tow-bar">
               <span className="tow-bar-fill tow-bar-build" style={{ width: `${b.progressMilli / 10}%` }} />
@@ -288,6 +306,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
             </div>
           </>
         )}
+        {b.brings && b.assimilateSeconds === 0 && <BringsSection brings={b.brings} />}
         {b.city && <StabilitySection city={b.city} />}
         {b.police && <PoliceSection p={b.police} />}
         {b.harbor && <HarborSection h={b.harbor} />}
@@ -305,7 +324,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
               <div key={row.kind} className="tow-row tow-city-row" data-testid={`city-building-${kind.id}`}>
                 <span className="tow-city-name">
                   <BuildingIcon id={kind.id} className="tow-icon tow-icon-sm tow-city-icon" />
-                  {t(kind.nameKey)}
+                  {t(buildingNameKey(kind, nation))}
                 </span>
                 <span className={row.slots > 0 && row.workers < row.slots ? 'tow-jobs-open' : undefined}>
                   {jobs && row.slots > 0
@@ -319,7 +338,8 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       )}
 
       {showTrain && <TrainSection b={b} e={e} />}
-      {own && b.upgrades && !b.harbor && !b.siege && <BuildingUpgrades b={b} e={e} />}
+      {own && b.upgrades && !b.harbor && !b.siege && b.kind !== TEMPLE_KIND && <BuildingUpgrades b={b} e={e} />}
+      {own && b.upgrades && b.kind === TEMPLE_KIND && <TempleUpgrade b={b} e={e} religion={religionOf(nation) ?? 'western'} />}
       {own && b.upgrades && b.siege && <SiegeWorksUpgrade b={b} e={e} />}
       {own && b.harbor && <HarborTabs b={b} e={e} />}
       {own && b.works && <CityWorks b={b} e={e} />}

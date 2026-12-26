@@ -8,6 +8,7 @@ import {
 } from '@truce-or-war/sim';
 import { U, idleSoldiers, tile, type Ctx } from './context.js';
 import { homecoming } from './homecoming.js';
+import { fielded, leaningOf, raidManager } from './nations.js';
 import { ferry, landRegionNear, overseas, unitRegion } from './naval.js';
 
 /** Soldiers each building can train, by id. */
@@ -93,10 +94,10 @@ function siegeChoice(c: Ctx, options: readonly number[]): number | undefined {
   return [...options].sort((a, b) => unitAge(b) - unitAge(a) || counts[a]! - counts[b]! || a - b)[0];
 }
 
-/** Later-age units are worth more; each enemy of a class the unit counters adds to that. */
-function unitScore(unit: number, seen: Map<TargetClass, number>): number {
-  const k = UNIT_KINDS[unit]!;
-  let score = 100 + unitAge(unit) * 60;
+/** Later-age units are worth more, and the nation's own special unit more than the common one (decision 0083); each enemy of a class the unit counters adds to that. */
+function unitScore(c: Ctx, unit: number, seen: Map<TargetClass, number>): number {
+  const k = fielded(c.w, c.p, unit);
+  let score = 100 + unitAge(unit) * 60 + k.extra;
   for (const [cls, n] of seen) score += Math.floor((((k.bonus[cls] ?? 1000) - 1000) * n) / 100);
   return score;
 }
@@ -141,7 +142,7 @@ export function trainManager(c: Ctx, reserve: readonly number[] | null): void {
     const options = roster
       .map(U)
       .filter((u) => checkTrain(w, p, h, u) === 'ok' && (!reserve || canAfford(w.sides, p, unitPrice(w, p, u).map((v, i) => v + reserve[i]!))))
-      .sort((a, b) => unitScore(b, seen) - unitScore(a, seen) || a - b);
+      .sort((a, b) => unitScore(c, b, seen) - unitScore(c, a, seen) || a - b);
     const unit = id === 'siege_workshop' ? siegeChoice(c, options) : options[0];
     if (unit === undefined) continue;
     out.push({ kind: 'train', units: [], building: h, unit, count: 1 });
@@ -241,23 +242,28 @@ export function armyManager(c: Ctx): void {
       return;
     }
   }
-  const due = memory.lastWave < 0 || w.tick - memory.lastWave >= options.waveEveryTicks;
+  // Raiders burn what is near for the loot before they ride on (decision 0083).
+  const raiders = raidManager(c, idle);
+  const ready = idle.filter((h) => !raiders.has(h));
+  const lean = leaningOf(w, c.p);
+  const waveMin = Math.max(1, Math.floor((options.waveMin * lean.waveMinMilli) / 1000));
+  const due = memory.lastWave < 0 || w.tick - memory.lastWave >= Math.floor((options.waveEveryTicks * lean.waveEveryMilli) / 1000);
   const sea = overseas(c);
   // The transports are bringing soldiers home: the next wave waits for them.
   if (sea && back.ferried) return;
-  if (!sea && (idle.length < options.waveMin || !due)) return;
+  if (!sea && (ready.length < waveMin || !due)) return;
   const goal = waveTarget(c);
   if (!goal) return;
   if (!sea) {
-    if (idle.length * 1000 < goal.guards * WAVE_ADVANTAGE_MILLI) return;
-    out.push({ kind: 'attackMove', units: idle, x: goal.x, y: goal.y });
+    if (ready.length * 1000 < goal.guards * WAVE_ADVANTAGE_MILLI) return;
+    out.push({ kind: 'attackMove', units: ready, x: goal.x, y: goal.y });
     memory.lastWave = w.tick;
     return;
   }
   // Over the sea (decision 0069): soldiers already ashore at the goal march on; the rest go by ship with the warships.
   const region = landRegionNear(w, tile(goal.x), tile(goal.y));
-  const ships = idle.filter((h) => isShip(w, slotOf(h)));
-  const land = idle.filter((h) => !isShip(w, slotOf(h)));
+  const ships = ready.filter((h) => isShip(w, slotOf(h)));
+  const land = ready.filter((h) => !isShip(w, slotOf(h)));
   const ashore = land.filter((h) => unitRegion(w, slotOf(h)) === region);
   if (ashore.length > 0) out.push({ kind: 'attackMove', units: ashore, x: goal.x, y: goal.y });
   // Only soldiers on open ground board: one walled in between buildings would keep a transport waiting.
@@ -266,8 +272,8 @@ export function armyManager(c: Ctx): void {
     return r !== region && r >= 0 && regionSize(w.nav.grid, r) >= OPEN_GROUND;
   }).map(slotOf);
   const strength = home.length + ships.length + aboard(c);
-  const launch = due && strength >= options.waveMin && strength * 1000 >= goal.guards * WAVE_ADVANTAGE_MILLI;
-  if (ferry(c, home, goal.x, goal.y, launch) || (launch && ships.length >= options.waveMin)) {
+  const launch = due && strength >= waveMin && strength * 1000 >= goal.guards * WAVE_ADVANTAGE_MILLI;
+  if (ferry(c, home, goal.x, goal.y, launch) || (launch && ships.length >= waveMin)) {
     if (ships.length > 0) out.push({ kind: 'attackMove', units: ships, x: goal.x, y: goal.y });
     memory.lastWave = w.tick;
   }

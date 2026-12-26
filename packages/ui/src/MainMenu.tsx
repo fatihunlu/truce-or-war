@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEFAULT_FORMAT, DIFFICULTIES, MATCH_FORMATS, NATIONS, matchFormat, type DifficultyId, type MatchFormat } from '@truce-or-war/content';
-import { formatNumber, t } from './i18n/index.js';
+import { NationPowers } from './nation-ui.js';
+import { formatNumber, formatDateTime, t } from './i18n/index.js';
 import { RANDOM_MAP, RANDOM_NATION, gameStore, hudActions, useGame } from './game-store.js';
-import { SavesList, SettingsSection, matchTime, savedDate } from './SavesPanel.js';
+import { SavesList, SettingsSection, matchTime } from './SavesPanel.js';
 import { DifficultyIcon, FormatIcon, MenuGlyph } from './menu-icons.js';
 import { NationPicker } from './NationPicker.js';
 import { MapCard } from './MapPicker.js';
@@ -49,6 +50,7 @@ function NewGame({ format, map }: { format: string; map: string }) {
           <span className="tow-mside-desc">{nation === RANDOM_NATION ? t('menu.randomNationHint') : t(`nation.${nation}.desc`)}</span>
         </span>
         <NationPicker value={nation} onChange={setNation} label={t('menu.nation')} testId="menu-nation" />
+        {nation !== RANDOM_NATION && <NationPowers nation={NATIONS.findIndex((n) => n.id === nation)} testId="menu-powers" />}
       </div>
 
       <div className="tow-menu-label">
@@ -148,7 +150,7 @@ function Home({ go }: { go: (s: Screen) => void }) {
   const resume = useGame((s) => s.resume);
   const saves = useGame((s) => s.saves);
   const nation = resume ? (NATIONS[resume.nation] ?? NATIONS[0]!) : null;
-  const vars = resume && nation ? { nation: t(nation.nameKey), time: matchTime(resume.tick), date: savedDate(resume.savedAt) } : null;
+  const vars = resume && nation ? { nation: t(nation.nameKey), time: matchTime(resume.tick), date: formatDateTime(resume.savedAt) } : null;
   const items: HomeItem[] = [
     ...(resume && vars
       ? [{ testId: 'menu-continue-start', rowTestId: 'menu-continue', glyph: 'resume', primary: true, label: t('menu.continue'), detail: resume.tutorial ? t('menu.continueTutorial', vars) : t('menu.continueHint', vars), onClick: () => hudActions.continueGame?.() }]

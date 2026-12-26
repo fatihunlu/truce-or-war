@@ -4,12 +4,14 @@
  * squat scaffold look while under construction. Rebuilt every frame from
  * the render snapshot.
  */
-import { BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, HERO_HALL_KIND, NATIONS, POLICE } from '@truce-or-war/content';
+import { BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, HERO_HALL_KIND, NATIONS, POLICE, religionOf } from '@truce-or-war/content';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, extraAge, extraEngaged, extraHpMilli, extraLevel, extraPath, extraRemembered, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
   metaFacing, metaInside, metaKind, metaOwner, worksLook, worksNow,
 } from '@truce-or-war/protocol';
-import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import type { InstancedMesh} from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, RingGeometry, type Group } from 'three/webgpu';
+import { copiesOf, showCopies } from './copies.js';
 import { noShadow } from './lighting.js';
 import { uniform } from 'three/tsl';
 import { CITY_LOTS, YARDS } from './city-lots.js';
@@ -19,7 +21,7 @@ import type { Model, Models } from './models.js';
 import { BUSY_SMOKE, HOUSE_SMOKE, type Smoke } from './smoke.js';
 import { cannonGeometry } from './towers.js';
 import type { Heightfield } from './terrain.js';
-import { UNIT_SCALE } from './units.js';
+import { UNIT_SCALE } from './unit-looks.js';
 import type { Watch } from './watch.js';
 import type { StationSeen } from './watch-beat.js';
 
@@ -102,6 +104,12 @@ const HOVER_COLORS: Readonly<Record<HoverTone, number>> = { work: 0x5fd16b, help
 /** Id of a nation's Hall of Heroes in the model set (decision 0076). */
 export const hallLook = (nation: number, age: number): string => `hero_hall:${NATIONS[nation]?.id ?? ''}@${Math.min(age, LOOK_AGES - 1)}`;
 
+/** Levels a temple shows: as built, then one look per level of its works (decision 0084). */
+export const TEMPLE_LOOKS = 5;
+const TEMPLE_KIND = BUILDING_KINDS.findIndex((k) => k.id === 'temple');
+/** Id of a temple in the model set: its side's religion, at its level (western where the nation is not known). */
+export const templeLook = (nation: number, level: number): string => `temple:${religionOf(nation) ?? 'western'}@${Math.max(0, Math.min(level, TEMPLE_LOOKS - 1))}`;
+
 export interface Buildings {
   /** Nation index per side, from the digest: the Hall of Heroes is built in its nation's manner. */
   setNations(nations: readonly number[]): void;
@@ -131,7 +139,7 @@ export function createBuildings(
   const white = new Color(0xffffff);
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
   const addMesh = (geo: BufferGeometry, mat: MeshLambertNodeMaterial, capacity = MAX_PER_KIND): InstancedMesh => {
-    const m = new InstancedMesh(geo, mat, capacity);
+    const m = copiesOf(geo, mat, capacity);
     m.count = 0;
     m.frustumCulled = false;
     parent.add(m);
@@ -195,12 +203,12 @@ export function createBuildings(
   const siteMesh = lotMesh('lot:site');
   const yardMeshes = [0, 1, 2].map((i) => lotMesh(`lot:${i}`));
   const roofMat = new MeshLambertNodeMaterial({ color: 0x8a4b32, flatShading: true });
-  const roofs = new InstancedMesh(new ConeGeometry(1.9, 1.1, 4).rotateY(Math.PI / 4).translate(0, 0.55, 0), roofMat, MAX_PER_KIND);
+  const roofs = copiesOf(new ConeGeometry(1.9, 1.1, 4).rotateY(Math.PI / 4).translate(0, 0.55, 0), roofMat, MAX_PER_KIND);
   roofs.count = 0;
   roofs.frustumCulled = false;
   parent.add(roofs);
   const ringMat = new MeshLambertNodeMaterial({ color: 0xf4f1d0, emissive: 0x403c20 });
-  const ring = noShadow(new InstancedMesh(new RingGeometry(0.47, 0.53, 32).rotateX(-Math.PI / 2), ringMat, 1));
+  const ring = noShadow(copiesOf(new RingGeometry(0.47, 0.53, 32).rotateX(-Math.PI / 2), ringMat, 1));
   ring.count = 0;
   ring.frustumCulled = false;
   parent.add(ring);
@@ -224,7 +232,7 @@ export function createBuildings(
   // Modular watch defences: tier 1 barricades, tier 2 adds walls, tier 3 adds watch posts; timber, then stone by age.
   const propMat = new MeshLambertNodeMaterial({ flatShading: true });
   const makeProps = (geo: BoxGeometry | CylinderGeometry): InstancedMesh => {
-    const m = new InstancedMesh(geo, propMat, MAX_PROPS);
+    const m = copiesOf(geo, propMat, MAX_PROPS);
     m.count = 0;
     m.frustumCulled = false;
     m.setColorAt(0, white);
@@ -237,7 +245,7 @@ export function createBuildings(
   const propColors = PROP_COLORS.map((hex) => new Color(hex));
 
   // A bombard tower's gun (decision 0051): on its platform, turned to its target. The tower itself is a look per path and level.
-  const cannons = new InstancedMesh(cannonGeometry(), new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true }), MAX_PER_KIND);
+  const cannons = copiesOf(cannonGeometry(), new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true }), MAX_PER_KIND);
   cannons.name = 'cannons';
   cannons.count = 0;
   cannons.frustumCulled = false;
@@ -264,24 +272,23 @@ export function createBuildings(
   for (const m of [...bodies, ...teams, ...lotMeshes.flatMap((l) => [l.body, l.team])]) m?.setColorAt(0, colors[0]!);
   const used: number[] = bodies.map(() => 0);
   let nations: readonly number[] = [];
-  /** The Hall's looks by nation and age, made when first seen; undefined where the model set has none. */
-  const hallLooks = new Map<string, number | undefined>();
-  const hallOf = (nation: number, age: number): number | undefined => {
-    const id = hallLook(nation, age);
-    if (hallLooks.has(id)) return hallLooks.get(id);
+  /** Looks chosen by the owner (the Hall by nation and age, the temple by religion and level), made when first seen; undefined where the model set has none. */
+  const namedLooks = new Map<string, number | undefined>();
+  const namedLook = (id: string, kind: number): number | undefined => {
+    if (namedLooks.has(id)) return namedLooks.get(id);
     const model = models?.get(id);
     let look: number | undefined;
     if (model) {
       look = lookModels.length;
       lookModels.push(model);
-      lookKind.push(HERO_HALL_KIND);
+      lookKind.push(kind);
       bodies.push(addMesh(model.body, modelMaterial));
       teams.push(model.team ? addMesh(model.team, modelMaterial) : null);
       bodies[look]!.setColorAt(0, white);
       teams[look]?.setColorAt(0, white);
       used.push(0);
     }
-    hallLooks.set(id, look);
+    namedLooks.set(id, look);
     return look;
   };
   const inv = 1 / FX_ONE;
@@ -399,8 +406,9 @@ export function createBuildings(
         // A tower on a path wears that path's look for its level; otherwise the look of its owner's age.
         const pathLevel = extraLevel(extra);
         const onPath = pathLevel > 0 ? (pathLook[kind]?.[extraPath(extra)]?.[pathLevel - 1] ?? -1) : -1;
-        const hall = kind === HERO_HALL_KIND ? hallOf(nations[metaOwner(meta)] ?? 0, extraAge(extra)) : undefined;
-        const look = hall ?? (onPath >= 0 ? onPath : lookOf[kind]?.[Math.min(extraAge(extra), LOOK_AGES - 1)]);
+        const owner = nations[metaOwner(meta)] ?? 0;
+        const named = kind === HERO_HALL_KIND ? namedLook(hallLook(owner, extraAge(extra)), kind) : kind === TEMPLE_KIND ? namedLook(templeLook(owner, pathLevel), kind) : undefined;
+        const look = named ?? (onPath >= 0 ? onPath : lookOf[kind]?.[Math.min(extraAge(extra), LOOK_AGES - 1)]);
         const mesh = look === undefined ? undefined : bodies[look];
         if (!k || !mesh || look === undefined || used[look]! >= MAX_PER_KIND) continue;
         const x = cur[o + ENT_X]! * inv;
@@ -524,28 +532,19 @@ export function createBuildings(
       bodies.forEach((m, k) => {
         for (const part of [m, teams[k]]) {
           if (!part) continue;
-          part.count = used[k]!;
-          part.instanceMatrix.needsUpdate = true;
-          part.instanceColor!.needsUpdate = true;
+          showCopies(part, used[k]!);
         }
       });
       for (const l of lotMeshes) {
         for (const part of [l.body, l.team]) {
           if (!part) continue;
-          part.count = l.count;
-          part.instanceMatrix.needsUpdate = true;
-          part.instanceColor!.needsUpdate = true;
+          showCopies(part, l.count);
         }
       }
-      roofs.count = roofCount;
-      roofs.instanceMatrix.needsUpdate = true;
-      for (const [m, n] of [[barricades, barricadeCount], [walls, wallCount], [posts, postCount]] as const) {
-        m.count = n;
-        m.instanceMatrix.needsUpdate = true;
-        m.instanceColor!.needsUpdate = true;
-      }
-      ring.instanceMatrix.needsUpdate = true;
-      cannons.instanceMatrix.needsUpdate = true;
+      showCopies(roofs, roofCount);
+      for (const [m, n] of [[barricades, barricadeCount], [walls, wallCount], [posts, postCount]] as const) showCopies(m, n);
+      showCopies(ring, ring.count);
+      showCopies(cannons, cannons.count);
       smoke?.commit();
       hoverPlate.visible = hoverShown;
       hoverRing.visible = hoverShown;

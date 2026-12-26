@@ -3,7 +3,7 @@
  * (bought upgrades, decision 0050) and completed research. Derived on use from hashed side state, so no extra
  * per-unit state is needed (current hit points are stored in `hp`).
  */
-import { AGES, BATCH, BUILDING_KINDS, HERO, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, type UnitClass, type UnitStat } from '@truce-or-war/content';
+import { AGES, BATCH, BUILDING_KINDS, HERO, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, nationPower, unitForm, type EntityKind, type NationPowerKind, type UnitClass, type UnitStat } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { floorDiv, fxFromRatio, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
@@ -12,6 +12,16 @@ const UNIT_AGE = UNIT_KINDS.map((k) => AGES.findIndex((a) => a.id === k.age));
 
 export function unitAge(kind: number): number {
   return UNIT_AGE[kind] ?? 0;
+}
+
+/** A unit kind as this side fields it now: its nation's special unit stands in from its age on (decision 0083). */
+export function formOf(w: World, player: number, kind: number): EntityKind | undefined {
+  return unitForm(w.sides.nation[player]!, w.sides.age[player]!, kind);
+}
+
+/** The side's nation's power of a kind, per mille. */
+export function powerOf(w: World, player: number, kind: NationPowerKind): number {
+  return nationPower(w.sides.nation[player]!, kind);
 }
 
 /** Sum of a side's completed unit-stat modifiers for a class and stat, per mille. */
@@ -56,7 +66,7 @@ function levelSum(w: World, player: number, kind: number, stat: 'hp' | 'attack' 
 
 /** Reach of a unit kind in per mille tiles, with the side's levels (siege engines reach further each level; decision 0072). */
 export function unitRange(w: World, player: number, kind: number): number {
-  const k = UNIT_KINDS[kind];
+  const k = formOf(w, player, kind);
   if (!k) return 0;
   const n = w.sides.unitLevel[player * UNIT_KINDS.length + kind]!;
   let tenths = 0;
@@ -71,7 +81,7 @@ export function unitArmor(w: World, player: number, kind: number): number {
 
 /** A kind's base hit points or attack, with its levels; officers derive theirs from the best infantry of the owner's age. */
 function baseStat(w: World, player: number, kind: number, stat: 'hp' | 'attack'): number {
-  const k = UNIT_KINDS[kind];
+  const k = formOf(w, player, kind);
   if (!k) return stat === 'hp' ? 1 : 0;
   if (k.matchInfantryMilli === undefined) return k[stat] + levelSum(w, player, kind, stat);
   const age = w.sides.age[player]!;
@@ -90,7 +100,7 @@ export function unitAttack(w: World, player: number, kind: number): number {
 
 /** Movement speed in Q16.16 tiles per tick. */
 export function unitSpeed(w: World, player: number, kind: number): Fx {
-  const k = UNIT_KINDS[kind];
+  const k = formOf(w, player, kind);
   if (!k) return 0;
   return fxFromRatio(scaled(k.speedMilli, bonusMilli(w, player, kind, 'speed')), 1000 * TICK_RATE);
 }

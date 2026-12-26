@@ -119,6 +119,9 @@ export const COLUMN_DEFS = {
   works1: Int32Array,
   workNow: Uint8Array,
   workTimer: Uint16Array,
+  /** City centre: the works waiting after it, paid for, in order: work + 1 in four bits each, eight a column. */
+  workQ0: Int32Array,
+  workQ1: Int32Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

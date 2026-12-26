@@ -10,8 +10,11 @@ export type BootPlan =
   | { readonly kind: 'load'; readonly id: string }
   | { readonly kind: 'resume'; readonly id: string };
 
+/** Parameters that start no match: a failed load's reason, and the `v` (upload version) itch.io adds to the page's address. */
+const MENU_PARAMS = ['saveError', 'v'];
+
 export function bootPlan(params: URLSearchParams): BootPlan {
-  if ([...params.keys()].every((k) => k === 'saveError')) return { kind: 'menu' };
+  if ([...params.keys()].every((k) => MENU_PARAMS.includes(k))) return { kind: 'menu' };
   const resume = params.get('resume');
   if (resume) return { kind: 'resume', id: resume };
   const load = params.get('load');

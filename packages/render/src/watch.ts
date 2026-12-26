@@ -4,9 +4,11 @@
  * watch-beat.ts. Officers on duty (real units) are drawn here too, by units.ts,
  * so they look the same as the guards on the round.
  */
+import { copiesOf, showCopies } from './copies.js';
 import { LEVEL, followSlope, footing, newFooting, type Footing } from './footing.js';
+import type { InstancedMesh} from 'three/webgpu';
 import {
-  Color, CylinderGeometry, Euler, InstancedMesh, Matrix4, MeshLambertNodeMaterial, Vector3, type BufferGeometry, type Group,
+  Color, CylinderGeometry, Euler, Matrix4, MeshLambertNodeMaterial, Vector3, type BufferGeometry, type Group,
 } from 'three/webgpu';
 import { TEAM_COLORS } from './palette.js';
 import type { Models } from './models.js';
@@ -53,7 +55,7 @@ export function createWatch(parent: Group, hf: Heightfield, models: Models | nul
   const plainMaterial = new MeshLambertNodeMaterial({ flatShading: true });
   const colors = TEAM_COLORS.map((hex) => new Color(hex));
   const mesh = (geo: BufferGeometry, material: MeshLambertNodeMaterial, tinted: boolean): InstancedMesh => {
-    const m = new InstancedMesh(geo, material, CAPACITY);
+    const m = copiesOf(geo, material, CAPACITY);
     m.count = 0;
     m.frustumCulled = false;
     m.visible = false;
@@ -159,10 +161,8 @@ export function createWatch(parent: Group, hf: Heightfield, models: Models | nul
       for (const p of allParts) {
         for (const im of [p.body, p.team]) {
           if (!im) continue;
-          im.count = p.count;
+          showCopies(im, p.count);
           im.visible = p.count > 0;
-          im.instanceMatrix.needsUpdate = true;
-          if (im.instanceColor) im.instanceColor.needsUpdate = true;
         }
       }
     },

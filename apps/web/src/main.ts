@@ -12,7 +12,7 @@
 import { MAP_TYPES, NATIONS, mapType, matchFormat } from '@truce-or-war/content';
 import { TICK_MS, type Command, type InitMessage, type MainToWorker, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
-import { AttackWatch, SiegeWatch, siegeItems, Minimap, RANDOM_MAP, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, t, type BenchResult } from '@truce-or-war/ui';
+import { AttackWatch, SiegeWatch, siegeItems, Minimap, RANDOM_MAP, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, showLanguage, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteResume, deleteSave, latestResume, listSaves, readResume, readSave, writeSave, type ResumeEntry } from './saves.js';
 import { bootPlan, keepsResume, playsAsFromMenu, resumeUrl } from './boot.js';
@@ -44,7 +44,7 @@ const flags = {
   opponentNations: params.get('ai')?.split(',').map((id) => NATIONS.findIndex((n) => n.id === id)),
   // In the guided match nobody may choose war.
   warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
-  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : params.get('scenario') === 'works' ? ('works' as const) : params.get('scenario') === 'heroes' ? ('heroes' as const) : params.get('scenario') === 'victory' ? ('victory' as const) : params.get('scenario') === 'defeat' ? ('defeat' as const) : undefined,
+  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : params.get('scenario') === 'works' ? ('works' as const) : params.get('scenario') === 'heroes' ? ('heroes' as const) : params.get('scenario') === 'nations' ? ('nations' as const) : params.get('scenario') === 'religion' ? ('religion' as const) : params.get('scenario') === 'army' ? ('army' as const) : params.get('scenario') === 'march' ? ('march' as const) : params.get('scenario') === 'victory' ? ('victory' as const) : params.get('scenario') === 'defeat' ? ('defeat' as const) : undefined,
   tutorial: params.has('tutorial'),
   /** Play only this song of the list (docs/music.md). */
   song: Number(params.get('song')) || 0,
@@ -144,8 +144,11 @@ async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui')!;
   initSettings({ showStats: import.meta.env.DEV });
+  // Before anything is drawn. If the catalog does not arrive, this visit is in English and the choice is kept.
+  await showLanguage(gameStore.getState().settings.language);
   const sounds = new SoundBoard(import.meta.env.BASE_URL, flags.song);
   hudActions.sound = (id) => sounds.play(id);
+  hudActions.playSong = (id) => sounds.playSong(id);
   document.addEventListener('click', (e) => {
     if ((e.target as HTMLElement | null)?.closest('button')) sounds.play('click', 0.5);
   });
@@ -334,6 +337,7 @@ async function start(): Promise<void> {
   hudActions.setFormation = (f) => input.setFormation(f);
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
+  hudActions.gatherIntel = (target) => input.gatherIntel(target);
   hudActions.unload = () => input.unload();
   hudActions.upgradeSeaTrade = () => {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradeSeaTrade', units: [], building: input.selectedBuilding });
@@ -351,8 +355,8 @@ async function start(): Promise<void> {
   hudActions.upgradeCityWork = (work) => {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradeCityWork', units: [], building: input.selectedBuilding, work });
   };
-  hudActions.cancelCityWork = () => {
-    if (input.selectedBuilding !== 0) command({ kind: 'cancelCityWork', units: [], building: input.selectedBuilding });
+  hudActions.cancelCityWork = (work) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'cancelCityWork', units: [], building: input.selectedBuilding, work });
   };
   hudActions.cancelBuildingUpgrade = () => {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelBuildingUpgrade', units: [], building: input.selectedBuilding });

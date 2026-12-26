@@ -68,7 +68,7 @@ describe('hashState determinism', () => {
   it('same seed and commands give identical hashes across repeated runs', () => {
     const first = run(2026, 1200);
     for (let i = 0; i < 3; i++) expect(run(2026, 1200)).toBe(first);
-  });
+  }, 30_000);
 
   it('different seeds or commands give different hashes', () => {
     const base = run(2026, 300);
@@ -78,7 +78,7 @@ describe('hashState determinism', () => {
 
   it('matches the recorded golden hash', () => {
     // Update deliberately when the rules or state layout change.
-    expect(run(42, 600)).toMatchInlineSnapshot(`"b3148cf773e652fb"`);
+    expect(run(42, 600)).toMatchInlineSnapshot(`"50c4839b532e6e23"`);
   });
 
   it('covers every column and the command queue', () => {

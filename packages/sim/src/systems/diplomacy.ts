@@ -53,7 +53,7 @@ export function relationScore(sides: Sides, a: number, b: number): number {
 }
 
 /** Changes a pair's score on both sides of the table, within -100..100. */
-function adjust(sides: Sides, a: number, b: number, delta: number): void {
+export function adjust(sides: Sides, a: number, b: number, delta: number): void {
   const v = Math.min(100, Math.max(-100, sides.relationScore[pair(a, b)]! + delta));
   sides.relationScore[pair(a, b)] = v;
   sides.relationScore[pair(b, a)] = v;

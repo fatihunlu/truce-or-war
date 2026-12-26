@@ -20,6 +20,9 @@ function side(over: Partial<SideInfo> = {}): SideInfo {
     age: 0,
     tiles: 0,
     score: { economy: 0, culture: 0, territory: 0, military: 0, age: 0, total: 0 },
+    intelCode: 'faith.templeLevel',
+    intelOdds: 0,
+    intel: null,
     ...over,
   };
 }

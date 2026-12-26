@@ -5,7 +5,7 @@
  */
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, packExtra, packWorks, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_FISH, withCargo, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withDeploy, withUpgrade,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_FISH, withCargo, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withDeploy, withSpecial, withUpgrade,
 } from '@truce-or-war/protocol';
 import { fxLength } from './math/isqrt.js';
 import { buildingAttack, buildingLevel, buildingPath, unitLevel } from './systems/upgrades.js';
@@ -18,7 +18,7 @@ import { cargoOf } from './systems/transport.js';
 import { deployState } from './systems/siege.js';
 import { C_BUILDING, C_CAPITAL, C_COMPLETE, C_MOVING, C_POSITION } from './ecs/columns.js';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
-import { unitMaxHp } from './units/stats.js';
+import { formOf, unitMaxHp } from './units/stats.js';
 import { workLevel } from './systems/city-works.js';
 import { BUILDING_KINDS, CITY_WORKS, UNIT_KINDS } from '@truce-or-war/content';
 import { FX_SHIFT } from './math/fixed.js';
@@ -26,7 +26,7 @@ import { isVisible } from './systems/fog.js';
 import { POLICE_STATION, policeActive, stationOf } from './systems/police.js';
 import type { World } from './world.js';
 
-const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY, culture: WORK_STUDY };
+const WORK_BY_RESOURCE: Readonly<Record<string, number>> = { food: WORK_FARM, timber: WORK_CHOP, metal: WORK_MINE, knowledge: WORK_STUDY, culture: WORK_STUDY, faith: WORK_STUDY };
 
 /**
  * Cosmetic work flags for a citizen standing at its task building: the work
@@ -79,7 +79,7 @@ function combatView(w: World, s: number): Combat {
   combat.striking = false;
   if (t === 0 || !isAlive(w.entities, t)) return combat;
   const building = (c.mask[s]! & C_BUILDING) !== 0;
-  const ticks = building ? buildingAttack(w, s)?.attackTicks : UNIT_KINDS[c.kind[s]!]?.attackTicks;
+  const ticks = building ? buildingAttack(w, s)?.attackTicks : formOf(w, c.owner[s]!, c.kind[s]!)?.attackTicks;
   if (!ticks) return combat;
   // A unit chasing its target is moving; one that stands with a target is fighting it.
   combat.engaged = building || (c.mask[s]! & C_MOVING) === 0;
@@ -134,11 +134,14 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
       }
     }
     // Units show their kind's upgrade level (decision 0050); buildings their path and level (decision 0051).
-    // Buildings, officers and heroes take their side's age look (decisions 0053, 0076).
-    const byAge = (mask & C_BUILDING) !== 0 || UNIT_KINDS[c.kind[s]!]?.role === 'police' || UNIT_KINDS[c.kind[s]!]?.hero === true;
+    // Buildings, citizens, officers and heroes take their side's age look (decisions 0053, 0076, 0078).
+    const unit = UNIT_KINDS[c.kind[s]!];
+    const byAge = (mask & C_BUILDING) !== 0 || unit?.role === 'citizen' || unit?.role === 'police' || unit?.hero === true;
     const look = byAge ? (w.sides.age[owner] ?? 0) : owner < w.playerCount ? unitLevel(w, owner, c.kind[s]!) : 0;
     let extra = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), look, fight.striking, tier, onDuty);
     if ((mask & C_BUILDING) !== 0 && c.upPath[s] !== 0) extra = withUpgrade(extra, buildingPath(w, s), buildingLevel(w, s));
+    // A nation's special unit looks its own way (decision 0083).
+    if ((mask & C_BUILDING) === 0 && formOf(w, owner, c.kind[s]!) !== unit) extra = withSpecial(extra);
     // A transport shows how many units it carries (decision 0069); it never fights.
     const carry = (mask & C_BUILDING) === 0 ? (UNIT_KINDS[c.kind[s]!]?.carry ?? 0) : 0;
     if (carry > 0) extra = withCargo(extra, cargoOf(w, handleOf(w.entities, s)).length);

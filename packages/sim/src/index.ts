@@ -21,14 +21,14 @@ export { capitalSlot, citySlots, cityCovering, cityOutputMilli, isAssimilating, 
 export { TASK_NONE, TASK_BUILD, TASK_REPAIR, TASK_GATHER, assignWork, assignedWorkers, isCitizen, isSheltered } from './systems/tasks.js';
 export { recomputeTerritory, territoryCounts } from './systems/territory.js';
 export { NO_OWNER } from './world.js';
-export { cappedRate, commerceLimit, economySystem, idleCitizens, rawRates } from './systems/economy.js';
+export { cappedRate, commerceLimit, economySystem, idleCitizens, provinceIncome, rawRates } from './systems/economy.js';
 export { TRAIN_CODES, checkTrain, popCap, popUsed, queueBatches, queueKinds, queueLength, unitPrice, type TrainCode } from './systems/production.js';
 export { buildDigest } from './digest.js';
 export {
   activeResearch, ageOf, agePrice, cancelAdvance, cancelResearch, checkAdvance, checkResearch, hasTech, idleLibrary, libraries, startAdvance, startResearch, techPrice, techStatus,
   ADVANCE_CODES, RESEARCH_CODES, type AdvanceCode, type ResearchCode,
 } from './systems/research.js';
-export { batchSize, batchTicks, unitAge, unitArmor, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
+export { batchSize, batchTicks, formOf, powerOf, unitAge, unitArmor, unitAttack, unitMaxHp, unitSpeed, unitStatBonus } from './units/stats.js';
 export {
   UPGRADE_CODES, buildingAttack, buildingLevel, buildingLevelPrice, buildingPath, buildingPaths, cancelBuildingUpgrade, cancelUnitUpgrade, checkBuildingUpgrade, checkUnitUpgrade,
   startBuildingUpgrade, startUnitUpgrade, unitLevel, unitLevelCount, unitLevelPrice, unitUpgradeInProgress, type EffectiveAttack, type UpgradeCode,
@@ -43,9 +43,12 @@ export { DIPLOMACY_CODES, allied, checkBreakAlliance, checkCancelTrade, checkDec
 export { landTileCount, matchWinner, scoreOf, victoryReason, type Score } from './systems/victory.js';
 export { SIEGE_WORKSHOP_KIND, DEPLOY_PACKING, deployState, sideRepairMilli, sideSiegeDamageMilli, trainTicksAt } from './systems/siege.js';
 export { HARBOR_KIND, checkSeaTrade, harborBoats, harborCatchMilli, harborLevel, harborTowers, harborTrade, isHarbor, seaTradeMilli, seaTradePrice } from './systems/harbor.js';
-export { addWorksCommerce, checkCityWork, cityWorkMilli, setWorkLevel, workAge, workGain, workInProgress, workLevel, workPrice } from './systems/city-works.js';
+export { addWorksCommerce, checkCityWork, cityWorkMilli, setWorkLevel, workAge, workGain, workInProgress, workLevel, workPrice, workAgeFor, workPriceFor } from './systems/city-works.js';
 export { auraAttack, inHeroAura } from './systems/hero.js';
-export { TASK_FISH } from './systems/tasks.js';
+export { TEMPLE_KIND, bestTempleLevel, clergyArmor, clergyLimit, templeFaithMilli, templeLevel, worshippers } from './systems/religion.js';
+export { FAITH_CODES, armyOf, checkGatherIntel, checkWinOver, intelCode, missionaryLimit, missionsAway, returnOdds, type FaithCode } from './systems/missionary.js';
+export { TASK_FISH, TASK_WIN_OVER } from './systems/tasks.js';
+export { MISSION_SLOTS, RELATION_WIDTH } from './sides.js';
 export { assignFishing, fishersAt, isFisher, isFishing, shoalTiles } from './systems/fishing.js';
 export { cargoOf, cargoPop, holdOf } from './systems/transport.js';
 export { ORDER_BOARD, ORDER_UNLOAD } from './systems/combat.js';

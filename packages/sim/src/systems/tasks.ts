@@ -19,6 +19,8 @@ export const TASK_REPAIR = 2;
 export const TASK_GATHER = 3;
 /** A fishing boat fishing for its Harbor (decision 0069; systems/fishing.ts). */
 export const TASK_FISH = 4;
+/** A missionary winning over an enemy soldier, its handle in taskTarget and its progress in idleTicks (decision 0084; systems/religion.ts). */
+export const TASK_WIN_OVER = 5;
 
 /** Re-issue the walk to the building at most this often while not adjacent. */
 const RETRY_TICKS = 20;
@@ -131,8 +133,8 @@ export function taskSystem(w: World): void {
 
   for (let s = 0; s < w.entities.highWater; s++) {
     const task = c.task[s]!;
-    // Fishing is run by the fishing system.
-    if (task === TASK_NONE || task === TASK_FISH || w.entities.alive[s] !== 1) continue;
+    // Fishing is run by the fishing system, winning over by the religion system.
+    if (task === TASK_NONE || task === TASK_FISH || task === TASK_WIN_OVER || w.entities.alive[s] !== 1) continue;
     const target = c.taskTarget[s]!;
     const b = buildingSlot(w, target);
     if (b < 0 || c.owner[b] !== c.owner[s]) {

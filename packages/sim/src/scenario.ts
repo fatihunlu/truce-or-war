@@ -1,7 +1,7 @@
 /**
  * Match setup helpers shared by the Worker, the headless runner and tests.
  */
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, ECONOMY, HERO_HALL_KIND, HERO_KIND, POLICE, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, CLERGY_KIND, ECONOMY, HERO_HALL_KIND, HERO_KIND, MISSIONARY_KIND, NATIONS, POLICE, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, unitKindIndex } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { FX_ONE, fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
 import { rngInt, rngRange } from './math/rng.js';
@@ -22,6 +22,7 @@ import { recomputeTerritory } from './systems/territory.js';
 import { spawnUnit, type World } from './world.js';
 import { commandExplore, commandMove } from './systems/combat.js';
 import { applyEffects } from './systems/research.js';
+import { unitLevelCount } from './systems/upgrades.js';
 import { setWorkLevel, startCityWork } from './systems/city-works.js';
 
 /** Speed of a unit kind in Q16.16 tiles per tick. */
@@ -329,12 +330,14 @@ function capitalOf(w: World, p: number): number {
 }
 
 /** Places a finished building of `kind` for side `p` at the free spot nearest (x, y); returns its slot or -1. */
-function placeNear(w: World, p: number, kind: number, x: number, y: number, city: number, reach = 6): number {
+function placeNear(w: World, p: number, kind: number, x: number, y: number, city: number, reach = 6, overLimit = false): number {
   const half = Math.floor(BUILDING_KINDS[kind]!.size / 2);
   for (let r = 0; r <= reach; r++) {
     for (let ty = y - r; ty <= y + r; ty++) {
       for (let tx = x - r; tx <= x + r; tx++) {
-        if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r || checkPlacement(w, p, kind, tx - half, ty - half).code !== 'ok') continue;
+        if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) !== r) continue;
+        const code = checkPlacement(w, p, kind, tx - half, ty - half).code;
+        if (code !== 'ok' && !(overLimit && code === 'place.perCityLimit')) continue;
         const h = spawnBuilding(w, p, kind, tx - half, ty - half, { complete: true, city });
         return h === 0 ? -1 : slotOf(h);
       }
@@ -431,6 +434,145 @@ export function setupHeroesScenario(w: World): void {
       if (unitAge(kind) <= w.sides.age[p]!) spawnGroup(w, p, kind, home.x + 2, home.y + 8, n);
     }
   }
+}
+
+/**
+ * The religion showcase (decision 0084): every side is in the Gunpowder age
+ * with a row of five temples at home, as built and at each level of their
+ * works, in its religion's manner; the first has its four worshippers. Beside
+ * them its clergy tend a company of wounded soldiers, back to full health
+ * within a minute, and two missionaries stand ready, the temples high enough
+ * for both their skills. Choose the nations with `&nation=` and `&ai=` to see every religion.
+ */
+/** Wounded soldiers each side's clergy tend in the religion showcase. */
+const RELIGION_WOUNDED = 6;
+
+export function setupReligionScenario(w: World): void {
+  const temple = buildingKindIndex('temple');
+  const citizen = unitKindIndex('citizen');
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a < AGES.length; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = HEROES_STOCK * MILLI));
+    const home = w.terrain.starts[p];
+    const city = capitalOf(w, p);
+    if (!home || city < 0) continue;
+    for (let level = 0; level <= 4; level++) {
+      const s = placeNear(w, p, temple, home.x - 8 + level * 4, home.y + 6, handleOf(w.entities, city), 3, true);
+      if (s < 0) continue;
+      if (level > 0) {
+        w.cols.upPath[s] = 1;
+        w.cols.upTier[s] = level;
+        w.cols.hp[s] = maxHp(w, s);
+      }
+      if (level !== 0) continue;
+      assignWork(w, spawnGroup(w, p, citizen, home.x - 8, home.y + 10, 4), handleOf(w.entities, s));
+    }
+    spawnGroup(w, p, CLERGY_KIND, home.x + 7, home.y - 3, 2);
+    spawnGroup(w, p, MISSIONARY_KIND, home.x + 7, home.y - 5, 2);
+    for (const s of spawnGroup(w, p, unitKindIndex('musketeer'), home.x + 7, home.y - 1, RELIGION_WOUNDED)) w.cols.hp[s] = Math.max(1, Math.floor(w.cols.hp[s]! / 4));
+  }
+}
+
+/** The player's side of the nations showcase enters its special unit's age this long after the start. */
+export const NATIONS_TURN_SECONDS = 12;
+const NATIONS_ROW = 8;
+
+/**
+ * The nations showcase (decision 0083): every side has a company of its
+ * nation's special unit at home, and all it needs to train more. The player's
+ * side is still an age short: its soldiers are the common kind, and become the
+ * special one before the player's eyes a few seconds in.
+ */
+export function setupNationsScenario(w: World): void {
+  for (let p = 0; p < w.playerCount; p++) {
+    const special = NATIONS[w.sides.nation[p]!]?.special;
+    const turn = special ? AGES.findIndex((a) => a.id === special.age) : AGES.length - 1;
+    const age = p === 0 && special ? turn - 1 : turn;
+    for (let a = 1; a <= age; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = HEROES_STOCK * MILLI));
+    const home = w.terrain.starts[p];
+    const city = capitalOf(w, p);
+    if (!home || city < 0) continue;
+    placeNear(w, p, buildingKindIndex('barracks'), home.x - 5, home.y + 4, handleOf(w.entities, city));
+    placeNear(w, p, buildingKindIndex('stable'), home.x + 5, home.y + 4, handleOf(w.entities, city));
+    spawnGroup(w, p, unitKindIndex(special?.replaces ?? 'spearman'), home.x, home.y + 8, NATIONS_ROW);
+    if (p !== 0 || !special) continue;
+    w.sides.advancing[p] = 1;
+    w.sides.ageProgress[p] = Math.max(0, AGES[turn]!.advance.ticks - NATIONS_TURN_SECONDS * TICK_RATE);
+  }
+}
+
+/** The army showcase's ranks: a row per land unit, this many in each. */
+const ARMY_ROW = 6;
+/** The two lines that fight in it: kind and number on each side. */
+const ARMY_FIGHT: readonly (readonly [string, number])[] = [['spearman', 5], ['swordsman', 5], ['archer', 4], ['musketeer', 4], ['light_cavalry', 3], ['heavy_cavalry', 3]];
+
+/**
+ * The army showcase (decision 0085): every side is in the last age and has a
+ * row of every land unit it can train on parade before its capital; the
+ * player has bought the most levels for all of them (one per side in the
+ * match, as far as they go) and each side after it one fewer, so levels can be compared. Beside the player's parade its soldiers fight a line of side 1's,
+ * and a mixed company marches off, to see every unit walk, stand and strike.
+ * Choose the nations with `&nation=` and `&ai=`.
+ */
+export function setupArmyScenario(w: World): void {
+  const land = UNIT_KINDS.flatMap((k, i) => ((k.role === 'military' || k.role === 'scout') && !k.naval && !k.hero && k.cost.food !== undefined ? [i] : []));
+  const engines = UNIT_KINDS.flatMap((k, i) => (k.unitClass === 'siege' ? [i] : []));
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a < AGES.length; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = HEROES_STOCK * MILLI));
+    UNIT_KINDS.forEach((_, k) => (w.sides.unitLevel[p * UNIT_KINDS.length + k] = Math.min(w.playerCount - p, unitLevelCount(k))));
+    const home = w.terrain.starts[p];
+    if (!home) continue;
+    land.forEach((kind, row) => spawnRow(w, p, kind, home.x - 9, home.y + 5 + row * 2, ARMY_ROW));
+    engines.forEach((kind, i) => spawnGroup(w, p, kind, home.x - 14, home.y + 6 + i * 3, 1));
+  }
+  const home = w.terrain.starts[0];
+  if (!home || w.playerCount < 2) return;
+  setRelation(w.sides, 0, 1, RELATION_WAR);
+  ARMY_FIGHT.forEach(([id, n], i) => {
+    const kind = unitKindIndex(id);
+    const y = home.y + 5 + i * 2;
+    spawnRow(w, 0, kind, home.x + 2, y, n);
+    spawnRow(w, 1, kind, home.x + 2, y + (UNIT_KINDS[kind]!.rangeMilli > 1500 ? 5 : 1), n);
+  });
+  const company = land.flatMap((kind) => spawnGroup(w, 0, kind, home.x + 6, home.y - 7, 2));
+  commandMove(w, company, tileCenter(home.x - 12), tileCenter(home.y - 7), true, false);
+}
+
+/** Soldiers of the march showcase: kind and number on the player's side, and on side 1's. */
+const MARCH_ARMY: readonly (readonly [string, number])[] = [['swordsman', 8], ['musketeer', 6]];
+const MARCH_ENEMY: readonly (readonly [string, number])[] = [['swordsman', 6], ['spearman', 4]];
+/** Tiles from the capital to the army, and from the army to the enemy: further than either sees. */
+const MARCH_CAMP = 13;
+const MARCH_WAY = 14;
+
+/**
+ * The march showcase (decisions 0073, 0084): the city showcase's full city,
+ * with every addition still to build and queue, and beside it a wounded army
+ * with its clergy, a missionary and a few citizens standing among them. A
+ * company of side 1, at war with the player, waits a short march away,
+ * towards the middle of the map. Best with `&noai&reveal`.
+ */
+export function setupMarchScenario(w: World): void {
+  setupWorksScenario(w);
+  const home = w.terrain.starts[0];
+  if (!home || w.playerCount < 2) return;
+  setRelation(w.sides, 0, 1, RELATION_WAR);
+  const side = home.y * 2 < w.map.height ? 1 : -1;
+  const y = home.y + side * MARCH_CAMP;
+  for (const [id, n] of MARCH_ARMY) {
+    for (const s of spawnGroup(w, 0, unitKindIndex(id), home.x, y, n)) w.cols.hp[s] = Math.max(1, Math.floor((w.cols.hp[s]! * 3) / 5));
+  }
+  spawnGroup(w, 0, CLERGY_KIND, home.x, y, 2);
+  spawnGroup(w, 0, MISSIONARY_KIND, home.x, y, 1);
+  spawnGroup(w, 0, unitKindIndex('citizen'), home.x, y, 3);
+  for (const [id, n] of MARCH_ENEMY) spawnGroup(w, 1, unitKindIndex(id), home.x, y + side * MARCH_WAY, n);
+}
+
+/** Units of one kind side by side along x from (x, y), a tile and a half apart, each on the nearest free ground. */
+function spawnRow(w: World, owner: number, kind: number, x: number, y: number, n: number): void {
+  for (let i = 0; i < n; i++) spawnGroup(w, owner, kind, x + i + (i >> 1), y, 1);
 }
 
 /** Time left on the capital count when an ending showcase starts. */

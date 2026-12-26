@@ -126,6 +126,17 @@ const BUILDINGS: Record<string, ReactNode> = {
       <circle className="tow-ic-b" cx="30" cy="19" r="2" />
     </>
   ),
+  // A domed hall on steps, its columns in front: a place of worship of any faith (decision 0084).
+  temple: (
+    <>
+      <path className="tow-ic-b" d="M4 44h40v-4H4zM7 40h34v-3H7z" />
+      <path className="tow-ic-a" d="M10 37V22h28v15z" />
+      <path className="tow-ic-c" d="M13 24h3v13h-3zM20 24h3v13h-3zM25 24h3v13h-3zM32 24h3v13h-3z" />
+      <path className="tow-ic-b" d="M8 22h32v-3H8z" />
+      <path className="tow-ic-a" d="M12 19c0-8 5-12 12-12s12 4 12 12z" />
+      <path className="tow-ic-c" d="M23 7V3h2v4z" />
+    </>
+  ),
   // A quay with its crane, a moored sail and the water.
   harbor: (
     <>
@@ -308,6 +319,16 @@ const RESOURCES: Record<string, ReactNode> = {
       <path className="tow-ic-h" d="M12 18c2-4 6-7 10-8-3 2-6 5-7 9z" />
     </>
   ),
+  // An oil lamp with its flame: Faith (decision 0084), the sign of no one religion.
+  faith: (
+    <>
+      <path className="tow-ic-b" d="M6 30c4 6 12 9 22 9 6 0 11-2 14-6l-6-1c-2-3-6-4-10-4H8z" />
+      <path className="tow-ic-a" d="M9 31c4 4 10 6 18 6 5 0 8-1 11-3-3-1-6-3-10-3z" />
+      <path className="tow-ic-c" d="M16 39h14v4H16z" />
+      <path className="tow-ic-r" d="M14 28c-4-5-3-11 2-17 0 5 4 7 4 11 0 3-2 5-6 6z" />
+      <path className="tow-ic-h" d="M15 26c-2-3-1-6 1-9 0 3 2 4 2 6 0 2-1 3-3 3z" />
+    </>
+  ),
   // A theatre mask: two eyes and a smile.
   culture: (
     <>
@@ -324,6 +345,89 @@ export function ResourceIcon({ id, className }: { id: string; className?: string
 }
 
 const UNITS: Record<string, ReactNode> = {
+  // Nations' special units (decision 0083): a wide iron hat and a tall bow; a tall folded hat and a long gun; a rider drawing a bow;
+  // a plumed rider with a couched lance; a feathered beret and a long sword; a straw hat and a crossbow; a hood and a glaive; a tall hat and a crescent axe.
+  longbowman: (
+    <>
+      <circle className="tow-ic-a" cx="19" cy="14" r="5.5" />
+      <path className="tow-ic-c" d="M8 12c3-1 5-6 11-6s8 5 11 6z" />
+      <path className="tow-ic-b" d="M9 44V31c0-6 4-10 10-10s10 4 10 10v13z" />
+      <path className="tow-ic-c" d="M17.5 24h3v16h-3zM12 29h14v3H12z" />
+      <path className="tow-ic-l" d="M33 2c12 11 12 33 0 44M33 2v44" />
+      <path className="tow-ic-l" d="M24 24h20M44 24l-4-3M44 24l-4 3" />
+    </>
+  ),
+  janissary: (
+    <>
+      <path className="tow-ic-c" d="M12 13V5c0-3 12-3 12 0v3c5 2 5 10 4 17h-4V13z" />
+      <circle className="tow-ic-a" cx="18" cy="17" r="5.5" />
+      <path className="tow-ic-b" d="M12 12h12v3H12z" />
+      <path className="tow-ic-b" d="M7 46V34c0-6 5-10 11-10s11 4 11 10v12z" />
+      <path className="tow-ic-c" d="M7 36h22v3H7z" />
+      <path className="tow-ic-a" d="M26 42L42 6l2.4 1-14 36z" />
+      <path className="tow-ic-b" d="M24 46l4-9h4l-4 9z" />
+    </>
+  ),
+  horse_archer: (
+    <>
+      <path className="tow-ic-a" d="M5 44V33c0-5 3-8 8-8h12l8-7 4 4-5 7v15h-5V36h-4l-2 8h-5l1-8h-5v8z" />
+      <path className="tow-ic-b" d="M14 27v-6c0-4 2-6 5-6s5 2 5 6v6z" />
+      <circle className="tow-ic-a" cx="19" cy="11" r="4" />
+      <path className="tow-ic-c" d="M14 10c0-2 3-7 5-7s5 5 5 7z" />
+      <path className="tow-ic-l" d="M30 6c6 5 6 13 0 18M30 6v18M23 15h16" />
+    </>
+  ),
+  gendarme: (
+    <>
+      <path className="tow-ic-a" d="M5 44V33c0-5 3-8 8-8h12l8-7 4 4-5 7v15h-5V36h-4l-2 8h-5l1-8h-5v8z" />
+      <path className="tow-ic-b" d="M13 27v-7c0-4 3-6 6-6s6 2 6 6v7z" />
+      <path className="tow-ic-a" d="M14 13V8c0-3 2-4 5-4s5 1 5 4v5z" />
+      <path className="tow-ic-c" d="M15 9h8v1.6h-8zM18 3c2-3 7-3 9 0-3-1-6 0-9 2z" />
+      <path className="tow-ic-c" d="M22 22L45 10l1.2 2.2-23 12z" />
+    </>
+  ),
+  landsknecht: (
+    <>
+      <path className="tow-ic-c" d="M6 12c2-4 8-6 14-6s11 2 12 6z" />
+      <path className="tow-ic-l" d="M24 7c3-4 8-5 12-3M27 9c3-2 7-2 10 0" />
+      <circle className="tow-ic-a" cx="19" cy="16" r="5.5" />
+      <path className="tow-ic-b" d="M7 46V33c0-6 5-10 12-10s12 4 12 10v13z" />
+      <path className="tow-ic-c" d="M11 27h3v15h-3zM17.5 25h3v17h-3zM24 27h3v15h-3z" />
+      <path className="tow-ic-a" d="M38 2h3v32h-3z" />
+      <path className="tow-ic-c" d="M33 34h13v3H33zM38 37h3v8h-3z" />
+    </>
+  ),
+  repeating_crossbow: (
+    <>
+      <path className="tow-ic-c" d="M4 13L20 4l16 9z" />
+      <circle className="tow-ic-a" cx="20" cy="17" r="5" />
+      <path className="tow-ic-b" d="M9 46V33c0-6 5-10 11-10s11 4 11 10v13z" />
+      <path className="tow-ic-a" d="M24 30h20v4H24z" />
+      <path className="tow-ic-c" d="M30 22h7v8h-7z" />
+      <path className="tow-ic-l" d="M42 22c3 3 3 17 0 20M42 22v20" />
+    </>
+  ),
+  warrior_monk: (
+    <>
+      <path className="tow-ic-c" d="M10 22V13c0-6 4-10 9-10s9 4 9 10v9z" />
+      <path className="tow-ic-a" d="M14 13h10v5H14z" />
+      <path className="tow-ic-b" d="M7 46V34c0-6 5-10 12-10s12 4 12 10v12z" />
+      <path className="tow-ic-c" d="M12 26l3-2 14 18-3 2z" />
+      <path className="tow-ic-a" d="M37 14h3v32h-3z" />
+      <path className="tow-ic-c" d="M37 14c0-5 3-10 8-12-1 4-3 8-5 12z" />
+    </>
+  ),
+  strelets: (
+    <>
+      <path className="tow-ic-c" d="M12 12c0-6 3-10 7-10s7 4 7 10z" />
+      <path className="tow-ic-b" d="M11 11h16v4H11z" />
+      <circle className="tow-ic-a" cx="19" cy="18" r="5" />
+      <path className="tow-ic-c" d="M7 46V34c0-6 5-10 12-10s12 4 12 10v12z" />
+      <path className="tow-ic-b" d="M15 29h8v2h-8zM15 34h8v2h-8z" />
+      <path className="tow-ic-a" d="M37 8h2.6v38H37z" />
+      <path className="tow-ic-a" d="M39 6c6 3 7 11 4 17l-4-2z" />
+    </>
+  ),
   // A plumed helmet over a cloak, a sword raised at the side (decision 0076).
   hero: (
     <>
@@ -334,6 +438,28 @@ const UNITS: Record<string, ReactNode> = {
       <path className="tow-ic-c" d="M22 9c-3-5 1-7 8-6 4 1 6 4 6 8-4-4-8-5-14-2z" />
       <path className="tow-ic-a" d="M39.5 12L42 8l2.5 4v19h-5z" />
       <path className="tow-ic-c" d="M36 31h12v3H36zM40.5 34h3v7h-3z" />
+    </>
+  ),
+  // Clergy (decision 0084): a long robe, hands held before it with a small lamp; no holy symbol.
+  clergy: (
+    <>
+      <path className="tow-ic-b" d="M10 46l5-24c1-4 4-6 9-6s8 2 9 6l5 24z" />
+      <circle className="tow-ic-a" cx="24" cy="10" r="6" />
+      <path className="tow-ic-c" d="M18 15c2 2 4 3 6 3s4-1 6-3l1 4c-2 2-4 3-7 3s-5-1-7-3z" />
+      <path className="tow-ic-c" d="M23 22h2v22h-2z" />
+      <path className="tow-ic-a" d="M18 29h12l-2 5h-8z" />
+      <path className="tow-ic-c" d="M24 20c2 2 3 4 3 6s-1 3-3 3-3-1-3-3 1-4 3-6z" />
+    </>
+  ),
+  // A missionary (decision 0084): a travelling cloak and hood, a staff and a bag; no holy symbol.
+  missionary: (
+    <>
+      <path className="tow-ic-b" d="M11 46l4-22c1-5 4-8 9-8s8 3 9 8l4 22z" />
+      <path className="tow-ic-a" d="M16 18c0-6 3-10 8-10s8 4 8 10l-3-2c-1 3-3 4-5 4s-4-1-5-4z" />
+      <circle className="tow-ic-c" cx="24" cy="15" r="4" />
+      <path className="tow-ic-c" d="M38 6h3v40h-3z" />
+      <path className="tow-ic-a" d="M8 30h9v9H8z" />
+      <path className="tow-ic-c" d="M12 24l3 6h-2l-3-5z" />
     </>
   ),
   citizen: (
@@ -614,6 +740,8 @@ const ACTIONS: Record<string, ReactNode> = {
   ),
   // Load a save: a play mark, as in "carry on".
   load: <path d="M16 9l23 15-23 15z" />,
+  up: <path d="M11 30l13-13 13 13" />,
+  down: <path d="M11 18l13 13 13-13" />,
   // Delete a save: a bin with a lid.
   trash: (
     <>
@@ -735,6 +863,33 @@ const ACTIONS: Record<string, ReactNode> = {
       <path d="M16 16l9 9" />
     </>
   ),
+  // A dome rising over steps: the temple's works (decision 0084).
+  templeWorks: (
+    <>
+      <path d="M8 40h32M11 34h26" />
+      <path d="M13 34c0-9 5-14 11-14s11 5 11 14" />
+      <path d="M24 20v-6M24 14l-4 4M24 14l4 4" />
+    </>
+  ),
+  // An open scroll with an eye-shaped mark: a report brought back (decision 0084).
+  gatherIntel: (
+    <>
+      <path d="M12 10h22v28H12z" />
+      <path d="M8 10c0-3 2-4 4-4h22c2 0 4 1 4 4" />
+      <path d="M16 24c4-5 10-5 14 0-4 5-10 5-14 0z" />
+      <circle cx="23" cy="24" r="1.5" />
+      <path d="M16 32h14" />
+    </>
+  ),
+  // Two hands meeting: a soldier won over (decision 0084).
+  winOver: (
+    <>
+      <path d="M6 22l9-7 7 3 5-2 9 6" />
+      <path d="M36 22l6-2v10l-8 3-9 7-4-3" />
+      <path d="M6 22v10l6 3 8 6 3-2-7-6" />
+      <path d="M22 18l-5 6 2 2 6-4 5 4" />
+    </>
+  ),
   // A padlock: a building that opens in a later age.
   lock: (
     <>
@@ -770,8 +925,8 @@ const ACTIONS: Record<string, ReactNode> = {
 
 export type ActionIconId =
   | 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag' | 'attackMove' | 'attack' | 'explore' | 'peace' | 'alliance' | 'breakAlliance' | 'trade' | 'cancelTrade' | 'accept' | 'decline'
-  | 'upgrade' | 'archery' | 'bombard' | 'barricade' | 'wall' | 'watchPost' | 'harborWorks' | 'seaTrade' | 'unload' | 'fish' | 'siegeWorks' | 'lock'
-  | 'formationStandard' | 'formationLine' | 'formationColumn' | 'load' | 'trash';
+  | 'upgrade' | 'archery' | 'bombard' | 'barricade' | 'wall' | 'watchPost' | 'harborWorks' | 'seaTrade' | 'unload' | 'fish' | 'siegeWorks' | 'templeWorks' | 'gatherIntel' | 'winOver' | 'lock'
+  | 'formationStandard' | 'formationLine' | 'formationColumn' | 'load' | 'trash' | 'up' | 'down';
 
 export function ActionIcon({ id, className }: { id: ActionIconId; className?: string }) {
   return <Svg className={className ?? 'tow-icon tow-action-icon'}>{ACTIONS[id]}</Svg>;

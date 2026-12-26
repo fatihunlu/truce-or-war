@@ -21,6 +21,8 @@ export interface StabilityConfig {
   readonly stepPerSecond: number;
   /** Bonus per artist working in the city's Culture Center. */
   readonly perArtist: number;
+  /** Bonus per worshipper in the city's temple (decision 0084): a little, Culture stays the way to calm. */
+  readonly perWorshipper: number;
   /** Pressure right after a capture, fading to 0 over `conquestTicks`. */
   readonly conquestPenalty: number;
   readonly conquestTicks: number;
@@ -51,6 +53,7 @@ export const STABILITY: StabilityConfig = {
   revoltOutputMilli: 400,
   stepPerSecond: 1,
   perArtist: 3,
+  perWorshipper: 1,
   conquestPenalty: 30,
   conquestTicks: 3600,
   starvationPenalty: 20,

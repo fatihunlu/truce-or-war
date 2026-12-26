@@ -23,7 +23,7 @@ import { tileOfFx } from '../nav/grid.js';
 import { isCityCentre } from '../buildings/cities.js';
 import { maxHp, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
-import { unitMaxHp } from '../units/stats.js';
+import { powerOf, unitMaxHp } from '../units/stats.js';
 import { NO_OWNER, despawn, type World } from '../world.js';
 import { QUEUE_COLUMNS } from './production.js';
 import { clearOrders } from './combat.js';
@@ -34,14 +34,18 @@ import { recomputeTerritory } from './territory.js';
 function attrition(w: World): void {
   const c = w.cols;
   const width = w.map.width;
+  const second = floorDiv(w.tick, TICK_RATE);
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_UNIT) === 0) continue;
     const land = w.territory[tileOfFx(c.posY[s]!) * width + tileOfFx(c.posX[s]!)]!;
     const owner = c.owner[s]!;
     // Rebels live off the land.
     if (land === NO_OWNER || land === owner || owner >= w.playerCount || allied(w.sides, owner, land)) continue;
-    const loss = Math.max(1, floorDiv(unitMaxHp(w, owner, c.kind[s]!) * COMBAT.attritionPerSecMilli, 1000));
-    c.hp[s] = c.hp[s]! - loss;
+    const full = Math.max(1, floorDiv(unitMaxHp(w, owner, c.kind[s]!) * COMBAT.attritionPerSecMilli, 1000));
+    // A loss is often a single point, so the share is kept over time, not by the second.
+    // Hardy nations lose less; a land with a hard winter takes more (decision 0083).
+    const part = full * (1000 - powerOf(w, owner, 'attrition') + (land < w.playerCount ? powerOf(w, land, 'winter') : 0));
+    c.hp[s] = c.hp[s]! - (floorDiv(part * (second + 1), 1000) - floorDiv(part * second, 1000));
     if (c.hp[s]! <= 0) despawn(w, handleOf(w.entities, s));
   }
 }
@@ -95,9 +99,11 @@ export function captureCity(w: World, city: number, to: number): void {
   }
   dropCityWork(w, city);
   c.hp[city] = Math.max(1, floorDiv(maxHp(w, city) * COMBAT.capturedHpMilli, 1000));
-  c.assimilate[city] = COMBAT.assimilateTicks;
+  // Some nations settle a conquered city sooner (decision 0083).
+  const settle = 1000 - powerOf(w, to, 'assimilation');
+  c.assimilate[city] = floorDiv(COMBAT.assimilateTicks * settle, 1000);
   c.stability[city] = STABILITY.capturedStart;
-  c.conquest[city] = STABILITY.conquestTicks;
+  c.conquest[city] = floorDiv(STABILITY.conquestTicks * settle, 1000);
   c.revolt[city] = 0;
   c.holdTicks[city] = 0;
   recomputeTerritory(w);

@@ -15,7 +15,7 @@ import { createCombatFx, type CombatEvent } from './combat.js';
 import { CameraController, type CameraState } from './camera.js';
 import { SKY_COLOR } from './palette.js';
 import { BUILDING_KINDS, HERO_HALL_KIND } from '@truce-or-war/content';
-import { createBuildings, hallLook, type HoverTone } from './buildings.js';
+import { createBuildings, hallLook, templeLook, type HoverTone } from './buildings.js';
 import { createHeroes } from './heroes.js';
 import { createSmoke } from './smoke.js';
 import { createBirds } from './birds.js';
@@ -132,13 +132,15 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const combat = createCombatFx(unitGroup, terrain.heightfield);
   // The city watch: Guardhouse rounds and officers on duty, one rig (decision 0053).
   const watch = createWatch(unitGroup, terrain.heightfield, opts.models ?? null, { width, height, tiles: init.tiles });
-  const heroes = createHeroes(unitGroup, terrain.heightfield, opts.models ?? null, init.capacity);
+  const heroes = createHeroes(unitGroup, terrain.heightfield, init.capacity);
   const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch, heroes);
   const smoke = createSmoke(unitGroup);
   const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch, smoke);
   let nations: readonly number[] = [];
   // The Hall of Heroes is shown in its nation's manner before it is placed, too.
-  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null, (kind) => (kind === HERO_HALL_KIND ? hallLook(nations[init.humanPlayer] ?? 0, 0) : `building:${BUILDING_KINDS[kind]!.id}`));
+  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null, (kind) =>
+    kind === HERO_HALL_KIND ? hallLook(nations[init.humanPlayer] ?? 0, 0) : BUILDING_KINDS[kind]!.id === 'temple' ? templeLook(nations[init.humanPlayer] ?? 0, 0) : `building:${BUILDING_KINDS[kind]!.id}`,
+  );
   const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
   const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
   const sea = createSeaScenery(unitGroup, init.tiles, width, height, opts.cosmeticSeed);
@@ -244,7 +246,9 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       nations = next;
       capitalFlags.setNations(next);
       buildings.setNations(next);
-      heroes?.setNations(next);
+      heroes.setNations(next);
+      units.setNations(next);
+      combat.setNations(next);
     },
     pickGround(clientX, clientY) {
       const r = canvas.getBoundingClientRect();

@@ -114,7 +114,7 @@ describe('city events point at the city', () => {
   const city = (handle: number, state: CityStatus['state'], tileX: number, extra: Partial<CityStatus> = {}): CityStatus =>
     ({ handle, capital: false, tileX, tileY: 20, stability: 50, target: 50, state, loseSeconds: 0, rebels: 0, policeTier: 0, policeOnDuty: false, ...extra }) as CityStatus;
   const digest = (cities: CityStatus[], capitalLostSeconds = 0): DigestMessage =>
-    ({ sides: [], research: { active: [], status: [] }, cityStatus: cities, cities: cities.length, match: { capitalLostSeconds } }) as unknown as DigestMessage;
+    ({ sides: [], research: { active: [], status: [] }, cityStatus: cities, cities: cities.length, match: { capitalLostSeconds }, faith: { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 } }) as unknown as DigestMessage;
 
   it('a revolt is a danger event at the City Center', () => {
     const [ev] = digestEvents(digest([city(1, 'calm', 30)]), digest([city(1, 'revolt', 30)]));
@@ -167,5 +167,24 @@ describe('siege watch (decision 0072)', () => {
     expect(look(w, [home, { handle: 4, owner: 1, x: 14, z: 10, kind: RAM }], 0)).toHaveLength(1);
     expect(look(w, [home, { handle: 4, owner: 1, x: 15, z: 10, kind: RAM }], 500)).toEqual([]);
     expect(look(w, [home, { handle: 4, owner: 1, x: 15, z: 10, kind: RAM }], 1500)).toHaveLength(1);
+  });
+});
+
+describe('missionary events (decision 0084)', () => {
+  const faith = { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 };
+  const rival = (intel: { soldiers: number; strength: number; age: number; secondsAgo: number } | null) => ({ player: 1, nation: 0, relation: 'war', age: 0, intel });
+  const digest = (f: Partial<typeof faith>, intel: Parameters<typeof rival>[0] = null): DigestMessage =>
+    ({ player: 0, sides: [rival(intel)], research: { active: [], status: [] }, cityStatus: [], cities: 0, ageInfo: { age: 0 }, hungerSeconds: -1, match: { capitalLostSeconds: 0 }, hero: null, faith: { ...faith, ...f } }) as unknown as DigestMessage;
+
+  it('a report brought back, a missionary caught either way, and soldiers won over or lost are events', () => {
+    const report = { soldiers: 12, strength: 900, age: 1, secondsAgo: 0 };
+    expect(digestEvents(digest({}), digest({}, report))).toEqual([expect.objectContaining({ tone: 'info' })]);
+    expect(digestEvents(digest({}, { ...report, secondsAgo: 30 }), digest({}, { ...report, secondsAgo: 31 }))).toEqual([]);
+    expect(digestEvents(digest({}, { ...report, secondsAgo: 30 }), digest({}, report))).toHaveLength(1);
+    expect(digestEvents(digest({}), digest({ lostTo: 1, lostSeq: 1 }))).toEqual([expect.objectContaining({ tone: 'danger' })]);
+    expect(digestEvents(digest({}), digest({ caughtFrom: 1, caughtSeq: 1 }))).toEqual([expect.objectContaining({ tone: 'info' })]);
+    expect(digestEvents(digest({}), digest({ wonOver: 2 }))).toEqual([expect.objectContaining({ tone: 'info' })]);
+    expect(digestEvents(digest({}), digest({ wonAway: 1 }))).toEqual([expect.objectContaining({ tone: 'danger' })]);
+    expect(digestEvents(digest({}), digest({}))).toEqual([]);
   });
 });

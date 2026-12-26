@@ -29,6 +29,18 @@ export function capitalSlot(w: World, player: number): number {
   return citySlots(w, player).find((s) => (w.cols.mask[s]! & C_CAPITAL) !== 0 && w.cols.origOwner[s] === player) ?? -1;
 }
 
+/** A side's seat: its own capital, or without one the first of its finished cities; -1 with neither. */
+export function seatSlot(w: World, player: number): number {
+  const capital = capitalSlot(w, player);
+  return capital >= 0 ? capital : (citySlots(w, player).find((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0) ?? -1);
+}
+
+/** Slots of a side's finished cities beyond its seat, ascending: founded later, or taken from another side (decision 0081). */
+export function provinceSlots(w: World, player: number): number[] {
+  const seat = seatSlot(w, player);
+  return citySlots(w, player).filter((s) => s !== seat && (w.cols.mask[s]! & C_COMPLETE) !== 0);
+}
+
 /** True while the building's city is assimilating after a capture. */
 export function isAssimilating(w: World, slot: number): boolean {
   const city = w.cols.city[slot]!;

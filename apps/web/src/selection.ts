@@ -3,7 +3,7 @@
  * from the render snapshot and a CPU tile grid, never per-instance raycasts.
  * Only the local side's units are selectable.
  */
-import { BUILDING_KINDS, TILE, TILE_TYPE_MASK, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, MISSIONARY_KIND, TILE, TILE_TYPE_MASK, UNIT_KINDS, canBeWonOver, marchesWithArmy } from '@truce-or-war/content';
 import {
   ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraCargo, extraHpMilli, extraRemembered, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
@@ -115,24 +115,24 @@ function normalise(r: Rect): Rect {
   return { x0: Math.min(r.x0, r.x1), y0: Math.min(r.y0, r.y1), x1: Math.max(r.x0, r.x1), y1: Math.max(r.y0, r.y1) };
 }
 
-/** Own units whose screen position falls inside the rectangle (client pixels). */
 /**
  * Own units inside a screen rectangle, or only those of `kind` (select same
- * type). A box with soldiers in it selects only the soldiers, so citizens
- * working nearby do not join an army in a hurried fight.
+ * type). A box with soldiers in it selects only the army, so citizens working
+ * nearby do not join it in a hurried fight. Clergy and missionaries march
+ * with the army and are selected as part of it.
  */
 export function unitsInRect(snap: SnapshotView, owner: number, rect: Rect, toScreen: ToScreen, kind = -1): number[] {
   const r = normalise(rect);
   const all: number[] = [];
-  const soldiers: number[] = [];
+  const army: number[] = [];
   forEachOwnUnit(snap, owner, (h, k, x, z) => {
     if (kind >= 0 && k !== kind) return;
     const p = toScreen(x, z);
     if (!p.inFront || p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) return;
     all.push(h);
-    if (UNIT_KINDS[k]?.role === 'military') soldiers.push(h);
+    if (UNIT_KINDS[k]?.role === 'military' || marchesWithArmy(k)) army.push(h);
   }, true);
-  return soldiers.length > 0 ? soldiers : all;
+  return army.length > 0 ? army : all;
 }
 
 /** Applies a pick to the current selection: replace, or toggle/add with Shift. */
@@ -292,11 +292,46 @@ export function ownerOf(snap: SnapshotView, handle: number): number {
   return -1;
 }
 
+/** The selected own units of one kind, ascending. */
+export function selectedOfKind(snap: SnapshotView, owner: number, selection: ReadonlySet<number>, kind: number): number[] {
+  const out: number[] = [];
+  forEachOwnUnit(snap, owner, (h, k) => {
+    if (k === kind && selection.has(h)) out.push(h);
+  });
+  return out.sort((a, b) => a - b);
+}
+
+/**
+ * A right click on an enemy unit (decision 0084): the selected missionaries
+ * set out to win it over when it is a soldier they can win, the rest attack.
+ */
+export function winOverSplit(snap: SnapshotView, owner: number, selection: ReadonlySet<number>, target: number): { missionaries: number[]; others: number[] } {
+  let targetKind = -1;
+  let targetBuilding = false;
+  const kinds = new Map<number, number>();
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const h = snap.ents[o + ENT_HANDLE]!;
+    const meta = snap.ents[o + ENT_META]!;
+    if (h === target) {
+      targetKind = metaKind(meta);
+      targetBuilding = ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0;
+    }
+    if (selection.has(h) && metaOwner(meta) === owner && ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) === 0) kinds.set(h, metaKind(meta));
+  }
+  const winnable = !targetBuilding && targetKind >= 0 && canBeWonOver(targetKind);
+  const missionaries: number[] = [];
+  const others: number[] = [];
+  for (const h of selection) (winnable && kinds.get(h) === MISSIONARY_KIND ? missionaries : others).push(h);
+  return { missionaries, others };
+}
+
 /** An enemy the selected soldiers would attack with a right click. */
 export interface AttackTarget {
   readonly handle: number;
   /** Content kind index: UNIT_KINDS for a unit, BUILDING_KINDS for a building. */
   readonly kind: number;
+  readonly owner: number;
   readonly building: boolean;
 }
 
@@ -318,7 +353,7 @@ export function attackTarget(snap: SnapshotView, owner: number, selection: Reado
     const o = i * ENT_STRIDE;
     if (snap.ents[o + ENT_HANDLE] !== h) continue;
     const meta = snap.ents[o + ENT_META]!;
-    return hostile(metaOwner(meta)) ? { handle: h, kind: metaKind(meta), building: ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 } : null;
+    return hostile(metaOwner(meta)) ? { handle: h, kind: metaKind(meta), owner: metaOwner(meta), building: ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0 } : null;
   }
   return null;
 }

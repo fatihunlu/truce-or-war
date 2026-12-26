@@ -1,11 +1,11 @@
 /**
  * City stability. Once per second every finished city moves one step toward
- * a target: a base value, plus local culture, research and police, minus
+ * a target: a base value, plus local culture, faith, research and police, minus
  * recent conquest, starvation, enemy soldiers nearby, war nearby and an
  * ongoing revolt. `stabilityParts` returns each term so the HUD can explain
  * the number.
  */
-import { BUILDING_KINDS, RESOURCES, STABILITY, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, RESOURCES, STABILITY, UNIT_KINDS, nationPower } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { C_COMPLETE, C_UNIT } from '../ecs/columns.js';
 import { handleOf } from '../ecs/entities.js';
@@ -16,6 +16,7 @@ import { atWar, stockOf } from '../sides.js';
 import type { World } from '../world.js';
 import { cappedRate, rawRates } from './economy.js';
 import { policeBonus } from './police.js';
+import { worshippers } from './religion.js';
 import { assignedWorkers } from './tasks.js';
 
 const CULTURE_CENTER = BUILDING_KINDS.findIndex((b) => b.id === 'culture_center');
@@ -24,6 +25,8 @@ const FOOD = RESOURCES.indexOf('food');
 export interface StabilityParts {
   readonly base: number;
   readonly culture: number;
+  /** Worshippers in the city's temple (decision 0084). */
+  readonly faith: number;
   readonly research: number;
   readonly police: number;
   readonly conquest: number;
@@ -68,16 +71,19 @@ export function stabilityParts(w: World, city: number): StabilityParts {
   const c = w.cols;
   const owner = c.owner[city]!;
   const culture = floorDiv(artists(w, city) * STABILITY.perArtist * cityOutputMilli(w, city), 1000);
+  const faith = floorDiv(worshippers(w, city) * STABILITY.perWorshipper * cityOutputMilli(w, city), 1000);
   const research = w.sides.stabilityBonus[owner]!;
   const police = policeBonus(w, c.city[city]!);
   const conquest = Math.ceil((STABILITY.conquestPenalty * c.conquest[city]!) / STABILITY.conquestTicks);
   const starvation = w.sides.hungrySeconds[owner]! >= STABILITY.starvationGraceSeconds ? STABILITY.starvationPenalty : 0;
   const near = hostilesNear(w, city);
-  const enemies = Math.min(STABILITY.enemyPressureCap, near.soldiers * STABILITY.perEnemySoldier);
-  const war = near.war ? STABILITY.warNearPenalty : 0;
+  // A disciplined nation's cities keep more of their calm in war (decision 0083).
+  const keep = 1000 - (owner < w.playerCount ? nationPower(w.sides.nation[owner]!, 'warCalm') : 0);
+  const enemies = floorDiv(Math.min(STABILITY.enemyPressureCap, near.soldiers * STABILITY.perEnemySoldier) * keep, 1000);
+  const war = near.war ? floorDiv(STABILITY.warNearPenalty * keep, 1000) : 0;
   const revolt = c.stability[city]! < STABILITY.revoltBelow ? STABILITY.revoltPenalty : 0;
-  const sum = STABILITY.base + culture + research + police - conquest - starvation - enemies - war - revolt;
-  return { base: STABILITY.base, culture, research, police, conquest, starvation, enemies, war, revolt, target: Math.min(100, Math.max(0, sum)) };
+  const sum = STABILITY.base + culture + faith + research + police - conquest - starvation - enemies - war - revolt;
+  return { base: STABILITY.base, culture, faith, research, police, conquest, starvation, enemies, war, revolt, target: Math.min(100, Math.max(0, sum)) };
 }
 
 /** Short of Food and of Food income right now. */

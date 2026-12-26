@@ -18,7 +18,7 @@ import { TICK_RATE } from '@truce-or-war/protocol';
 import { C_BUILDING, C_COMPLETE, C_MOVING, C_UNIT } from '../ecs/columns.js';
 import { floorDiv } from '../math/fixed.js';
 import { tileOfFx } from '../nav/grid.js';
-import { batchTicks, unitMaxHp } from '../units/stats.js';
+import { batchTicks, powerOf, unitMaxHp } from '../units/stats.js';
 import type { World } from '../world.js';
 
 export const SIEGE_WORKSHOP_KIND = BUILDING_KINDS.findIndex((b) => b.id === 'siege_workshop');
@@ -59,7 +59,9 @@ function levelSum(w: World, b: number, field: LevelField): number {
 
 /** Ticks one entry of `kind` takes at building `b`: its levels take some off (decision 0072). */
 export function trainTicksAt(w: World, b: number, kind: number, batch: number): number {
-  const base = batchTicks(kind, batch);
+  // Some nations train riders faster (decision 0083).
+  const riders = UNIT_KINDS[kind]?.unitClass === 'cavalry' ? powerOf(w, w.cols.owner[b]!, 'cavalryTime') : 0;
+  const base = Math.max(1, floorDiv(batchTicks(kind, batch) * (1000 - riders), 1000));
   const off = levelSum(w, b, 'trainMilli');
   return off > 0 ? Math.max(1, floorDiv(base * (1000 - off), 1000)) : base;
 }
