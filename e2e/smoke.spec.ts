@@ -291,14 +291,22 @@ test('the sea: a Harbor at its top level with its towers, boats at work and the 
 test('nations: the soldiers become the special unit when its age comes, under its own name (decision 0083)', async ({ page }, info) => {
   test.slow();
   const errors = await collectErrors(page);
+  // The tech tree says what the next age brings: a normal match, as the showcase below turns an age seconds after its start.
+  await page.goto('/?noai&nation=mongolia');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('open-tech-tree').click();
+  await expect(page.getByTestId('special-arrives')).toContainText('Horse Archer');
+
+  // The news shows for a few seconds only, which a slow machine can miss: the page itself notes that it was there.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes('your Musketeer units are now Janissary units')) document.documentElement.dataset['turned'] = 'yes';
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
   await page.goto('/?scenario=nations&noai&nation=turkiye');
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
-  // The tech tree says what the next age brings.
-  await page.getByTestId('open-tech-tree').click();
-  await expect(page.getByTestId('special-arrives')).toContainText('Janissary');
-  await page.keyboard.press('Escape');
   await expect(page.getByTestId('age')).toHaveText('Gunpowder Age', { timeout: 60_000 });
-  await expect(page.getByText('your Musketeer units are now Janissary units')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-turned', 'yes', { timeout: 20_000 });
   // The company stands below the capital: a drag over it selects soldiers, shown by their new name.
   await page.mouse.move(520, 400);
   await page.mouse.down();
