@@ -124,6 +124,10 @@
       "name": "Trebuchet",
       "desc": "Outranges every defence. It must set up before it shoots and pack up before it moves, and it strikes buildings only."
     },
+    "field_gun": {
+      "name": "Field Gun",
+      "desc": "A light gun that keeps up with the infantry and tears into massed troops, archers and musketeers most of all. Little use on walls. Keep riders away from it."
+    },
     "siege_cannon": {
       "name": "Siege Cannon",
       "desc": "Fires heavy shot that breaks buildings and bursts among troops. No set-up, and the shot is quick."
@@ -171,6 +175,120 @@
     "missionary": {
       "name": "Missionary",
       "desc": "Trained at the temple once it reaches level 2. Travels to a rival to gather intelligence on its army, and from temple level 3 can win an enemy soldier over to your side. Carries no weapon."
+    }
+  },
+  "form": {
+    "shield_bearer": {
+      "name": "Shield Bearer",
+      "desc": "Spear and great shield in close order. Strong against cavalry."
+    },
+    "halberdier": {
+      "name": "Halberdier",
+      "desc": "An axe, a spike and a hook on one long shaft: riders are pulled from the saddle. Strong against cavalry."
+    },
+    "pikeman": {
+      "name": "Pikeman",
+      "desc": "A hedge of long pikes that no horse will charge. Strong against cavalry."
+    },
+    "fusilier": {
+      "name": "Fusilier",
+      "desc": "A light gun with the bayonet fixed. It fights at the point of the blade and stops cavalry."
+    },
+    "master_archer": {
+      "name": "Master Archer",
+      "desc": "Practised with a stiffer bow. Strong against infantry, weak up close."
+    },
+    "crossbowman": {
+      "name": "Crossbowman",
+      "desc": "Bolts that go through mail. Strong against infantry, weak up close."
+    },
+    "heavy_crossbowman": {
+      "name": "Heavy Crossbowman",
+      "desc": "A steel bow, wound with a crank. Strong against infantry, weak up close."
+    },
+    "skirmisher": {
+      "name": "Skirmisher",
+      "desc": "Light troops who shoot from cover and in loose order. Strong against infantry, weak up close."
+    },
+    "outrider": {
+      "name": "Outrider",
+      "desc": "Rides ahead of the army to raid. Runs down ranged units, civilians and siege engines."
+    },
+    "border_rider": {
+      "name": "Border Rider",
+      "desc": "Raised on the frontier, at home in the saddle. Runs down ranged units, civilians and siege engines."
+    },
+    "hussar": {
+      "name": "Hussar",
+      "desc": "Curved sabre, fast horse. Runs down ranged units, civilians and siege engines."
+    },
+    "man_at_arms": {
+      "name": "Man-at-Arms",
+      "desc": "Mail, plate and a long sword. Breaks other infantry and buildings."
+    },
+    "broadswordsman": {
+      "name": "Broadswordsman",
+      "desc": "A heavy blade for the press of battle. Breaks other infantry and buildings."
+    },
+    "grenadier": {
+      "name": "Grenadier",
+      "desc": "The tallest men of the army, with a blade for the assault. Breaks other infantry and buildings."
+    },
+    "demi_lancer": {
+      "name": "Demi-Lancer",
+      "desc": "Less plate and a quicker charge. Strong against infantry and ranged units."
+    },
+    "cuirassier": {
+      "name": "Cuirassier",
+      "desc": "Breastplate and straight sword. Breaks a line of infantry or guns."
+    },
+    "line_infantry": {
+      "name": "Line Infantry",
+      "desc": "Drilled to fire by ranks. Strong against cavalry and buildings."
+    },
+    "sloop": {
+      "name": "Sloop",
+      "desc": "Small, handy and quick to turn. Strong against ships and against troops on the shore."
+    },
+    "frigate": {
+      "name": "Frigate",
+      "desc": "A long gun deck under full sail. Every shot bursts among the enemy and breaks buildings by the coast."
+    },
+    "heavy_cannon": {
+      "name": "Heavy Cannon",
+      "desc": "The heaviest gun on wheels. Breaks buildings and bursts among troops."
+    },
+    "ranger": {
+      "name": "Ranger",
+      "desc": "A marksman of the woods: outranges every other skirmisher. Weak up close."
+    },
+    "serdengecti": {
+      "name": "Serdengeçti",
+      "desc": "Janissary volunteers for the most dangerous assaults. Tougher than line infantry, and they draw a blade when the enemy comes close."
+    },
+    "horse_guard": {
+      "name": "Royal Horse Guard",
+      "desc": "Picked riders of the royal household: tougher and harder-hitting than any other heavy cavalry."
+    },
+    "potsdam_giant": {
+      "name": "Potsdam Giant",
+      "desc": "A regiment of the tallest men in Europe. Strong against infantry and cavalry."
+    },
+    "dzungar_rider": {
+      "name": "Dzungar Rider",
+      "desc": "A steppe rider who shoots from the saddle and rides away. Strong against infantry, even bayonets. Heavy cavalry and guns stop it."
+    },
+    "banner_archer": {
+      "name": "Banner Archer",
+      "desc": "Archers of the banners, who shoot far faster than others. Strong against infantry, weak up close."
+    },
+    "hatamoto": {
+      "name": "Hatamoto",
+      "desc": "Sworn swordsmen of the shogun: faster on foot and quicker to strike than a grenadier."
+    },
+    "preobrazhensky": {
+      "name": "Preobrazhensky Guard",
+      "desc": "The first regiment of the Guard: shoots further than line infantry, and fights on up close."
     }
   },
   "tile": {
@@ -292,6 +410,10 @@
       "name": "Siege Workshop",
       "desc": "Builds siege engines that bring down towers, forts and cities: rams, catapults, and later trebuchets and cannon. Opens in the Classical Age, one per city. Each level speeds up its work."
     },
+    "explorers_guild": {
+      "name": "Explorers' Guild",
+      "desc": "Sends expeditions out for Wealth; they come home with Knowledge, soldiers or raw materials. Opens in the Age of Discovery, one per city."
+    },
     "hero_hall": {
       "name": "Hall of Heroes",
       "desc": "The seat of your nation's hero, in your capital alone. It trains one hero at a time; when the hero falls, it can train another."
@@ -299,13 +421,17 @@
     "temple": {
       "name": "Temple",
       "desc": "Worshippers inside bring Faith and calm their city a little. It takes your religion's form. One per city."
+    },
+    "great_work": {
+      "name": "Great Work",
+      "desc": "The glory of your nation: one of three to choose from. Keep it standing long enough and you win the match. Every side hears of it, and sees it once it is finished."
     }
   },
   "hud": {
     "pause": "Pause",
     "resume": "Resume",
     "paused": "Paused",
-    "pauseKey": "Pause or resume (P or Space)",
+    "pauseKey": "Pause or resume ({{key}})",
     "workersInsideHint": "Workers go inside this building. Each square is one place: select citizens and right-click the building to send them in.",
     "rate": "{{value}}/min",
     "atLimit": "At commerce limit ({{limit}}/min)",
@@ -316,7 +442,7 @@
     "idle": "Idle",
     "idleCitizens_one": "{{value}} idle citizen",
     "idleCitizens_other": "{{value}} idle citizens",
-    "idleHint": "Click: next idle citizen. Shift-click: all idle citizens.",
+    "idleHint": "Click: next idle citizen ({{key}}). Shift-click: all idle citizens.",
     "smartCitizens": "Smart citizens",
     "build": "Build",
     "placing": "Placing {{name}}",
@@ -349,11 +475,11 @@
     "timeLimit": "of {{limit}}",
     "sideName": "Side {{side}} ({{nation}})",
     "techTree": "Tech tree",
-    "techTreeKey": "Tech tree (T)",
+    "techTreeKey": "Tech tree ({{key}})",
     "techReady_one": "{{value}} tech you can research now",
     "techReady_other": "{{value}} techs you can research now",
     "score": "Score",
-    "scoreKey": "Score (L)",
+    "scoreKey": "Score ({{key}})",
     "close": "Close",
     "cancel": "Cancel",
     "batch": "×{{count}}",
@@ -375,7 +501,8 @@
     "productionCount": "×{{count}}",
     "sideAge": "In the {{age}}",
     "hunger": "Food is running out: your cities lose calm in {{seconds}} s unless Food comes in. Build or staff farms, or train fewer citizens.",
-    "starving": "Your people are starving: every city loses calm until Food comes in."
+    "starving": "Your people are starving: every city loses calm until Food comes in.",
+    "placingOneHint": "Left-click to build, right-click or Esc to cancel."
   },
   "place": {
     "ok": "Can build here",
@@ -396,7 +523,9 @@
     "noCity": "Not inside your borders: it must belong to one of your cities",
     "noCoast": "Must stand on the shore of the open sea",
     "age": "Opens in the {{age}}",
-    "notCapital": "Only in your capital city"
+    "notCapital": "Only in your capital city",
+    "victoryOff": "This match is not played for Culture",
+    "onePerSide": "You have one already"
   },
   "train": {
     "ok": "Ready",
@@ -428,6 +557,10 @@
     "gunpowder": {
       "name": "Gunpowder Age",
       "short": "Gunpowder"
+    },
+    "discovery": {
+      "name": "Age of Discovery",
+      "short": "Discovery"
     },
     "ok": "Ready to advance",
     "final": "Final age reached",
@@ -586,6 +719,26 @@
     "humanism": {
       "name": "Humanism",
       "desc": "People at the centre of the realm."
+    },
+    "volley_fire": {
+      "name": "Volley Fire",
+      "desc": "Rank after rank, one order at a time."
+    },
+    "land_registry": {
+      "name": "Land Registry",
+      "desc": "Every field measured, every border drawn."
+    },
+    "trading_houses": {
+      "name": "Trading Houses",
+      "desc": "Ledgers and warehouses in every port of call."
+    },
+    "navigation": {
+      "name": "Navigation",
+      "desc": "Stars, charts and a steady clock."
+    },
+    "travellers_tales": {
+      "name": "Travellers' Tales",
+      "desc": "The whole town comes to hear where they have been."
     }
   },
   "nation": {
@@ -625,6 +778,8 @@
   "power": {
     "special": "Special unit. Takes the place of the {{unit}} from the {{age}}.",
     "arrives": "Your special unit arrives: {{name}}, in place of the {{unit}}.",
+    "forms": "Your soldiers change with the age and grow a little stronger: {{forms}}",
+    "form": "{{from}} → {{to}}",
     "trade": {
       "name": "Merchants",
       "desc": "Markets and Harbors earn {{percent}} more Wealth."
@@ -722,7 +877,7 @@
     "close": "End guide",
     "keepPlaying": "Keep playing",
     "selectForMe": "Select citizens for me",
-    "welcome": "Welcome. Move the camera with WASD or the screen edges, and zoom with the mouse wheel. Press P to pause at any time. Nobody will attack you in this match.",
+    "welcome": "Welcome. Move the camera with {{camera}}, the screen edges or a drag with the middle mouse button, and zoom with the wheel. Press {{pause}} to pause at any time. Nobody will attack you in this match.",
     "selectCitizens": "Citizens build and work. Click the highlighted idle citizens button to select one, or drag a box around them on the map.",
     "farm": "With citizens selected, the build menu appears at the bottom right. Choose Farm, then click open ground inside your borders.",
     "camp": "Food feeds new citizens and soldiers; Timber pays for buildings. Select citizens again and build a Woodcutter Camp next to the forest.",
@@ -736,7 +891,7 @@
     "police": "A Guardhouse raises stability and gives the city its watch. Select citizens and build one, then wait for it to finish.",
     "policeDuty": "You never command the guards. In peace they keep watch at posts around the city, and they fight on their own when rebels or enemies come. Click the Guardhouse to upgrade it: each tier adds guards, stability and visible defences.",
     "diplomacy": "Other nations start Neutral, and nobody can attack without declaring war. Open Diplomacy and propose trade to a neighbour. A pact pays both of you Wealth, and builds the trust an alliance needs.",
-    "finish": "You know the basics. In a normal match opponents may choose war from minute 10, so train soldiers at a Barracks too. Win by holding an enemy capital, holding 40% of the land, or having the top score at 30 minutes."
+    "finish": "You know the basics. In a normal match opponents may choose war from minute 10, so train soldiers at a Barracks too. Every new age gives them new dress and a little strength; the levels you buy there make them strong. Win by holding an enemy capital, by building one of your nation's Great Works and keeping it standing, or with the top score at 35 minutes."
   },
   "menu": {
     "starTitle": "Star us on GitHub",
@@ -749,7 +904,7 @@
     "comingLater": "Coming later",
     "savesHint": "Load a match you saved, or clear old ones.",
     "multiplayerHint": "Play against friends.",
-    "settingsHint": "Language, sound, camera, graphics and helpers.",
+    "settingsHint": "Language, sound, camera, keys, graphics and helpers.",
     "back": "Back",
     "continueHint": "{{nation}} at {{time}}, saved {{date}}.",
     "continueTutorial": "Guided match as {{nation}} at {{time}}, saved {{date}}.",
@@ -764,9 +919,11 @@
     "difficultyHint": {
       "easy": "Opponents decide slowly and earn less.",
       "normal": "Opponents play on equal terms.",
-      "hard": "Opponents decide quickly, scout more and earn more."
+      "hard": "Opponents decide faster, scout more and earn a little more.",
+      "expert": "Opponents decide quickly, scout widely and earn a quarter more."
     },
     "footer": "Free and open source. Saves stay in this browser.",
+    "version": "Version {{version}}",
     "format": "Match",
     "otherSides": "Other sides",
     "otherSidesHint": "Pick a nation for each side, or leave it to chance.",
@@ -800,7 +957,10 @@
       "2": "Usual",
       "3": "Plenty"
     },
-    "navalNote": "Lands apart: cross by ship"
+    "navalNote": "Lands apart: cross by ship",
+    "victory": "Ways to win",
+    "victoryLast": "One way to win must stay on.",
+    "victoryHint": "When {{minutes}} minutes are up, the highest score wins."
   },
   "map": {
     "heartland": {
@@ -873,6 +1033,7 @@
     "songPlace": "{{place}}. {{name}}",
     "songPlaying": "Playing now",
     "songWithBattle": "{{desc}} · with battle tunes",
+    "songForBattle": "{{desc}} · plays in battle",
     "songOn": "Play {{name}}",
     "songListen": "Listen to {{name}} now",
     "songListenOff": "Turn the music on to listen",
@@ -891,6 +1052,14 @@
     "autumn-orchard": {
       "name": "Autumn Orchard",
       "desc": "A walking song led by the lute"
+    },
+    "fair-winds": {
+      "name": "Fair Winds",
+      "desc": "A song for the open sea on dulcimer and flute"
+    },
+    "banners-at-dawn": {
+      "name": "Banners at Dawn",
+      "desc": "A rolling march on drums, lute and viol"
     }
   },
   "gameMenu": {
@@ -933,6 +1102,9 @@
     },
     "hard": {
       "name": "Hard"
+    },
+    "expert": {
+      "name": "Expert"
     }
   },
   "sideView": {
@@ -949,7 +1121,7 @@
     "alliance": "Allied",
     "trading": "Trade",
     "panelTitle": "Diplomacy",
-    "key": "Open diplomacy (O)",
+    "key": "Open diplomacy ({{key}})",
     "score": "Relation",
     "accept": "Accept",
     "decline": "Decline",
@@ -1036,19 +1208,35 @@
     "landShare": "{{n}}% of land"
   },
   "victory": {
-    "territoryShare": "Territory",
-    "shareValue": "{{have}} (win at {{need}})",
-    "territoryHolding": "Holding the territory share: {{have}} of {{need}} s",
-    "capitalHolding": "Holding an enemy capital: {{have}} of {{need}} s",
-    "capitalLost": "Your capital is held by an enemy: {{have}} of {{need}} s"
+    "conquestHint": "Take an enemy capital and hold it for {{need}} to win.",
+    "capitalHeld": "You hold a capital: {{side}}",
+    "capitalLost": "Your capital is held by {{side}}",
+    "capitalOther": "{{holder}} holds a capital: {{founder}}",
+    "title": "Ways to win",
+    "type": {
+      "conquest": "Conquest",
+      "conquestDesc": "Take an enemy capital and hold it for {{minutes}} minutes.",
+      "culture": "Culture",
+      "cultureDesc": "Build your nation's Great Work and keep it standing for {{minutes}} minutes."
+    },
+    "cultureHint": "Build a Great Work and keep it standing for {{need}} to win.",
+    "workMine": "Your Great Work stands: {{work}}",
+    "workOther": "{{side}}: {{work}} stands",
+    "workMineBuilding": "You are building: {{work}}",
+    "workOtherBuilding": "{{side}} is building: {{work}}",
+    "goTo": "Go there"
   },
   "cmd": {
     "attackMove": "Attack-move",
     "attackMoveHint": "Attack-move: then click the ground to march there, fighting every enemy on the way (or Ctrl + right click)",
     "stop": "Stop",
-    "stopHint": "Stop all orders (H)",
+    "stopHint": "Stop all orders",
+    "hold": "Hold",
+    "holdHint": "Hold position: soldiers stay on their spot and strike only what comes within reach",
+    "patrol": "Patrol",
+    "patrolHint": "Patrol: then click the ground; soldiers march there and back again and again, fighting what they meet",
     "explore": "Explore",
-    "exploreHint": "Scouts explore unexplored land on their own (X)",
+    "exploreHint": "Scouts explore unexplored land on their own",
     "queueHint": "Shift + right click adds a waypoint",
     "title": "Orders",
     "unload": "Unload",
@@ -1086,22 +1274,27 @@
     "economyHint": "Economy: 1 point per {{per}} resources gathered (Culture not included)",
     "cultureHint": "Culture: 1 point per {{per}} Culture gathered",
     "territoryHint": "Territory: 1 point per {{per}} tiles of land held now",
-    "militaryHint": "Military: 1 point per {{per}} of enemy units and buildings destroyed, by their price",
+    "militaryHint": "Military: 1 point per {{per}} of enemy units and buildings destroyed, by their price. Those of city-states do not count",
     "ageHint": "Age: the age reached; {{points}} points for each age after the first",
     "totalHint": "Total of all parts. When time runs out, the highest total wins.",
-    "rank": "#"
+    "rank": "#",
+    "teams": "Teams together",
+    "limitHintTeams": "At {{limit}} the team with the highest total wins."
   },
   "end": {
     "victory": "Victory",
     "defeat": "Defeat",
     "reason": {
       "capital": "{{side}} held an enemy capital.",
-      "territory": "{{side}} held the territory share.",
       "score": "{{side}} had the highest score at the time limit.",
-      "none": ""
+      "none": "",
+      "culture": "{{side}} kept a Great Work standing: {{work}}.",
+      "team": ""
     },
     "time": "Match time {{time}}",
-    "rank": "Finished {{rank}} of {{total}}"
+    "rank": "Finished {{rank}} of {{total}}",
+    "team": "Team victory",
+    "teamScore": "Team {{value}}"
   },
   "city": {
     "title": "Cities",
@@ -1185,22 +1378,48 @@
     "researched": "Research complete: {{name}}.",
     "cityLost": "You lost a city.",
     "cityGained": "You gained a city.",
-    "capitalLost": "Your capital has fallen to an enemy.",
+    "capitalLost": "Your capital has fallen to {{side}}. Take it back within {{seconds}} s or the match is lost.",
+    "capitalTaken": "You took a capital: {{side}}. Hold it for {{seconds}} s to win.",
+    "capitalOther": "{{holder}} took a capital: {{founder}}. If nobody takes it back within {{seconds}} s, they win the match.",
+    "capitalFreed": "No enemy holds this capital any more: {{side}}.",
     "attackBuilding": "Your buildings are under attack!",
     "attackUnits": "Your units are under attack!",
-    "goTo": "Go there (Backspace: the latest alert)",
+    "goTo": "Go there ({{key}}: the latest alert)",
     "hunger": "Food is running out. Your cities lose calm in {{seconds}} s unless Food comes in.",
     "heroReady": "Your hero takes the field: {{name}}.",
     "heroFallen": "Your hero has fallen: {{name}}.",
+    "expeditionHome": "An expedition is home. It brings {{haul}}.",
+    "expeditionLost": "An expedition has not come back.",
     "loot": "Plunder: {{amount}} resources carried off.",
     "special": "Special unit: your {{unit}} units are now {{name}} units.",
+    "forms": "Your soldiers have changed with the age: a new name, and a little stronger.",
     "intel": "Your missionary is back from {{side}}: {{soldiers}} soldiers worth {{strength}}",
     "missionaryCaught": "{{side}} caught your missionary; relations worsen",
     "caughtMissionary": "You caught a missionary from {{side}}",
     "wonOver_one": "Your missionary won over {{value}} enemy soldier",
     "wonOver_other": "Your missionaries won over {{value}} enemy soldiers",
     "wonAway_one": "An enemy missionary won {{value}} of your soldiers over",
-    "wonAway_other": "Enemy missionaries won {{value}} of your soldiers over"
+    "wonAway_other": "Enemy missionaries won {{value}} of your soldiers over",
+    "workBegun": "{{side}} has begun a Great Work: {{work}}.",
+    "workBegunMine": "You have begun a Great Work: {{work}}. Every side has heard of it.",
+    "workDone": "{{side}} has finished a Great Work: {{work}}. If it still stands in {{seconds}} s, they win the match.",
+    "workDoneMine": "Your Great Work is finished: {{work}}. Keep it standing for {{seconds}} s to win.",
+    "workLast": "One minute left! {{work}} of {{side}} still stands.",
+    "workLastMine": "One minute to victory! Guard your Great Work: {{work}}.",
+    "workFallen": "The Great Work of {{side}} is gone: {{work}}.",
+    "workFallenMine": "Your Great Work is gone: {{work}}.",
+    "capitalTeam": "Your teammate {{holder}} took a capital: {{founder}}. Hold it together for {{seconds}} s to win.",
+    "workDoneTeam": "Your teammate {{side}} has finished a Great Work: {{work}}. Keep it standing together for {{seconds}} s to win.",
+    "state": {
+      "war": "You are at war with {{city}}.",
+      "peace": "Peace with {{city}}: no fight for a while.",
+      "friend": "{{city}} is your friend now. You have a share of its power.",
+      "friendOver": "{{city}} is no longer your friend.",
+      "besieged": "{{city}} is under siege.",
+      "taken": "{{side}} has taken {{city}}.",
+      "takenMine": "You have taken {{city}}. Its power is yours once it has settled.",
+      "freed": "{{city}} has broken away and is free again."
+    }
   },
   "costTip": {
     "cost": "Cost",
@@ -1244,12 +1463,19 @@
       "onePerCity": "One per city",
       "perCity": "Up to {{count}} per city",
       "capital": "Only in your capital, one at a time",
-      "fallsWithCapital": "Falls if your capital is taken"
+      "fallsWithCapital": "Falls if your capital is taken",
+      "wins": "Wins the match when it has stood {{minutes}} minutes",
+      "onePerSide": "One at a time",
+      "fallsWithCity": "Falls if its city is taken"
     },
     "tabHint": "{{ready}} of {{total}} affordable now",
+    "nextTabHint": "Next tab: {{key}}",
     "needsAge": "Opens in the {{age}}",
     "locked": "Locked until the {{age}}",
-    "standing": "Your capital has one already."
+    "standing": "Your capital has one already.",
+    "chooseWork": "Click to choose one of three.",
+    "tooLate": "Too late to win with it: the time limit comes first.",
+    "haveWork": "You have one already."
   },
   "role": {
     "citizen": "Civilian",
@@ -1370,7 +1596,8 @@
       "1": "Watch quay",
       "2": "Merchant quay",
       "3": "Fortified quay",
-      "4": "Great harbor"
+      "4": "Great harbor",
+      "5": "Admiralty quay"
     },
     "raise": "Level {{level}}",
     "raiseTime": "Takes {{seconds}} s",
@@ -1394,12 +1621,41 @@
     "top": "Every route is open.",
     "now": "Trade now +{{percent}}"
   },
+  "expedition": {
+    "title": "Expeditions",
+    "party": "Party",
+    "home": "At home",
+    "back": "Back in {{seconds}} s",
+    "amount": "{{amount}} {{name}}",
+    "trip": {
+      "short": "1 minute",
+      "long": "2 minutes"
+    },
+    "goal": {
+      "knowledge": "Knowledge",
+      "soldiers": "Soldiers",
+      "materials": "Raw materials"
+    },
+    "safe": "Always returns",
+    "risk": "{{percent}} chance of loss",
+    "send": "Send for {{goal}}, {{trip}}: {{haul}}",
+    "sendHint": "Brings {{haul}} in {{seconds}} seconds.",
+    "hint": "One party per Guild. If the Guild falls, its party is lost.",
+    "dearer": "{{percent}} dearer while others are away.",
+    "notGuild": "Only a finished Explorers' Guild sends expeditions",
+    "needAge": "Needs the Age of Discovery",
+    "settling": "The city is still settling",
+    "away": "The party is away",
+    "popCap": "No room in the population for the soldiers",
+    "cannotAfford": "Not enough Wealth"
+  },
   "siege": {
     "level": "Level",
     "levelName0": "Siege Workshop",
     "levelName1": "Carpenters' Yard",
     "levelName2": "Engineers' Hall",
     "levelName3": "Arsenal",
+    "levelName4": "Royal Arsenal",
     "train": "Training time",
     "trainValue": "−{{percent}}",
     "price": "Engine price",
@@ -1590,5 +1846,306 @@
     "minutesAgo": "{{n}} min ago",
     "onTheWay_one": "{{value}} missionary on the way, back in {{seconds}} s",
     "onTheWay_other": "{{value}} missionaries on the way, the first back in {{seconds}} s"
+  },
+  "keys": {
+    "title": "Keys",
+    "list": "All keys",
+    "listHint": "See every key, and change the ones you like.",
+    "edit": "Show",
+    "done": "Done",
+    "arrows": "the arrow keys",
+    "layout": "Layout",
+    "layoutName": {
+      "wasd": "WASD camera",
+      "classic": "Classic"
+    },
+    "layoutHint": {
+      "wasd": "WASD moves the camera. Orders sit on the keys around it.",
+      "classic": "Orders on A, S, H and P, as in many strategy games. The arrow keys move the camera."
+    },
+    "change": "Change the key for {{action}}",
+    "press": "Press a key",
+    "reset": "Back to the layout's keys",
+    "resetOne": "Back to {{key}}",
+    "help": "Click a key to change it, then press the new one. Escape cancels.",
+    "taken": "{{key}} is already used for: {{action}}",
+    "reserved": "{{key}} is kept for the game or the browser",
+    "cameraCtrl": "The camera needs a key without Ctrl",
+    "fixed": "Always the same",
+    "group": {
+      "camera": "Camera",
+      "orders": "Orders",
+      "tiles": "Buildings and training",
+      "select": "Selection",
+      "match": "Match"
+    },
+    "action": {
+      "cameraUp": "Camera up",
+      "cameraLeft": "Camera left",
+      "cameraDown": "Camera down",
+      "cameraRight": "Camera right",
+      "lastEvent": "Go to the latest alert",
+      "attackMove": "Attack-move",
+      "stop": "Stop",
+      "hold": "Hold position",
+      "patrol": "Patrol",
+      "explore": "Explore (scouts)",
+      "tile1": "1st tile",
+      "tile2": "2nd tile",
+      "tile3": "3rd tile",
+      "tile4": "4th tile",
+      "tile5": "5th tile",
+      "tile6": "6th tile",
+      "tile7": "7th tile",
+      "nextTab": "Next build tab",
+      "idleCitizen": "Next idle citizen",
+      "idleSoldier": "Next idle soldier",
+      "armyOnScreen": "Army on screen",
+      "armyAll": "Whole army",
+      "pause": "Pause",
+      "techTree": "Tech tree",
+      "score": "Score",
+      "diplomacy": "Diplomacy"
+    },
+    "fixedKey": {
+      "groupSet": "Ctrl or Alt + 0-9",
+      "groupGet": "0-9",
+      "queue": "Shift + right click",
+      "attack": "Ctrl + right click",
+      "drag": "Middle button + drag",
+      "cancel": "Esc"
+    },
+    "fixedText": {
+      "groupSet": "Make the selection a group",
+      "groupGet": "Select a group; twice moves the camera there",
+      "queue": "Add a waypoint",
+      "attack": "Attack-move",
+      "drag": "Move the camera",
+      "cancel": "Cancel, or clear the selection"
+    },
+    "name": {
+      "Space": "Space",
+      "Backspace": "Backspace",
+      "Tab": "Tab",
+      "Pause": "Pause",
+      "Insert": "Insert",
+      "Delete": "Delete",
+      "Home": "Home",
+      "End": "End",
+      "PageUp": "Page Up",
+      "PageDown": "Page Down"
+    }
+  },
+  "greatWork": {
+    "pick": "Choose your Great Work",
+    "pickHint": "The three differ only in looks and in their story: the rules are the same.",
+    "price": "Price",
+    "time": "Building time",
+    "timeValue": "{{seconds}} s with {{count}} builders",
+    "wins": "Victory",
+    "winsValue": "after standing {{minutes}} minutes",
+    "warn": "Every side is told when you begin and when you finish, and sees where it stands. It is lost if it is destroyed or its city is taken.",
+    "place": "Choose its place",
+    "left": "Victory in {{time}}",
+    "tower_of_london": {
+      "name": "Tower of London",
+      "desc": "William the Conqueror's white keep of about 1078, later ringed by two walls and a moat. Fortress, palace and mint of its kings."
+    },
+    "windsor_castle": {
+      "name": "Windsor Castle",
+      "desc": "A round tower on its mound between two walled wards. Begun about 1070, and a home of the crown ever since."
+    },
+    "hampton_court": {
+      "name": "Hampton Court",
+      "desc": "A palace of red brick begun in 1514, known for its great clock, its twisted chimneys and its gardens."
+    },
+    "topkapi_palace": {
+      "name": "Topkapı Palace",
+      "desc": "Begun in 1459 above the Bosphorus: court within court under the Tower of Justice, seat of the sultans for almost four hundred years."
+    },
+    "sultan_ahmed_mosque": {
+      "name": "Sultan Ahmed Mosque",
+      "desc": "Built from 1609 to 1616: domes rising one over the other, six slender minarets and a wide court of arcades."
+    },
+    "hagia_sophia": {
+      "name": "Hagia Sophia",
+      "desc": "Raised in five years, from 532 to 537. Its great dome had no equal for centuries; its minarets came with the Ottomans."
+    },
+    "chambord": {
+      "name": "Château de Chambord",
+      "desc": "A king's hunting lodge, begun in 1519: four round towers under a forest of chimneys and lanterns."
+    },
+    "louvre": {
+      "name": "The Louvre",
+      "desc": "A fortress that became a palace: four wings around a square court, with the long colonnade of 1667 to 1674."
+    },
+    "carcassonne": {
+      "name": "Carcassonne",
+      "desc": "A walled city on its hill, with two rings of walls and more than fifty towers, most of it from the 13th century."
+    },
+    "zwinger": {
+      "name": "The Zwinger",
+      "desc": "The festival ground of Dresden, built from 1710 to 1728: galleries around a garden court and a gate crowned in gold."
+    },
+    "heidelberg_castle": {
+      "name": "Heidelberg Castle",
+      "desc": "Red palace fronts above the Neckar, begun in the Middle Ages; the great front was built from 1601 to 1607."
+    },
+    "brandenburg_gate": {
+      "name": "Brandenburg Gate",
+      "desc": "Berlin's gate of twelve columns, built from 1788 to 1791 and soon crowned with a four-horse chariot."
+    },
+    "karakorum": {
+      "name": "Palace of Karakorum",
+      "desc": "Ögedei Khan's palace of 1235. A traveller told of its silver tree, whose serpents poured drink when an angel blew its trumpet."
+    },
+    "shangdu": {
+      "name": "Shangdu",
+      "desc": "Kublai Khan's summer capital, built from 1252 to 1256: the Xanadu of the poems, with walls within walls and a hunting park."
+    },
+    "wagon_palace": {
+      "name": "The Khan's Wagon Palace",
+      "desc": "A great felt tent on a single wagon, drawn by 22 oxen, as a traveller described it in the 13th century."
+    },
+    "jiayuguan": {
+      "name": "The Great Wall at Jiayuguan",
+      "desc": "The western gate of the Ming wall, begun in 1372: a fortress at the edge of the desert, with towers over its gates."
+    },
+    "yellow_crane_tower": {
+      "name": "Yellow Crane Tower",
+      "desc": "First told of in 223 and rebuilt many times: broad golden roofs above the Yangtze, loved by poets."
+    },
+    "beijing_observatory": {
+      "name": "The Old Observatory of Beijing",
+      "desc": "A high brick platform of 1442, where bronze globes and rings measured the sky."
+    },
+    "himeji_castle": {
+      "name": "Himeji Castle",
+      "desc": "The White Heron, finished in 1609: a white keep of many roofs with three smaller ones, on a high stone base."
+    },
+    "osaka_castle": {
+      "name": "Osaka Castle",
+      "desc": "Hideyoshi's keep, begun in 1583: dark walls shining with gold leaf between broad moats."
+    },
+    "nijo_castle": {
+      "name": "Nijō Castle",
+      "desc": "The shogun's house in Kyoto, built from 1601 to 1626: low linked palaces under golden gables, with a garden and a pond."
+    },
+    "kolomenskoye": {
+      "name": "Palace of Kolomenskoye",
+      "desc": "The tsar's timber palace near Moscow, built from 1667 to 1672: tents, barrels and onion tops, no two roofs alike."
+    },
+    "peterhof": {
+      "name": "Peterhof",
+      "desc": "Peter the Great's palace by the sea, begun in 1714: a stair of water with golden figures before a long front."
+    },
+    "sukharev_tower": {
+      "name": "Sukharev Tower",
+      "desc": "A stepped tower with a clock, begun in Moscow in 1692. Russia's first school of navigation taught in it."
+    }
+  },
+  "cityState": {
+    "carthage": {
+      "name": "Carthage",
+      "desc": "A Phoenician colony that became the leading sea power of the western Mediterranean. It fought its wars largely with hired soldiers.",
+      "power": "Mercenaries: a soldier joins you every {{amount}} seconds, while you have room"
+    },
+    "palmyra": {
+      "name": "Palmyra",
+      "desc": "An oasis in the Syrian desert. Its merchants led the caravans between Rome and the East, and a council of its own ruled the city.",
+      "power": "Caravans: +{{amount}} Wealth per minute, with a limit that much higher"
+    },
+    "venice": {
+      "name": "Venice",
+      "desc": "A republic on a lagoon for a thousand years. Its Arsenal built and fitted out whole fleets.",
+      "power": "The Arsenal: ships and siege engines cost {{amount}} less"
+    },
+    "ragusa": {
+      "name": "Ragusa",
+      "desc": "A small republic on the Adriatic, today's Dubrovnik. In 1377 it had arriving travellers wait apart before they could enter: an early quarantine.",
+      "power": "Quarantine: soldiers on your own land, out of battle, regain {{amount}} of their strength each second"
+    },
+    "samarkand": {
+      "name": "Samarkand",
+      "desc": "The greatest of the Sogdian cities on the road to China. In a later age its scholars measured the stars from an observatory of their own.",
+      "power": "Learning: +{{amount}} Knowledge per minute, with a limit that much higher"
+    },
+    "malacca": {
+      "name": "Malacca",
+      "desc": "A port on the strait between India and China. Ships of many nations waited there for the winds to turn.",
+      "power": "Free port: every commerce limit is {{amount}} higher"
+    },
+    "kilwa": {
+      "name": "Kilwa",
+      "desc": "An island city on the Swahili coast. Gold from inland passed through its harbor on the way to Arabia and India.",
+      "power": "Gold trade: +{{amount}} Metal per minute, with a limit that much higher"
+    },
+    "kano": {
+      "name": "Kano",
+      "desc": "A Hausa city behind earthen walls so long that fields lay inside them.",
+      "power": "Walls: your buildings have {{amount}} more hit points"
+    }
+  },
+  "cityStates": {
+    "title": "City-states",
+    "hint": "They belong to no side and attack no one. Win one over with gifts, or take it.",
+    "none": "None",
+    "each": "{{n}} per player",
+    "total_one": "{{value}} city-state on the map",
+    "total_other": "{{value}} city-states on the map",
+    "off": "No city-states on the map.",
+    "upTo": "Up to {{value}} on the map: as many as the land that is drawn has room for.",
+    "landMax": "This land has room for {{n}} per player.",
+    "landNone": "This land has no room for city-states.",
+    "where": {
+      "near": "One stands near each player, as far from its capital as the others from theirs.",
+      "between": "One stands near each player, and one between every two neighbors.",
+      "own": "Two stand near each player, the second further out."
+    },
+    "of": "City-state",
+    "ofAge": "City-state, {{age}}",
+    "status": {
+      "free": "Free",
+      "friend": "Your friend",
+      "war": "At war with you",
+      "yours": "Yours",
+      "held": "Held by {{side}}",
+      "unknown": "Not found yet"
+    },
+    "power": "Its power",
+    "whole": "Take it",
+    "share": "Be its friend",
+    "have": "You have it",
+    "settling": "The power comes once the city has settled.",
+    "shareNote": "A friend has a third of it.",
+    "wholeNote": "Whoever holds the city has the whole power, its buildings and its income. It takes no place in your city limit.",
+    "guards": "Guards",
+    "guardsHint": "Soldiers the city keeps in this age. A lost one is replaced once no enemy is near.",
+    "towers": "Towers",
+    "standing": "Standing",
+    "friendMark": "Friend from {{value}}",
+    "standingHint": "Gifts raise it; it fades slowly. From {{value}} on you are a friend of the city.",
+    "friends": "Other friends: {{sides}}",
+    "gift": "Send a gift",
+    "giftHint": "Raises your standing with the city by {{value}}.",
+    "giftEffect": "Standing +{{value}}",
+    "giftWait": "Next gift in {{seconds}} s",
+    "war": "Declare war",
+    "warConfirm": "Confirm war",
+    "warHint": "Its guards then fight your soldiers when they come near. Other sides are not drawn in, and it is over after a while without a fight.",
+    "warEffect": "Friendship ends",
+    "peaceIn": "Peace in {{time}} if you stay away",
+    "goTo": "Show on the map",
+    "howTo": "To take it, bring its City Center down with siege engines and have more soldiers beside it than the city.",
+    "besieged": "Under siege",
+    "unfound_one": "{{value}} more is not found yet.",
+    "unfound_other": "{{value}} more are not found yet."
+  },
+  "gift": {
+    "notFree": "The city is not free",
+    "atWar": "You are at war with the city",
+    "wait": "A gift was sent a moment ago",
+    "full": "Your standing cannot rise further",
+    "cannotAfford": "Not enough Wealth"
   }
 }

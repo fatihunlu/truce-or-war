@@ -60,7 +60,7 @@ export interface SeaTradeLevel {
   readonly commerce: number;
 }
 
-/** Sea trade levels: level n needs age n - 1 (like building levels). */
+/** Sea trade levels: level n needs age n - 1 (like building levels). Four: a fifth would earn a Harbor more than a Market. */
 export const SEA_TRADE: readonly SeaTradeLevel[] = [
   { cost: { timber: 120, wealth: 80 }, ticks: 700, tradeMilli: 150, commerce: 40 },
   { cost: { timber: 160, wealth: 140, knowledge: 60 }, ticks: 900, tradeMilli: 150, commerce: 50 },

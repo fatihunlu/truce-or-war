@@ -40,7 +40,13 @@ export const KINDS: Readonly<Record<CombatSound, Kind>> = {
   crash: { gain: 0.5, gapMs: 900, weight: 5 },
   blast: { gain: 0.42, gapMs: 700, weight: 4 },
   cannon: { gain: 0.55, gapMs: 600, weight: 5 },
+  // A Great Work's rockets and its fall (decision 0092).
+  rocket: { gain: 0.16, gapMs: 700, weight: 1 },
+  firework: { gain: 0.34, gapMs: 300, weight: 3 },
+  collapse: { gain: 0.8, gapMs: 3000, weight: 6 },
 };
+/** Heard like the rest, but no sign of a fight: they stir neither the murmur nor the music. */
+const PEACEFUL: ReadonlySet<CombatSound> = new Set<CombatSound>(['rocket', 'firework', 'collapse']);
 
 /** Sounds heard per second in a long fight, and how many may come close together at its start. */
 export const VOICES_PER_SECOND = 6;
@@ -81,7 +87,7 @@ export class BattleMix {
     this.heat *= Math.exp(-dt / HEAT_MS);
     const far = Math.min(1, Math.max(0, (cameraDist - NEAR) / (FAR - NEAR)));
     const seen = corners.length === 4 ? events.filter((e) => inView(e, corners)) : [];
-    this.heat += seen.length;
+    this.heat += seen.filter((e) => !PEACEFUL.has(e.sound)).length;
     const rate = this.heat / (HEAT_MS / 1000);
     const crowd = Math.min(1, Math.max(0, (rate - MURMUR_FROM) / (MURMUR_FULL - MURMUR_FROM)));
     this.murmurNow = crowd * (1 - 0.35 * far);

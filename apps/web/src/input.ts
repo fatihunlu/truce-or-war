@@ -13,20 +13,22 @@
  *                            set its rally flag (on an own building: work there; on itself: remove it)
  *   Shift + right click      add a waypoint (after the current orders)
  *   Ctrl + right click       attack-move (Ctrl + Shift: queued)
- *   attack-move button       then left click the ground: attack-move there
- *   H / X                    stop / scouts explore
+ *   attack-move, patrol      button or key, then left click the ground: there
+ *   middle drag              move the camera
+ *   every other key          the table in packages/ui/src/keys.ts (decision 0090)
  *   Ctrl+0..9 or Alt+0..9    assign control group (Chrome reserves Ctrl+1..8 for tabs)
  *   0..9                     recall group; press twice quickly to centre the camera
  *   Escape                   clear selection (or cancel placement)
  *   placement mode           left click builds (Shift: keep placing), right click cancels
  */
-import { BUILDING_KINDS, MISSIONARY_KIND } from '@truce-or-war/content';
+import { BUILDING_KINDS, MISSIONARY_KIND, UNIT_KINDS } from '@truce-or-war/content';
 import { ENT_HANDLE, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, type Command } from '@truce-or-war/protocol';
 import type { GameView } from '@truce-or-war/render';
 import { gameStore } from '@truce-or-war/ui';
+import { isHostile } from './hostile.js';
 import { sceneCursor } from './scene-cursor.js';
 import {
-  ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, forEachOwnUnit, isLandAt, ownTransportAt, ownerOf, pickBuilding, pickOther, prune, seaSelection, selectedOfKind, unitsInRect, winOverSplit,
+  ControlGroups, UnitGrid, applyPick, armyOf, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, forEachOwnUnit, isLandAt, ownTransportAt, ownerOf, pickBuilding, pickOther, prune, seaSelection, selectedOfKind, standingOf, unitsInRect, winOverSplit,
   type SnapshotView,
 } from './selection.js';
 
@@ -64,11 +66,12 @@ export class InputController {
   private readonly unwatchModes: () => void;
   /** Placement mode: building kind being placed (-1 = off), current origin and the latest answer. */
   private placing = -1;
+  private placeChoice: number | undefined;
   private placeX = -1;
   private placeY = -1;
   private placeQuery = 0;
   private placeCode = '';
-  private idleCursor = 0;
+  private readonly idleCursor = { citizen: 0, soldier: 0 };
   /** Last cursor position over the canvas (null when outside), for the hover highlight. */
   private cursor: { x: number; y: number } | null = null;
   private hoverKey = '';
@@ -91,7 +94,7 @@ export class InputController {
     }, { signal });
     // Placing and attack-move also start and end from buttons and keys, with the mouse still.
     this.unwatchModes = gameStore.subscribe((s, before) => {
-      if (s.placing !== before.placing || s.attackMove !== before.attackMove) this.updateCursor();
+      if (s.placing !== before.placing || s.orderMode !== before.orderMode) this.updateCursor();
     });
   }
 
@@ -100,12 +103,18 @@ export class InputController {
     this.unwatchModes();
   }
 
-  startPlacing(building: number): void {
+  /** `choice`: which of its nation's Great Works is being placed (decision 0092). */
+  startPlacing(building: number, choice?: number): void {
     this.placing = building;
+    this.placeChoice = choice;
     this.placeX = -1;
     this.placeY = -1;
     this.placeCode = '';
-    gameStore.setState({ placing: { building, code: 'place.outOfBounds' } });
+    gameStore.setState({ placing: { building, code: 'place.outOfBounds', ...this.choiceOf() } });
+  }
+
+  private choiceOf(): { choice?: number } {
+    return this.placeChoice === undefined ? {} : { choice: this.placeChoice };
   }
 
   stopPlacing(): void {
@@ -119,8 +128,8 @@ export class InputController {
   onPlacementResult(id: number, code: string): void {
     if (this.placing < 0 || id !== this.placeQuery) return;
     this.placeCode = code;
-    this.d.view.setGhost(this.placing, this.placeX, this.placeY, code === 'ok');
-    gameStore.setState({ placing: { building: this.placing, code } });
+    this.d.view.setGhost(this.placing, this.placeX, this.placeY, code === 'ok', this.placeChoice);
+    gameStore.setState({ placing: { building: this.placing, code, ...this.choiceOf() } });
   }
 
   private updatePlacement(clientX: number, clientY: number): void {
@@ -132,21 +141,28 @@ export class InputController {
     if (x === this.placeX && y === this.placeY) return;
     this.placeX = x;
     this.placeY = y;
-    this.d.view.setGhost(this.placing, x, y, this.placeCode === 'ok');
+    this.d.view.setGhost(this.placing, x, y, this.placeCode === 'ok', this.placeChoice);
     this.d.queryPlacement(++this.placeQuery, this.placing, x, y);
   }
 
-  /** Idle-citizen button: the next idle citizen (centring the camera), or all of them. */
-  selectIdle(idle: readonly number[], all: boolean): void {
+  /** Idle-citizen button: the next idle citizen (centring the camera), or all of them. Idle soldiers take turns of their own. */
+  selectIdle(idle: readonly number[], all: boolean, who: 'citizen' | 'soldier' = 'citizen'): void {
     if (idle.length === 0) return;
     if (all) {
       this.setSelection(new Set(idle));
       return;
     }
-    const h = idle[this.idleCursor++ % idle.length]!;
+    const h = idle[this.idleCursor[who]++ % idle.length]!;
     this.setSelection(new Set([h]));
     const c = centroid(this.d.snapshot(), this.d.owner, new Set([h]));
     if (c) this.d.view.focusOn(c.x, c.z);
+  }
+
+  /** Selects the army on screen, or all of it: soldiers, warships, and the clergy and missionaries with them. */
+  selectArmy(all: boolean): void {
+    const r = this.d.canvas.getBoundingClientRect();
+    const army = armyOf(this.d.snapshot(), this.d.owner, all ? null : { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }, this.d.view.toScreen);
+    if (army.length > 0) this.setSelection(new Set(army));
   }
 
   /** Orders the selection to a ground point in tile units (attack-move and queueing optional). */
@@ -189,10 +205,27 @@ export class InputController {
     this.d.send({ kind: 'setRally', units: [], building: b, x: fx(x, this.d.map.width), y: fx(z, this.d.map.height), target });
   }
 
-  /** Palette: the next left click on the ground orders an attack-move. */
-  toggleAttackMove(): void {
-    const on = !gameStore.getState().attackMove && this.selection.size > 0;
-    gameStore.setState({ attackMove: on });
+  /** Button or key: the next left click on the ground orders an attack-move, or a patrol there and back. */
+  toggleOrderMode(mode: 'attackMove' | 'patrol'): void {
+    const on = gameStore.getState().orderMode !== mode && this.selection.size > 0 && !(mode === 'patrol' && !this.hasSoldiers());
+    gameStore.setState({ orderMode: on ? mode : null });
+  }
+
+  /** Only soldiers, engines and warships hold and patrol (decision 0091). */
+  private hasSoldiers(): boolean {
+    return countByKind(this.d.snapshot(), this.d.owner, this.selection).some(([k]) => UNIT_KINDS[k]?.role === 'military');
+  }
+
+  /** Sends the selected soldiers back and forth between here and a ground point in tile units. */
+  patrol(x: number, z: number): void {
+    if (!this.hasSoldiers()) return;
+    const fx = (v: number, max: number): number => Math.min(max * FX_ONE - 1, Math.max(0, Math.floor(v * FX_ONE)));
+    const formation = gameStore.getState().formation;
+    this.d.send({ kind: 'patrol', units: [...this.selection], x: fx(x, this.d.map.width), y: fx(z, this.d.map.height), ...(formation !== 0 ? { formation } : {}) });
+  }
+
+  hold(): void {
+    if (this.selection.size > 0) this.d.send({ kind: 'hold', units: [...this.selection] });
   }
 
   stop(): void {
@@ -221,13 +254,18 @@ export class InputController {
     if (missionaries.length > 0) this.d.send({ kind: 'gatherIntel', units: missionaries, target });
   }
 
-  /** True when the side `p` is at war with us, per the latest digest. */
-  /** At war with that side; rebels (a side outside the match list) are always hostile. */
+  /** True when a side is at war with us, per the latest digest; rebels always are. */
   private atWarWith(p: number): boolean {
     const e = gameStore.getState().economy;
-    if (!e || p < 0) return false;
-    const side = e.sides.find((s) => s.player === p);
-    return side ? side.relation === 'war' : p !== this.d.owner;
+    return e !== null && p >= 0 && isHostile(e, p);
+  }
+
+  /** The window about another side opens on a click on it: on a nation's unit (decision 0071), on anything of a city-state's (decision 0093). */
+  private openSide(owner: number, kind: number): boolean {
+    const e = gameStore.getState().economy;
+    if (!e || owner === this.d.owner || !(e.cityStates.some((s) => s.side === owner) || (kind >= 0 && e.sides.some((s) => s.player === owner)))) return false;
+    gameStore.setState({ modal: 'side', sideView: { player: owner, kind } });
+    return true;
   }
 
   /** Called on every new snapshot: drops dead units and refreshes the UI digest. */
@@ -239,7 +277,7 @@ export class InputController {
     this.groups.pruneAll(present);
     const byKind = countByKind(snap, this.d.owner, this.selection);
     const sea = seaSelection(snap, this.d.owner, this.selection);
-    gameStore.setState({ selection: { count: this.selection.size, byKind, aboard: sea.aboard, hold: sea.hold } });
+    gameStore.setState({ selection: { count: this.selection.size, byKind, aboard: sea.aboard, hold: sea.hold, standing: standingOf(snap, this.d.owner, this.selection) } });
     // The building under a still cursor can change: the camera pans, workers come and go.
     this.updateHover();
   }
@@ -276,8 +314,8 @@ export class InputController {
   }
 
   private updateCursor(): void {
-    const { placing, attackMove } = gameStore.getState();
-    this.d.canvas.dataset['cursor'] = sceneCursor({ placing: placing !== null, attackMove, action: this.hoverAction });
+    const { placing, orderMode } = gameStore.getState();
+    this.d.canvas.dataset['cursor'] = sceneCursor({ placing: placing !== null, ordering: orderMode !== null, action: this.hoverAction });
   }
 
   private setSelection(next: Set<number>): void {
@@ -293,6 +331,8 @@ export class InputController {
   }
 
   private onDown(e: MouseEvent): void {
+    // The middle button drags the camera (packages/render/src/camera.ts).
+    if (e.button === 1) return;
     if (this.placing >= 0) {
       if (e.button === 2) {
         this.stopPlacing();
@@ -301,8 +341,8 @@ export class InputController {
       if (e.button !== 0) return;
       this.updatePlacement(e.clientX, e.clientY);
       if (this.placeCode === 'ok') {
-        this.d.send({ kind: 'build', building: this.placing, tileX: this.placeX, tileY: this.placeY, units: [...this.selection] });
-        if (!e.shiftKey) this.stopPlacing();
+        this.d.send({ kind: 'build', building: this.placing, tileX: this.placeX, tileY: this.placeY, units: [...this.selection], ...this.choiceOf() });
+        if (!e.shiftKey || BUILDING_KINDS[this.placing]!.onePerSide) this.stopPlacing();
         else {
           // The spot is now taken; ask again so the ghost turns red.
           this.placeCode = '';
@@ -311,12 +351,14 @@ export class InputController {
       }
       return;
     }
-    if (gameStore.getState().attackMove) {
-      // Attack-move mode: left click orders, right click cancels.
-      gameStore.setState({ attackMove: false });
+    const { orderMode } = gameStore.getState();
+    if (orderMode) {
+      // Attack-move or patrol: left click orders, right click cancels.
+      gameStore.setState({ orderMode: null });
       if (e.button !== 0) return;
       const p = this.d.view.pickGround(e.clientX, e.clientY);
-      if (p) this.orderMove(p.x, p.z, true, e.shiftKey);
+      if (p && orderMode === 'patrol') this.patrol(p.x, p.z);
+      else if (p) this.orderMove(p.x, p.z, true, e.shiftKey);
       return;
     }
     if (e.button === 0) {
@@ -401,13 +443,11 @@ export class InputController {
     if (e.shiftKey) return;
     // Another side's unit: the window about its side (decision 0071). The selection stays.
     const other = p ? foreignUnitAt(snap, this.d.owner, p.x, p.z, PICK_RADIUS_TILES) : null;
-    if (other && (gameStore.getState().economy?.sides.some((s) => s.player === other.owner) ?? false)) {
-      gameStore.setState({ modal: 'side', sideView: { player: other.owner, kind: other.kind } });
-      return;
-    }
+    if (other && this.openSide(other.owner, other.kind)) return;
     const b = p ? pickBuilding(snap, -1, p.x, p.z) : 0;
     this.setSelection(new Set());
     this.selectBuilding(b);
+    if (b !== 0) this.openSide(ownerOf(snap, b), -1);
   }
 
   private onDoubleClick(e: MouseEvent): void {
@@ -428,8 +468,8 @@ export class InputController {
 
   private onKey(e: KeyboardEvent): void {
     if (e.code === 'Escape') {
-      if (gameStore.getState().attackMove) {
-        gameStore.setState({ attackMove: false });
+      if (gameStore.getState().orderMode) {
+        gameStore.setState({ orderMode: null });
         return;
       }
       if (this.placing >= 0) {
@@ -439,16 +479,6 @@ export class InputController {
       this.setSelection(new Set());
       this.selectBuilding(0);
       return;
-    }
-    if (!e.ctrlKey && !e.altKey && !e.metaKey) {
-      if (e.code === 'KeyH') {
-        this.stop();
-        return;
-      }
-      if (e.code === 'KeyX') {
-        this.explore();
-        return;
-      }
     }
     const m = /^Digit(\d)$/.exec(e.code);
     if (!m) return;

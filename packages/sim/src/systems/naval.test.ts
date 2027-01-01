@@ -371,3 +371,42 @@ describe('where trained units appear (decision 0069)', () => {
     expect(w.cols.posX[galley!]! >> 16).toBeGreaterThanOrEqual(24);
   });
 });
+
+describe('warships with a standing order (decision 0091)', () => {
+  /** Tiles past its reach: seen, but not to be hit from where it lies. */
+  const PAST = 1;
+  it('hold their place against a ship in sight, where an idle one closes in', () => {
+    const moved = (hold: boolean): boolean => {
+      const { w } = seaWorld();
+      setRelation(w.sides, 0, 1, RELATION_WAR);
+      const mine = ship(w, ARCHER_SHIP, 0, 30, 30);
+      const range = UNIT_KINDS[ARCHER_SHIP]!.rangeMilli / MILLI;
+      const foe = ship(w, FISHING_BOAT, 1, 30 + Math.ceil(range) + PAST, 30);
+      if (hold) submitCommand(w, 0, { kind: 'hold', units: [mine] });
+      const from = w.cols.posX[slotOf(mine)]!;
+      stepN(w, 100);
+      return isAlive(w.entities, foe) ? w.cols.posX[slotOf(mine)] !== from : true;
+    };
+    expect(moved(false)).toBe(true);
+    expect(moved(true)).toBe(false);
+  });
+
+  it('patrol the strait from end to end, always on water', () => {
+    const { w } = seaWorld();
+    const mine = ship(w, ARCHER_SHIP, 0, 30, 10);
+    submitCommand(w, 0, { kind: 'patrol', units: [mine], x: fxFromInt(42), y: fxFromInt(50) });
+    const s = slotOf(mine);
+    let turns = 0;
+    let goingDown = true;
+    for (let i = 0; i < 400 && turns < 3; i++) {
+      stepN(w, 10);
+      expect(onWater(w, s)).toBe(true);
+      const y = w.cols.posY[s]! / FX_ONE;
+      if (goingDown ? y > 47 : y < 13) {
+        turns++;
+        goingDown = !goingDown;
+      }
+    }
+    expect(turns).toBe(3);
+  });
+});

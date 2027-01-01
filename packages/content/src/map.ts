@@ -155,6 +155,13 @@ export const START_LAYOUTS: Readonly<Record<number, readonly (readonly [number, 
   4: [[250, 250], [750, 250], [250, 750], [750, 750]],
 };
 
+/** The pairs of neighbours among the starts of START_LAYOUTS, around the map; two sides are neighbours on both flanks (decision 0093). */
+export const START_NEIGHBOURS: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
+  2: [[0, 1], [0, 1]],
+  3: [[0, 1], [1, 2], [2, 0]],
+  4: [[0, 1], [1, 3], [3, 2], [2, 0]],
+};
+
 /** What a map type may change of MAP_GEN; size and starts follow the side count. */
 export type MapTuning = Partial<
   Pick<
@@ -169,6 +176,8 @@ export interface MapType {
   readonly nameKey: string;
   readonly descKey: string;
   readonly tuning: MapTuning;
+  /** The most city-states per player this land has room for, and where a player's second stands: between two neighbours, or on its own side where mountains or the sea lie between them (decision 0093). */
+  readonly cityStates: { readonly max: 0 | 1 | 2; readonly second: 'between' | 'own' };
 }
 
 /**
@@ -178,12 +187,13 @@ export interface MapType {
  */
 export const MAP_TYPES: readonly MapType[] = [
   // The standard land: rolling fields, scattered woods and a few lakes.
-  { id: 'heartland', nameKey: 'map.heartland.name', descKey: 'map.heartland.desc', tuning: {} },
+  { id: 'heartland', nameKey: 'map.heartland.name', descKey: 'map.heartland.desc', cityStates: { max: 2, second: 'between' }, tuning: {} },
   // Deep forest everywhere: timber is plenty, metal scarce, and armies slow.
   {
     id: 'wildwood',
     nameKey: 'map.wildwood.name',
     descKey: 'map.wildwood.desc',
+    cityStates: { max: 1, second: 'own' },
     tuning: { forestMoistureAbove: 31000, lakeBelow: 17000, naturalMineEvery: 70, forestMin: 150, forestMax: 185, minesPerStart: 2, openMin: 460 },
   },
   // A sea in the middle and lakes around it: the shore is the way around.
@@ -191,6 +201,7 @@ export const MAP_TYPES: readonly MapType[] = [
     id: 'silver_sea',
     nameKey: 'map.silver_sea.name',
     descKey: 'map.silver_sea.desc',
+    cityStates: { max: 2, second: 'between' },
     tuning: { sea: { radiusMilli: 290, depth: 36000 }, lakeBelow: 22000, forestMoistureAbove: 40000, forestMin: 80, forestMax: 104, openMin: 500 },
   },
   // Mountain chains with passes between the valleys: rich in metal, poor in timber, almost dry.
@@ -198,6 +209,7 @@ export const MAP_TYPES: readonly MapType[] = [
     id: 'iron_ridges',
     nameKey: 'map.iron_ridges.name',
     descKey: 'map.iron_ridges.desc',
+    cityStates: { max: 2, second: 'own' },
     tuning: { ridged: true, hillsAbove: 55500, mountainAbove: 61800, lakeBelow: 5000, forestMoistureAbove: 43500, naturalMineEvery: 48, forestMin: 56, forestMax: 72, minesPerStart: 4, openMin: 500 },
   },
   // Every home on its own island, with islets between: wars are fought at sea (decision 0069).
@@ -205,6 +217,8 @@ export const MAP_TYPES: readonly MapType[] = [
     id: 'sapphire_isles',
     nameKey: 'map.sapphire_isles.name',
     descKey: 'map.sapphire_isles.desc',
+    // Every home is an island of its own: city-states need islets made for them, which come later.
+    cityStates: { max: 0, second: 'own' },
     tuning: {
       naval: { kind: 'islands', radius: 30, shift: 16, wobble: 3, isletAbove: 43500 },
       lakeBelow: 14000, forestMoistureAbove: 38000, forestMin: 80, forestMax: 104, openMin: 460, homeLandRadius: 13, fishPerStart: 6, coastMaxTiles: 14,
@@ -215,6 +229,7 @@ export const MAP_TYPES: readonly MapType[] = [
     id: 'sundered_realms',
     nameKey: 'map.sundered_realms.name',
     descKey: 'map.sundered_realms.desc',
+    cityStates: { max: 2, second: 'own' },
     tuning: {
       naval: { kind: 'channels', halfWidth: 7, wobble: 3, bayInner: 12, bayHalfWidth: 3, basinRadius: 6 },
       lakeBelow: 17000, openMin: 430, homeLandRadius: 12, fishPerStart: 5, coastMaxTiles: 14,
@@ -233,6 +248,11 @@ export function mapType(id: string | null | undefined): MapType {
 export function mapGenFor(id: string | null | undefined, players: number): MapGenConfig {
   const size = MAP_SIZE_BY_PLAYERS[players] ?? MAP_GEN.width;
   return { ...MAP_GEN, ...mapType(id).tuning, width: size, height: size, starts: players };
+}
+
+/** City-states per player on this land: as many as asked for, up to its most (decision 0093). */
+export function cityStatesPerPlayer(id: string | null | undefined, wanted: number | undefined): number {
+  return Math.max(0, Math.min(mapType(id).cityStates.max, Math.trunc(wanted ?? 0) || 0));
 }
 
 /** How a land compares with the standard one: 1 less, 2 the same, 3 more. */

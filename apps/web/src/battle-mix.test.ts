@@ -60,6 +60,12 @@ describe('battle mix (decision 0075)', () => {
     expect(cannon).toBeGreaterThan((20_000 / (KINDS.cannon.gapMs * 1.5)) * 0.9);
   });
 
+  it('hears the rockets of a Great Work without taking them for a battle (decision 0092)', () => {
+    const { voices, mix } = fight(['rocket', 'firework'], 80, 10);
+    expect(new Set(voices.map((v) => v.sound))).toEqual(new Set(['rocket', 'firework']));
+    expect(mix.murmur).toBe(0);
+  });
+
   it('is softer and duller from high above, and silent for what is off screen', () => {
     const near = fight(['clash'], 2, 5, 40).voices[0]!;
     const far = fight(['clash'], 2, 5, 170).voices[0]!;

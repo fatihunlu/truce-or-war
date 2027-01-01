@@ -4,7 +4,7 @@
  * match, saved games, settings, main menu); on the right the chosen page.
  */
 import { useState, type ReactNode } from 'react';
-import { AGES, NATIONS, mapType } from '@truce-or-war/content';
+import { AGES, NATIONS, VICTORY_TYPES, mapType } from '@truce-or-war/content';
 import type { DigestMessage } from '@truce-or-war/protocol';
 import { NationPowers } from './nation-ui.js';
 import { ownNation } from './hero-ui.js';
@@ -39,6 +39,10 @@ function MatchCard({ e }: { e: DigestMessage }) {
         <span className="tow-gmenu-age" data-testid="game-menu-map">
           <MenuGlyph id="map" className="tow-icon tow-gmenu-age-icon" />
           {t(land.nameKey)}
+        </span>
+        <span className="tow-gmenu-age" data-testid="game-menu-victories" title={t('victory.title')}>
+          <MenuGlyph id="trophy" className="tow-icon tow-gmenu-age-icon" />
+          {VICTORY_TYPES.filter((v) => e.match.victories.includes(v.id)).map((v) => t(v.nameKey)).join(' · ')}
         </span>
       </div>
       <div className="tow-gmenu-clock">

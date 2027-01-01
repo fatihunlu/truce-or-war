@@ -3,7 +3,7 @@
  * view outline. One canvas pixel per tile, scaled by CSS. Pointer input is
  * reported in tile coordinates through callbacks the app provides.
  */
-import { BUILDING_KINDS, MINE_SITE_COLOR, TEAM_COLORS, TILE_COLORS, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
+import { BUILDING_KINDS, GREAT_WORK_KIND, MINE_SITE_COLOR, TEAM_COLORS, TILE_COLORS, TILE_MINE_SITE, TILE_TYPE_MASK } from '@truce-or-war/content';
 import {
   ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FOG_EXPLORED, FOG_VISIBLE, FX_SHIFT, META_FLAG_BUILDING, META_FLAG_SHIFT, metaInside, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
@@ -11,8 +11,9 @@ import {
 /** Share of the owner's colour over land it holds, and on its border tiles. */
 const LAND_TINT = 0.28;
 const BORDER_TINT = 0.85;
-/** Pixels per side of a city centre's mark, and of anything else. */
+/** Pixels per side of a city centre's mark, of a Great Work's (decision 0092), and of anything else. */
 const CITY_MARK = 4;
+const GREAT_MARK = 5;
 const MARK = 2;
 
 export interface MinimapHandlers {
@@ -21,6 +22,10 @@ export interface MinimapHandlers {
   /** Secondary button: order the selection there. */
   order(x: number, z: number): void;
 }
+
+/** The dark rim of a city's mark, and the gold one of a Great Work's. */
+const CITY_RIM = [20, 18, 14] as const;
+const GREAT_RIM = [246, 206, 96] as const;
 
 const rgb = (hex: number): [number, number, number] => [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
 
@@ -31,7 +36,8 @@ export class Minimap {
   private readonly image: ImageData;
   private handlers: MinimapHandlers | null = null;
 
-  constructor(readonly width: number, readonly height: number, tiles: Uint8Array) {
+  /** `sides` is a colour per side index (content sideColors). */
+  constructor(readonly width: number, readonly height: number, tiles: Uint8Array, private readonly sides: readonly number[] = TEAM_COLORS) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
     this.canvas.height = height;
@@ -91,7 +97,7 @@ export class Minimap {
         const x = i % w;
         const edge = (x > 0 && territory![i - 1] !== owner) || (x < w - 1 && territory![i + 1] !== owner) || (i >= w && territory![i - w] !== owner) || (i + w < territory!.length && territory![i + w] !== owner);
         const t = edge ? BORDER_TINT : LAND_TINT;
-        const [tr, tg, tb] = rgb(TEAM_COLORS[owner % TEAM_COLORS.length]!);
+        const [tr, tg, tb] = rgb(this.sides[owner % this.sides.length]!);
         r += (tr - r) * t;
         g += (tg - g) * t;
         b += (tb - b) * t;
@@ -109,22 +115,24 @@ export class Minimap {
       if (ents[o + ENT_HANDLE] === 0 || metaInside(meta)) continue;
       const building = ((meta >>> META_FLAG_SHIFT) & META_FLAG_BUILDING) !== 0;
       const city = building && BUILDING_KINDS[metaKind(meta)]?.category === 'city';
-      const size = city ? CITY_MARK : MARK;
+      const great = building && metaKind(meta) === GREAT_WORK_KIND;
+      const size = great ? GREAT_MARK : city ? CITY_MARK : MARK;
+      const edge = great ? GREAT_RIM : CITY_RIM;
       const x = (ents[o + ENT_X]! >> FX_SHIFT) - (size >> 1) + 1;
       const z = (ents[o + ENT_Y]! >> FX_SHIFT) - (size >> 1) + 1;
-      const [r, g, b] = rgb(TEAM_COLORS[metaOwner(meta) % TEAM_COLORS.length]!);
-      // A city is a block of its owner's colour with a dark rim, so it can be found again.
+      const [r, g, b] = rgb(this.sides[metaOwner(meta) % this.sides.length]!);
+      // A city is a block of its owner's colour with a dark rim, so it can be found again; a Great Work a larger one rimmed in gold.
       for (let dz = -1; dz <= size; dz++) {
         for (let dx = -1; dx <= size; dx++) {
           const rim = dx < 0 || dz < 0 || dx === size || dz === size;
-          if (rim && !city) continue;
+          if (rim && !city && !great) continue;
           const xx = x + dx;
           const zz = z + dz;
           if (xx < 0 || zz < 0 || xx >= this.width || zz >= this.height) continue;
           const p = (zz * this.width + xx) * 4;
-          px[p] = rim ? 20 : r;
-          px[p + 1] = rim ? 18 : g;
-          px[p + 2] = rim ? 14 : b;
+          px[p] = rim ? edge[0] : r;
+          px[p + 1] = rim ? edge[1] : g;
+          px[p + 2] = rim ? edge[2] : b;
         }
       }
     }

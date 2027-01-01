@@ -5,7 +5,7 @@
  */
 import { BUILDING_KINDS, MISSIONARY_KIND, TILE, TILE_TYPE_MASK, UNIT_KINDS, canBeWonOver, marchesWithArmy } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraCargo, extraHpMilli, extraRemembered, metaInside, metaKind, metaOwner,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraCargo, extraHpMilli, extraRemembered, metaInside, metaKind, metaOwner, UNIT_HOLDS, UNIT_PATROLS,
 } from '@truce-or-war/protocol';
 
 export interface SnapshotView {
@@ -164,6 +164,34 @@ export function countByKind(snap: SnapshotView, owner: number, selected: Readonl
     if (selected.has(h)) counts.set(k, (counts.get(k) ?? 0) + 1);
   });
   return [...counts.entries()].sort((a, b) => a[0] - b[0]);
+}
+
+/** The units that go to war: soldiers, engines and warships, with the clergy and missionaries among them. `rect` keeps those on screen in it. */
+export function armyOf(snap: SnapshotView, owner: number, rect: Rect | null, toScreen: ToScreen): number[] {
+  const out: number[] = [];
+  forEachOwnUnit(snap, owner, (h, k, x, z) => {
+    if (UNIT_KINDS[k]?.role !== 'military' && !marchesWithArmy(k)) return;
+    if (rect) {
+      const p = toScreen(x, z);
+      if (!p.inFront || p.x < rect.x0 || p.x > rect.x1 || p.y < rect.y0 || p.y > rect.y1) return;
+    }
+    out.push(h);
+  }, true);
+  return out;
+}
+
+/** The standing order all the selected soldiers keep to (decision 0091), or null when they differ or have none. */
+export function standingOf(snap: SnapshotView, owner: number, selected: ReadonlySet<number>): 'hold' | 'patrol' | null {
+  let common = -1;
+  for (let i = 0; i < snap.count; i++) {
+    const o = i * ENT_STRIDE;
+    const meta = snap.ents[o + ENT_META]!;
+    if (!selected.has(snap.ents[o + ENT_HANDLE]!) || metaOwner(meta) !== owner || UNIT_KINDS[metaKind(meta)]?.role !== 'military') continue;
+    const order = snap.ents[o + ENT_WORKS]!;
+    if (common >= 0 && order !== common) return null;
+    common = order;
+  }
+  return common === UNIT_HOLDS ? 'hold' : common === UNIT_PATROLS ? 'patrol' : null;
 }
 
 /** Average position (tile units) of the given units, or null when none are present. */

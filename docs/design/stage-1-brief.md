@@ -33,7 +33,7 @@ We are building an original RTS inspired by the mechanical feel of Rise of Natio
 | Match | 4 ages, 20-30 minutes | 12 ages, 60-90 minutes |
 | Sides | 4 sides: 1 human and 3 AI | 8 countries in the roster |
 | Nation types | 2, differing mainly by soldiers per production | Custom powers decided last |
-| Mode | Single-player, 3 difficulty levels | Multiplayer later |
+| Mode | Single-player, 4 difficulty levels (a fourth since decision 0089) | Multiplayer later |
 | Diplomacy | War, peace, alliance, trade | Tribute, embargo, diplomatic victory |
 
 **Total estimate for Stage 1:** about 0.3 billion tokens. This is an assumption to be replaced by measurements in `docs/budget.md`.
@@ -261,7 +261,7 @@ Tribute, embargo, espionage and diplomatic victory are out of scope. Keep the ac
 - 6-8 original land-unit roles across four ages. Suggested roster: Spearman, Swordsman, Archer, Light Cavalry, Heavy Cavalry, Musketeer.
 - Use an original counter system. Do not copy the original table.
 - **Soldiers per production vary by nation and age: 1, 2 or 3**, with cost and time trade-offs. This is data on each nation and unit. In Stage 1 each produced soldier is a separate entity.
-- Commands: move, attack, attack-move, waypoint queue, stop, and repair by citizens.
+- Commands: move, attack, attack-move, waypoint queue, stop, hold position and patrol (decision 0091), and repair by citizens.
 - Towers attack automatically. Forts extend borders.
 - Fixed-angle camera. Units need only simple readable animation.
 
@@ -271,16 +271,17 @@ Tribute, embargo, espionage and diplomatic victory are out of scope. Keep the ac
 
 - Modular managers: economy, expansion, research, military, stability and police, diplomacy.
 - Utility scoring plus scripted openings.
-- Easy, Normal and Hard use the same AI code. They differ by decision frequency, scouting and resource advantage. Do not write three AIs.
+- Easy, Normal, Hard and Expert (decision 0089) use the same AI code. They differ by decision frequency, scouting and resource advantage. Do not write three AIs.
 - AI must play every Stage 1 system, including culture, police and diplomacy. A passive or purely military AI fails M5.
 - AI obeys fog of war. Hard may have better scouting, which is an explicit rule.
 
 ### 7.11 Victory
 
-All three are enabled by default:
+Conquest and Culture are chosen at match setup, both on by default; the score at the time limit is always in play (decision 0092):
 
 - **Capital:** capture an enemy capital and hold it until a timer ends.
-- **Territory:** hold a large share of the map for a timer. Choose an original threshold through testing.
+- **Culture** (added at the owner's request): finish one of the nation's three Great Works and keep it standing until a timer ends.
+- ~~**Territory:** hold a large share of the map for a timer.~~ Removed at the owner's request: no side could reach it (decision 0088).
 - **Score:** at the match time limit, the highest score of economy, territory, culture and military wins.
 
 ### 7.12 User interface
@@ -468,7 +469,8 @@ Do not implement these. Preserve only the hooks requested above.
 - 8 countries, final nation powers, nation-specific units, advantages that change by age.
 - Autonomous spies from a dedicated building: the player only chooses a target country; spies move on their own, enemies cannot see them, they can steal technology and reveal enemy soldiers for a limited time.
 - Compact experience-based general upgrade tree.
-- Wonders, wonder victory, choosing combinations of victory conditions.
+- ~~Wonders, wonder victory, choosing combinations of victory conditions.~~ Built early at the owner's request as Great Works and victory types (decision 0092).
+- City-states were never planned here; the owner asked for them in v0.8.0 (decision 0093).
 - Competitive border shifting, building attrition, supply wagons.
 - Formations, flanking, raid stance, garrison and healing, siege, fort upgrades, lookout towers.
 - Oil, rare resources, caravans, market trading, taxation, resource-boost buildings.

@@ -115,6 +115,55 @@ export function drumBuffer(ctx: BaseAudioContext): AudioBuffer {
   });
 }
 
+/** A small rope-strung drum with a gut across its skin: a short, dry note and a rustle. */
+export function taborBuffer(ctx: BaseAudioContext): AudioBuffer {
+  return make(ctx, 0.5, (d) => {
+    let seed = 0x5bd1e995;
+    let low = 0;
+    let gut = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / SYNTH_RATE;
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      const noise = ((seed >>> 0) / 0xffffffff) * 2 - 1;
+      // The gut's rustle is the middle of the noise: neither its rumble nor its hiss.
+      low += (noise - low) * 0.12;
+      gut += (noise - low - gut) * 0.45;
+      const skin = Math.sin(2 * Math.PI * (178 * t + 0.9 * (1 - Math.exp(-t * 40)))) + 0.4 * Math.sin(2 * Math.PI * 283 * t);
+      d[i] = (skin * Math.exp(-t * 21) + gut * 0.62 * Math.exp(-t * 17)) * Math.min(1, t / 0.002) * Math.min(1, (0.5 - t) / 0.05);
+    }
+  });
+}
+
+/** A hammered dulcimer: pairs of wire strings a hair apart, struck with leather on the hammers, so it shimmers without a sting. */
+export function dulcimerBuffer(ctx: BaseAudioContext, pitch: number): AudioBuffer {
+  const f = hz(pitch);
+  const seconds = 3.4;
+  return make(ctx, seconds, (d) => {
+    for (const [cents, share] of [[-2.2, 1], [2.2, 0.85]] as const) {
+      const own = f * 2 ** (cents / 1200);
+      for (let h = 1; h <= 11 && own * h < SYNTH_RATE * 0.4; h++) {
+        // Struck an eighth of the way along; the leather takes the edge off the highest tones.
+        const level = (share * (Math.abs(Math.sin((h * Math.PI) / 8)) + 0.1) * Math.exp(-(((own * h) / 3800) ** 2))) / h ** 0.75;
+        const step = (2 * Math.PI * own * h * Math.sqrt(1 + 0.00012 * h * h)) / SYNTH_RATE;
+        const fall = Math.exp(-(1.1 + 0.0012 * f + 0.55 * (h - 1)) / SYNTH_RATE);
+        const [c, s] = [Math.cos(step) * fall, Math.sin(step) * fall];
+        let x = level;
+        let y = 0;
+        for (let i = 0; i < d.length; i++) {
+          d[i] = d[i]! + y;
+          const turned = x * c - y * s;
+          y = x * s + y * c;
+          x = turned;
+        }
+      }
+    }
+    for (let i = 0; i < d.length; i++) {
+      const t = i / SYNTH_RATE;
+      d[i] = d[i]! * Math.min(1, t / 0.002) * Math.min(1, (seconds - t) / 0.4);
+    }
+  });
+}
+
 /** One turn of a wave made of overtones, to be read round and round: far quicker than a sine for each. */
 function waveTable(levels: readonly number[]): Float32Array {
   const n = 2048;
@@ -196,11 +245,13 @@ const RECORDED: readonly (readonly [Instrument, (ctx: BaseAudioContext, pitch: n
   ['drum', drumBuffer, [0]],
   ['harp', harpBuffer, [40, 47, 54, 61, 68, 75]],
   ['viol', violBuffer, [50, 56, 62, 68]],
+  ['dulcimer', dulcimerBuffer, [52, 59, 66, 73]],
+  ['tabor', taborBuffer, [0]],
 ];
 
 /** Records the instruments. `rest` runs between two recordings, so the page never waits for all of them. */
 export async function record(ctx: BaseAudioContext, rest: () => Promise<void>): Promise<Samples> {
-  const samples: Record<Instrument, Sample[]> = { lute: [], flute: [], strings: [], drum: [], harp: [], viol: [] };
+  const samples: Record<Instrument, Sample[]> = { lute: [], flute: [], strings: [], drum: [], harp: [], viol: [], dulcimer: [], tabor: [] };
   for (const [name, of, pitches] of RECORDED) {
     for (const pitch of pitches) {
       samples[name].push({ pitch, buffer: of(ctx, pitch) });

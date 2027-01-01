@@ -4,6 +4,8 @@
  */
 import { chimney, type Part, type Recipe } from './asset-recipes.js';
 import { BRICK, GLASS, GLOW, GREEN, GREY, GREY_DARK, MARBLE, MARBLE_DARK, PLASTER, TIMBER, TRIM, archWindow, block, column, hedge, lectern, pointedWindow, ring, roofFacing } from './civic-parts.js';
+import { CHALK, CHALK_DARK, GRAVEL, LAWN, LEADEN, OAK_DARK, STUCCO, balustrade, globe, group, house, lamp, stack, topiary } from './discovery-parts.js';
+import { box, pair, turned } from './hero-hall-recipes.js';
 
 const PAPER = '#f4e9cc';
 const CLAY = '#b5714a';
@@ -202,6 +204,35 @@ export const LIBRARIES: readonly Recipe[] = [
       { box: [0.3, 0.06, 0.2], color: TIMBER, p: [0.42, 0.2, 0.5], ry: 20 },
       ...books(0.42, 0.26, 0.5, 4, 20, 1),
       ...[-0.1, 0.1].map((dz): Part => ({ lathe: [[0.07, 0], [0.07, 0.03]], sides: 8, color: '#4a3524', p: [0.42, 0.16, 0.5 + dz], rx: 90 })),
+    ],
+  },
+  {
+    // Discovery: the long library. One barrel vault with a great fan window at its end, galleries under balustrades either side, and globes of the earth and the heavens at the door.
+    id: 'building:library@4',
+    parts: [
+      box(2.6, 0.08, 2.6, '#c3ab88', 0, 0, 0), box(0.72, 0.014, 1.2, GRAVEL, 0, 0.08, 0.68),
+      // The hall and its vault, ribbed in white.
+      box(1.24, 0.78, 1.72, STUCCO, 0, 0.08, -0.42), box(1.32, 0.06, 1.8, CHALK, 0, 0.83, -0.42),
+      turned([[0.63, 0], [0.63, 1.7]], '#ffffff', 0, 0.88, -1.27, { rx: 90, sides: 20, team: true }),
+      ...[-1.29, -0.88, -0.44, 0.0].map((z) => turned([[0.66, 0], [0.66, 0.07], [0.6, 0.07], [0.6, 0]], CHALK, 0, 0.88, z, { rx: 90, sides: 20, open: true })),
+      // The end wall: an arch of white stone, the fan window lit, the shelves showing through it.
+      turned([[0.7, 0], [0.7, 0.09]], CHALK, 0, 0.88, 0.41, { rx: 90, sides: 20 }), turned([[0.54, 0], [0.54, 0.1]], GLOW, 0, 0.88, 0.41, { rx: 90, sides: 20 }),
+      ...[-54, -18, 18, 54].map((rz) => box(0.028, 0.54, 0.03, CHALK, 0, 0.88, 0.5, { rz })), turned([[0.3, 0], [0.3, 0.115], [0.27, 0.115], [0.27, 0]], CHALK, 0, 0.88, 0.41, { rx: 90, sides: 16, open: true }),
+      turned([[0.13, 0], [0.13, 0.12]], CHALK, 0, 0.88, 0.41, { rx: 90, sides: 12 }),
+      box(1.3, 0.8, 0.1, STUCCO, 0, 0.08, 0.43), box(1.44, 0.07, 0.16, CHALK, 0, 0.83, 0.45), ...pair((s) => [box(0.11, 0.76, 0.05, CHALK, s * 0.58, 0.09, 0.49), box(0.09, 0.76, 0.05, CHALK, s * 0.27, 0.09, 0.49)]),
+      ...archWindow(0, 0.1, 0.485, 0.3, 0.54, OAK_DARK, CHALK), box(0.6, 0.05, 0.24, CHALK_DARK, 0, 0.08, 0.58),
+      // Shelves of books behind the windows beside the door.
+      ...pair((s) => [box(0.22, 0.56, 0.035, CHALK, s * 0.425, 0.16, 0.482), box(0.17, 0.5, 0.045, '#4a3524', s * 0.425, 0.19, 0.482), ...[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3].map((i) => box(0.034, 0.085 - ((i + r) % 3) * 0.012, 0.03, SPINES[(i * 2 + r + (s > 0 ? 3 : 0)) % SPINES.length]!, s * 0.425 + (i - 1.5) * 0.041, 0.2 + r * 0.122, 0.497)))]),
+      // The galleries either side.
+      ...pair((s) => [
+        ...house(s * 0.95, -0.42, 0.62, 0.62, 1.5, 0.08, { floors: 1, windows: 2, lit: [s > 0 ? 0 : 1] }), box(0.6, 0.02, 1.48, LEADEN, s * 0.95, 0.705, -0.42), ...balustrade(s * 0.95, 0.33, 0.58, 0.71), ...balustrade(s * 1.24, -0.42, 1.46, 0.71, 90),
+        turned([[0.05, 0], [0.08, 0.1], [0.05, 0.16], [0.07, 0.19]], CHALK, s * 0.95, 0.73, -0.42, { sides: 8 }),
+      ]),
+      ...stack(-0.95, -0.98, 0.7, 0.66),
+      // The two globes, clipped trees, lamps, and a barrow of books on its way in.
+      ...globe(-0.62, 0.92, 0.08, 0.2), ...globe(0.62, 0.92, 0.08, 0.2, false),
+      ...pair((s) => [box(0.42, 0.02, 0.8, LAWN, s * 1.06, 0.08, 0.84), ...topiary(s * 1.06, 0.62, 0.09, 0.9), ...topiary(s * 1.06, 1.06, 0.09, 0.9), ...lamp(s * 0.3, 1.18, 0.08)]),
+      ...group([box(0.3, 0.05, 0.2, TIMBER, 0, 0.13, 0), ...books(0, 0.18, 0, 4), ...pair((s) => [turned([[0.06, 0], [0.06, 0.025]], OAK_DARK, 0, 0.08, s * 0.1, { rx: 90, sides: 8 })])], 0.2, 0.08, 0.86, 30),
     ],
   },
 ];

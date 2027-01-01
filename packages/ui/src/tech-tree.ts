@@ -74,6 +74,11 @@ export function ageState(index: number, current: number): AgeState {
   return index === current + 1 ? 'next' : 'future';
 }
 
+/** An age folds only once the side is past it and has researched all of it: until then its open techs stay in sight. */
+export function ageFolds(index: number, current: number, progress: AgeProgress): boolean {
+  return index < current && progress.done >= progress.total;
+}
+
 /** What a tech card shows: researched, under way, ready to start, waiting on something, or out of reach until a later age. */
 export type CardState = 'done' | 'researching' | 'available' | 'waiting' | 'locked';
 

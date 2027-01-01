@@ -834,6 +834,7 @@ export interface Terrain {
 
 export function createTerrain(
   width: number, height: number, tiles: Uint8Array, seed: number, models: Models | null = null, starts: readonly { x: number; y: number }[] = [],
+  sides: readonly number[] = TEAM_COLORS, players = 4,
 ): Terrain {
   const crags = mineCrags(tiles, width, height, starts, seed);
   const hf = new Heightfield(width, height, tiles, seed, crags);
@@ -893,6 +894,8 @@ export function createTerrain(
   // Territory: membership per side, sides 0-3 in one texture, side 4 in the other.
   const territoryA = dataTexture(width, height);
   const territoryB = dataTexture(width, height);
+  // City-states never border each other, so one channel holds them all and this their colours (decision 0093).
+  const territoryC = dataTexture(width, height);
   const fogTex = dataTexture(width, height);
 
   const size = vec2(width, height);
@@ -1009,15 +1012,21 @@ export function createTerrain(
   const tA = texture(territoryA, mapUv);
   const tB = texture(territoryB, mapUv);
   const onMap = float(1).sub(smoothstep(0, 0.4, outside));
-  const members = [tA.r, tA.g, tA.b, tA.a, tB.r].map((m) => m.mul(onMap));
+  const members = [tA.r, tA.g, tA.b, tA.a, tB.r].slice(0, players + 1).map((m) => m.mul(onMap));
+  const states = tB.g.mul(onMap);
+  const stateColor = texture(territoryC, mapUv).rgb;
   const territory = (c: Node<'vec3'>): Node<'vec3'> => {
     let out = c;
-    members.forEach((m, s) => {
-      const team = color(TEAM_COLORS[s % TEAM_COLORS.length]!);
+    const claim = (m: Node<'float'>, team: Node<'vec3'>): void => {
       const inside = smoothstep(0.42, 0.5, m);
       const line = inside.mul(float(1).sub(smoothstep(0.58, 0.74, m)));
       out = mix(out, mix(team, color(0xffffff), 0.12), inside.mul(0.07).add(line.mul(0.7)));
+    };
+    members.forEach((m, s) => {
+      const c = new Color(sides[s] ?? 0xffffff);
+      claim(m, vec3(c.r, c.g, c.b));
     });
+    if (sides.length > players + 1) claim(states, stateColor);
     return out;
   };
 
@@ -1341,6 +1350,9 @@ export function createTerrain(
   let seen: Uint8Array = new Uint8Array(chunks.length).fill(1);
   const terrA = territoryA.image.data as Uint8Array;
   const terrB = territoryB.image.data as Uint8Array;
+  const terrC = territoryC.image.data as Uint8Array;
+  /** The colours of the sides as the ground's textures hold them (linear light). */
+  const linear = sides.map((hex) => new Color(hex).toArray().map((v) => Math.round(v * 255)));
   const camPos = new Vector3();
   let lodDistance = LOD_DISTANCE;
   let adaptive = true;
@@ -1370,16 +1382,31 @@ export function createTerrain(
     setTerritory(owners) {
       for (let i = 0; i < width * height; i++) {
         const o = owners[i]!;
-        const side = o === 255 ? -1 : o % TEAM_COLORS.length;
+        const side = o === 255 ? -1 : o;
         const k = i * 4;
         terrA[k] = side === 0 ? 255 : 0;
         terrA[k + 1] = side === 1 ? 255 : 0;
         terrA[k + 2] = side === 2 ? 255 : 0;
         terrA[k + 3] = side === 3 ? 255 : 0;
-        terrB[k] = side === 4 ? 255 : 0;
+        terrB[k] = side === 4 && players === 4 ? 255 : 0;
+        const state = o > players && o !== 255;
+        terrB[k + 1] = state ? 255 : 0;
+        if (!state) continue;
+        // A little past the border too, where the edge of the claim is still blended.
+        const [r, g, b] = linear[o] ?? linear[0]!;
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const j = (i + dz * width + dx) * 4;
+            if (j < 0 || j >= terrC.length) continue;
+            terrC[j] = r!;
+            terrC[j + 1] = g!;
+            terrC[j + 2] = b!;
+          }
+        }
       }
       territoryA.needsUpdate = true;
       territoryB.needsUpdate = true;
+      territoryC.needsUpdate = true;
     },
     setFog(fogBytes) {
       // A 3x3 blur here plus a threshold in the shader turns tile steps into rounded edges.

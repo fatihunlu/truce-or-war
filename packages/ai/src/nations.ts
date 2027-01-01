@@ -6,7 +6,7 @@
  * of foot soldiers fields more of them. Leanings only shift choices the
  * side would weigh anyway; the rules are the same for every side.
  */
-import { NATIONS, UNIT_KINDS, unitForm } from '@truce-or-war/content';
+import { NATIONS, UNIT_KINDS, isSpecialForm, unitForm } from '@truce-or-war/content';
 import { C_BUILDING, C_COMPLETE, atWar, handleOf, isCityCentre, isVisible, slotOf, type World } from '@truce-or-war/sim';
 import { tile, type Ctx } from './context.js';
 
@@ -44,7 +44,7 @@ const SPECIAL_SCORE = 60;
 /** The unit as this side fields it, and what its nation adds to its score: its own special unit, and the class it leans to. */
 export function fielded(w: World, p: number, unit: number): { readonly bonus: Readonly<Partial<Record<string, number>>>; readonly extra: number } {
   const k = unitForm(w.sides.nation[p]!, w.sides.age[p]!, unit)!;
-  return { bonus: k.bonus, extra: (k === UNIT_KINDS[unit] ? 0 : SPECIAL_SCORE) + (leaningOf(w, p).unitClass[k.unitClass ?? ''] ?? 0) };
+  return { bonus: k.bonus, extra: (isSpecialForm(w.sides.nation[p]!, w.sides.age[p]!, unit) ? SPECIAL_SCORE : 0) + (leaningOf(w, p).unitClass[k.unitClass ?? ''] ?? 0) };
 }
 
 /** How near an enemy building must be to raiders (tiles). */

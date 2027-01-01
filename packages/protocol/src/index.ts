@@ -102,9 +102,32 @@ export interface DeclareWarCommand {
   readonly target: number;
 }
 
+/** Sends a city-state a gift of Wealth, which raises the side's standing with it (decision 0093). */
+export interface SendGiftCommand {
+  readonly kind: 'sendGift';
+  readonly units: readonly number[];
+  /** The city-state's side. */
+  readonly target: number;
+}
+
 export interface StopCommand {
   readonly kind: 'stop';
   readonly units: readonly number[];
+}
+
+/** Soldiers stand their ground (decision 0091): they strike what comes within reach and never go after it. Anyone unarmed just stops. */
+export interface HoldCommand {
+  readonly kind: 'hold';
+  readonly units: readonly number[];
+}
+
+/** Soldiers march back and forth between where they stand and a point, fighting what they meet (decision 0091). Anyone unarmed stays. */
+export interface PatrolCommand {
+  readonly kind: 'patrol';
+  readonly units: readonly number[];
+  readonly x: number;
+  readonly y: number;
+  readonly formation?: number;
 }
 
 /** Places a building foundation (footprint origin in tiles) and sends builders. */
@@ -115,6 +138,8 @@ export interface BuildCommand {
   readonly tileX: number;
   readonly tileY: number;
   readonly units: readonly number[];
+  /** A Great Work: which of the nation's it is (its place in content GREAT_WORKS; decision 0092). Missing = the first. */
+  readonly choice?: number;
 }
 
 /** Sends citizens to a building: they construct, repair or work there as it needs. */
@@ -242,6 +267,15 @@ export interface CancelSeaTradeCommand {
   readonly units: readonly number[];
 }
 
+/** Sends a party out from an own Explorers' Guild (decision 0086): content EXPEDITION_GOALS and EXPEDITIONS.trips indices. */
+export interface SendExpeditionCommand {
+  readonly kind: 'sendExpedition';
+  readonly units: readonly number[];
+  readonly building: number;
+  readonly goal: number;
+  readonly trip: number;
+}
+
 /** Starts the next level of a city work (content CITY_WORKS index), or queues it behind the one being built, at an own City Center (decision 0073). */
 export interface UpgradeCityWorkCommand {
   readonly kind: 'upgradeCityWork';
@@ -308,6 +342,8 @@ export type Command =
   | SetRallyCommand
   | MoveCommand
   | StopCommand
+  | HoldCommand
+  | PatrolCommand
   | BuildCommand
   | WorkCommand
   | TrainCommand
@@ -320,6 +356,7 @@ export type Command =
   | AttackMoveCommand
   | AttackCommand
   | DeclareWarCommand
+  | SendGiftCommand
   | DemolishCommand
   | ExploreCommand
   | GatherIntelCommand
@@ -339,7 +376,8 @@ export type Command =
   | UpgradeSeaTradeCommand
   | CancelSeaTradeCommand
   | UpgradeCityWorkCommand
-  | CancelCityWorkCommand;
+  | CancelCityWorkCommand
+  | SendExpeditionCommand;
 
 /** A command bound to its execution slot. Processing order: tick, player, seq. */
 export interface ScheduledCommand {
@@ -357,7 +395,8 @@ export interface ScheduledCommand {
  *           | engaged << 17 | target distance in quarter tiles << 18 (6 bits) | remembered << 24
  *           | upgrade path + 1 << 25 (3 bits) | upgrade level << 28 (3 bits)   (buildings with paths)
  *   works = a city centre's city works (decision 0073, see packWorks); 0 for everything else
- *   For units the age field holds the unit kind's upgrade level instead (their look).
+ *   For units the age field holds the unit kind's upgrade level instead, and the upgrade level's bits their
+ *   side's age: a soldier's gear follows the one, its dress the other (decision 0086).
  * Slots keep their index between snapshots, so the renderer interpolates
  * slot i when its handle is unchanged.
  * ------------------------------------------------------------------------- */
@@ -369,6 +408,9 @@ export const ENT_Y = 2;
 export const ENT_META = 3;
 export const ENT_EXTRA = 4;
 export const ENT_WORKS = 5;
+/** The same word for a unit of the viewer's own side (of any side with all revealed): a standing order it keeps to (decision 0091); 0 = none. */
+export const UNIT_HOLDS = 1;
+export const UNIT_PATROLS = 2;
 
 /*
  * City works as the renderer draws them (decision 0073): two bits per work
@@ -392,6 +434,43 @@ export function worksLook(works: number, work: number): number {
 /** The work in progress at a city, or -1. */
 export function worksNow(works: number): number {
   return ((works >>> WORKS_NOW_SHIFT) & 15) - 1;
+}
+
+/* The last four bits of a City Center's word: which city-state it was founded as + 1 (decision 0093), whoever holds it now. */
+const CITY_STATE_SHIFT = 28;
+
+export function withCityState(works: number, kind: number): number {
+  return works | (((kind + 1) & 15) << CITY_STATE_SHIFT);
+}
+
+/** Which city-state a city was founded as (content CITY_STATES index), or -1. */
+export function cityStateOf(works: number): number {
+  return ((works >>> CITY_STATE_SHIFT) & 15) - 1;
+}
+
+/*
+ * A Great Work as the renderer draws it, in the same word (decision 0092):
+ * which of its nation's three it is + 1 (two bits), how far it is built and
+ * how long it has stood of what it needs (both 0-1000, ten bits each).
+ */
+const GREAT_BUILT_SHIFT = 2;
+const GREAT_STOOD_SHIFT = 12;
+
+export function packGreatWork(choice: number, builtMilli: number, stoodMilli: number): number {
+  return ((choice + 1) & 3) | ((Math.min(1000, Math.max(0, builtMilli)) & 0x3ff) << GREAT_BUILT_SHIFT) | ((Math.min(1000, Math.max(0, stoodMilli)) & 0x3ff) << GREAT_STOOD_SHIFT);
+}
+
+/** Which of its nation's Great Works it is, or -1 for a building that is none. */
+export function greatWorkChoice(word: number): number {
+  return (word & 3) - 1;
+}
+
+export function greatWorkBuilt(word: number): number {
+  return (word >>> GREAT_BUILT_SHIFT) & 0x3ff;
+}
+
+export function greatWorkStood(word: number): number {
+  return (word >>> GREAT_STOOD_SHIFT) & 0x3ff;
 }
 
 const EXTRA_AGE_SHIFT = 10;
@@ -505,6 +584,16 @@ export function extraLevel(extra: number): number {
   return (extra >>> EXTRA_LEVEL_SHIFT) & 7;
 }
 
+/** Adds the age of a unit's side, which its dress follows (decision 0086), in the bits buildings keep their level in. */
+export function withDress(extra: number, age: number): number {
+  return extra | ((age & 7) << EXTRA_LEVEL_SHIFT);
+}
+
+/** The age of a unit's side. */
+export function extraDress(extra: number): number {
+  return extraLevel(extra);
+}
+
 /** Siege engine set-up (decision 0072), for units only: they use the bits buildings keep their path in. */
 export const DEPLOY_PACKED = 0;
 export const DEPLOY_SETTING_UP = 1;
@@ -612,6 +701,8 @@ export interface InitMessage {
   readonly capacity: number;
   /** The match's map type id (MatchSetup.map); missing = the default land. */
   readonly mapType?: string;
+  /** The match's city-states in side order, after the players and the rebels: indexes into content CITY_STATES (decision 0093). */
+  readonly cityStates: readonly number[];
 }
 
 /** Per-tick render snapshot. `ents` is transferred. */
@@ -680,9 +771,9 @@ export interface StartMessage {
   /** Minute at which the opponents declare war (testing); omitted = their default. */
   readonly warMinute?: number;
   /** A prepared situation to try (see MatchSetup). */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'nations' | 'religion' | 'army' | 'march' | 'victory' | 'defeat';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'nations' | 'religion' | 'army' | 'march' | 'discovery' | 'greatwork' | 'citystates' | 'victory' | 'defeat';
   /** The opponents' difficulty; omitted = Normal. */
-  readonly difficulty?: 'easy' | 'normal' | 'hard';
+  readonly difficulty?: 'easy' | 'normal' | 'hard' | 'expert';
   /** Save automatically every two minutes (off while benchmarking). */
   readonly autosave: boolean;
   /** Sides on the map including the human (2-4); omitted = 4. */
@@ -691,6 +782,10 @@ export interface StartMessage {
   readonly teams?: readonly number[];
   /** Nation per side by side index (see MatchSetup.nations); omitted = the opponents' nations come from the seed. */
   readonly nations?: readonly number[];
+  /** The ways to win in play (see MatchSetup.victories); omitted = all of them. */
+  readonly victories?: readonly string[];
+  /** City-states per player (see MatchSetup.cityStates); omitted = none. */
+  readonly cityStates?: number;
   /** Keep a resume save of this match under this id, so a page reload continues it (omitted for tests and benchmarks). */
   readonly resumeId?: string;
   /** Map type id (see MatchSetup.map). */
@@ -772,9 +867,9 @@ export interface MatchSetup {
   /** Nation index of side 0 (the human). Other sides' nations come from the seed. Default 0. */
   readonly playerNation?: number;
   /** A prepared situation to try, applied after the standard start. */
-  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'nations' | 'religion' | 'army' | 'march' | 'victory' | 'defeat';
+  readonly scenario?: 'unrest' | 'tutorial' | 'watch' | 'harbor' | 'siege' | 'works' | 'heroes' | 'nations' | 'religion' | 'army' | 'march' | 'discovery' | 'greatwork' | 'citystates' | 'victory' | 'defeat';
   /** Difficulty per side, by side index; missing sides are Normal. */
-  readonly difficulties?: readonly ('easy' | 'normal' | 'hard')[];
+  readonly difficulties?: readonly ('easy' | 'normal' | 'hard' | 'expert')[];
   /** Team id per side: teammates start allied and stay so. Missing = every side for itself. */
   readonly teams?: readonly number[];
   /**
@@ -784,6 +879,10 @@ export interface MatchSetup {
   readonly nations?: readonly number[];
   /** Map type id (content MAP_TYPES); missing or unknown = the default land. */
   readonly map?: string;
+  /** The ways to win in play (content VICTORY_TYPES ids; decision 0092); missing = all of them. */
+  readonly victories?: readonly string[];
+  /** City-states per player (decision 0093), up to what the land holds; missing = none. */
+  readonly cityStates?: number;
 }
 
 /** A scheduled command plus the tick it was issued on. */
@@ -832,6 +931,8 @@ export interface AiSave {
     readonly siegeShareMilli: number;
     readonly tradeFromTicks: number;
     readonly tradeGapTicks: number;
+    readonly stateFromTicks: number;
+    readonly stateFriends: number;
   };
   readonly memory: readonly number[];
 }
@@ -940,6 +1041,30 @@ export interface BuildingLevelInfo {
 }
 
 /** A Siege Workshop's own gains and its side's (decision 0072), per mille. */
+/** An Explorers' Guild (decision 0086). */
+export interface GuildInfo {
+  /** The party away: its goal and trip (content indices), -1 while everyone is home. */
+  readonly goal: number;
+  readonly trip: number;
+  readonly secondsLeft: number;
+  readonly progressMilli: number;
+  /** Parties the side has away from its other Guilds: they make this one's dearer. */
+  readonly away: number;
+  /** Every goal and trip: its price in Wealth with this Guild's own party home, and 'ok' or why it cannot go. */
+  readonly options: readonly { readonly goal: number; readonly trip: number; readonly wealth: number; readonly code: string }[];
+}
+
+/** The last party of the side that came home or was lost; `seq` changes with each one (0 = none yet). */
+export interface ExpeditionNews {
+  readonly seq: number;
+  readonly goal: number;
+  readonly trip: number;
+  readonly lost: boolean;
+  /** Middle of its Guild, tiles. */
+  readonly tileX: number;
+  readonly tileY: number;
+}
+
 export interface SiegeWorkshopInfo {
   readonly level: number;
   readonly levels: number;
@@ -1146,6 +1271,10 @@ export interface BuildingInfo {
   readonly harbor: HarborInfo | null;
   /** Own finished Siege Workshop only (decision 0072). */
   readonly siege: SiegeWorkshopInfo | null;
+  /** Own finished Explorers' Guild only (decision 0086). */
+  readonly guild: GuildInfo | null;
+  /** A Great Work only, anyone's (decision 0092): which of its nation's it is, and how long it has stood of what it needs. */
+  readonly greatWork: { readonly choice: number; readonly seconds: number; readonly needSeconds: number } | null;
   /** Own finished City Center only (decision 0073). */
   readonly works: CityWorksInfo | null;
   /** Whether this (own, training) building takes a rally point. */
@@ -1219,6 +1348,8 @@ export interface SideInfo {
   readonly relation: 'self' | 'neutral' | 'war' | 'alliance';
   /** On the same team as the digest's side: a fixed alliance. */
   readonly teammate: boolean;
+  /** Team id, or -1 for a side that plays alone. */
+  readonly team: number;
   /** Relation score toward the digest's side, -100..100 (0 for itself). */
   readonly relationScore: number;
   readonly trading: boolean;
@@ -1271,22 +1402,89 @@ export interface FaithInfo {
   readonly wonAway: number;
 }
 
+/** A capital in the hands of a side that did not found it (decision 0088). Every side is told of each one. */
+export interface CapturedCapital {
+  /** The side holding it, and the side that founded it. */
+  readonly holder: number;
+  readonly founder: number;
+  /** Seconds it has been held; the holder wins at `capitalNeedSeconds`. */
+  readonly seconds: number;
+  /** Where it stands, or -1 while the digest's side has not explored that place. */
+  readonly tileX: number;
+  readonly tileY: number;
+}
+
+/** A city-state of the match (decision 0093). Every side is told who holds each and whether it is besieged; the rest only once it has found the city. */
+export interface CityStateInfo {
+  /** Its side index, and which one it is (content CITY_STATES index). */
+  readonly side: number;
+  readonly kind: number;
+  /** The side that holds it: itself while it is free. */
+  readonly holder: number;
+  /** An enemy army stands before the free city. */
+  readonly besieged: boolean;
+  /** The digest's side has seen where it stands. */
+  readonly found: boolean;
+  /** Its City Center (0 while not found) and the tile of its middle (-1 while not found). */
+  readonly handle: number;
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly age: number;
+  /** Its guards now, or -1 while its city is out of sight; and how many guards and towers it keeps in its age. */
+  readonly guards: number;
+  readonly guardsFull: number;
+  readonly towersFull: number;
+  /** How the digest's side stands with it: -100 to 100, a friend from CITY_STATE.friendAt on. */
+  readonly standing: number;
+  readonly war: boolean;
+  /** Seconds without a fight until the war is over by itself; 0 at peace. */
+  readonly peaceSeconds: number;
+  readonly tie: 'none' | 'friend' | 'holder';
+  /** The other sides that are its friends. */
+  readonly friends: readonly number[];
+  /** What the digest's side gets of its power now. */
+  readonly amount: number;
+  /** A gift: its price per resource, why it cannot be sent ('ok' when it can), and the seconds to wait. */
+  readonly giftPrice: readonly number[];
+  readonly giftCode: string;
+  readonly giftWait: number;
+  /** Why war cannot be declared, or 'ok'. */
+  readonly warCode: string;
+}
+
+/** A Great Work, begun or finished (decision 0092). Every side is told of each one. */
+export interface GreatWorkInfo {
+  readonly handle: number;
+  readonly owner: number;
+  /** Which of its nation's it is (its place in content GREAT_WORKS). */
+  readonly choice: number;
+  /** How far the building has come, 0-1000; 1000 = finished. */
+  readonly builtMilli: number;
+  /** Seconds it has stood finished; its side wins at `greatWorkNeedSeconds`. */
+  readonly seconds: number;
+  /** Where it stands. Everyone knows a finished one's place; of one being built, -1 while the digest's side has not explored it. */
+  readonly tileX: number;
+  readonly tileY: number;
+}
+
 export interface MatchInfo {
   readonly timeLimitTicks: number;
-  /** Winning side or -1. */
+  /** The ways to win in play (content VICTORY_TYPES ids; decision 0092). */
+  readonly victories: readonly string[];
+  /** The side that won, or -1 while playing. Its teammates win with it: see `winners`. */
   readonly winner: number;
+  /** Every winning side: the winner and its team. */
+  readonly winners: readonly number[];
   /** Victory reason id (content VICTORY_REASONS), 'none' while playing. */
   readonly reason: string;
-  /** Land tiles (territory victory) and the share needed, per mille. */
+  /** Land tiles of the map, to work out each side's share. */
   readonly landTiles: number;
-  readonly territoryShareMilli: number;
-  /** Seconds the digest's side has held the territory share, and needs. */
-  readonly territoryHeldSeconds: number;
-  readonly territoryNeedSeconds: number;
-  /** Longest hold of an enemy-founded capital by the digest's side, and by anyone against it, in seconds. */
-  readonly capitalHeldSeconds: number;
-  readonly capitalLostSeconds: number;
+  /** Every captured capital, the longest held first, and how long one must be held to win. */
+  readonly capitals: readonly CapturedCapital[];
   readonly capitalNeedSeconds: number;
+  /** Every Great Work, the closest to winning first, and how long a finished one must stand to win. */
+  readonly greatWorks: readonly GreatWorkInfo[];
+  readonly greatWorkNeedSeconds: number;
 }
 
 export interface BuildOption {
@@ -1351,6 +1549,8 @@ export interface DigestMessage {
   readonly popCap: number;
   /** Idle citizen handles, ascending. */
   readonly idle: readonly number[];
+  /** Soldiers, engines and warships with nothing to do (handles). */
+  readonly idleSoldiers: readonly number[];
   readonly smartCitizens: boolean;
   readonly cities: number;
   readonly cityLimit: number;
@@ -1377,8 +1577,11 @@ export interface DigestMessage {
   readonly hero: HeroInfo | null;
   readonly clergy: ClergyInfo;
   readonly faith: FaithInfo;
+  readonly expedition: ExpeditionNews;
   /** Whole resources carried off from razed enemy buildings so far (decision 0083). */
   readonly loot: number;
+  /** The match's city-states, in side order (decision 0093). */
+  readonly cityStates: readonly CityStateInfo[];
 }
 
 /** Answer to a placement query; `code` is 'ok' or a place.* code. */

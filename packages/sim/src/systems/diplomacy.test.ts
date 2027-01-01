@@ -3,7 +3,7 @@ import { DIPLOMACY, RESOURCE_COUNT, resourceIndex, unitKindIndex } from '@truce-
 import type { Command } from '@truce-or-war/protocol';
 import { decodeCommand, encodeCommand, submitCommand } from '../commands.js';
 import { FX_ONE, fxFromInt } from '../math/fixed.js';
-import { MILLI, RELATION_WAR, atWar, setRelation } from '../sides.js';
+import { MILLI, RELATION_WAR, RELATION_WIDTH, atWar, setRelation } from '../sides.js';
 import { slotOf } from '../ecs/entities.js';
 import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
 import { checkPlacement } from '../buildings/placement.js';
@@ -52,8 +52,8 @@ describe('relation scores', () => {
       settle(w);
       setRelation(w.sides, 0, 1, 0);
     }
-    w.sides.relationScore[0 * 9 + 1] = -95;
-    w.sides.relationScore[1 * 9 + 0] = -95;
+    w.sides.relationScore[0 * RELATION_WIDTH + 1] = -95;
+    w.sides.relationScore[1 * RELATION_WIDTH + 0] = -95;
     send(w, 0, { kind: 'declareWar', units: [], target: 1 });
     expect(relationScore(w.sides, 0, 1)).toBe(-100);
     expect(relationScore(w.sides, 1, 0)).toBe(-100);

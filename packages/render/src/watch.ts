@@ -4,6 +4,7 @@
  * watch-beat.ts. Officers on duty (real units) are drawn here too, by units.ts,
  * so they look the same as the guards on the round.
  */
+import { AGES } from '@truce-or-war/content';
 import { copiesOf, showCopies } from './copies.js';
 import { LEVEL, followSlope, footing, newFooting, type Footing } from './footing.js';
 import type { InstancedMesh} from 'three/webgpu';
@@ -24,7 +25,6 @@ const ARM_L = 3;
 const ARM_R = 4;
 const LEG_L = 5;
 const LEG_R = 6;
-const AGES = 4;
 const CAPACITY = 512;
 /** Radius of a guard's base at scale 1. */
 const GUARD_BASE = 0.5;
@@ -50,10 +50,10 @@ export interface Watch {
   commit(): void;
 }
 
-export function createWatch(parent: Group, hf: Heightfield, models: Models | null, map: BeatMap): Watch {
+export function createWatch(parent: Group, hf: Heightfield, models: Models | null, map: BeatMap, sides: readonly number[] = TEAM_COLORS): Watch {
   const modelMaterial = new MeshLambertNodeMaterial({ flatShading: true, vertexColors: true });
   const plainMaterial = new MeshLambertNodeMaterial({ flatShading: true });
-  const colors = TEAM_COLORS.map((hex) => new Color(hex));
+  const colors = sides.map((hex) => new Color(hex));
   const mesh = (geo: BufferGeometry, material: MeshLambertNodeMaterial, tinted: boolean): InstancedMesh => {
     const m = copiesOf(geo, material, CAPACITY);
     m.count = 0;
@@ -66,7 +66,7 @@ export function createWatch(parent: Group, hf: Heightfield, models: Models | nul
 
   // One rig per age; a missing age takes the look before it. Without models, a plain tinted post.
   const rigs: RigPart[][] = [];
-  for (let age = 0; age < AGES; age++) {
+  for (let age = 0; age < AGES.length; age++) {
     if (!models?.get(`guard@${age}:torso`)) {
       if (rigs.length > 0) rigs.push(rigs[rigs.length - 1]!);
       continue;

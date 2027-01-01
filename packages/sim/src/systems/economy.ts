@@ -18,6 +18,7 @@ import { addStockMilli, MILLI } from '../sides.js';
 import { buildingSlot, distanceToFootprint, isBuilding, isComplete, kindOf } from '../buildings/buildings.js';
 import { powerOf } from '../units/stats.js';
 import type { World } from '../world.js';
+import { statePower } from './state-powers.js';
 import { cityOutputMilli, isAssimilating, provinceSlots } from '../buildings/cities.js';
 import { trading } from './diplomacy.js';
 import { addWorksCommerce, cityWorkMilli } from './city-works.js';
@@ -125,6 +126,18 @@ export function rawRates(w: World): Int32Array {
     }
   }
   for (let i = 0; i < rate.length; i++) if (boost[i]! > 0) rate[i] = rate[i]! + Math.floor(boost[i]! / 1000);
+  // City-states held or befriended (decision 0093): income of one resource, with room for it under the limit, or higher limits for all.
+  if (w.stateCount > 0) {
+    for (let p = 0; p < w.playerCount; p++) {
+      const port = statePower(w, p, 'freePort');
+      for (let r = 0; r < RESOURCE_COUNT; r++) {
+        const i = p * RESOURCE_COUNT + r;
+        const income = statePower(w, p, 'income', r);
+        rate[i] = rate[i]! + income;
+        limit[i] = limit[i]! + income + port;
+      }
+    }
+  }
   // Each trade pact pays both sides.
   const wealth = RESOURCE_INDEX.get('wealth')!;
   for (let p = 0; p < w.playerCount; p++) {

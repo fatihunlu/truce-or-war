@@ -1,6 +1,6 @@
 /** Economy manager: how many citizens to train and where they work. */
 import { BUILDING_KINDS, RESOURCES } from '@truce-or-war/content';
-import { C_UNIT, agePrice, checkTrain, handleOf, idleCitizens, isCitizen, popCap, queueKinds, queueLength, stockOf } from '@truce-or-war/sim';
+import { C_UNIT, checkTrain, handleOf, idleCitizens, isCitizen, popCap, queueKinds, queueLength, stockOf } from '@truce-or-war/sim';
 import { CULTURE, FAITH, U, freeSlots, gatherers, type Ctx } from './context.js';
 
 const CITIZEN = U('citizen');
@@ -49,10 +49,10 @@ export function scoutManager(c: Ctx): void {
 
 /**
  * Sends idle citizens to the resource furthest below its target share. When
- * one stock is far above another, moves one worker across; while saving for
- * an age, only what its price still lacks counts as poor. Culture is not
- * spent on prices, so it pulls workers only when a city needs calming; Faith
- * only pays for temple levels and clergy, so it keeps its share and no more.
+ * one stock is far above another, moves one worker across; while saving, for
+ * an age or a Great Work, only what its price still lacks counts as poor.
+ * Culture pulls workers only when a city needs calming, and Faith keeps its
+ * share and no more.
  */
 export function laborManager(c: Ctx): void {
   const { w, p, out, used } = c;
@@ -83,7 +83,8 @@ export function laborManager(c: Ctx): void {
   // An unsettled city gets artists before anything else moves.
   const culture = free.get(CULTURE);
   if (c.unsettled.length > 0 && culture && culture.length > 0 && moveWorker(c, gath, culture[0]!, 0)) return;
-  const price = c.saving ? agePrice(w.sides.age[p]! + 1) : null;
+  // While it saves, for the next age or a Great Work, workers go to what is still missing.
+  const price = c.saving ? c.reserve : null;
   let low = -1;
   for (const [r, list] of free) {
     if (list.length === 0 || r === CULTURE || r === FAITH || (price && stockOf(w.sides, p, r) >= price[r]!)) continue;

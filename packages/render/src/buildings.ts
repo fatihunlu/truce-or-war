@@ -4,9 +4,9 @@
  * squat scaffold look while under construction. Rebuilt every frame from
  * the render snapshot.
  */
-import { BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, HERO_HALL_KIND, NATIONS, POLICE, religionOf } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_STATES, CITY_WORKS, GREAT_WORK_KIND, HERO_HALL_KIND, NATIONS, POLICE, greatWork, religionOf } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, extraAge, extraEngaged, extraHpMilli, extraLevel, extraPath, extraRemembered, extraPoliceActive, extraPoliceTier, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
+  cityStateOf, ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, extraAge, extraEngaged, extraHpMilli, extraLevel, extraPath, extraRemembered, extraPoliceActive, extraPoliceTier, FX_ONE, greatWorkBuilt, greatWorkChoice, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT,
   metaFacing, metaInside, metaKind, metaOwner, worksLook, worksNow,
 } from '@truce-or-war/protocol';
 import type { InstancedMesh} from 'three/webgpu';
@@ -15,6 +15,7 @@ import { copiesOf, showCopies } from './copies.js';
 import { noShadow } from './lighting.js';
 import { uniform } from 'three/tsl';
 import { CITY_LOTS, YARDS } from './city-lots.js';
+import type { GreatWorksScene } from './great-works.js';
 import { createHealthBars } from './healthbars.js';
 import { TEAM_COLORS } from './palette.js';
 import type { Model, Models } from './models.js';
@@ -35,9 +36,9 @@ const MAX_PER_KIND = 512;
 const MAX_PROPS = 2048;
 const MAX_LISTED = 1024;
 /** Building looks by age: '<id>@<age>' models replace the plain one from that age on (decision 0053). */
-const LOOK_AGES = 4;
-/** Watch defences by age: timber, pale stone, grey stone, brick. */
-const PROP_COLORS: readonly number[] = [0x8b6a45, 0xcfc6b4, 0x8f8a80, 0xa0806a];
+const LOOK_AGES = AGES.length;
+/** Watch defences by age: timber, pale stone, grey stone, brick, white stone. */
+const PROP_COLORS: readonly number[] = [0x8b6a45, 0xcfc6b4, 0x8f8a80, 0xa0806a, 0xe6dcc6];
 
 /** How far inside the footprint's edge the defences stand, in tiles. */
 export const DEFENCE_INSET = 0.2;
@@ -104,6 +105,12 @@ const HOVER_COLORS: Readonly<Record<HoverTone, number>> = { work: 0x5fd16b, help
 /** Id of a nation's Hall of Heroes in the model set (decision 0076). */
 export const hallLook = (nation: number, age: number): string => `hero_hall:${NATIONS[nation]?.id ?? ''}@${Math.min(age, LOOK_AGES - 1)}`;
 
+/** Id of a Great Work in the model set (decision 0092): one of its nation's three. */
+export const greatWorkLook = (nation: number, choice: number): string => `great_work:${greatWork(nation, choice).id}`;
+
+/** Id of a city founded as a city-state in the model set (decision 0093): its own in every age and under every owner; none for any other city. */
+export const cityStateLook = (kind: number): string => `city_state:${CITY_STATES[kind]?.id ?? ''}`;
+
 /** Levels a temple shows: as built, then one look per level of its works (decision 0084). */
 export const TEMPLE_LOOKS = 5;
 const TEMPLE_KIND = BUILDING_KINDS.findIndex((k) => k.id === 'temple');
@@ -133,7 +140,7 @@ const WORK_SMOKE = 0.5;
 const INSIDE_REACH = 1.5;
 
 export function createBuildings(
-  parent: Group, hf: Heightfield, models: Models | null, level: LevelGround = () => {}, watch: Watch | null = null, smoke: Smoke | null = null,
+  parent: Group, hf: Heightfield, models: Models | null, level: LevelGround = () => {}, watch: Watch | null = null, smoke: Smoke | null = null, greatWorks: GreatWorksScene | null = null, sides: readonly number[] = TEAM_COLORS,
 ): Buildings {
   const material = new MeshLambertNodeMaterial({ flatShading: true });
   const white = new Color(0xffffff);
@@ -151,7 +158,8 @@ export function createBuildings(
   const lookOf: number[][] = BUILDING_KINDS.map((k, kind) => {
     const ages: number[] = [];
     for (let age = 0; age < LOOK_AGES; age++) {
-      const model = age === 0 ? models?.get(`building:${k.id}`) : models?.get(`building:${k.id}@${age}`);
+      const id = `building:${k.id}`;
+      const model = models?.get(age === 0 ? id : `${id}@${age}`);
       if (age > 0 && !model) {
         ages.push(ages[age - 1]!);
         continue;
@@ -262,7 +270,7 @@ export function createBuildings(
     arr[o + 12] = x; arr[o + 13] = y; arr[o + 14] = z; arr[o + 15] = 1;
   };
 
-  const colors = TEAM_COLORS.map((hex) => new Color(hex));
+  const colors = sides.map((hex) => new Color(hex));
   const scaffold = new Color(0xc8b48a);
   const ash = new Color(0x3a3530);
   // Buildings remembered under fog fade toward this cool grey.
@@ -383,6 +391,7 @@ export function createBuildings(
       cannons.count = 0;
       bars.begin();
       smoke?.begin();
+      greatWorks?.begin();
       insideCount = 0;
       if (smoke) {
         for (let i = 0; i < count && insideCount < MAX_LISTED; i++) {
@@ -407,7 +416,8 @@ export function createBuildings(
         const pathLevel = extraLevel(extra);
         const onPath = pathLevel > 0 ? (pathLook[kind]?.[extraPath(extra)]?.[pathLevel - 1] ?? -1) : -1;
         const owner = nations[metaOwner(meta)] ?? 0;
-        const named = kind === HERO_HALL_KIND ? namedLook(hallLook(owner, extraAge(extra)), kind) : kind === TEMPLE_KIND ? namedLook(templeLook(owner, pathLevel), kind) : undefined;
+        const named = kind === GREAT_WORK_KIND ? namedLook(greatWorkLook(owner, greatWorkChoice(cur[o + ENT_WORKS]!)), kind) : kind === HERO_HALL_KIND ? namedLook(hallLook(owner, extraAge(extra)), kind) : kind === TEMPLE_KIND ? namedLook(templeLook(owner, pathLevel), kind)
+          : k?.category === 'city' && cityStateOf(cur[o + ENT_WORKS]!) >= 0 ? namedLook(cityStateLook(cityStateOf(cur[o + ENT_WORKS]!)), kind) : undefined;
         const look = named ?? (onPath >= 0 ? onPath : lookOf[kind]?.[Math.min(extraAge(extra), LOOK_AGES - 1)]);
         const mesh = look === undefined ? undefined : bodies[look];
         if (!k || !mesh || look === undefined || used[look]! >= MAX_PER_KIND) continue;
@@ -416,7 +426,7 @@ export function createBuildings(
         // Level the ground first (slopes would bury a field), then sit on the lowest corner so nothing floats.
         const half = k.size / 2;
         level(x, z, half);
-        const y =Math.min(hf.sample(x - half, z - half), hf.sample(x + half, z - half), hf.sample(x - half, z + half), hf.sample(x + half, z + half), hf.sample(x, z));
+        const y = Math.min(hf.sample(x - half, z - half), hf.sample(x + half, z - half), hf.sample(x - half, z + half), hf.sample(x + half, z + half), hf.sample(x, z));
         const constructing = (flags & META_FLAG_CONSTRUCTING) !== 0;
         const hp = extraHpMilli(cur[o + ENT_EXTRA]!);
         // Out of sight, as last seen (decision 0047): faded stone, the owner's colour kept strong so the city stands out.
@@ -425,10 +435,13 @@ export function createBuildings(
         const fallen = !constructing && hp === 0;
         const model = lookModels[look];
         const squash = constructing ? CONSTRUCTING_SCALE : fallen ? FALLEN_SCALE : 1;
-        const height = (model?.height ?? HEIGHT[k.id] ?? DEFAULT_HEIGHT) * squash;
-        const slot = used[look]!++;
-        write(mesh.instanceMatrix.array as Float32Array, slot, 1, model ? squash : height, 1, x, y, z);
         const team = colors[metaOwner(meta) % colors.length]!;
+        // A Great Work rises before the eye: while it is built, great-works.ts draws it as high as its walls stand (decision 0092).
+        const risen = kind === GREAT_WORK_KIND && model && greatWorks ? greatWorks.show({ handle: h, x, y, z, team, model, constructing, built: greatWorkBuilt(cur[o + ENT_WORKS]!) / 1000, remembered }) : -1;
+        const height = risen >= 0 ? risen : (model?.height ?? HEIGHT[k.id] ?? DEFAULT_HEIGHT) * squash;
+        const slot = used[look]!;
+        if (risen < 0) used[look]!++;
+        write(mesh.instanceMatrix.array as Float32Array, slot, 1, model ? squash : height, 1, x, y, z);
         const paint = (m: InstancedMesh, base: Color, at = slot): void => {
           if (constructing) tmp.copy(base).lerp(scaffold, 0.6);
           else if (fallen) tmp.copy(base).lerp(ash, 0.7);
@@ -546,6 +559,7 @@ export function createBuildings(
       showCopies(ring, ring.count);
       showCopies(cannons, cannons.count);
       smoke?.commit();
+      greatWorks?.commit(time);
       hoverPlate.visible = hoverShown;
       hoverRing.visible = hoverShown;
       bars.commit();

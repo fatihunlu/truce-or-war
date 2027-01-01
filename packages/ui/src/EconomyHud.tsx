@@ -1,8 +1,9 @@
-import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, buildingNameKey, resourceNameKey } from '@truce-or-war/content';
+import { BUILDING_KINDS, RESOURCES, UNIT_KINDS, buildingNameKey, greatWork, resourceNameKey } from '@truce-or-war/content';
 import type { DigestMessage } from '@truce-or-war/protocol';
 import { formatNumber, t } from './i18n/index.js';
 import { hudActions, useGame } from './game-store.js';
 import { BuildBar } from './BuildBar.js';
+import { useKeyLabel } from './keys-ui.js';
 import { BuildingDock } from './BuildingDock.js';
 import { ResourceIcon, UnitIcon } from './icons.js';
 import { HoverTip } from './hover-tip.js';
@@ -109,13 +110,14 @@ function ResourceTip({ index, hints }: { index: number; hints: readonly string[]
 /** Idle citizens, at the end of the resource bar: click for the next one (the camera follows), Shift-click for all. */
 function IdleButton({ e }: { e: DigestMessage }) {
   const n = e.idle.length;
+  const key = useKeyLabel('idleCitizen');
   return (
     <button
       type="button"
       className={n > 0 ? 'tow-idle tow-idle-some' : 'tow-idle'}
       data-testid="idle-citizens"
       disabled={n === 0}
-      title={t('hud.idleHint')}
+      title={t('hud.idleHint', { key })}
       aria-label={t('hud.idleCitizens', { count: n, value: formatNumber(n) })}
       onClick={(ev) => hudActions.selectIdle?.(ev.shiftKey)}
     >
@@ -164,13 +166,14 @@ function PlacementStatus() {
   const nation = useGame((s) => ownNation(s.economy));
   if (!placing) return null;
   const k = BUILDING_KINDS[placing.building]!;
+  const name = placing.choice === undefined ? buildingNameKey(k, nation) : greatWork(nation, placing.choice).nameKey;
   return (
     <div className="tow-panel tow-placing" data-testid="placement-status">
-      <div className="tow-panel-title">{t('hud.placing', { name: t(buildingNameKey(k, nation)) })}</div>
+      <div className="tow-panel-title">{t('hud.placing', { name: t(name) })}</div>
       <div className={placing.code === 'ok' ? 'tow-ok' : 'tow-short'} data-testid="placement-code">
         {t(codeKey(placing.code))}
       </div>
-      <div className="tow-hint">{t('hud.placingHint')}</div>
+      <div className="tow-hint">{t(k.onePerSide ? 'hud.placingOneHint' : 'hud.placingHint')}</div>
     </div>
   );
 }

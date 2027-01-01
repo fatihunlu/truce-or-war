@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGES, RESEARCH_FIELDS, TECHS } from '@truce-or-war/content';
-import { ageIndices, ageProgress, ageState, cardState, centredScrollTop, fieldProgress, readyTechs, techIndex, techsAt } from './tech-tree.js';
+import { ageFolds, ageIndices, ageProgress, ageState, cardState, centredScrollTop, fieldProgress, readyTechs, techIndex, techsAt } from './tech-tree.js';
 
 describe('tech tree layout', () => {
   it('places every tech in exactly one age band and field column', () => {
@@ -44,6 +44,24 @@ describe('age progress', () => {
 
   it('counts nothing for an age with no techs', () => {
     expect(ageProgress('no_such_age', []).total).toBe(0);
+  });
+});
+
+describe('folding an age', () => {
+  const statusWith = (done: (id: string, age: string) => boolean): string[] => TECHS.map((x) => (done(x.id, x.age) ? 'research.done' : 'ok'));
+
+  it('keeps an age left behind open while any of its techs is still to research', () => {
+    const last = TECHS.filter((x) => x.age === 'ancient').at(-1)!.id;
+    const p = ageProgress('ancient', statusWith((id, age) => age === 'ancient' && id !== last));
+    expect(p.done).toBe(p.total - 1);
+    expect(ageFolds(0, 1, p)).toBe(false);
+    expect(ageFolds(0, 3, p)).toBe(false);
+  });
+
+  it('folds an age left behind once all of it is researched, never the current one', () => {
+    const p = ageProgress('ancient', statusWith((_, age) => age === 'ancient'));
+    expect(ageFolds(0, 1, p)).toBe(true);
+    expect(ageFolds(0, 0, p)).toBe(false);
   });
 });
 

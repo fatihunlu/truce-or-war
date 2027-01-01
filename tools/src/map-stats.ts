@@ -1,12 +1,13 @@
 /**
  * Generates maps for a range of seeds and summarises tile mix and fairness,
- * for every map type and side count (decision 0068), or one of each.
+ * for every map type and side count (decision 0068), or one of each. A second
+ * table shows how equally far the city-states stand (decision 0093).
  * Usage: pnpm --filter @truce-or-war/tools map-stats -- --n 50 --seed 1 [--map wildwood] [--players 2]
  * Writes details to tools/out/map-stats.json.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { MAP_TYPES, MATCH_FORMATS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, TILE_TYPES, mapGenFor } from '@truce-or-war/content';
-import { createRng, floodPassable, generateMap } from '@truce-or-war/sim';
+import { MAP_TYPES, MATCH_FORMATS, START_NEIGHBOURS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, TILE_TYPES, mapGenFor } from '@truce-or-war/content';
+import { createRng, floodPassable, generateMap, walkField } from '@truce-or-war/sim';
 import { intArg, strArg } from './args.js';
 
 const argv = process.argv.slice(2);
@@ -65,6 +66,54 @@ for (const m of maps) {
       `${m.id.padEnd(12)} ${String(players).padStart(5)} ${String(cfg.width).padStart(4)} ${String(failures).padStart(5)} ${avg(attempts).padStart(4)} ${pct(TILE.open)} ${pct(TILE.forest)} ${pct(TILE.hills)} ${pct(TILE.mountain)} ${pct(TILE.lake)} ${(mines / Math.max(1, n - failures)).toFixed(1).padStart(9)}  ${range(forest).padStart(11)}  ${range(open).padStart(9)}  ${avg(reachShare).padStart(6)}`,
     );
     out.push({ map: m.id, players, rows });
+  }
+}
+/** City-states per land, side count and number per player: found as asked, maps tried, the walks to the first of each player, and how evenly the second lie. */
+console.log('\ncity-states   sides each  as asked  maps  near: walk  longest/shortest (worst)  second: walk  one neighbour/the other (worst)  moved  ms');
+for (const m of maps) {
+  for (const players of sideCounts) {
+    for (let each = 1; each <= m.cityStates.max; each++) {
+      const cfg = mapGenFor(m.id, players);
+      const tries: number[] = [];
+      const walks: number[] = [];
+      const spread: number[] = [];
+      const second: number[] = [];
+      const tilt: number[] = [];
+      let asked = 0;
+      // Maps with no room between neighbours, where the second ones stand near each player instead.
+      let moved = 0;
+      const t0 = performance.now();
+      for (let s = seed; s < seed + n; s++) {
+        const { terrain, attempt, cityStates } = generateMap(cfg, createRng(s), { perPlayer: each, second: m.cityStates.second });
+        tries.push(attempt);
+        if (cityStates.length === each * players) asked++;
+        const fields = terrain.starts.map((p) => walkField(terrain, p.x, p.y));
+        const walk = (p: number, k: number): number => fields[p]![cityStates[k]!.y * cfg.width + cityStates[k]!.x]! / 10;
+        const own = terrain.starts.map((_, p) => walk(p, p));
+        walks.push(...own);
+        spread.push(Math.max(...own) / Math.min(...own));
+        if (cityStates.length < 2 * players) continue;
+        if (m.cityStates.second === 'own') {
+          const more = terrain.starts.map((_, p) => walk(p, players + p));
+          second.push(...more);
+          tilt.push(Math.max(...more) / Math.min(...more));
+        } else if (START_NEIGHBOURS[players]!.some(([a, b], k) => Math.max(walk(a, players + k), walk(b, players + k)) > 1.2 * Math.min(walk(a, players + k), walk(b, players + k)))) {
+          moved++;
+        } else {
+          START_NEIGHBOURS[players]!.forEach(([a, b], k) => {
+            const [x, y] = [walk(a, players + k), walk(b, players + k)];
+            second.push((x + y) / 2);
+            tilt.push(Math.max(x, y) / Math.min(x, y));
+          });
+        }
+      }
+      const ms = (performance.now() - t0) / n;
+      const ratio = (xs: number[]): string => (xs.length ? `${(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)} (${Math.max(...xs).toFixed(2)})` : '-');
+      console.log(
+        `${m.id.padEnd(13)} ${String(players).padStart(5)} ${String(each).padStart(4)} ${`${Math.round((asked * 100) / n)}%`.padStart(9)} ${avg(tries).padStart(5)}  ${avg(walks).padStart(10)}  ${ratio(spread).padStart(24)}  ${(second.length ? avg(second) : '-').padStart(12)}  ${ratio(tilt).padStart(33)} ${String(moved).padStart(6)} ${ms.toFixed(0).padStart(4)}`,
+      );
+      out.push({ map: m.id, players, each, asked, tries, walks, spread, second, tilt });
+    }
   }
 }
 mkdirSync(new URL('../out/', import.meta.url), { recursive: true });

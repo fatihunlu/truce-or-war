@@ -6,7 +6,8 @@ import { unitFacts } from './build-facts.js';
 import { factText } from './dock-tip.js';
 import { ownForm, ownTitleKey, unitTitleKey } from './hero-ui.js';
 import { t } from './i18n/index.js';
-import { NationPowers, arrivalText, powerText, specialText } from './nation-ui.js';
+import { SideUnit } from './Diplomacy.js';
+import { NationPowers, arrivalText, formsText, powerText, specialText } from './nation-ui.js';
 
 const nation = (id: string): number => NATIONS.findIndex((n) => n.id === id);
 const age = (id: string): number => AGES.findIndex((a) => a.id === id);
@@ -27,15 +28,33 @@ describe('nation powers on screen (decision 0083)', () => {
 
   it('names a unit as its side fields it, by nation and age', () => {
     const archer = unitKindIndex('archer');
-    expect(t(unitTitleKey(archer, nation('england'), age('classical')))).toBe('Archer');
+    expect(t(unitTitleKey(archer, nation('england'), age('ancient')))).toBe('Archer');
+    expect(t(unitTitleKey(archer, nation('england'), age('classical')))).toBe('Master Archer');
     expect(t(unitTitleKey(archer, nation('england'), age('medieval')))).toBe('Longbowman');
     expect(t(ownTitleKey(own(nation('mongolia'), 1), unitKindIndex('light_cavalry')))).toBe('Horse Archer');
-    expect(ownForm(own(nation('japan'), 3), archer)).toBe(UNIT_KINDS[archer]);
+    expect(ownForm(own(nation('japan'), 3), archer)).toMatchObject({ id: 'archer', form: 'heavy_crossbowman' });
   });
 
   it('announces the special unit only for its own age', () => {
-    expect(arrivalText(nation('england'), age('medieval'), 'event.special')).toBe('Special unit: your Archer units are now Longbowman units.');
+    expect(arrivalText(nation('england'), age('medieval'), 'event.special')).toBe('Special unit: your Master Archer units are now Longbowman units.');
     expect(arrivalText(nation('england'), age('gunpowder'))).toBe('');
+  });
+
+  it("names a clicked unit of another side as that side fields it", () => {
+    const card = (n: string, a: string, kind: string): string => renderToStaticMarkup(createElement(SideUnit, { kind: unitKindIndex(kind), side: { player: 1, nation: nation(n), age: age(a) } }));
+    expect(card('russia', 'gunpowder', 'musketeer')).toContain('Strelets');
+    expect(card('russia', 'discovery', 'musketeer')).toContain('Preobrazhensky Guard');
+    expect(card('england', 'medieval', 'spearman')).toContain('Halberdier');
+  });
+
+  it('lists the soldiers that change with an age, by their names before and after (decision 0086)', () => {
+    const text = formsText(nation('england'), age('medieval'));
+    expect(text).toContain('Shield Bearer → Halberdier');
+    expect(text).toContain('Swordsman → Man-at-Arms');
+    // The special unit's arrival has its own line.
+    expect(text).not.toContain('Longbowman');
+    expect(formsText(nation('england'), age('discovery'))).toContain('Longbowman → Ranger');
+    expect(formsText(nation('england'), 0)).toBe('');
   });
 
   it('shows the blade of the Janissary among its facts', () => {

@@ -3,14 +3,15 @@
  * on top, then one band per age (a column per research field) with the gate
  * to the next age right under the current one.
  * The bands scroll; opening the window, and reaching a new age, brings the
- * current age to the middle. Completed ages fold into one-line summaries
- * that open on a click, so the screen looks ahead. Everything is drawn from content, so new ages
+ * current age to the middle. Ages left behind with all their techs researched
+ * fold into one-line summaries that open on a click, so the screen looks
+ * ahead; one with techs still open stays unfolded. Everything is drawn from content, so new ages
  * and techs need no change here.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { AGES, RESEARCH_FIELDS, TECHS, fieldNameKey, type ResearchField } from '@truce-or-war/content';
 import type { DigestMessage } from '@truce-or-war/protocol';
-import { arrivalText } from './nation-ui.js';
+import { arrivalText, formsText } from './nation-ui.js';
 import { ownNation } from './hero-ui.js';
 import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { hudActions } from './game-store.js';
@@ -20,7 +21,7 @@ import { ModalClose } from './modal.js';
 import { TilePrice } from './dock-tip.js';
 import { FieldIcon, TreeMark } from './field-icons.js';
 import { codeText, costOf, effectText, techCost } from './research-text.js';
-import { ageProgress, ageState, cardState, centredScrollTop, fieldProgress, techIndex, techsAt, type AgeState } from './tech-tree.js';
+import { ageFolds, ageProgress, ageState, cardState, centredScrollTop, fieldProgress, techIndex, techsAt, type AgeState } from './tech-tree.js';
 
 function reducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -52,7 +53,7 @@ export function TechTree({ e }: { e: DigestMessage }) {
   }, [age, scrollToAge]);
 
   const progress = fieldProgress(e.research.status);
-  // Completed ages the player has opened; the rest stay folded.
+  // Fully researched ages the player has opened; the rest of them stay folded.
   const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
   const toggle = (i: number) =>
     setOpened((prev) => {
@@ -87,7 +88,8 @@ export function TechTree({ e }: { e: DigestMessage }) {
           ))}
         </div>
         {AGES.map((a, i) => {
-          const folded = i < age && !opened.has(i);
+          const folds = ageFolds(i, age, ageProgress(a.id, e.research.status));
+          const folded = folds && !opened.has(i);
           return (
             <section
               key={a.id}
@@ -97,7 +99,7 @@ export function TechTree({ e }: { e: DigestMessage }) {
               className={`tow-tt-age tow-age-${a.id} tow-tt-${ageState(i, age)}${folded ? ' tow-tt-folded' : ''}`}
               data-testid={`age-band-${a.id}`}
             >
-              {i < age && <AgeSummary index={i} e={e} open={!folded} onToggle={() => toggle(i)} />}
+              {folds && <AgeSummary index={i} e={e} open={!folded} onToggle={() => toggle(i)} />}
               {!folded && <AgeBand index={i} e={e} />}
               {!folded && i + 1 < AGES.length && <Gate to={i + 1} e={e} />}
             </section>
@@ -169,7 +171,7 @@ function ResearchBar({ e }: { e: DigestMessage }) {
   );
 }
 
-/** A completed age folded to one line: its research per field, lined up with the lanes, and what is still open. A click opens or folds it. */
+/** A fully researched age folded to one line: its research per field, lined up with the lanes, and what is still open. A click opens or folds it. */
 function AgeSummary({ index, e, open, onToggle }: { index: number; e: DigestMessage; open: boolean; onToggle: () => void }) {
   const age = AGES[index]!;
   const p = ageProgress(age.id, e.research.status);
@@ -226,7 +228,10 @@ const STATE_MARK: Partial<Record<AgeState, 'check' | 'lock'>> = { past: 'check',
 function AgeBand({ index, e }: { index: number; e: DigestMessage }) {
   const age = AGES[index]!;
   const state = ageState(index, e.ageInfo.age);
-  const mark = STATE_MARK[state];
+  const p = ageProgress(age.id, e.research.status);
+  // Left behind with techs still open: say how many are done instead of calling it completed.
+  const unfinished = state === 'past' && p.done < p.total;
+  const mark = unfinished ? 'open' : STATE_MARK[state];
   return (
     <div className="tow-tt-band" style={GRID}>
       <div className="tow-tt-rail">
@@ -236,7 +241,7 @@ function AgeBand({ index, e }: { index: number; e: DigestMessage }) {
         <span className="tow-tt-rail-name">{t(age.nameKey)}</span>
         <span className="tow-tt-rail-state">
           {mark && <TreeMark id={mark} className="tow-icon tow-tt-rail-mark" />}
-          {t(`techTree.state.${state}`)}
+          {unfinished ? t('techTree.ageTechs', { done: formatNumber(p.done), total: formatNumber(p.total) }) : t(`techTree.state.${state}`)}
         </span>
       </div>
       {RESEARCH_FIELDS.map((f) => (
@@ -352,6 +357,7 @@ function Gate({ to, e }: { to: number; e: DigestMessage }) {
         </div>
         <div className="tow-tt-gate-gain">{t('techTree.gain', { effects: next.effects.map(effectText).join(' · ') })}</div>
         {arrivalText(ownNation(e), a.age + 1) && <div className="tow-tt-gate-gain tow-tt-gate-special" data-testid="special-arrives">{arrivalText(ownNation(e), a.age + 1)}</div>}
+        {formsText(ownNation(e), a.age + 1) && <div className="tow-tt-gate-gain" data-testid="new-forms">{formsText(ownNation(e), a.age + 1)}</div>}
       </div>
       <div className="tow-tt-gate-action">
         <TilePrice price={costOf(next.advance.cost)} stock={e.stock} />

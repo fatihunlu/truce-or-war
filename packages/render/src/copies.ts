@@ -25,9 +25,20 @@ function upload(a: InstancedBufferAttribute, count: number): void {
   a.needsUpdate = true;
 }
 
-/** Draws the first `count` copies, uploading their matrices and colours. */
+/** Meshes that have been through a frame, so the renderer has made what it needs for them. */
+const prepared = new WeakSet<InstancedMesh>();
+
+/**
+ * Draws the first `count` copies, uploading their matrices and colours. A mesh
+ * without copies is hidden: the renderer would go through it in every pass of
+ * every frame for nothing, and most looks of buildings are not on the map
+ * (decision 0086). Its first frame it passes through all the same, so the
+ * renderer prepares it while the match opens and not when it first appears.
+ */
 export function showCopies(mesh: InstancedMesh, count: number): void {
   mesh.count = count;
+  mesh.visible = count > 0 || !prepared.has(mesh);
+  prepared.add(mesh);
   if (count === 0) return;
   upload(mesh.instanceMatrix, count);
   if (mesh.instanceColor) upload(mesh.instanceColor, count);

@@ -9,13 +9,13 @@ const MIN = 20 * 60;
 
 interface Offer { readonly tick: number; readonly from: number; readonly to: number; readonly kind: string }
 
-/** A match where nobody answers; every trade and alliance offer made. */
-function offers(seed: number, difficulty: DifficultyId, minutes: number, nations?: readonly number[]): { w: World; made: Offer[] } {
+/** A match where nobody answers; every trade and alliance offer made, until `done` holds or `minutes` have passed. */
+function offers(seed: number, difficulty: DifficultyId, minutes: number, nations?: readonly number[], done: (made: readonly Offer[]) => boolean = () => false): { w: World; made: Offer[] } {
   const { world: w } = createMatch({ seed, playerCount: 4, unitsPerSide: 0 });
   nations?.forEach((n, p) => { w.sides.nation[p] = n; });
   const ais = createOpponents([1, 2, 3], 4, { ...DEFAULT_AI, warAtTick: 200 * MIN }, difficulty);
   const made: Offer[] = [];
-  while (w.tick < minutes * MIN) {
+  while (w.tick < minutes * MIN && !done(made)) {
     for (const ai of ais) {
       for (const cmd of ai.think(w)) {
         // Only their diplomacy matters here, so the match stays small and quick.
@@ -32,7 +32,8 @@ function offers(seed: number, difficulty: DifficultyId, minutes: number, nations
 describe('AI trade offers', () => {
   it('never come from two sides at the same time, whatever the seed', () => {
     for (const seed of [1, 2, 3, 4]) {
-      const { made } = offers(seed, 'normal', 10);
+      // Long enough for each to ask, and for the second round to begin.
+      const { made } = offers(seed, 'normal', 7);
       expect(new Set(made.map((o) => o.from)), `seed ${seed}`).toEqual(new Set([1, 2, 3]));
       for (let i = 1; i < made.length; i++) {
         const [a, b] = [made[i - 1]!, made[i]!];
@@ -43,7 +44,7 @@ describe('AI trade offers', () => {
 
   it('spread the first offers to the player out, even among three AIs of one nation', () => {
     for (const seed of [1, 2, 3]) {
-      const { w, made } = offers(seed, 'normal', 8, [0, 1, 1, 1]);
+      const { w, made } = offers(seed, 'normal', 8, [0, 1, 1, 1], (m) => new Set(m.map((o) => o.from)).size === 3);
       const first = [1, 2, 3].map((p) => made.find((o) => o.from === p)!.tick);
       first.forEach((t, i) => expect(t).toBeGreaterThanOrEqual(firstTradeOffer(w, i + 1, DIFFICULTIES.normal.tradeFromTicks)));
       const sorted = [...first].sort((a, b) => a - b);

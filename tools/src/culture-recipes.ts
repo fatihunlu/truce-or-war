@@ -4,6 +4,8 @@
  */
 import { chimney, type Part, type Recipe } from './asset-recipes.js';
 import { BRICK, GLOW, GREEN, GREY, MARBLE, MARBLE_DARK, PLASTER, TIMBER, TRIM, WATER, archWindow, block, column, hedge, ring, roofFacing } from './civic-parts.js';
+import { CHALK, CHALK_DARK, GRAVEL, LAWN, LEAF, OAK_DARK, PLANK, ROSE, STUCCO, cone, halfDisc, house, lamp, mansard, stack } from './discovery-parts.js';
+import { box, pair, turned } from './hero-hall-recipes.js';
 
 const GOLD = '#d8a443';
 const CREAM = '#f1e6c8';
@@ -226,6 +228,45 @@ export const CULTURE_CENTERS: readonly Recipe[] = [
         { lathe: [[0.05, 0], [0.035, 0.18], [0.1, 0.24], [0.1, 0.26]], sides: 8, color: MARBLE, p: [side * 0.82, 0.12, 0.92] },
         { lathe: [[0.02, 0], [0.045, 0.06], [0, 0.14]], sides: 6, color: '#bfe3f0', p: [side * 0.82, 0.36, 0.92] },
       ]),
+    ],
+  },
+  {
+    // Discovery: the garden theatre. A curving colonnade holds a gilded stage; hedges are its wings, fountains play before it and a music pavilion closes each end.
+    id: 'building:culture_center@4',
+    parts: [
+      box(2.6, 0.08, 2.6, '#c3ab88', 0, 0, 0), box(2.44, 0.014, 1.5, LAWN, 0, 0.08, 0.46), box(1.06, 0.02, 1.62, GRAVEL, 0, 0.08, 0.4),
+      // The scene house behind the stage.
+      ...house(0, -1.0, 1.1, 1.0, 0.46, 0.08, { floors: 2, windows: 0 }), ...mansard(0, -1.0, 1.1, 0.46, 0.34, 1.08), ...stack(0.38, -1.06, 1.3, 0.36),
+      // The colonnade: a low wall, columns, and a roof that follows them round.
+      ...ring(0, -0.02, 1.12, 14, -102, 102, (x, z, w, ry, i): Part[] => (Math.abs(i - 6.5) < 2.5 ? [] : [box(w + 0.03, 0.62, 0.06, STUCCO, x, 0.08, z, { ry }), box(w + 0.05, 0.05, 0.1, CHALK, x, 0.68, z, { ry })])),
+      ...ring(0, -0.02, 0.98, 14, -102, 102, (x, z, w, ry, i): Part[] => (Math.abs(i - 6.5) < 2.5 ? [] : [box(w + 0.05, 0.07, 0.34, CHALK, x, 0.72, z, { ry }), { ...box(w + 0.09, 0.1, 0.42, '#ffffff', x, 0.79, z, { ry, rx: 7 }), team: true }])),
+      ...ring(0, -0.02, 0.85, 14, -102, 102, (x, z, _w, _ry, i): Part[] => (Math.abs(i - 6.5) < 2.5 ? [] : column(x, z, 0.62, 0.1, CHALK, 0.04))),
+      // The stage under its gilded arch.
+      box(1.02, 0.22, 0.6, PLANK, 0, 0.08, -0.52), box(1.08, 0.05, 0.05, CHALK, 0, 0.27, -0.21), box(1.0, 0.18, 0.03, OAK_DARK, 0, 0.09, -0.215),
+      box(0.94, 0.72, 0.03, '#7fb2c9', 0, 0.3, -0.765), box(0.94, 0.2, 0.035, '#7c9a55', 0, 0.3, -0.762), ...[-0.26, 0.22].map((x) => turned([[0.12, 0], [0.16, 0.1], [0, 0.34]], LEAF, x, 0.42, -0.74, { sides: 6 })),
+      ...pair((s) => [
+        ...[0, 1, 2].map((i) => box(0.075, 0.68, 0.05 + i * 0.02, i % 2 ? '#8f2a24' : CURTAIN, s * (0.47 - i * 0.07), 0.3, -0.3 - i * 0.02)),
+        ...column(s * 0.56, -0.24, 0.78, 0.1, '#f3e2b0', 0.06), box(0.16, 0.1, 0.16, GOLD, s * 0.56, 0.88, -0.24),
+      ]),
+      box(1.32, 0.12, 0.16, CHALK, 0, 0.98, -0.25), box(0.96, 0.12, 0.05, CURTAIN, 0, 0.88, -0.23), box(0.98, 0.025, 0.06, GOLD, 0, 0.865, -0.225), box(1.36, 0.035, 0.2, GOLD, 0, 1.09, -0.25),
+      // Its curved head, with the two masks: one laughs, one weeps.
+      ...halfDisc(0, 1.1, -0.29, 0.42, 0.08, CHALK), ...halfDisc(0, 1.1, -0.37, 0.47, 0.1, '#ffffff', { team: true }), ...halfDisc(0, 1.1, -0.22, 0.34, 0.01, '#9fc4d6'),
+      ...pair((s) => [
+        turned([[0.05, 0], [0.105, 0.05], [0.105, 0.13], [0.09, 0.19]], s < 0 ? GOLD : '#f4f0e2', s * 0.14, 1.13, -0.2, { sides: 10 }),
+        ...[-0.035, 0.035].map((dx) => box(0.032, 0.022, 0.02, DARK, s * 0.14 + dx, 1.265, -0.1)), box(0.09, 0.022, 0.02, DARK, s * 0.14, 1.185, -0.102), ...pair((e) => [box(0.022, 0.036, 0.02, DARK, s * 0.14 + e * 0.045, s < 0 ? 1.19 : 1.165, -0.104)]),
+      ]),
+      // A music pavilion at each end.
+      ...pair((s) => [
+        turned([[0.3, 0], [0.3, 0.1]], CHALK_DARK, s * 0.96, 0.08, 0.4, { sides: 10 }), ...[0, 60, 120, 180, 240, 300].flatMap((deg) => column(s * 0.96 + Math.sin((deg * Math.PI) / 180) * 0.23, 0.4 + Math.cos((deg * Math.PI) / 180) * 0.23, 0.46, 0.18, CHALK, 0.03)),
+        turned([[0.31, 0], [0.31, 0.06]], CHALK, s * 0.96, 0.64, 0.4, { sides: 10 }), turned([[0.32, 0], [0.3, 0.1], [0.2, 0.23], [0.06, 0.29], [0, 0.3]], '#ffffff', s * 0.96, 0.7, 0.4, { sides: 10, team: true }), turned([[0, 0], [0.04, 0.035], [0.01, 0.1], [0, 0.16]], GOLD, s * 0.96, 0.99, 0.4, { sides: 6 }),
+        turned([[0.07, 0], [0.04, 0.1], [0.075, 0.2]], '#b06a34', s * 0.96, 0.18, 0.42, { sides: 8 }),
+        // Clipped wings, a fountain, cones.
+        hedge(s * 0.62, -0.02, 0.08, 0.36, 0.09), hedge(s * 0.72, 0.16, 0.08, 0.36, 0.09), hedge(s * 0.9, 1.18, 0.62, 0.08, 0.09), hedge(s * 1.18, 0.98, 0.08, 0.32, 0.09), cone(s * 0.62, 1.16, 0.09, 0.36),
+        turned([[0.2, 0], [0.2, 0.09], [0.17, 0.09]], CHALK, s * 0.88, 0.09, 0.92, { sides: 12 }), turned([[0.165, 0], [0.165, 0.015]], WATER, s * 0.88, 0.165, 0.92, { sides: 12 }), turned([[0.03, 0], [0.012, 0.2], [0.05, 0.27], [0, 0.32]], '#d5eef6', s * 0.88, 0.16, 0.92, { sides: 6 }),
+        ...lamp(s * 0.56, 0.62, 0.09),
+      ]),
+      // Benches in a half circle.
+      ...ring(0, 0.28, 0.46, 5, 100, 260, (x, z, w, ry) => [box(w - 0.05, 0.07, 0.09, ROSE, x, 0.1, z, { ry })]), ...ring(0, 0.28, 0.68, 6, 112, 248, (x, z, w, ry) => [box(w - 0.05, 0.07, 0.09, CHALK_DARK, x, 0.1, z, { ry })]),
     ],
   },
 ];

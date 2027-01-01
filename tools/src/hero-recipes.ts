@@ -212,7 +212,7 @@ function gonfalon(device: string, h = 1.25): Part[] {
   ];
 }
 /** A horsetail standard (tug) of the steppe and of Anatolia: hair under a gilt ball, a pennant of the side. `moon` tops it with a crescent. */
-function horsetail(color: string, moon: boolean, h = 1.3): Part[] {
+export function horsetail(color: string, moon: boolean, h = 1.3): Part[] {
   const top = STAFF_Y + h;
   return [
     staff(h),
@@ -230,7 +230,7 @@ const sashimono = (mark: string): Part[] => [
   turned([[0.11, 0], [0.11, 0.035]], mark, [0.18, STAFF_Y + 1.08, STAFF_Z - 0.017], { rx: 90 }),
 ];
 /** The fan of pennants on the back of a Chinese general. */
-const backFlags = (n: number): Part[] => Array.from({ length: n }, (_, i): Part[] => {
+export const backFlags = (n: number): Part[] => Array.from({ length: n }, (_, i): Part[] => {
   const deg = (i - (n - 1) / 2) * 24;
   const a = (deg * Math.PI) / 180;
   const at = (r: number): P3 => [-Math.sin(a) * r, 0.3 + Math.cos(a) * r, STAFF_Z];
@@ -264,7 +264,7 @@ const PLUM = '#8a2f2a';
 const LINEN = '#d8cdb4';
 const DEEL = '#8f6a42';
 
-/** Looks per nation id, one per age. A mounted nation rides in every age. */
+/** Looks per nation id, one per age up to the Gunpowder Age (discovery-hero-recipes.ts has the last). A mounted nation rides in every age. */
 export const HERO_LOOKS: Readonly<Record<string, { readonly mounted?: boolean; readonly ages: readonly HeroLook[] }>> = {
   // Celtic chief, Saxon lord, knight of St George, captain of horse.
   england: {

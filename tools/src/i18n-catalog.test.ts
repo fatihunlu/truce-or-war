@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { AGES, TECHS, UNIT_CLASSES, VICTORY_REASONS, contentTranslationKeys } from '@truce-or-war/content';
 import { ADVANCE_CODES, RESEARCH_CODES, TRAIN_CODES, UPGRADE_CODES } from '@truce-or-war/sim';
 import en from '../../packages/ui/src/i18n/en.json';
+import { KEY_ACTIONS, KEY_GROUPS, KEY_LAYOUTS, NAMED_KEYS } from '../../packages/ui/src/keys.js';
 import { LANGUAGES, type Catalog } from '../../packages/ui/src/i18n/languages.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -54,7 +55,7 @@ describe('English catalog', () => {
     expect(keys.filter((k) => !has(k))).toEqual([]);
   });
 
-  it('contains the keys built at run time: sim codes, effects, unit classes, stats and victory reasons', () => {
+  it('contains the keys built at run time: sim codes, effects, unit classes, stats, victory reasons and the key settings', () => {
     const effects = [...TECHS.flatMap((x) => x.effects), ...AGES.flatMap((a) => a.effects)].map((e) => `effect.${e.kind}`);
     const keys = [
       ...[...RESEARCH_CODES, ...ADVANCE_CODES, ...TRAIN_CODES, ...UPGRADE_CODES].filter((c) => c !== 'ok'),
@@ -62,6 +63,10 @@ describe('English catalog', () => {
       ...[...UNIT_CLASSES, 'all'].map((c) => `unitClass.${c}`),
       ...['hp', 'attack', 'speed'].map((s) => `stat.${s}`),
       ...VICTORY_REASONS.map((r) => `end.reason.${r}`),
+      ...KEY_LAYOUTS.flatMap((l) => [`keys.layoutName.${l}`, `keys.layoutHint.${l}`]),
+      ...Object.keys(KEY_GROUPS).map((g) => `keys.group.${g}`),
+      ...KEY_ACTIONS.map((a) => `keys.action.${a}`),
+      ...NAMED_KEYS.map((k) => `keys.name.${k}`),
     ];
     expect(keys.filter((k) => !has(k))).toEqual([]);
   });

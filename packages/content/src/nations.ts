@@ -60,6 +60,8 @@ export interface SpecialUnit {
   /** The unit kind whose place it takes. */
   readonly replaces: string;
   readonly age: string;
+  /** The name it takes in the Age of Discovery (decision 0086): texts `form.<last>.name` and `.desc`. */
+  readonly last: string;
   /** Where it differs from that kind. */
   readonly stats: Partial<Pick<EntityKind, 'hp' | 'attack' | 'attackTicks' | 'rangeMilli' | 'speedMilli' | 'sightTiles' | 'bonus' | 'closeBonusMilli'>>;
 }
@@ -100,17 +102,17 @@ export const NATIONS: readonly NationKind[] = [
     // Merchants: a Market in every city pays, with or without a coast.
     powers: [{ kind: 'trade', milli: 200 }, { kind: 'shipCost', milli: 200 }],
     special: {
-      id: 'longbowman', nameKey: 'unit.longbowman.name', replaces: 'archer', age: 'medieval',
+      id: 'longbowman', nameKey: 'unit.longbowman.name', replaces: 'archer', age: 'medieval', last: 'ranger',
       stats: { rangeMilli: 7000, sightTiles: 9 },
     },
     // Foot and missile troops: infantry and ranged come in larger batches.
     batch: {
-      spearman: [1, 2, 2, 2],
-      archer: [1, 1, 2, 3],
-      light_cavalry: [1, 1, 1, 2],
-      swordsman: [1, 2, 2, 2],
-      heavy_cavalry: [1, 1, 1, 2],
-      musketeer: [1, 1, 1, 3],
+      spearman: [1, 2, 2, 2, 2],
+      archer: [1, 1, 2, 3, 3],
+      light_cavalry: [1, 1, 1, 2, 2],
+      swordsman: [1, 2, 2, 2, 2],
+      heavy_cavalry: [1, 1, 1, 2, 2],
+      musketeer: [1, 1, 1, 3, 3],
     },
     flag: [
       { kind: 'field', color: '#ffffff' },
@@ -123,17 +125,17 @@ export const NATIONS: readonly NationKind[] = [
     // Conquest and order.
     powers: [{ kind: 'assimilation', milli: 600 }, { kind: 'cavalryTime', milli: 300 }],
     special: {
-      id: 'janissary', nameKey: 'unit.janissary.name', replaces: 'musketeer', age: 'gunpowder',
+      id: 'janissary', nameKey: 'unit.janissary.name', replaces: 'musketeer', age: 'gunpowder', last: 'serdengecti',
       stats: { hp: 165, attack: 20, closeBonusMilli: 600 },
     },
     // Horse peoples: cavalry and archers come in larger batches early.
     batch: {
-      spearman: [1, 1, 2, 2],
-      archer: [1, 2, 2, 2],
-      light_cavalry: [1, 2, 2, 3],
-      swordsman: [1, 1, 1, 2],
-      heavy_cavalry: [1, 1, 2, 2],
-      musketeer: [1, 1, 1, 2],
+      spearman: [1, 1, 2, 2, 2],
+      archer: [1, 2, 2, 2, 2],
+      light_cavalry: [1, 2, 2, 3, 3],
+      swordsman: [1, 1, 1, 2, 2],
+      heavy_cavalry: [1, 1, 2, 2, 2],
+      musketeer: [1, 1, 1, 2, 2],
     },
     flag: [
       { kind: 'field', color: '#e30a17' },
@@ -147,17 +149,17 @@ export const NATIONS: readonly NationKind[] = [
     // Splendour and chivalry.
     powers: [{ kind: 'culture', milli: 400 }, { kind: 'heroAura', milli: 429 }],
     special: {
-      id: 'gendarme', nameKey: 'unit.gendarme.name', replaces: 'heavy_cavalry', age: 'medieval',
+      id: 'gendarme', nameKey: 'unit.gendarme.name', replaces: 'heavy_cavalry', age: 'medieval', last: 'horse_guard',
       stats: { hp: 320, attack: 18, bonus: { infantry: 1300, ranged: 1500, civilian: 1500, building: 500, siege: 1800 } },
     },
     // Knights: heavy cavalry and swordsmen come in larger batches.
     batch: {
-      spearman: [1, 1, 2, 2],
-      archer: [1, 1, 1, 2],
-      light_cavalry: [1, 1, 2, 2],
-      swordsman: [1, 2, 2, 2],
-      heavy_cavalry: [1, 2, 2, 3],
-      musketeer: [1, 1, 1, 2],
+      spearman: [1, 1, 2, 2, 2],
+      archer: [1, 1, 1, 2, 2],
+      light_cavalry: [1, 1, 2, 2, 2],
+      swordsman: [1, 2, 2, 2, 2],
+      heavy_cavalry: [1, 2, 2, 3, 3],
+      musketeer: [1, 1, 1, 2, 2],
     },
     flag: [{ kind: 'vstripes', colors: ['#0055a4', '#ffffff', '#ef4135'] }],
   },
@@ -166,17 +168,17 @@ export const NATIONS: readonly NationKind[] = [
     // Builders and burghers.
     powers: [{ kind: 'works', milli: 300 }, { kind: 'buildingHp', milli: 250 }],
     special: {
-      id: 'landsknecht', nameKey: 'unit.landsknecht.name', replaces: 'swordsman', age: 'gunpowder',
+      id: 'landsknecht', nameKey: 'unit.landsknecht.name', replaces: 'swordsman', age: 'gunpowder', last: 'potsdam_giant',
       stats: { hp: 190, attack: 15, bonus: { infantry: 1400, cavalry: 1500, building: 1600, siege: 1500 } },
     },
     // Heavy foot: spearmen and swordsmen come in the largest batches.
     batch: {
-      spearman: [1, 2, 2, 3],
-      archer: [1, 1, 1, 2],
-      light_cavalry: [1, 1, 1, 2],
-      swordsman: [1, 2, 2, 3],
-      heavy_cavalry: [1, 1, 2, 2],
-      musketeer: [1, 1, 1, 2],
+      spearman: [1, 2, 2, 3, 3],
+      archer: [1, 1, 1, 2, 2],
+      light_cavalry: [1, 1, 1, 2, 2],
+      swordsman: [1, 2, 2, 3, 3],
+      heavy_cavalry: [1, 1, 2, 2, 2],
+      musketeer: [1, 1, 1, 2, 2],
     },
     flag: [{ kind: 'hstripes', colors: ['#000000', '#dd0000', '#ffce00'] }],
   },
@@ -185,17 +187,17 @@ export const NATIONS: readonly NationKind[] = [
     // Raiders. The horse archer wins by distance: spears no longer stop it, heavy cavalry and guns do.
     powers: [{ kind: 'loot', milli: 600 }, { kind: 'attrition', milli: 500 }],
     special: {
-      id: 'horse_archer', nameKey: 'unit.horse_archer.name', replaces: 'light_cavalry', age: 'classical',
+      id: 'horse_archer', nameKey: 'unit.horse_archer.name', replaces: 'light_cavalry', age: 'classical', last: 'dzungar_rider',
       stats: { hp: 145, attack: 10, attackTicks: 24, rangeMilli: 4500, bonus: { infantry: 1300, ranged: 1500, civilian: 1500, building: 800, siege: 1500 } },
     },
     // Steppe riders: light cavalry comes in the largest batches of all (the only 3 in the Medieval Age), archers early.
     batch: {
-      spearman: [1, 1, 1, 2],
-      archer: [1, 2, 2, 2],
-      light_cavalry: [1, 2, 3, 3],
-      swordsman: [1, 1, 1, 2],
-      heavy_cavalry: [1, 1, 2, 2],
-      musketeer: [1, 1, 1, 2],
+      spearman: [1, 1, 1, 2, 2],
+      archer: [1, 2, 2, 2, 2],
+      light_cavalry: [1, 2, 3, 3, 3],
+      swordsman: [1, 1, 1, 2, 2],
+      heavy_cavalry: [1, 1, 2, 2, 2],
+      musketeer: [1, 1, 1, 2, 2],
     },
     // Red-blue-red with a simplified gold emblem in the hoist stripe: flame, sun, crescent, bars, disc and pillars.
     flag: [
@@ -216,17 +218,17 @@ export const NATIONS: readonly NationKind[] = [
     // Many hands and learned officials. The repeating crossbow trades reach for a hail of bolts.
     powers: [{ kind: 'population', milli: 150 }, { kind: 'research', milli: 200 }],
     special: {
-      id: 'repeating_crossbow', nameKey: 'unit.repeating_crossbow.name', replaces: 'archer', age: 'classical',
+      id: 'repeating_crossbow', nameKey: 'unit.repeating_crossbow.name', replaces: 'archer', age: 'classical', last: 'banner_archer',
       stats: { hp: 85, attack: 5, attackTicks: 15 },
     },
     // Massed ranks: spearmen and archers come in larger batches, musketeers in the largest late.
     batch: {
-      spearman: [1, 2, 2, 2],
-      archer: [1, 2, 2, 2],
-      light_cavalry: [1, 1, 1, 2],
-      swordsman: [1, 1, 2, 2],
-      heavy_cavalry: [1, 1, 1, 2],
-      musketeer: [1, 1, 2, 3],
+      spearman: [1, 2, 2, 2, 2],
+      archer: [1, 2, 2, 2, 2],
+      light_cavalry: [1, 1, 1, 2, 2],
+      swordsman: [1, 1, 2, 2, 2],
+      heavy_cavalry: [1, 1, 1, 2, 2],
+      musketeer: [1, 1, 2, 3, 3],
     },
     // One large star and four small ones, each small star pointing at the large one.
     flag: [
@@ -243,17 +245,17 @@ export const NATIONS: readonly NationKind[] = [
     // Discipline at home and the sea around it.
     powers: [{ kind: 'warCalm', milli: 600 }, { kind: 'fishing', milli: 300 }],
     special: {
-      id: 'warrior_monk', nameKey: 'unit.warrior_monk.name', replaces: 'swordsman', age: 'medieval',
+      id: 'warrior_monk', nameKey: 'unit.warrior_monk.name', replaces: 'swordsman', age: 'medieval', last: 'hatamoto',
       stats: { hp: 175, attack: 14, attackTicks: 18, speedMilli: 2200, sightTiles: 8 },
     },
     // Archers and swordsmen come in larger batches.
     batch: {
-      spearman: [1, 1, 2, 2],
-      archer: [1, 2, 2, 3],
-      light_cavalry: [1, 1, 1, 2],
-      swordsman: [1, 2, 2, 2],
-      heavy_cavalry: [1, 1, 1, 2],
-      musketeer: [1, 1, 2, 2],
+      spearman: [1, 1, 2, 2, 2],
+      archer: [1, 2, 2, 3, 3],
+      light_cavalry: [1, 1, 1, 2, 2],
+      swordsman: [1, 2, 2, 2, 2],
+      heavy_cavalry: [1, 1, 1, 2, 2],
+      musketeer: [1, 1, 2, 2, 2],
     },
     flag: [
       { kind: 'field', color: '#ffffff' },
@@ -265,17 +267,17 @@ export const NATIONS: readonly NationKind[] = [
     // Vast land and its winter.
     powers: [{ kind: 'borders', milli: 250 }, { kind: 'winter', milli: 1000 }],
     special: {
-      id: 'strelets', nameKey: 'unit.strelets.name', replaces: 'musketeer', age: 'gunpowder',
+      id: 'strelets', nameKey: 'unit.strelets.name', replaces: 'musketeer', age: 'gunpowder', last: 'preobrazhensky',
       stats: { hp: 155, attack: 18, rangeMilli: 7500, closeBonusMilli: 300 },
     },
     // Streltsy and Cossacks: musketeers come in the largest batches, light cavalry late.
     batch: {
-      spearman: [1, 1, 2, 2],
-      archer: [1, 1, 1, 2],
-      light_cavalry: [1, 1, 2, 3],
-      swordsman: [1, 1, 1, 2],
-      heavy_cavalry: [1, 1, 2, 2],
-      musketeer: [1, 2, 2, 3],
+      spearman: [1, 1, 2, 2, 2],
+      archer: [1, 1, 1, 2, 2],
+      light_cavalry: [1, 1, 2, 3, 3],
+      swordsman: [1, 1, 1, 2, 2],
+      heavy_cavalry: [1, 1, 2, 2, 2],
+      musketeer: [1, 2, 2, 3, 3],
     },
     flag: [{ kind: 'hstripes', colors: ['#ffffff', '#0039a6', '#d52b1e'] }],
   },

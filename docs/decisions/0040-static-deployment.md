@@ -10,7 +10,7 @@ Stage 1 has no game server (brief, section 4), and M6 lists a static deployment 
 
 - **Host:** GitHub Pages, published by GitHub Actions (`.github/workflows/deploy.yml`), not from a `gh-pages` branch.
 - **Release branch:** `main`. Work merges into `develop` as before; the owner merges `develop` into `main` to release. Only `main` is published.
-- **Trigger:** the deploy runs when CI completes successfully on `main` and builds that same commit (`workflow_run.head_sha`). It can also be started by hand.
+- **Trigger** (changed by decision [0087](0087-faster-tests.md): the deploy now starts from the push to `main` itself): the deploy runs when CI completes successfully on `main` and builds that same commit (`workflow_run.head_sha`). It can also be started by hand.
 - **Address:** `https://fatihunlu.github.io/truce-or-war/` until the owner chooses a custom domain.
 
 ## Alternatives considered
@@ -22,8 +22,8 @@ Stage 1 has no game server (brief, section 4), and M6 lists a static deployment 
 ## Consequences
 
 - Pages on the free GitHub plan needs a **public** repository; a private one needs GitHub Pro or higher. The site itself is public either way. Making the repository public stays the owner's decision after legal review.
-- `workflow_run` workflows start only from the default branch, so `deploy.yml` must be present on `develop`.
-- Under Settings → Environments → github-pages → Deployment branches, **both** `develop` and `main` must be allowed. A `workflow_run` deployment runs in the context of the default branch, so the environment checks `develop` even though the commit it builds comes from `main`; `main` is needed for starting the workflow by hand from `main`.
+- Until decision 0087: `workflow_run` workflows start only from the default branch, so `deploy.yml` must be present on `develop`.
+- Under Settings → Environments → github-pages → Deployment branches, `main` must be allowed; until decision 0087 **both** `develop` and `main`. A `workflow_run` deployment runs in the context of the default branch, so the environment checks `develop` even though the commit it builds comes from `main`; `main` is needed for starting the workflow by hand from `main`.
 - Pages sets a short fixed cache time (about 10 minutes) and no custom headers. A new release reaches players within minutes; returning players revalidate files more often than needed.
 - Saves live in IndexedDB, which belongs to the site's origin. Moving to a custom domain later leaves earlier saves behind, so the domain should be chosen before a public announcement.
 - `determinism.html`, the cross-browser test page, is published with the game. It is harmless and shows nothing to players unless opened directly.

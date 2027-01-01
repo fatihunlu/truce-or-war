@@ -9,8 +9,8 @@ import { ECONOMY, RESEARCH, RESOURCES, UNIT_KINDS, RESOURCE_COUNT, TECHS, type C
 
 /** Resource stocks are kept in milli units so per-tick income can be fractional. */
 export const MILLI = 1000;
-/** Entries per side in the relation table (the most sides a world can have, plus the rebels). */
-export const RELATION_WIDTH = 9;
+/** Entries per side in the relation table: players, the rebels and city-states (decision 0093). Territory marks sides in 16 bits too. */
+export const RELATION_WIDTH = 16;
 /** Missionaries a side can have away at once (decision 0084). */
 export const MISSION_SLOTS = 8;
 
@@ -79,8 +79,6 @@ export const SIDE_FIELDS = {
   earned: { array: Int32Array, width: RESOURCE_COUNT },
   /** Price of enemy units and buildings this side destroyed, whole units (score). */
   killValue: { array: Int32Array, width: 1 },
-  /** Ticks this side has held the territory-victory share without a break. */
-  territoryHold: { array: Uint16Array, width: 1 },
   /** Victory reason index (content VICTORY_REASONS) once this side has won; 0 before. */
   victory: { array: Uint8Array, width: 1 },
   /** Sea trade (decision 0069): levels done, ticks left on the one in progress, and the Harbor working it out. */
@@ -105,6 +103,26 @@ export const SIDE_FIELDS = {
   lostSeq: { array: Uint16Array, width: 1 },
   wonOver: { array: Uint16Array, width: 1 },
   wonAway: { array: Uint16Array, width: 1 },
+  /** The last expedition that ended (decision 0086): a counter, its goal, trip, whether it was lost (1), and the tile of its Guild (y * width + x). */
+  partySeq: { array: Uint16Array, width: 1 },
+  partyGoal: { array: Uint8Array, width: 1 },
+  partyTrip: { array: Uint8Array, width: 1 },
+  partyLost: { array: Uint8Array, width: 1 },
+  partyTile: { array: Int32Array, width: 1 },
+  /** City-states (decision 0093), on their own rows: which one (content CITY_STATES index + 1; 0 = no city-state), its city's handle, the side that held it a second ago, and ticks of calm since its last guard and its last building. */
+  cityState: { array: Uint8Array, width: 1 },
+  stateCity: { array: Int32Array, width: 1 },
+  stateHolder: { array: Uint8Array, width: 1 },
+  guardTimer: { array: Uint16Array, width: 1 },
+  rebuildTimer: { array: Uint16Array, width: 1 },
+  /** Ticks since soldiers of each side at war with the city-state were last near it. */
+  calm: { array: Uint16Array, width: RELATION_WIDTH },
+  /** Ticks until the side may send that city-state another gift, on the giver's row. */
+  giftWait: { array: Uint16Array, width: RELATION_WIDTH },
+  /** Powers of city-states on the rows of the players: progress toward the next hired soldier, how many came, and the hit points its buildings gain, per mille. */
+  hireTimer: { array: Uint16Array, width: 1 },
+  hired: { array: Uint16Array, width: 1 },
+  stateWalls: { array: Int16Array, width: 1 },
 } as const;
 
 /** Relation states. */
@@ -125,6 +143,9 @@ export function setRelation(sides: Sides, a: number, b: number, state: number): 
 export type SideFieldName = keyof typeof SIDE_FIELDS;
 export type Sides = { [K in SideFieldName]: InstanceType<(typeof SIDE_FIELDS)[K]['array']> };
 export const SIDE_FIELD_NAMES = Object.keys(SIDE_FIELDS) as SideFieldName[];
+
+/** Nation value of a side that has none: a city-state fields the common soldiers and has no nation's powers. */
+export const NO_NATION = 255;
 
 export function createSides(players: number): Sides {
   const s = {} as Record<SideFieldName, Int32Array | Int16Array | Uint16Array | Uint8Array>;

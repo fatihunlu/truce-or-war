@@ -2,13 +2,17 @@
  * The building dock: the inspected building's panel along the bottom of the screen.
  * Status on the left, training tiles with tooltips in the middle, actions on the right.
  */
-import { BUILDING_KINDS, HERO_HALL_KIND, HERO_KIND, RESOURCES, UNIT_KINDS, buildingNameKey, religionOf, resourceNameKey, unitForm } from '@truce-or-war/content';
+import { TileKey, useTileKeys } from './keys-ui.js';
+import { BUILDING_KINDS, BUILDING_UPGRADES, HERO_HALL_KIND, HERO_KIND, RESOURCES, UNIT_KINDS, buildingNameKey, greatWork, religionOf, resourceNameKey, unitForm } from '@truce-or-war/content';
 import type { BuildingInfo, CityStatus, DigestMessage, HarborInfo, PoliceInfo, SiegeWorkshopInfo, StabilityBreakdown, TrainOption } from '@truce-or-war/protocol';
 import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { gameStore, hudActions } from './game-store.js';
 import { ActionIcon, BuildingIcon, ResourceIcon, UnitIcon } from './icons.js';
 import { CityWorks } from './CityWorks.js';
 import { unitFacts } from './build-facts.js';
+import { Expeditions, PartySection } from './guild-ui.js';
+import { GreatWorkSection } from './great-work-ui.js';
+import { cityStateName, cityStateOfSide } from './city-state-ui.js';
 import { HeroSection, heroOf, ownNation, sideNation, unitAboutKey, unitTitleKey } from './hero-ui.js';
 import { TilePrice, TipCost, TipFacts, TipFrame, TipHead, useDockTip, type TipAt } from './dock-tip.js';
 import { BuildingUpgrades, HarborTabs, SiegeWorksUpgrade, TempleUpgrade, UnitUpgradeChip, UnitUpgradeTip, WatchUpgrade } from './UpgradeUi.js';
@@ -82,13 +86,15 @@ function PoliceSection({ p }: { p: PoliceInfo }) {
 }
 
 
+const HARBOR_LEVELS = BUILDING_UPGRADES['harbor']![0]!.levels.length;
+
 /** A Harbor's state (decision 0069): its level, towers, fishing boats, trade and catch. */
 function HarborSection({ h }: { h: HarborInfo }) {
   return (
     <div data-testid="harbor-panel">
       <div className="tow-row">
         <span>{t('harbor.level')}</span>
-        <span data-testid="harbor-level">{t('harbor.levelValue', { level: formatNumber(h.level), levels: formatNumber(4) })}</span>
+        <span data-testid="harbor-level">{t('harbor.levelValue', { level: formatNumber(h.level), levels: formatNumber(HARBOR_LEVELS) })}</span>
       </div>
       <div className="tow-row">
         <span>{t('harbor.towers')}</span>
@@ -194,11 +200,20 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
   const nation = ownNation(e);
   const age = e.ageInfo.age;
   const upgradeOf = dock.tip && dock.tip.key < 0 ? byUnit.get(-1 - dock.tip.key) : undefined;
+  // The tile keys: as a click, except that a unit out of reach says why (decision 0090).
+  useTileKeys({
+    press(slot) {
+      const o = b.trains[slot];
+      if (!o) return;
+      if (o.code === 'ok') hudActions.train?.(o.unit);
+      else dock.showSlot(o.unit, slot);
+    },
+  });
   return (
     <div className="tow-dock-col tow-dock-train" ref={dock.host} onMouseLeave={dock.hide}>
       <div className="tow-dock-label">{t('hud.train')}</div>
       <div className="tow-tiles">
-        {b.trains.map((o) => {
+        {b.trains.map((o, slot) => {
           const u = UNIT_KINDS[o.unit]!;
           const ok = o.code === 'ok';
           return (
@@ -206,6 +221,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
               <button
                 type="button"
                 className={ok ? 'tow-tile' : 'tow-tile tow-tile-off'}
+                data-slot={slot}
                 data-testid={`train-${u.id}`}
                 aria-disabled={!ok}
                 aria-label={t(unitTitleKey(o.unit, nation, age))}
@@ -216,6 +232,7 @@ function TrainSection({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
                 onFocus={(ev) => dock.show(o.unit, ev.currentTarget)}
                 onBlur={dock.hide}
               >
+                <TileKey slot={slot} />
                 {o.batch > 1 && <span className="tow-tile-badge">{t('hud.batch', { count: formatNumber(o.batch) })}</span>}
                 <UnitIcon id={unitForm(nation, age, o.unit)!.id} className="tow-icon tow-tile-icon" />
                 <span className="tow-tile-name">{t(unitTitleKey(o.unit, nation, age))}</span>
@@ -252,6 +269,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
   const k = BUILDING_KINDS[b.kind]!;
   const own = b.owner === e.player;
   const nation = sideNation(e, b.owner);
+  const city = cityStateOfSide(e, b.owner);
   const hpShare = b.maxHp > 0 ? b.hp / b.maxHp : 0;
   const showTrain = own && b.complete && b.trains.length > 0;
   return (
@@ -261,11 +279,11 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
           <BuildingIcon id={k.id} className="tow-icon tow-dock-icon" />
           <div className="tow-dock-title">
             <div className="tow-panel-title">
-              {t(buildingNameKey(k, nation))}
+              {t(b.greatWork ? greatWork(nation, b.greatWork.choice).nameKey : buildingNameKey(k, nation))}
               {b.capital && <span className="tow-tag">{t('hud.capital')}</span>}
-              {!own && <span className="tow-tag">{t('hud.enemy')}</span>}
+              {!own && <span className="tow-tag">{city ? cityStateName(city.kind) : t('hud.enemy')}</span>}
             </div>
-            <div className="tow-hint">{t(`build.category.${k.category}`)}</div>
+            <div className="tow-hint">{b.greatWork ? t(k.nameKey) : t(`build.category.${k.category}`)}</div>
           </div>
         </div>
         <div className="tow-row tow-hp-row">
@@ -311,6 +329,8 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
         {b.police && <PoliceSection p={b.police} />}
         {b.harbor && <HarborSection h={b.harbor} />}
         {b.siege && <SiegeSection s={b.siege} />}
+        {b.guild && <PartySection g={b.guild} />}
+        <GreatWorkSection b={b} e={e} />
         {own && b.complete && b.kind === HERO_HALL_KIND && <HeroSection e={e} />}
       </div>
 
@@ -341,6 +361,7 @@ export function BuildingDock({ b, e }: { b: BuildingInfo; e: DigestMessage }) {
       {own && b.upgrades && !b.harbor && !b.siege && b.kind !== TEMPLE_KIND && <BuildingUpgrades b={b} e={e} />}
       {own && b.upgrades && b.kind === TEMPLE_KIND && <TempleUpgrade b={b} e={e} religion={religionOf(nation) ?? 'western'} />}
       {own && b.upgrades && b.siege && <SiegeWorksUpgrade b={b} e={e} />}
+      {own && b.guild && <Expeditions g={b.guild} e={e} />}
       {own && b.harbor && <HarborTabs b={b} e={e} />}
       {own && b.works && <CityWorks b={b} e={e} />}
       {own && b.complete && b.police && <WatchUpgrade p={b.police} e={e} />}

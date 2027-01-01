@@ -10,10 +10,12 @@
  * and off the front-right corner, where the nation's flag stands.
  *
  * A work's model fits a lot of LOT tiles, is low enough not to hide the town
- * and faces the camera (+z). A look for its second and third level may be
- * added as `work:<id>@2` and `work:<id>@3`.
+ * and faces the camera (+z). `work:<id>@2` is its look from its second level
+ * on; one for a third may be added as `work:<id>@3`.
  */
 import type { Part, Recipe } from './asset-recipes.js';
+import { archWindow, column } from './civic-parts.js';
+import { CHALK, CHALK_DARK, OAK_DARK, OCHRE, ROSE, ROSE_DARK, awning, group, halfDisc, house, lamp, mansard, sash } from './discovery-parts.js';
 
 /** The town's scale on the larger footprint, and how far back it stands. */
 const TOWN_SCALE = 1.15;
@@ -21,29 +23,29 @@ const TOWN_Z = -0.72;
 /** Edge of a lot, in tiles. */
 export const LOT = 0.86;
 
-/** Ground and street colours per age look: trodden earth, pale stone, grey stone, warm cobble. */
-const GROUND: readonly (readonly [string, string])[] = [['#9b8463', '#b39b76'], ['#b9ae9a', '#d3cab8'], ['#8d877b', '#a8a296'], ['#9c8d74', '#bcae94']];
+/** Ground and street colours per age look: trodden earth, pale stone, grey stone, warm cobble, brick setts and gravel. */
+const GROUND: readonly (readonly [string, string])[] = [['#9b8463', '#b39b76'], ['#b9ae9a', '#d3cab8'], ['#8d877b', '#a8a296'], ['#9c8d74', '#bcae94'], ['#ab9579', '#dccfb2']];
 
 /** The town's own paving: between the side lots, back to the defences. */
-const SQUARE: readonly [number, number] = [2.54, 2.76];
+export const SQUARE: readonly [number, number] = [2.54, 2.76];
+
+/** The ground of a city, its street and its lane, with a town's parts moved to the town's place. */
+export const cityGround = (ground: string, street: string, town: readonly Part[]): Part[] => [
+  { box: [4.8, 0.05, 4.8], color: ground },
+  // The street before the town and the lane down to the front.
+  { box: [4.3, 0.02, 0.36], color: street, p: [0, 0.05, 0.86] },
+  ...town.map((part): Part => { const [x, y, z] = part.p ?? [0, 0, 0]; return { ...part, p: [x, y, z + TOWN_Z] }; }),
+];
 
 /** A town recipe set on the full city ground. Its first part is its own paving, fitted between the lots. */
 export function cityCentre(town: Recipe, age: number): Recipe {
   const [ground, street] = GROUND[age] ?? GROUND[0]!;
   const moved = town.parts.map((part, i): Part => {
-    if (i === 0 && 'box' in part) return { ...part, box: [SQUARE[0], part.box[1] * TOWN_SCALE, SQUARE[1]], p: [0, 0, TOWN_Z] };
+    if (i === 0 && 'box' in part) return { ...part, box: [SQUARE[0], part.box[1] * TOWN_SCALE, SQUARE[1]], p: [0, 0, 0] };
     const [x, y, z] = part.p ?? [0, 0, 0];
-    return { ...part, p: [x * TOWN_SCALE, y * TOWN_SCALE, z * TOWN_SCALE + TOWN_Z], s: (part.s ?? 1) * TOWN_SCALE };
+    return { ...part, p: [x * TOWN_SCALE, y * TOWN_SCALE, z * TOWN_SCALE], s: (part.s ?? 1) * TOWN_SCALE };
   });
-  return {
-    id: town.id,
-    parts: [
-      { box: [4.8, 0.05, 4.8], color: ground },
-      // The street before the town and the lane down to the front.
-      { box: [4.3, 0.02, 0.36], color: street, p: [0, 0.05, 0.86] },
-      ...moved,
-    ],
-  };
+  return { id: town.id, parts: cityGround(ground, street, moved) };
 }
 
 const CREAM = '#e6d3ad';
@@ -255,6 +257,121 @@ const WORKS: readonly Recipe[] = [
   },
 ];
 
+/** A narrow shop on a lot: brick or limewash under a mansard roof, its cornice at height `h`. */
+const shop = (x: number, z: number, w: number, h: number, d: number, wall: string, windows: number, more: { lit?: readonly number[]; skip?: readonly number[] } = {}): Part[] => [
+  ...house(x, z, w, h, d, 0.08, { wall, floors: 2, windows, ...more }), ...mansard(x, z, w, d, 0.22, 0.08 + h, 0),
+];
+/** One of a windmill's four sails: a spar with its lattice. */
+const sail = (rz: number): Part[] => {
+  const a = (rz * Math.PI) / 180, n = Math.sin(a), k = Math.cos(a);
+  const at = (u: number, v: number): readonly [number, number, number] => [-n * v + k * u, k * v + n * u, 0];
+  return [{ box: [0.022, 0.4, 0.02], color: OAK_DARK, p: [0, 0, 0], rz }, { box: [0.085, 0.3, 0.012], color: PAPER, p: at(0.05, 0.08), rz }, ...[0.12, 0.2, 0.28, 0.36].map((v): Part => ({ box: [0.09, 0.01, 0.018], color: OAK_DARK, p: at(0.05, v), rz }))];
+};
+
+/** What each work grows into at its second level, in the Age of Discovery's manner (decision 0086). */
+const GROWN: readonly Recipe[] = [
+  {
+    // A baker's shop with a striped awning, two ovens at work and cakes among the loaves.
+    id: 'work:bakery@2',
+    parts: [
+      pad('#d6c197'), ...shop(-0.14, -0.2, 0.54, 0.5, 0.36, OCHRE, 3, { lit: [3, 5], skip: [0, 1, 2] }),
+      { box: [0.1, 0.2, 0.03], color: OAK_DARK, p: [-0.32, 0.08, -0.018] }, { box: [0.28, 0.16, 0.03], color: CHALK, p: [-0.08, 0.14, -0.018] }, { box: [0.24, 0.12, 0.035], color: FLAME, p: [-0.08, 0.16, -0.017] },
+      ...[-0.15, -0.08, -0.01].map((x) => loaf(x, 0.185, 0.0, 0, CRUST, 0.5)), ...awning(-0.12, 0.08, 0.5, 0.2, 0.34, 0.08),
+      // The ovens, back to back under one flue.
+      { box: [0.32, 0.1, 0.52], color: STONE, p: [0.26, 0.08, -0.12] },
+      ...[-0.25, 0.02].flatMap((z): Part[] => [{ lathe: [[0.14, 0], [0.135, 0.07], [0.1, 0.14], [0.04, 0.18], [0, 0.185]], sides: 10, color: ROSE, p: [0.26, 0.18, z] }]),
+      { box: [0.14, 0.11, 0.03], color: ROSE_DARK, p: [0.26, 0.18, 0.145] }, { box: [0.09, 0.075, 0.035], color: EMBER, p: [0.26, 0.185, 0.147] }, { box: [0.045, 0.035, 0.04], color: FLAME, p: [0.26, 0.185, 0.148] },
+      { box: [0.13, 0.4, 0.11], color: ROSE, p: [0.26, 0.28, -0.12] }, { box: [0.17, 0.035, 0.15], color: CHALK_DARK, p: [0.26, 0.66, -0.12] }, { lathe: [[0.03, 0], [0.025, 0.08]], sides: 6, color: ROSE_DARK, p: [0.26, 0.69, -0.12], smoke: true },
+      // The table: loaves, a tall cake and a tray of buns; flour by the sack.
+      { box: [0.5, 0.1, 0.17], color: OAK_DARK, p: [-0.12, 0.08, 0.29] }, { box: [0.52, 0.015, 0.19], color: PAPER, p: [-0.12, 0.18, 0.29] },
+      ...[-0.31, -0.22].map((x, i) => loaf(x, 0.235, 0.23, 0, i ? CRUST_PALE : CRUST)), { lathe: [[0.05, 0], [0.05, 0.04], [0.036, 0.04], [0.036, 0.08], [0.02, 0.08], [0.02, 0.11]], sides: 9, color: '#f5e3e0', p: [-0.1, 0.195, 0.29] }, { lathe: [[0, 0], [0.014, 0.012], [0, 0.026]], sides: 5, color: '#c8333a', p: [-0.1, 0.3, 0.29] },
+      ...[0, 1, 2, 3].map((i): Part => ({ lathe: [[0.026, 0], [0.026, 0.02], [0, 0.036]], sides: 7, color: CRUST_PALE, p: [0.01 + (i % 2) * 0.06, 0.195, 0.26 + (i >> 1) * 0.06] })),
+      sack(0.24, 0.3, PAPER), sack(0.34, 0.26, '#efe3c6'), sack(0.33, 0.36, PAPER),
+      // The gilt pretzel over the shop.
+      ...[-0.045, 0.045].map((dx): Part => ({ lathe: [[0.05, 0], [0.05, 0.022], [0.028, 0.022], [0.028, 0]], sides: 10, open: true, color: GOLD, p: [-0.08 + dx, 0.5, 0.0], rx: 90 })), { lathe: [[0.05, 0], [0.05, 0.022], [0.028, 0.022], [0.028, 0]], sides: 10, open: true, color: GOLD, p: [-0.08, 0.44, 0.0], rx: 90 },
+    ],
+  },
+  {
+    // The wind does the sawing: a mill on its boarded tower, the frame saw under it and boards by the stack.
+    id: 'work:sawmill@2',
+    parts: [
+      pad('#b79a6b'), { box: [0.5, 0.26, 0.4], color: ROSE, p: [-0.05, 0.08, -0.2] }, { box: [0.54, 0.03, 0.44], color: CHALK_DARK, p: [-0.05, 0.34, -0.2] }, { box: [0.24, 0.2, 0.02], color: '#33261c', p: [-0.05, 0.08, 0.005] },
+      { lathe: [[0.2, 0], [0.13, 0.5]], sides: 8, color: PLANK, p: [-0.05, 0.36, -0.2] }, ...[0.12, 0.28, 0.42].map((y): Part => ({ lathe: [[0.196 - y * 0.14, 0], [0.194 - y * 0.14, 0.02]], sides: 8, color: OAK_DARK, p: [-0.05, 0.36 + y, -0.2] })), ...sash(-0.05, 0.52, -0.02, 0.06, 0.1),
+      { lathe: [[0.17, 0], [0.13, 0.1], [0, 0.18]], sides: 8, color: '#ffffff', team: true, p: [-0.05, 0.86, -0.2] }, { lathe: [[0.025, 0], [0.025, 0.2]], sides: 6, color: IRON, p: [-0.05, 0.92, -0.2], rx: 90 },
+      ...group([20, 110, 200, 290].flatMap(sail), -0.05, 0.92, -0.0), { lathe: [[0.035, 0], [0.035, 0.03]], sides: 8, color: GOLD, p: [-0.05, 0.92, 0.0], rx: 90 },
+      // The frame saw at a log, its sawdust, and the boards.
+      { lathe: [[0.06, 0], [0.06, 0.5]], sides: 8, color: '#8a6238', p: [-0.38, 0.16, 0.2], rx: 90, ry: 90 }, { lathe: [[0.054, 0], [0.054, 0.006]], sides: 8, color: PLANK, p: [-0.386, 0.16, 0.2], rx: 90, ry: -90 },
+      ...[-0.09, 0.09].map((dz): Part => ({ box: [0.03, 0.26, 0.03], color: OAK_DARK, p: [-0.06, 0.08, 0.2 + dz] })), ...[0.1, 0.31].map((y): Part => ({ box: [0.035, 0.03, 0.22], color: OAK_DARK, p: [-0.06, y, 0.2] })), { box: [0.012, 0.22, 0.03], color: STEEL, p: [-0.06, 0.1, 0.2] },
+      { lathe: [[0.11, 0], [0.04, 0.05], [0, 0.06]], sides: 8, color: '#e2c48c', p: [-0.04, 0.08, 0.34] },
+      ...[0, 1, 2, 3, 4, 5].map((i): Part => ({ box: [0.2, 0.03, 0.5 - i * 0.012], color: i % 2 === 0 ? PLANK : '#c39a63', p: [0.3, 0.08 + i * 0.038, 0.14] })), ...[0, 1, 2].map((i): Part => ({ box: [0.18, 0.03, 0.3], color: i % 2 === 0 ? '#c39a63' : PLANK, p: [0.31, 0.08 + i * 0.038, -0.26] })),
+    ],
+  },
+  {
+    // Two furnaces under a brick roof, a bell fresh from its mould and barrels cooling.
+    id: 'work:foundry@2',
+    parts: [
+      pad('#8d8377'), ...shop(0.13, -0.2, 0.5, 0.4, 0.36, ROSE, 2, { lit: [0, 1, 3] }),
+      ...[-0.31, -0.13].flatMap((x, i): Part[] => [
+        { lathe: [[0.13, 0], [0.13, 0.14], [0.1, 0.34], [0.06, 0.42], [0.055, 0.78 + i * 0.08], [0.075, 0.8 + i * 0.08], [0.075, 0.86 + i * 0.08]], sides: 9, color: i ? ROSE_DARK : BRICK, p: [x, 0.08, -0.24 + i * 0.03], ...(i ? {} : { smoke: true }) },
+        { lathe: [[0.136, 0], [0.134, 0.035]], sides: 9, color: IRON, p: [x, 0.2, -0.24 + i * 0.03] }, { box: [0.12, 0.13, 0.04], color: BRICK_DARK, p: [x, 0.08, -0.115 + i * 0.03] }, { box: [0.08, 0.09, 0.045], color: EMBER, p: [x, 0.08, -0.113 + i * 0.03] }, { box: [0.04, 0.05, 0.05], color: FLAME, p: [x, 0.08, -0.111 + i * 0.03] },
+      ]),
+      { box: [0.04, 0.02, 0.22], color: EMBER, p: [-0.31, 0.08, 0.03] }, { box: [0.26, 0.04, 0.08], color: IRON, p: [-0.25, 0.08, 0.17] }, { box: [0.22, 0.045, 0.045], color: FLAME, p: [-0.25, 0.08, 0.17] },
+      // The bell in its frame.
+      ...[-0.14, 0.14].map((dx): Part => ({ box: [0.045, 0.36, 0.06], color: TIMBER, p: [0.14 + dx, 0.08, 0.2] })), { box: [0.36, 0.05, 0.07], color: TIMBER, p: [0.14, 0.42, 0.2] },
+      { lathe: [[0.105, 0], [0.09, 0.03], [0.065, 0.12], [0.055, 0.18], [0, 0.21]], sides: 10, color: '#d8a43c', p: [0.14, 0.2, 0.2] }, { lathe: [[0.108, 0], [0.104, 0.02]], sides: 10, color: '#a9772a', p: [0.14, 0.2, 0.2] },
+      // Barrels cooling, ingots and coal.
+      ...[0, 1, 2].map((i): Part => ({ lathe: [[0.032, 0], [0.045, 0.03], [0.034, 0.28], [0.042, 0.3]], sides: 8, color: i === 1 ? '#b98a3e' : '#4c4f55', p: [-0.36 + i * 0.1, 0.12, 0.32], rx: 90, s: 0.34 })),
+      ...[[0.3, 0, 0.36], [0.385, 0, 0.36], [0.3425, 0.045, 0.36]].map(([x, y, z]): Part => ({ box: [0.07, 0.04, 0.12], color: STEEL, p: [x!, 0.08 + y!, z!] })), { lathe: [[0.09, 0], [0.06, 0.07], [0, 0.1]], sides: 6, color: '#33302d', p: [0.36, 0.08, 0.1] },
+    ],
+  },
+  {
+    // A publisher's: tall lit windows over a shopfront, the sign of the open book, the press at work and the day's papers in bales.
+    id: 'work:printing_house@2',
+    parts: [
+      pad('#cfc2a8'), ...shop(-0.03, -0.21, 0.7, 0.58, 0.34, PLASTER, 4, { lit: [4, 6, 7], skip: [0, 1, 2, 3] }),
+      { box: [0.68, 0.23, 0.03], color: '#3f5a4d', p: [-0.03, 0.08, -0.035] }, { box: [0.2, 0.15, 0.036], color: FLAME, p: [-0.24, 0.12, -0.034] }, { box: [0.2, 0.15, 0.036], color: FLAME, p: [0.18, 0.12, -0.034] }, { box: [0.1, 0.19, 0.037], color: OAK_DARK, p: [-0.03, 0.08, -0.034] }, { box: [0.7, 0.03, 0.05], color: GOLD, p: [-0.03, 0.315, -0.03] },
+      // The open book over the door.
+      ...[-1, 1].map((s): Part => ({ box: [0.11, 0.13, 0.014], color: PAPER, p: [-0.03 + s * 0.052, 0.42, 0.005], ry: s * 20 })), { box: [0.24, 0.15, 0.012], color: '#8a3a2c', p: [-0.03, 0.41, -0.012] },
+      // The press.
+      { box: [0.2, 0.1, 0.32], color: TIMBER, p: [-0.26, 0.08, 0.2] }, { box: [0.15, 0.012, 0.13], color: PAPER, p: [-0.26, 0.18, 0.28] }, ...[-1, 1].map((x): Part => ({ box: [0.04, 0.36, 0.06], color: TIMBER_PALE, p: [-0.26 + x * 0.11, 0.08, 0.13] })), { box: [0.3, 0.06, 0.08], color: TIMBER_PALE, p: [-0.26, 0.43, 0.13] },
+      { lathe: [[0.022, 0], [0.022, 0.18]], sides: 7, color: STEEL, p: [-0.26, 0.26, 0.13] }, { box: [0.14, 0.04, 0.12], color: IRON, p: [-0.26, 0.21, 0.13] }, { box: [0.26, 0.02, 0.02], color: STEEL, p: [-0.2, 0.35, 0.16], ry: 25 }, { lathe: [[0, 0], [0.028, 0.025], [0, 0.055]], sides: 6, color: GOLD, p: [-0.26, 0.49, 0.13] },
+      // Bales of papers tied with string, a board with the news, bound books.
+      ...[[0.12, 0, 0.18], [0.27, 0, 0.2], [0.19, 0.09, 0.19]].flatMap(([x, y, z]): Part[] => [{ box: [0.13, 0.085, 0.1], color: PAPER, p: [x!, 0.08 + y!, z!], ry: x! * 40 }, { box: [0.134, 0.087, 0.014], color: '#a9743d', p: [x!, 0.08 + y!, z!], ry: x! * 40 }]),
+      { box: [0.16, 0.24, 0.02], color: OAK_DARK, p: [0.35, 0.08, 0.36], rx: -14 }, { box: [0.13, 0.19, 0.02], color: PAPER, p: [0.35, 0.115, 0.366], rx: -14 }, ...[0.25, 0.21, 0.18, 0.15].map((y, i): Part => ({ box: [0.1, i === 0 ? 0.022 : 0.01, 0.02], color: '#55524e', p: [0.35, y, 0.374 - (y - 0.115) * 0.25], rx: -14 })),
+      { box: [0.15, 0.035, 0.11], color: '#8a3a2c', p: [0.1, 0.08, 0.35] }, { box: [0.14, 0.035, 0.1], color: '#2f5d62', p: [0.1, 0.115, 0.35], ry: 12 }, { box: [0.14, 0.035, 0.1], color: '#b98a22', p: [0.105, 0.15, 0.35], ry: -8 },
+    ],
+  },
+  {
+    // A treasury with columns and a dome, the coining press before it and coins by the chest.
+    id: 'work:mint@2',
+    parts: [
+      pad('#c4bcac'), { box: [0.76, 0.06, 0.54], color: STONE, p: [0, 0.08, -0.15] }, { box: [0.62, 0.4, 0.36], color: STONE_PALE, p: [0, 0.14, -0.2] }, { box: [0.7, 0.05, 0.46], color: CHALK, p: [0, 0.54, -0.16] },
+      ...[-0.27, -0.12, 0.12, 0.27].flatMap((x) => column(x, 0.02, 0.4, 0.14, CHALK, 0.03)), { gable: [0.44, 0.14, 0.7], color: CHALK, p: [0, 0.59, -0.16], ry: 90 }, { gable: [0.42, 0.17, 0.78], color: '#ffffff', team: true, p: [0, 0.595, -0.19], ry: 90 },
+      { lathe: [[0.17, 0], [0.17, 0.12], [0.2, 0.14], [0.2, 0.17]], sides: 10, color: CHALK, p: [0, 0.68, -0.2] }, { lathe: [[0.19, 0], [0.16, 0.1], [0.07, 0.17], [0, 0.18]], sides: 10, color: GOLD, p: [0, 0.85, -0.2] }, { lathe: [[0, 0], [0.022, 0.02], [0, 0.09]], sides: 6, color: GOLD_DARK, p: [0, 1.02, -0.2] },
+      { box: [0.17, 0.27, 0.03], color: IRON, p: [0, 0.14, -0.02] }, ...[0.2, 0.3].map((y): Part => ({ box: [0.19, 0.022, 0.035], color: STEEL, p: [0, y, -0.019] })), { lathe: [[0.05, 0], [0.05, 0.02]], sides: 12, color: GOLD, p: [0, 0.65, 0.065], rx: 90 },
+      // The coining press with its weighted arm.
+      { box: [0.16, 0.08, 0.14], color: TIMBER, p: [0.26, 0.08, 0.24] }, ...[-0.05, 0.05].map((dx): Part => ({ box: [0.03, 0.2, 0.05], color: IRON, p: [0.26 + dx, 0.16, 0.24] })), { box: [0.14, 0.035, 0.06], color: IRON, p: [0.26, 0.36, 0.24] }, { lathe: [[0.016, 0], [0.016, 0.22]], sides: 6, color: STEEL, p: [0.26, 0.24, 0.24] },
+      { box: [0.3, 0.02, 0.02], color: IRON, p: [0.26, 0.45, 0.24], ry: 24 }, ...[-1, 1].map((s): Part => ({ lathe: [[0, 0], [0.03, 0.028], [0, 0.058]], sides: 7, color: '#b98a3e', p: [0.26 + s * 0.137, 0.43, 0.24 - s * 0.061] })),
+      coins(-0.33, 0.2, 0.17), coins(-0.21, 0.24, 0.24), coins(-0.33, 0.33, 0.1), coins(-0.09, 0.32, 0.14), coins(-0.2, 0.37, 0.07), coins(0.02, 0.38, 0.05), coins(-0.1, 0.2, 0.09),
+      { box: [0.22, 0.1, 0.14], color: TIMBER, p: [0.27, 0.08, 0.37] }, { box: [0.18, 0.035, 0.1], color: GOLD, p: [0.27, 0.17, 0.37] }, { box: [0.23, 0.018, 0.15], color: IRON, p: [0.27, 0.12, 0.37] },
+    ],
+  },
+  {
+    // A town theatre: a pillared front under the two masks, playbills by the doors and lamps for the evening.
+    id: 'work:playhouse@2',
+    parts: [
+      pad('#ccb68f'), ...house(0, -0.14, 0.72, 0.56, 0.5, 0.08, { wall: CREAM, floors: 2, windows: 4, lit: [4, 5, 6, 7], skip: [0, 1, 2, 3] }), ...mansard(0, -0.14, 0.72, 0.5, 0.24, 0.64, 0),
+      ...[-0.24, 0, 0.24].flatMap((x) => archWindow(x, 0.09, 0.115, 0.14, 0.22, x === 0 ? '#a12b2b' : FLAME, CHALK)), { box: [0.8, 0.035, 0.12], color: CHALK, p: [0, 0.34, 0.15] }, ...[-0.36, -0.12, 0.12, 0.36].flatMap((x) => column(x, 0.19, 0.25, 0.08, CHALK, 0.024)),
+      ...halfDisc(0, 0.62, 0.1, 0.24, 0.05, CHALK), ...halfDisc(0, 0.62, 0.05, 0.28, 0.06, '#ffffff', { team: true }),
+      ...[-1, 1].flatMap((s): Part[] => [
+        { lathe: [[0.03, 0], [0.058, 0.03], [0.058, 0.08], [0.048, 0.11]], sides: 9, color: s < 0 ? GOLD : '#f4f0e2', p: [s * 0.09, 0.65, 0.165] }, ...[-0.02, 0.02].map((dx): Part => ({ box: [0.018, 0.014, 0.012], color: '#2c231c', p: [s * 0.09 + dx, 0.725, 0.222] })), { box: [0.05, 0.013, 0.012], color: '#2c231c', p: [s * 0.09, 0.68, 0.22] },
+        ...lamp(s * 0.37, 0.36, 0.08, 0.26), { box: [0.08, 0.11, 0.012], color: PAPER, p: [s * 0.12, 0.15, 0.128] }, { box: [0.06, 0.02, 0.016], color: '#a12b2b', p: [s * 0.12, 0.225, 0.129] },
+      ]),
+      { box: [0.16, 0.022, 0.26], color: '#a12b2b', p: [0, 0.08, 0.28] }, { box: [0.02, 0.32, 0.02], color: TIMBER, p: [0.28, 0.8, -0.2] }, { box: [0.17, 0.09, 0.012], color: '#ffffff', team: true, p: [0.37, 1.0, -0.2] },
+    ],
+  },
+];
+
 /** Yards and gardens on lots that have no work, so a young city does not look unfinished. */
 const YARDS: readonly Recipe[] = [
   {
@@ -305,4 +422,4 @@ const YARDS: readonly Recipe[] = [
   },
 ];
 
-export const CITY_LOTS: readonly Recipe[] = [...WORKS, ...YARDS];
+export const CITY_LOTS: readonly Recipe[] = [...WORKS, ...GROWN, ...YARDS];

@@ -13,20 +13,32 @@
  * 5. Fish shoals on open water, the same number near every start where asked.
  * 6. validateMap() re-checks everything; a failing attempt is regenerated
  *    from the next value of the map stream.
+ * 7. City-states, where the match has them, get places at like distances
+ *    (decision 0093); a map without room for them is regenerated too. With
+ *    none, a seed gives the map it always gave.
  */
-import { CRAG, START_LAYOUTS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection, inCragCore, type MapGenConfig } from '@truce-or-war/content';
+import { CITY_STATE_SITES, CRAG, START_LAYOUTS, TILE, TILE_MINE_SITE, TILE_TYPE_MASK, cragDirection, inCragCore, type MapGenConfig } from '@truce-or-war/content';
 import { rngRange, rngU32, type Rng } from '../math/rng.js';
 import { ANGLE_FULL, fxCos, fxSin } from '../math/trig.js';
 import { FX_SHIFT } from '../math/fixed.js';
 import { floodPassable, forEachInRadius, inBounds, isPassableByte, type Terrain, type TilePos } from './terrain.js';
 import { validateMap, type MapReport } from './validate.js';
 import { placeFish, shapeNaval } from './sea.js';
+import { clearCitySite, findCitySites } from './city-state-sites.js';
 
 export interface GeneratedMap {
   readonly terrain: Terrain;
   readonly report: MapReport;
   /** 1-based attempt that produced the map. */
   readonly attempt: number;
+  /** Centres of the city-states: the first of every player in player order, then the second ones. */
+  readonly cityStates: readonly TilePos[];
+}
+
+/** The city-states a map is made for (decision 0093). */
+export interface CityStatePlan {
+  readonly perPlayer: number;
+  readonly second: 'between' | 'own';
 }
 
 /* -------------------------------- noise --------------------------------- */
@@ -420,7 +432,36 @@ function floodRegion(t: Terrain, start: number, reach: Uint8Array, seen: Uint8Ar
   return out;
 }
 
-export function generateMap(cfg: MapGenConfig, rng: Rng): GeneratedMap {
+/** Settles for less, step by step, on a map that has no room by the rules: second places near each player, looser rules, then one city-state each. */
+function sitesAtLast(t: Terrain, plan: CityStatePlan): TilePos[] {
+  for (let perPlayer = plan.perPlayer; perPlayer > 0; perPlayer--) {
+    for (const ease of [1, 2]) {
+      const sites = findCitySites(t, perPlayer, 'own', ease);
+      if (sites) return sites;
+    }
+  }
+  return [];
+}
+
+function withCityStates(map: GeneratedMap, sites: readonly TilePos[]): GeneratedMap {
+  for (const s of sites) clearCitySite(map.terrain, s);
+  return { ...map, cityStates: sites };
+}
+
+export function generateMap(cfg: MapGenConfig, rng: Rng, plan: CityStatePlan = { perPlayer: 0, second: 'own' }): GeneratedMap {
+  const map = generateLand(cfg, rng);
+  if (plan.perPlayer <= 0) return map;
+  let next = map;
+  for (let k = 1; ; k++) {
+    const sites = findCitySites(next.terrain, plan.perPlayer, plan.second);
+    if (sites) return withCityStates({ ...next, attempt: k === 1 ? next.attempt : next.attempt + k - 1 }, sites);
+    if (k >= CITY_STATE_SITES.attempts) break;
+    next = generateLand(cfg, rng);
+  }
+  return withCityStates(next, sitesAtLast(next.terrain, plan));
+}
+
+function generateLand(cfg: MapGenConfig, rng: Rng): GeneratedMap {
   let last: GeneratedMap | null = null;
   for (let attempt = 1; attempt <= cfg.maxAttempts; attempt++) {
     const noiseSeed = rngU32(rng, 'map') | 0;
@@ -434,7 +475,7 @@ export function generateMap(cfg: MapGenConfig, rng: Rng): GeneratedMap {
     if (cfg.ridged) openPasses(terrain);
     placeFish(terrain, cfg, rng, lattice, noiseSeed);
     const report = validateMap(terrain, cfg);
-    last = { terrain, report, attempt };
+    last = { terrain, report, attempt, cityStates: [] };
     if (report.issues.length === 0) return last;
   }
   throw new Error(`map generation failed after ${cfg.maxAttempts} attempts: ${JSON.stringify(last?.report.issues)}`);

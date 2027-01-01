@@ -108,6 +108,7 @@ const ARCHERY: BuildingUpgradePath = {
     { cost: { timber: 180, metal: 60, wealth: 90 }, ticks: 800, damage: 3, rangeTiles: 1, attackTicks: -3, hp: 200, splashTenths: 0, splashMilli: 0 },
     { cost: { timber: 240, metal: 100, wealth: 140 }, ticks: 1000, damage: 4, rangeTiles: 0, attackTicks: -3, hp: 250, splashTenths: 0, splashMilli: 0 },
     { cost: { timber: 300, metal: 150, wealth: 200 }, ticks: 1200, damage: 5, rangeTiles: 1, attackTicks: -3, hp: 300, splashTenths: 0, splashMilli: 0 },
+    { cost: { timber: 360, metal: 220, wealth: 280 }, ticks: 1400, damage: 5, rangeTiles: 0, attackTicks: -2, hp: 350, splashTenths: 0, splashMilli: 0 },
   ],
 };
 
@@ -121,12 +122,13 @@ const BOMBARD: BuildingUpgradePath = {
     { cost: { timber: 100, metal: 180, wealth: 90 }, ticks: 800, damage: 6, rangeTiles: 0, attackTicks: 0, hp: 200, splashTenths: 15, splashMilli: 550 },
     { cost: { timber: 140, metal: 240, wealth: 140 }, ticks: 1000, damage: 8, rangeTiles: 0, attackTicks: 0, hp: 250, splashTenths: 18, splashMilli: 600, bonus: { building: 1200 } },
     { cost: { timber: 180, metal: 300, wealth: 200 }, ticks: 1200, damage: 10, rangeTiles: 1, attackTicks: 0, hp: 300, splashTenths: 20, splashMilli: 650 },
+    { cost: { timber: 220, metal: 380, wealth: 280 }, ticks: 1400, damage: 10, rangeTiles: 0, attackTicks: -4, hp: 350, splashTenths: 22, splashMilli: 650 },
   ],
 };
 
 /**
  * The Harbor's one path (decision 0069): each level adds towers on its
- * corners, room for two more fishing boats and more trade. The last level
+ * corners, room for more fishing boats and more trade. The fourth level
  * mounts cannon in the towers.
  */
 const HARBOR_WORKS: BuildingUpgradePath = {
@@ -138,13 +140,14 @@ const HARBOR_WORKS: BuildingUpgradePath = {
     { cost: { timber: 200, metal: 60, wealth: 100 }, ticks: 900, damage: 2, rangeTiles: 1, attackTicks: 0, hp: 400, splashTenths: 0, splashMilli: 0, towers: 1, boats: 2, trade: 4 },
     { cost: { timber: 240, metal: 120, wealth: 160 }, ticks: 1100, damage: 3, rangeTiles: 0, attackTicks: -2, hp: 500, splashTenths: 0, splashMilli: 0, towers: 1, boats: 2, trade: 5 },
     { cost: { timber: 280, metal: 200, wealth: 240 }, ticks: 1300, damage: 4, rangeTiles: 1, attackTicks: 0, hp: 600, splashTenths: 12, splashMilli: 400, boats: 2, trade: 6, bonus: { naval: 1600 } },
+    { cost: { timber: 340, metal: 280, wealth: 340 }, ticks: 1500, damage: 4, rangeTiles: 0, attackTicks: -2, hp: 700, splashTenths: 12, splashMilli: 400, boats: 1, trade: 1 },
   ],
 };
 
 /**
  * The Siege Workshop's one path (decision 0072): one level per age from the
  * Classical. Every level speeds up the work; the Engineers' Hall mends idle
- * engines on own land, and the Arsenal makes engines cheaper here and
+ * engines on own land, and the Arsenal and the Royal Arsenal make engines cheaper here and
  * heavier against buildings everywhere.
  */
 const SIEGE_WORKS: BuildingUpgradePath = {
@@ -155,11 +158,12 @@ const SIEGE_WORKS: BuildingUpgradePath = {
     { cost: { timber: 160, wealth: 60 }, ticks: 700, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 200, splashTenths: 0, splashMilli: 0, trainMilli: 150 },
     { cost: { timber: 220, metal: 80, wealth: 100, knowledge: 40 }, ticks: 900, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 300, splashTenths: 0, splashMilli: 0, trainMilli: 100, repairMilli: 10 },
     { cost: { timber: 260, metal: 160, wealth: 160, knowledge: 100 }, ticks: 1100, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 400, splashTenths: 0, splashMilli: 0, trainMilli: 100, priceMilli: 100, siegeDamageMilli: 100 },
+    { cost: { timber: 320, metal: 240, wealth: 240, knowledge: 160 }, ticks: 1300, damage: 0, rangeTiles: 0, attackTicks: 0, hp: 500, splashTenths: 0, splashMilli: 0, trainMilli: 50, priceMilli: 50, siegeDamageMilli: 50 },
   ],
 };
 
 /**
- * The temple's one path (decision 0084): one level per age from the Ancient,
+ * The temple's one path (decision 0084): four levels, one per age from the Ancient,
  * paid in Wealth and Faith. Each makes the building grander, its worshippers
  * bring more Faith, and (with the clergy) its priests grow stronger.
  */

@@ -10,7 +10,7 @@ afterEach(async () => {
 describe('the game language (decision 0082)', () => {
   it('starts in English', () => {
     expect(currentLanguage()).toBe('en');
-    expect(t('menu.settingsHint')).toBe('Language, sound, camera, graphics and helpers.');
+    expect(t('menu.settingsHint')).toBe('Language, sound, camera, keys, graphics and helpers.');
   });
 
   it('changes text, numbers and percentages at once, and back', async () => {

@@ -3,8 +3,8 @@
  * testing. Relation scores run from -100 to +100.
  */
 
-/** Difficulty. The same AI code on every level: only these numbers differ. */
-export type DifficultyId = 'easy' | 'normal' | 'hard';
+/** Difficulty, weakest first (decision 0089). The same AI code on every level: only these numbers differ. */
+export type DifficultyId = 'easy' | 'normal' | 'hard' | 'expert';
 
 export interface DifficultyConfig {
   readonly nameKey: string;
@@ -24,12 +24,16 @@ export interface DifficultyConfig {
   /** Trade offers (decision 0074), before the nation's own pace: from when the AI makes them, and at least how long it waits between two. */
   readonly tradeFromTicks: number;
   readonly tradeGapTicks: number;
+  /** City-states (decision 0093): from when the AI may take one by storm, and how many it keeps as friends with gifts. */
+  readonly stateFromTicks: number;
+  readonly stateFriends: number;
 }
 
 export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyConfig>> = {
-  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1, armyPeaceMilli: 100, armyWarMilli: 250, siegeFromAge: 2, siegeWorkshops: 1, siegeShareMilli: 100, tradeFromTicks: 6000, tradeGapTicks: 3600 },
-  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 1, siegeShareMilli: 160, tradeFromTicks: 4200, tradeGapTicks: 2400 },
-  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 2, siegeShareMilli: 200, tradeFromTicks: 3000, tradeGapTicks: 1500 },
+  easy: { nameKey: 'difficulty.easy.name', thinkEveryTicks: 50, incomeMilli: 800, scouts: 1, armyPeaceMilli: 100, armyWarMilli: 250, siegeFromAge: 2, siegeWorkshops: 1, siegeShareMilli: 100, tradeFromTicks: 6000, tradeGapTicks: 3600, stateFromTicks: 21600, stateFriends: 1 },
+  normal: { nameKey: 'difficulty.normal.name', thinkEveryTicks: 20, incomeMilli: 1000, scouts: 1, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 1, siegeShareMilli: 160, tradeFromTicks: 4200, tradeGapTicks: 2400, stateFromTicks: 15600, stateFriends: 1 },
+  hard: { nameKey: 'difficulty.hard.name', thinkEveryTicks: 15, incomeMilli: 1100, scouts: 2, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 1, siegeShareMilli: 180, tradeFromTicks: 3600, tradeGapTicks: 1900, stateFromTicks: 13800, stateFriends: 2 },
+  expert: { nameKey: 'difficulty.expert.name', thinkEveryTicks: 10, incomeMilli: 1250, scouts: 3, armyPeaceMilli: 200, armyWarMilli: 450, siegeFromAge: 1, siegeWorkshops: 2, siegeShareMilli: 200, tradeFromTicks: 3000, tradeGapTicks: 1500, stateFromTicks: 12000, stateFriends: 3 },
 };
 
 /** What one side can offer another. Order is the stored index. Append only. */

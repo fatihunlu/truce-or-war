@@ -45,9 +45,12 @@ describe('siege engines at work (decision 0085)', () => {
     expect(pose('ram', 0, { fight: 0 }).slide).toBeCloseTo(0);
   });
 
-  it('recoils when the gun fires, and is run up again before the next shot', () => {
-    expect(pose('siege_cannon', 0.12).lunge).toBeLessThan(-0.2);
-    expect(pose('siege_cannon', intervalOf('siege_cannon')).lunge).toBeCloseTo(0);
+  it('recoils when a gun fires, a light one less, and is run up again before the next shot', () => {
+    for (const kind of ['siege_cannon', 'field_gun'] as const) {
+      expect(pose(kind, 0.12).lunge).toBeLessThan(-0.2);
+      expect(pose(kind, intervalOf(kind)).lunge).toBeCloseTo(0);
+    }
+    expect(pose('field_gun', 0.12).lunge).toBeGreaterThan(pose('siege_cannon', 0.12).lunge);
   });
 
   it('keeps the counterweight hanging down, and packs a trebuchet for the road', () => {
@@ -69,7 +72,9 @@ describe('siege engines at work (decision 0085)', () => {
       expect(CREW[kind].length).toBeGreaterThan(1);
       expect(stand(kind, 0, 99, 1).z).toBeLessThan(-0.9);
     }
-    expect(Math.abs(stand('siege_cannon', 0, 0, 0).x)).toBeGreaterThan(0.6);
-    expect(Math.abs(stand('siege_cannon', 0, 1.3, 0).x)).toBeLessThan(0.4);
+    for (const gun of ['siege_cannon', 'field_gun'] as const) {
+      expect(Math.abs(stand(gun, 0, 0, 0).x), gun).toBeGreaterThan(0.6);
+      expect(Math.abs(stand(gun, 0, intervalOf(gun) * 0.33, 0).x), gun).toBeLessThan(0.4);
+    }
   });
 });

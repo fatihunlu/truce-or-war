@@ -9,6 +9,7 @@ import { EconomyHud } from './EconomyHud.js';
 import { WarHud } from './WarHud.js';
 import { TutorialPanel } from './TutorialPanel.js';
 import { MissionaryOrders } from './faith-ui.js';
+import { useKeyLabel } from './keys-ui.js';
 import { ClergySelectionHint, HeroSelectionHint, ownForm, ownNation, ownTitleKey } from './hero-ui.js';
 
 function SelectionBox() {
@@ -74,13 +75,15 @@ ${t('formation.applyHint')}`}
   );
 }
 
-/** Orders for the selected units: attack-move, stop and, with scouts, explore. */
+/** Orders for the selected units: attack-move, stop, with soldiers hold and patrol, and with scouts explore. */
 function CommandCard() {
   const sel = useGame((s) => s.selection);
-  const attackMove = useGame((s) => s.attackMove);
+  const mode = useGame((s) => s.orderMode);
+  const keys = { attackMove: useKeyLabel('attackMove'), stop: useKeyLabel('stop'), hold: useKeyLabel('hold'), patrol: useKeyLabel('patrol'), explore: useKeyLabel('explore') };
   if (sel.count === 0) return null;
   const scouts = sel.byKind.some(([k]) => k === SCOUT);
   const soldiers = sel.byKind.some(([k]) => UNIT_KINDS[k]?.role === 'military' && !UNIT_KINDS[k]?.naval);
+  const fighters = sel.byKind.some(([k]) => UNIT_KINDS[k]?.role === 'military');
   const loaded = (sel.aboard ?? 0) > 0;
   const missionaries = sel.byKind.some(([k]) => k === MISSIONARY_KIND);
   return (
@@ -89,9 +92,11 @@ function CommandCard() {
         <div className="tow-cmd-group">
           <div className="tow-dock-label">{t('cmd.title')}</div>
           <div className="tow-tiles">
-            <CommandTile id="cmd-attack-move" icon="attackMove" label={t('cmd.attackMove')} hint={t('cmd.attackMoveHint')} active={attackMove} onClick={() => hudActions.attackMoveMode?.()} />
-            <CommandTile id="cmd-stop" icon="stop" label={t('cmd.stop')} hint={t('cmd.stopHint')} shortcut="H" onClick={() => hudActions.stop?.()} />
-            {scouts && <CommandTile id="cmd-explore" icon="explore" label={t('cmd.explore')} hint={t('cmd.exploreHint')} shortcut="X" onClick={() => hudActions.explore?.()} />}
+            <CommandTile id="cmd-attack-move" icon="attackMove" label={t('cmd.attackMove')} hint={t('cmd.attackMoveHint')} shortcut={keys.attackMove} active={mode === 'attackMove'} onClick={() => hudActions.attackMoveMode?.()} />
+            <CommandTile id="cmd-stop" icon="stop" label={t('cmd.stop')} hint={t('cmd.stopHint')} shortcut={keys.stop} onClick={() => hudActions.stop?.()} />
+            {fighters && <CommandTile id="cmd-hold" icon="hold" label={t('cmd.hold')} hint={t('cmd.holdHint')} shortcut={keys.hold} active={sel.standing === 'hold'} onClick={() => hudActions.hold?.()} />}
+            {fighters && <CommandTile id="cmd-patrol" icon="patrol" label={t('cmd.patrol')} hint={t('cmd.patrolHint')} shortcut={keys.patrol} active={mode === 'patrol' || sel.standing === 'patrol'} onClick={() => hudActions.patrolMode?.()} />}
+            {scouts && <CommandTile id="cmd-explore" icon="explore" label={t('cmd.explore')} hint={t('cmd.exploreHint')} shortcut={keys.explore} onClick={() => hudActions.explore?.()} />}
             {loaded && <CommandTile id="cmd-unload" icon="unload" label={t('cmd.unload')} hint={t('cmd.unloadHint')} onClick={() => hudActions.unload?.()} />}
           </div>
         </div>

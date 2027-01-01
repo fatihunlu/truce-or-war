@@ -16,8 +16,17 @@ import { BOB, FRONT_L as HOOVES, type SoldierPose } from './soldier-motion.js';
 export const SOLDIER_PARTS = ['base', 'torso', 'head', 'arm-left', 'arm-right', 'held-left', 'held-right', 'leg-left', 'leg-right', 'mount', 'mount-neck', 'mount-tail', 'mount-front-left', 'mount-front-right', 'mount-hind-left', 'mount-hind-right'] as const;
 const [BASE, , HEAD, ARM_L, ARM_R, HELD_L, HELD_R, LEG_L, LEG_R, MOUNT, NECK, TAIL, FRONT_L, FRONT_R, HIND_L, HIND_R] = SOLDIER_PARTS.map((_, i) => i) as unknown as readonly [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
-/** A part may come in layers: the limb, the nation's dress over it, and the level's gear (tools/src/infantry-recipes.ts). */
+/** A part may come in layers: the limb and the dress over it (tools/src/infantry-recipes.ts). */
 const LAYERS = ['', '+', '++'] as const;
+/**
+ * The models a part of a look is made of. A look is '<dress>' or '<dress>.<level>' (unit-looks.ts
+ * soldierModel): the dress of an age, and what every level up to its own has added to it (decision 0086).
+ */
+export function layersOf(look: string, part: string): string[] {
+  const [dress, level] = look.split('.') as [string, string | undefined];
+  return [...LAYERS.map((l) => `unit:${dress}:${part}${l}`), ...Array.from({ length: Number(level ?? 0) }, (_, i) => `unit:${dress}.${i + 1}:${part}`)];
+}
+const dressOf = (look: string): string => look.split('.')[0]!;
 
 /** Joints of the standing kit character at the figures' scale (tools: hero-recipes S). `built-models.test.ts` holds them to the kit. */
 export const JOINTS = {
@@ -115,8 +124,8 @@ function posed(): Vec3 {
 /** One mesh of all a look's parts: position, colour, and per vertex its joint, whether the side's colour covers it, and whether it rides. */
 function join(models: Models, look: string, mounted: boolean): BufferGeometry {
   const found = SOLDIER_PARTS.flatMap((part, joint) => {
-    return LAYERS.flatMap((layer) => {
-      const m = models.get(`unit:${look}:${part}${layer}`);
+    return layersOf(look, part).flatMap((id) => {
+      const m = models.get(id);
       return m ? [{ geo: m.body, joint, team: 0 }, ...(m.team ? [{ geo: m.team, joint, team: 1 }] : [])] : [];
     });
   });
@@ -153,9 +162,9 @@ export function createSoldiers(parent: Group, models: Models | null): Soldiers |
   const lookFor = (id: string): Look => {
     let look = looks.get(id);
     if (look) return look;
-    const mounted = models.has(`unit:${id}:mount`);
+    const mounted = models.has(`unit:${dressOf(id)}:mount`);
     const crowd = createCrowd(parent, `soldiers:${id}`, join(models, id, mounted), ROWS, material);
-    const head = Math.max(...LAYERS.map((l) => models.get(`unit:${id}:head${l}`)?.height ?? 0)) || 0.9;
+    const head = Math.max(...layersOf(id, 'head').map((l) => models.get(l)?.height ?? 0)) || 0.9;
     look = { height: mounted ? head * SEAT.s + SEAT.y : head, mounted, crowd };
     looks.set(id, look);
     return look;
@@ -163,8 +172,8 @@ export function createSoldiers(parent: Group, models: Models | null): Soldiers |
 
   const m = new Float32Array(12);
   return {
-    has: (look) => models.has(`unit:${look}:torso`),
-    mounted: (look) => models.has(`unit:${look}:mount`),
+    has: (look) => models.has(`unit:${dressOf(look)}:torso`),
+    mounted: (look) => models.has(`unit:${dressOf(look)}:mount`),
     height: (look) => lookFor(look).height,
     begin() {
       for (const l of looks.values()) l.crowd.begin();
