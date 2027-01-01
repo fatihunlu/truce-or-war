@@ -43,6 +43,16 @@ function geometry(file: ModelFile, [first, count]: readonly [number, number]): B
 }
 
 /** Loads the model set from `base` (a URL ending in a slash). */
+/**
+ * The model file as packed: it is kept gzipped, a fifth of its size, for the hosts of static pages send '.bin' files as
+ * they are (decision 0086). One that a host has already unpacked on the way passes as it is.
+ */
+export async function unzipped(bytes: ArrayBuffer): Promise<ArrayBuffer> {
+  const [a, b] = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (a !== 0x1f || b !== 0x8b) return bytes;
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
 export async function loadModels(base: string): Promise<Models> {
   const [manifest, bin] = await Promise.all([
     fetch(`${base}models.json`).then((r) => {
@@ -54,11 +64,19 @@ export async function loadModels(base: string): Promise<Models> {
       return r.arrayBuffer();
     }),
   ]);
-  const file = unpackModels(bin);
+  const file = unpackModels(await unzipped(bin));
+  // Models made the same way share their data in the file, and so in memory: an army's limbs are kept once.
+  const pieces = new Map<string, BufferGeometry | null>();
+  const piece = (range: readonly [number, number]): BufferGeometry | null => {
+    const key = range.join();
+    let g = pieces.get(key);
+    if (g === undefined) pieces.set(key, (g = geometry(file, range)));
+    return g;
+  };
   const out = new Map<string, Model>();
   for (const [id, e] of Object.entries(manifest)) {
-    const body = geometry(file, e.body);
-    if (body) out.set(id, { height: e.height, body, team: geometry(file, e.team), pivot: e.pivot ?? null, smoke: e.smoke ?? [], mount: e.mount ?? null, ...(e.spots ? { spots: e.spots } : {}) });
+    const body = piece(e.body);
+    if (body) out.set(id, { height: e.height, body, team: piece(e.team), pivot: e.pivot ?? null, smoke: e.smoke ?? [], mount: e.mount ?? null, ...(e.spots ? { spots: e.spots } : {}) });
   }
   return out;
 }

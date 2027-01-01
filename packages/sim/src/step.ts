@@ -9,6 +9,7 @@ import { separationSystem } from './systems/separation.js';
 import { taskSystem } from './systems/tasks.js';
 import { economySystem } from './systems/economy.js';
 import { productionSystem } from './systems/production.js';
+import { expeditionSystem } from './systems/expeditions.js';
 import { researchSystem } from './systems/research.js';
 import { upgradeSystem } from './systems/upgrades.js';
 import { fishingSystem } from './systems/fishing.js';
@@ -22,12 +23,13 @@ import { missionarySystem } from './systems/missionary.js';
 import { captureSystem } from './systems/capture.js';
 import { stabilitySystem } from './systems/stability.js';
 import { revoltSystem } from './systems/revolt.js';
+import { cityStateSystem } from './systems/city-states.js';
 import { policeSystem } from './systems/police.js';
 import { diplomacySystem } from './systems/diplomacy.js';
 import { matchWinner, victorySystem } from './systems/victory.js';
 import type { World } from './world.js';
 
-const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, fishingSystem, transportSystem, movementSystem, separationSystem, combatSystem, clergySystem, missionarySystem, captureSystem, stabilitySystem, revoltSystem, policeSystem, diplomacySystem, economySystem, productionSystem, researchSystem, upgradeSystem, seaTradeSystem, cityWorkSystem, siegeSystem, victorySystem, fogSystem];
+const SYSTEMS: readonly ((w: World) => void)[] = [taskSystem, fishingSystem, transportSystem, movementSystem, separationSystem, combatSystem, clergySystem, missionarySystem, captureSystem, stabilitySystem, revoltSystem, cityStateSystem, policeSystem, diplomacySystem, economySystem, productionSystem, expeditionSystem, researchSystem, upgradeSystem, seaTradeSystem, cityWorkSystem, siegeSystem, victorySystem, fogSystem];
 
 export function step(w: World): void {
   // A finished match stands still: no commands or systems, only the clock.

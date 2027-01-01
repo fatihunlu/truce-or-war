@@ -8,28 +8,28 @@
  * (packages/render/src/machines.ts) fills the sails, pulls the oars and puts
  * figures of the nation where the hull's `spots` are.
  */
-import { NATIONS, UNIT_UPGRADES } from '@truce-or-war/content';
+import { NATIONS } from '@truce-or-war/content';
 import type { Part, Recipe } from './asset-recipes.js';
 import { BLACK, BRONZE, CREAM, GOLD, IRON, LEATHER, STEEL, TEAM, WHITE, box, pair, taper, turned } from './hero-recipes.js';
 import { LOOKS } from './infantry-recipes.js';
 
-type P3 = readonly [number, number, number];
+export type P3 = readonly [number, number, number];
 type Side = -1 | 1;
 
-const MAST = '#6a4a2e';
+export const MAST = '#6a4a2e';
 const ROPE = '#cdb98f';
-const DECK = '#b58d5c';
+export const DECK = '#b58d5c';
 const FOAM = '#eef6f5';
 
 /* ------------------------------------------------------------------- hulls */
 
 type Manner = 'west' | 'south' | 'east';
 const MANNER: Readonly<Record<string, Manner>> = { england: 'west', france: 'west', germany: 'west', russia: 'west', turkiye: 'south', mongolia: 'east', china: 'east', japan: 'east' };
-const WOOD: Readonly<Record<Manner, { readonly low: string; readonly side: string; readonly rail: string }>> = {
+export const WOOD: Readonly<Record<Manner, { readonly low: string; readonly side: string; readonly rail: string }>> = {
   west: { low: '#4b3524', side: '#7a5434', rail: '#553a25' }, south: { low: '#5a2f22', side: '#94633a', rail: '#6b432a' }, east: { low: '#3d3a38', side: '#6e4630', rail: '#8a3227' },
 };
 
-interface Hull {
+export interface Hull {
   readonly len: number;
   readonly beam: number;
   /** Height of the rail amidships, and how much it rises to the bow and to the stern. */
@@ -46,29 +46,29 @@ const smooth = (t: number): number => {
 };
 const KEEL = 0.17;
 const BULWARK = 0.1;
-const halfBeam = (h: Hull, t: number): number => {
+export const halfBeam = (h: Hull, t: number): number => {
   const wide = h.beam / 2;
   if (t < 0.36) return wide * (h.stern + (1 - h.stern) * Math.sin((t / 0.36) * (Math.PI / 2)));
   if (t > 0.52) return wide * Math.max(0.03, 1 - (1 - h.bow) * ((t - 0.52) / 0.48) ** 2.1);
   return wide;
 };
-const railAt = (h: Hull, t: number): number => h.free + (t < 0.5 ? h.aft * ((0.5 - t) / 0.5) ** 2 : h.fore * ((t - 0.5) / 0.5) ** 2.2);
+export const railAt = (h: Hull, t: number): number => h.free + (t < 0.5 ? h.aft * ((0.5 - t) / 0.5) ** 2 : h.fore * ((t - 0.5) / 0.5) ** 2.2);
 /** A point of the side: `t` from stern (0) to bow (1), `s` from keel (0) to rail (1), pushed `out` from it. */
-function sideAt(h: Hull, t: number, s: number, side: Side, out = 0): P3 {
+export function sideAt(h: Hull, t: number, s: number, side: Side, out = 0): P3 {
   const y = -KEEL + (railAt(h, t) + KEEL) * s;
   // The stem and the sternpost lean out over the water.
   const lean = (1 - s) * (0.2 * smooth((t - 0.62) / 0.38) - 0.1 * smooth((0.3 - t) / 0.3)) * h.beam * 1.4;
   return [side * (halfBeam(h, t) * s ** 0.42 * (0.84 + 0.16 * s) + out), y, h.len * (t - 0.5) - lean];
 }
-const deckAt = (h: Hull, t: number): number => railAt(h, t) - BULWARK;
+export const deckAt = (h: Hull, t: number): number => railAt(h, t) - BULWARK;
 const SECTIONS = [0, 0.12, 0.26, 0.42, 0.58, 0.72, 0.84, 0.94, 1];
 
 /** A strip of planking along both sides from `s0` to `s1`. */
-const strake = (h: Hull, s: readonly number[], color: string, out = 0, sections: readonly number[] = SECTIONS, team = false): Part[] => pair((side) => [
+export const strake = (h: Hull, s: readonly number[], color: string, out = 0, sections: readonly number[] = SECTIONS, team = false): Part[] => pair((side) => [
   { loft: sections.map((t) => (side > 0 ? s : [...s].reverse()).map((k) => sideAt(h, t, k, side, out))), color, ...(team ? TEAM : {}) },
 ]);
 
-function hull(h: Hull, wood: { readonly low: string; readonly side: string; readonly rail: string }, stripe = true): Part[] {
+export function hull(h: Hull, wood: { readonly low: string; readonly side: string; readonly rail: string }, stripe = true): Part[] {
   const ends = [0, 1].map((t): Part => {
     const ring = [...[1, 0.8, 0.55, 0.3, 0.1].map((s) => sideAt(h, t, s, -1)), ...[0.1, 0.3, 0.55, 0.8, 1].map((s) => sideAt(h, t, s, 1))];
     return { loft: [t === 0 ? ring.reverse() : ring], color: wood.side, cap: true };
@@ -87,7 +87,7 @@ function hull(h: Hull, wood: { readonly low: string; readonly side: string; read
 }
 
 /** A raised deck from `t0` to `t1`, `up` above the rail, with a panelled front and a rail of its own. */
-function castle(h: Hull, t0: number, t1: number, up: number, wall: string, trim: string): Part[] {
+export function castle(h: Hull, t0: number, t1: number, up: number, wall: string, trim: string): Part[] {
   const ts = [t0, (t0 + t1) / 2, t1];
   const at = (t: number, side: number, y: number, out = 0): P3 => [side * (halfBeam(h, t) + 0.012 + out), y, h.len * (t - 0.5)];
   const top = Math.max(railAt(h, t0), railAt(h, t1)) + up;
@@ -104,7 +104,7 @@ function castle(h: Hull, t0: number, t1: number, up: number, wall: string, trim:
     ...[t0, t1].map((t) => box(halfBeam(h, t) * 2 + 0.05, 0.09, 0.028, trim, 0, top - 0.035, h.len * (t - 0.5))),
   ];
 }
-const castleTop = (h: Hull, t0: number, t1: number, up: number): number => Math.max(railAt(h, t0), railAt(h, t1)) + up;
+export const castleTop = (h: Hull, t0: number, t1: number, up: number): number => Math.max(railAt(h, t0), railAt(h, t1)) + up;
 
 /* ------------------------------------------------------------------- sails */
 
@@ -126,7 +126,9 @@ function patch(cloth: Cloth, [a, b, c, d]: readonly (readonly [number, number])[
 const rect = (u0: number, u1: number, v0: number, v1: number): [number, number][] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
 const lozenge = (u: number, v: number, du: number, dv: number): [number, number][] => [[u - du, v], [u, v - dv], [u + du, v], [u, v + dv]];
 
-interface Sail { readonly z: number; readonly top: number; readonly w: number; readonly h: number }
+type Cut = 'square' | 'lateen' | 'junk';
+/** `cut` and `badge` are the nation's own unless named; `plain` canvas is undyed. */
+export interface Sail { readonly z: number; readonly top: number; readonly w: number; readonly h: number; readonly cut?: Cut; readonly plain?: true; readonly badge?: string }
 const square = ({ z, top, w, h }: Sail): Cloth => (u, v) => {
   const x = u * 2 - 1;
   return [x * (w / 2) * (0.94 + 0.08 * v), top - h * v + 0.07 * h * v ** 3 * (1 - x * x), z + 0.045 + 0.27 * h * Math.sin(Math.PI * Math.min(1, 0.1 + v * 0.78)) * (1 - 0.62 * x * x)];
@@ -146,6 +148,8 @@ const junk = ({ z, top, w, h }: Sail): Cloth => (u, v) => {
   return [x * w * (1.08 - 0.1 * (1 - v)), top - h * v + peak, z + 0.05 + 0.06 * h * Math.sin(Math.PI * v) + 0.05 * Math.abs(Math.sin(v * Math.PI * 4)) * h * 0.5 * (1 - (2 * u - 1) ** 2 * 0.5)];
 };
 
+const CUTS: Readonly<Record<Cut, (s: Sail) => Cloth>> = { square, lateen, junk };
+
 /** The nation's badge on its main sail. */
 const BADGE: Readonly<Record<string, (c: Cloth, trim: string) => Part[]>> = {
   england: (c, t) => [...patch(c, rect(0.44, 0.56, 0.06, 0.94), t, 0.012, 1, 6), ...patch(c, rect(0.08, 0.92, 0.36, 0.5), t, 0.014, 6, 1)],
@@ -153,6 +157,16 @@ const BADGE: Readonly<Record<string, (c: Cloth, trim: string) => Part[]>> = {
     ...patch(c, lozenge(u, v, 0.055, 0.17), t, 0.026, 2, 2), ...[-1, 1].flatMap((k) => patch(c, [[u, v + 0.06], [u + k * 0.06, v - 0.09], [u + k * 0.13, v - 0.04], [u + k * 0.05, v + 0.09]].map((q) => q as [number, number]), t, 0.024, 1, 1)), ...patch(c, rect(u - 0.08, u + 0.08, v + 0.04, v + 0.075), t, 0.032, 2, 1),
   ]),
   germany: (c, t) => [...patch(c, rect(0.4, 0.6, 0.1, 0.84), CREAM, 0.011, 2, 5), ...patch(c, rect(0.18, 0.82, 0.32, 0.6), CREAM, 0.012, 5, 2), ...patch(c, rect(0.44, 0.56, 0.14, 0.8), t, 0.018, 1, 5), ...patch(c, rect(0.22, 0.78, 0.38, 0.54), t, 0.02, 5, 1)],
+  // A gilt eagle edged in black, for the ships of the Age of Discovery.
+  eagle: (c) => [[BLACK, 0.02, 0.012], [GOLD, 0, 0.022]].flatMap(([color, e, off]) => {
+    const [k, w, o] = [color as string, e as number, off as number];
+    return [
+      ...patch(c, lozenge(0.5, 0.52, 0.075 + w, 0.24 + w), k, o, 2, 2), ...patch(c, rect(0.465 - w, 0.555 + w, 0.17 - w, 0.27 + w), k, o, 1, 1),
+      // Wings raised, three feathers each, and the tail.
+      ...[-1, 1].flatMap((s) => [[0.31, 0.2], [0.27, 0.36], [0.2, 0.5]].flatMap(([out, v]) => patch(c, [[0.5 + s * 0.04, 0.4 - w], [0.5 + s * (out! + w), v! - w], [0.5 + s * (out! + w - 0.03), v! + 0.1 + w], [0.5 + s * 0.04, 0.56 + w]], k, o, 2, 1))),
+      ...patch(c, [[0.46 - w, 0.68], [0.54 + w, 0.68], [0.61 + w, 0.86 + w], [0.39 - w, 0.86 + w]], k, o, 1, 1),
+    ];
+  }),
   russia: (c) => [...[0.12, 0.44, 0.76].flatMap((v) => patch(c, rect(0, 1, v, v + 0.13), CREAM, 0.012, 6, 1))],
   // A crescent in five pieces, open toward the yard's high end, and a star.
   turkiye: (c) => [...[0, 1, 2, 3, 4].flatMap((i) => {
@@ -166,15 +180,15 @@ const BADGE: Readonly<Record<string, (c: Cloth, trim: string) => Part[]>> = {
 };
 
 /** One mast's canvas with its yards; `tier` 0 is small and patched, 2 has a gilded hem. */
-function canvas(nation: string, sail: Sail, tier: number, main: boolean): Part[] {
+export function canvas(nation: string, sail: Sail, tier: number, main: boolean): Part[] {
   const look = LOOKS[nation]!;
   const trim = nation === 'russia' ? CREAM : look.trim;
-  const shape = nation === 'turkiye' ? lateen : nation === 'china' || nation === 'mongolia' ? junk : square;
+  const shape = CUTS[sail.cut ?? (nation === 'turkiye' ? 'lateen' : nation === 'china' || nation === 'mongolia' ? 'junk' : 'square')];
   const s = tier === 0 ? { ...sail, w: sail.w * 0.86, h: sail.h * 0.88, top: sail.top - sail.h * 0.04 } : sail;
   const cloth = shape(s);
-  const out: Part[] = [...patch(cloth, rect(0, 1, 0, 1), WHITE, 0.004, 5, 5, TEAM)];
+  const out: Part[] = sail.plain ? patch(cloth, rect(0, 1, 0, 1), CREAM, 0.004, 4, 3) : patch(cloth, rect(0, 1, 0, 1), WHITE, 0.004, 5, 5, TEAM);
   if (tier === 0) out.push(...patch(cloth, rect(0.62, 0.8, 0.62, 0.82), '#b9a884', 0.013, 1, 1), ...patch(cloth, rect(0.16, 0.3, 0.16, 0.32), '#a08f6c', 0.013, 1, 1));
-  else if (main) out.push(...BADGE[nation]!(cloth, trim));
+  else if (main && !sail.plain) out.push(...BADGE[sail.badge ?? nation]!(cloth, trim));
   if (tier === 2) out.push(...patch(cloth, rect(0, 1, 0.93, 1), GOLD, 0.016, 6, 1), ...patch(cloth, rect(0, 1, 0, 0.045), GOLD, 0.016, 6, 1));
   /** A spar between two points of the cloth. */
   const spar = (a: P3, b: P3, r: number, color: string, lift = -0.02): Part => {
@@ -194,7 +208,7 @@ function canvas(nation: string, sail: Sail, tier: number, main: boolean): Part[]
 /* ----------------------------------------------------------------- fittings */
 
 /** A mast with its stays, a top to fight from, and the side's pennant. */
-function mast(h: Hull, z: number, deck: number, height: number, top: boolean, trim: string): Part[] {
+export function mast(h: Hull, z: number, deck: number, height: number, top: boolean, trim: string): Part[] {
   const t = z / h.len + 0.5;
   const stay = (to: P3): Part => {
     const from: P3 = [0, deck + height * 0.93, z];
@@ -213,7 +227,7 @@ function mast(h: Hull, z: number, deck: number, height: number, top: boolean, tr
   ];
 }
 /** The nation's figure on the stem. */
-function prow(nation: string, h: Hull, tier: number): Part[] {
+export function prow(nation: string, h: Hull, tier: number): Part[] {
   const [, y, z] = sideAt(h, 1, 1, 1);
   const c = tier >= 3 ? GOLD : tier >= 1 ? BRONZE : '#8a6238';
   switch (nation) {
@@ -226,7 +240,7 @@ function prow(nation: string, h: Hull, tier: number): Part[] {
   }
 }
 /** The side's flag at the stern, and a lantern on the grander ships. */
-const sternFlag = (h: Hull, y: number, tier: number): Part[] => {
+export const sternFlag = (h: Hull, y: number, tier: number): Part[] => {
   const z = -h.len / 2 + 0.03;
   return [
     box(0.022, 0.42, 0.022, MAST, 0, y, z), box(0.014, 0.17, 0.27, WHITE, 0, y + 0.24, z - 0.14, TEAM),
@@ -234,7 +248,7 @@ const sternFlag = (h: Hull, y: number, tier: number): Part[] => {
   ];
 };
 /** White water at the bow and along the sides; the renderer spreads it with the ship's speed. */
-function wake(id: string, h: Hull): Recipe {
+export function wake(id: string, h: Hull): Recipe {
   const l = h.len;
   const w = h.beam / 2;
   const flat = (points: P3[]): Part => ({ loft: [points], color: FOAM, cap: true });
@@ -267,7 +281,7 @@ type Make = (nation: string, manner: Manner, level: number) => Ship;
 
 const shaped = (manner: Manner, west: Hull, south: Partial<Hull>, east: Partial<Hull>): Hull => (manner === 'west' ? west : { ...west, ...(manner === 'south' ? south : east) });
 const crate = (x: number, y: number, z: number, s: number, color = '#94703f'): Part[] => [box(s, s * 0.85, s, color, x, y, z), box(s * 1.04, s * 0.14, s * 1.04, '#6b4d30', x, y + s * 0.36, z)];
-const cask = (x: number, y: number, z: number, r = 0.055): Part[] => [turned([[r * 0.8, 0], [r, r * 0.9], [r, r * 1.5], [r * 0.8, r * 2.4]], '#8a5f38', [x, y, z], { sides: 7 }), turned([[r * 1.04, 0], [r * 1.04, r * 0.3]], IRON, [x, y + r * 1.05, z], { sides: 7 })];
+export const cask = (x: number, y: number, z: number, r = 0.055): Part[] => [turned([[r * 0.8, 0], [r, r * 0.9], [r, r * 1.5], [r * 0.8, r * 2.4]], '#8a5f38', [x, y, z], { sides: 7 }), turned([[r * 1.04, 0], [r * 1.04, r * 0.3]], IRON, [x, y + r * 1.05, z], { sides: 7 })];
 
 const fishing: Make = (nation, manner, level) => {
   const h = shaped(manner, { len: 1.3, beam: 0.5, free: 0.17, fore: 0.13, aft: 0.07, bow: 0, stern: 0.5 }, { fore: 0.2, aft: 0.16, stern: 0.12 }, { bow: 0.42, fore: 0.12, aft: 0.12, stern: 0.66 });
@@ -286,8 +300,12 @@ const fishing: Make = (nation, manner, level) => {
   );
   if (level >= 3) body.push(...pair((x) => [taper(0.02, 0.02, 0.012, 0.012, 0.62, MAST, x * 0.12, deck + 0.1, -0.12, { rz: -x * 52 }), box(0.01, 0.3, 0.01, ROPE, x * 0.6, 0.18, -0.12)]));
   if (level >= 4) body.push(turned([[0.025, 0], [0.045, 0.03], [0.045, 0.08], [0.01, 0.12]], GOLD, [0, railAt(h, 1), h.len / 2 - 0.08], { sides: 6 }));
+  if (level >= 5) body.push(
+    // A second mast at the stern, a painted band along her side, casks of salted fish.
+    ...mast(h, -0.6, deckAt(h, 0.04), 0.66, false, GOLD), ...strake(h, [0.6, 0.76], CREAM, 0.01), ...cask(-0.11, deck, 0.06, 0.05), ...cask(0.02, deck, 0.08, 0.05),
+  );
   return {
-    hull: h, body, own: level >= 1 ? prow(nation, h, level) : [], sails: [{ z: 0.16, top: deck + 0.86, w: 0.66, h: 0.52 }], spots: [[-0.05, deck, -0.24]],
+    hull: h, body, own: level >= 1 ? prow(nation, h, level) : [], sails: [{ z: 0.16, top: deck + 0.86, w: 0.66, h: 0.52 }, ...(level >= 5 ? [{ z: -0.6, top: deck + 0.68, w: 0.44, h: 0.28 }] : [])], spots: [[-0.05, deck, -0.24]],
     // The net over the side, with its floats; seen while they fish.
     more: (id) => [{ id: `${id}:net`, parts: [
       ...[0, 1, 2, 3].flatMap((i) => [box(0.012, 0.012, 0.52, '#55735f', -0.27 - i * 0.075, 0.1 - i * 0.026, -0.22), box(0.24, 0.012, 0.012, '#55735f', -0.385, 0.062, -0.44 + i * 0.147, { rz: 19 })]),
@@ -314,14 +332,19 @@ const transport: Make = (nation, manner, level) => {
   if (level >= 2) body.push(...castle(h, 0.8, 0.95, 0.06, wood.side, trim));
   if (level >= 3) body.push(...pair((x) => [-0.12, 0.12, 0.36].map((z) => { const [px, py] = sideAt(h, z / h.len + 0.5, 0.86, x); return turned([[0.085, 0], [0.085, 0.02], [0.03, 0.045]], z === 0.12 ? trim : LEATHER, [px, py, z], { rz: -x * 84, sides: 8 }); })));
   if (level >= 4) body.push(...pair((x) => [0.05, 0.12, 0.19].map((t) => box(0.012, 0.09, 0.07, '#f2d98a', x * (halfBeam(h, t) + 0.016), top - 0.17, h.len * (t - 0.5)))));
+  if (level >= 5) {
+    // A great merchantman: a third mast on the forecastle, and a band of painted ports to keep pirates away.
+    const fore = castleTop(h, 0.8, 0.95, 0.06);
+    body.push(...mast(h, 0.76, fore, 0.86, false, trim), ...strake(h, [0.6, 0.78], CREAM, 0.01), ...pair((x) => [-0.62, -0.4, -0.18, 0.04, 0.26, 0.48].map((z) => { const [px, py] = sideAt(h, z / h.len + 0.5, 0.69, x); return box(0.03, 0.075, 0.085, BLACK, px, py - 0.036, z); })));
+  }
   return {
     hull: h, body, own: prow(nation, h, level), spots: [[0, top, -0.86], [0.12, deck, 0.6]],
-    sails: [{ z: 0.34, top: deck + 1.27, w: 1.06, h: 0.86 }, ...(level >= 1 ? [{ z: -0.38, top: deck + 1.02, w: 0.84, h: 0.66 }] : [])],
+    sails: [{ z: 0.34, top: deck + 1.27, w: 1.06, h: 0.86 }, ...(level >= 1 ? [{ z: -0.38, top: deck + 1.02, w: 0.84, h: 0.66 }] : []), ...(level >= 5 ? [{ z: 0.76, top: deck + 0.98, w: 0.62, h: 0.42 }] : [])],
   };
 };
 
 /** Oars down both sides, laid level: the renderer sweeps and dips them. */
-const oars = (id: string, h: Hull, n: number): Recipe => {
+export const oars = (id: string, h: Hull, n: number): Recipe => {
   const x0 = h.beam * 0.42;
   return { id: `${id}:oars`, mount: [x0, 0, 0], pivot: { at: [0, 0.17, 0] }, parts: pair((x) => Array.from({ length: n }, (_, i) => {
     const z = -0.62 + (i * 1.12) / (n - 1);
@@ -397,14 +420,17 @@ const gunship: Make = (nation, manner, level) => {
 
 const MAKE: Readonly<Record<string, Make>> = { fishing_boat: fishing, transport_ship: transport, archer_ship: galley, bombard_ship: gunship };
 
-export const SHIPS: readonly Recipe[] = Object.entries(MAKE).flatMap(([kind, make]) => NATIONS.flatMap(({ id: nation }) => Array.from({ length: UNIT_UPGRADES[kind]!.length + 1 }, (_, level) => {
+/** Levels drawn here: all, but for the warships, which become others with the Age of Discovery (discovery-ship-recipes.ts); and the first with gilded canvas. */
+const LEVELS: Readonly<Record<string, number>> = { fishing_boat: 5, transport_ship: 5, archer_ship: 4, bombard_ship: 3 };
+const GILT: Readonly<Record<string, number>> = { fishing_boat: 4, transport_ship: 4, archer_ship: 4, bombard_ship: 3 };
+export const SHIPS: readonly Recipe[] = Object.entries(MAKE).flatMap(([kind, make]) => NATIONS.flatMap(({ id: nation }) => Array.from({ length: LEVELS[kind]! + 1 }, (_, level) => {
   const id = `unit:${kind}_${nation}@${level}`;
   const ship = make(nation, MANNER[nation]!, level);
   // A gunship comes ages later than the rest: no patched canvas on her.
-  const tier = level === 0 ? (kind === 'bombard_ship' ? 1 : 0) : level === UNIT_UPGRADES[kind]!.length ? 2 : 1;
+  const tier = level === 0 ? (kind === 'bombard_ship' ? 1 : 0) : level >= GILT[kind]! ? 2 : 1;
   return [
     { id: `${id}:hull`, parts: hull(ship.hull, WOOD[MANNER[nation]!]) }, { id: `${id}:body`, parts: ship.body, spots: ship.spots }, ...(ship.own.length > 0 ? [{ id: `${id}:own`, parts: ship.own }] : []), wake(id, ship.hull),
-    ...ship.sails.map((s, i): Recipe => ({ id: `${id}:sail${i === 0 ? '' : '-2'}`, pivot: { at: [0, 0, s.z] }, parts: canvas(nation, s, tier, i === 0) })),
+    ...ship.sails.map((s, i): Recipe => ({ id: `${id}:sail${i === 0 ? '' : `-${i + 1}`}`, pivot: { at: [0, 0, s.z] }, parts: canvas(nation, s, tier, i === 0) })),
     ...(ship.more?.(id) ?? []),
   ];
 }).flat()));

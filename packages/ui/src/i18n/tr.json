@@ -124,6 +124,10 @@
       "name": "Ağır Mancınık",
       "desc": "Menzili bütün savunmaları aşar. Ateşten önce kurulması, yürümeden önce toplanması gerekir ve yalnızca binalara vurur."
     },
+    "field_gun": {
+      "name": "Sahra Topu",
+      "desc": "Piyadeye ayak uyduran hafif bir top. Sık saflara, en çok da okçu ve tüfekçilere ağır kayıp verdirir. Surlara karşı zayıftır. Atlıları ondan uzak tut."
+    },
     "siege_cannon": {
       "name": "Kuşatma Topu",
       "desc": "Binaları yıkan ve birliklerin ortasında patlayan ağır gülleler atar. Kurulum istemez, atışı hızlıdır."
@@ -171,6 +175,120 @@
     "missionary": {
       "name": "Misyoner",
       "desc": "Tapınak 2. seviyeye ulaşınca tapınakta yetiştirilir. Ordusu hakkında istihbarat toplamak için bir rakibe gider; tapınak 3. seviyeden itibaren bir düşman askerini senin tarafına kazanabilir. Silah taşımaz."
+    }
+  },
+  "form": {
+    "shield_bearer": {
+      "name": "Kalkanlı Mızraklı",
+      "desc": "Sık safta mızrak ve büyük kalkan. Süvariye karşı güçlüdür."
+    },
+    "halberdier": {
+      "name": "Teberli",
+      "desc": "Uzun bir sapta balta, sivri uç ve kanca: atlıyı eyerinden indirir. Süvariye karşı güçlüdür."
+    },
+    "pikeman": {
+      "name": "Kargılı",
+      "desc": "Hiçbir atın üstüne gitmediği uzun kargılardan bir çit. Süvariye karşı güçlüdür."
+    },
+    "fusilier": {
+      "name": "Süngülü",
+      "desc": "Ucuna süngü takılı hafif tüfek. Süngüsüyle dövüşür, süvariyi durdurur."
+    },
+    "master_archer": {
+      "name": "Usta Okçu",
+      "desc": "Daha sert bir yayla talimli. Piyadeye karşı güçlü, yakın dövüşte zayıftır."
+    },
+    "crossbowman": {
+      "name": "Arbaletçi",
+      "desc": "Zırhı delen kısa oklar atar. Piyadeye karşı güçlü, yakın dövüşte zayıftır."
+    },
+    "heavy_crossbowman": {
+      "name": "Ağır Arbaletçi",
+      "desc": "Kolla kurulan çelik yay. Piyadeye karşı güçlü, yakın dövüşte zayıftır."
+    },
+    "skirmisher": {
+      "name": "Avcı Eri",
+      "desc": "Siper arkasından ve dağınık düzende ateş eden hafif birlik. Piyadeye karşı güçlü, yakın dövüşte zayıftır."
+    },
+    "outrider": {
+      "name": "Akıncı",
+      "desc": "Ordunun önünden akına gider. Menzilli birlikleri, sivilleri ve kuşatma araçlarını avlar."
+    },
+    "border_rider": {
+      "name": "Serhat Süvarisi",
+      "desc": "Sınır boyunda, at üstünde büyümüştür. Menzilli birlikleri, sivilleri ve kuşatma araçlarını avlar."
+    },
+    "hussar": {
+      "name": "Husar",
+      "desc": "Eğri kılıç, hızlı at. Menzilli birlikleri, sivilleri ve kuşatma araçlarını avlar."
+    },
+    "man_at_arms": {
+      "name": "Zırhlı Kılıçlı",
+      "desc": "Zincir, plaka ve uzun kılıç. Diğer piyadeleri ve binaları ezer."
+    },
+    "broadswordsman": {
+      "name": "Palalı",
+      "desc": "Göğüs göğüse çarpışma için ağır bir pala. Diğer piyadeleri ve binaları ezer."
+    },
+    "grenadier": {
+      "name": "Humbaracı",
+      "desc": "Ordunun en iri erleri, hücum için kılıçlı. Diğer piyadeleri ve binaları ezer."
+    },
+    "demi_lancer": {
+      "name": "Yarım Zırhlı Süvari",
+      "desc": "Daha az plaka, daha çevik hücum. Piyadeye ve menzilli birliklere karşı güçlüdür."
+    },
+    "cuirassier": {
+      "name": "Kürasiyer",
+      "desc": "Göğüs zırhı ve düz kılıç. Piyade ve tüfek saflarını yarar."
+    },
+    "line_infantry": {
+      "name": "Hat Piyadesi",
+      "desc": "Saf saf ateş etmek için talimlidir. Süvariye ve binalara karşı güçlüdür."
+    },
+    "sloop": {
+      "name": "Şalopa",
+      "desc": "Küçük, kıvrak ve çabuk dönen bir tekne. Gemilere ve kıyıdaki birliklere karşı güçlüdür."
+    },
+    "frigate": {
+      "name": "Fırkateyn",
+      "desc": "Tam yelken altında uzun bir top güvertesi. Her atışı düşmanın ortasında patlar ve kıyıdaki binaları yıkar."
+    },
+    "heavy_cannon": {
+      "name": "Ağır Top",
+      "desc": "Tekerlekli topların en ağırı. Binaları yıkar ve birliklerin ortasında patlar."
+    },
+    "ranger": {
+      "name": "Korucu",
+      "desc": "Ormanların nişancısı: bütün avcı erlerinden uzağa atar. Yakında zayıftır."
+    },
+    "serdengecti": {
+      "name": "Serdengeçti",
+      "desc": "En tehlikeli hücumların gönüllü yeniçerileri. Hat piyadesinden dayanıklıdır, düşman yaklaşınca kılıcını çeker."
+    },
+    "horse_guard": {
+      "name": "Kraliyet Atlı Muhafızı",
+      "desc": "Kraliyet sarayının seçme atlıları: bütün ağır süvarilerden dayanıklıdır ve daha sert vurur."
+    },
+    "potsdam_giant": {
+      "name": "Potsdam Devi",
+      "desc": "Avrupa'nın en uzun boylu erlerinden bir alay. Piyadeye ve süvariye karşı güçlüdür."
+    },
+    "dzungar_rider": {
+      "name": "Cungar Atlısı",
+      "desc": "At üstünden vurup uzaklaşan bozkır atlısı. Süngülüler dahil piyadeye karşı güçlüdür. Onu ağır süvari ve tüfekler durdurur."
+    },
+    "banner_archer": {
+      "name": "Sancak Okçusu",
+      "desc": "Sancakların okçuları, diğerlerinden çok daha hızlı atar. Piyadeye karşı güçlüdür, yakında zayıftır."
+    },
+    "hatamoto": {
+      "name": "Hatamoto",
+      "desc": "Şogunun yeminli kılıç ustaları: humbaracıdan hızlı yürür, daha sık vurur."
+    },
+    "preobrazhensky": {
+      "name": "Preobrajenski Muhafızı",
+      "desc": "Muhafızların ilk alayı: hat piyadesinden uzağa atar, yakında da dövüşür."
     }
   },
   "tile": {
@@ -292,6 +410,10 @@
       "name": "Kuşatma Atölyesi",
       "desc": "Kuleleri, kaleleri ve şehirleri yıkan kuşatma makineleri yapar: koçbaşı, mancınık, sonra ağır mancınık ve top. Klasik Çağda açılır, şehir başına bir tane. Her seviye işi hızlandırır."
     },
+    "explorers_guild": {
+      "name": "Kâşifler Loncası",
+      "desc": "Servet karşılığında sefere çıkar; bilgi, asker ya da hammadde ile döner. Keşif Çağı'nda açılır, her şehirde bir tane."
+    },
     "hero_hall": {
       "name": "Kahramanlar Salonu",
       "desc": "Ulusunun kahramanının makamı; yalnızca başkentinde durur. Aynı anda tek kahraman yetiştirir; kahraman düşerse yenisini yetiştirebilir."
@@ -299,13 +421,17 @@
     "temple": {
       "name": "Tapınak",
       "desc": "İçindeki ibadet edenler İnanç getirir ve şehrini biraz huzurlu tutar. Dininin biçimini alır. Şehir başına bir tane."
+    },
+    "great_work": {
+      "name": "Büyük Eser",
+      "desc": "Ulusunun şanı: üç eserden birini seçersin. Yeterince uzun ayakta kalırsa maçı kazanırsın. Herkes haberini alır, tamamlanınca da yerini görür."
     }
   },
   "hud": {
     "pause": "Duraklat",
     "resume": "Devam et",
     "paused": "Duraklatıldı",
-    "pauseKey": "Duraklat veya devam et (P veya Boşluk)",
+    "pauseKey": "Duraklat veya devam et ({{key}})",
     "workersInsideHint": "İşçiler bu binanın içinde çalışır. Her kutu bir kişilik yerdir: vatandaş seç ve içeri göndermek için binaya sağ tıkla.",
     "rate": "{{value}}/dk",
     "atLimit": "Ticaret limitinde ({{limit}}/dk)",
@@ -316,7 +442,7 @@
     "idle": "Boşta",
     "idleCitizens_one": "{{value}} boşta vatandaş",
     "idleCitizens_other": "{{value}} boşta vatandaş",
-    "idleHint": "Tıkla: sıradaki boşta vatandaş. Shift ile tıkla: boştaki bütün vatandaşlar.",
+    "idleHint": "Tıkla: sıradaki boşta vatandaş ({{key}}). Shift ile tıkla: boştaki bütün vatandaşlar.",
     "smartCitizens": "Akıllı vatandaşlar",
     "build": "İnşa et",
     "placing": "Yerleştiriliyor: {{name}}",
@@ -349,11 +475,11 @@
     "timeLimit": "/ {{limit}}",
     "sideName": "{{side}}. Taraf ({{nation}})",
     "techTree": "Teknoloji Ağacı",
-    "techTreeKey": "Teknoloji Ağacı (T)",
+    "techTreeKey": "Teknoloji Ağacı ({{key}})",
     "techReady_one": "Şimdi araştırabileceğin {{value}} teknoloji var",
     "techReady_other": "Şimdi araştırabileceğin {{value}} teknoloji var",
     "score": "Puan",
-    "scoreKey": "Puan (L)",
+    "scoreKey": "Puan ({{key}})",
     "close": "Kapat",
     "cancel": "İptal",
     "batch": "×{{count}}",
@@ -375,7 +501,8 @@
     "productionCount": "×{{count}}",
     "sideAge": "Bulunduğu çağ: {{age}}",
     "hunger": "Yiyecek tükeniyor: Yiyecek gelmezse şehirlerin {{seconds}} sn sonra huzurunu kaybetmeye başlar. Tarla kur, tarlalara işçi ver ya da daha az vatandaş yetiştir.",
-    "starving": "Halkın aç: Yiyecek gelene kadar her şehir huzurunu kaybediyor."
+    "starving": "Halkın aç: Yiyecek gelene kadar her şehir huzurunu kaybediyor.",
+    "placingOneHint": "Kurmak için sol tık, vazgeçmek için sağ tık ya da Esc."
   },
   "place": {
     "ok": "Buraya kurulabilir",
@@ -396,7 +523,9 @@
     "noCity": "Sınırlarının içinde değil: şehirlerinden birine ait olmalı",
     "noCoast": "Açık denizin kıyısında olmalı",
     "age": "Açıldığı çağ: {{age}}",
-    "notCapital": "Yalnızca başkentinde"
+    "notCapital": "Yalnızca başkentinde",
+    "victoryOff": "Bu maçta Kültür zaferi yok",
+    "onePerSide": "Zaten bir tane var"
   },
   "train": {
     "ok": "Hazır",
@@ -428,6 +557,10 @@
     "gunpowder": {
       "name": "Barut Çağı",
       "short": "Barut"
+    },
+    "discovery": {
+      "name": "Keşif Çağı",
+      "short": "Keşif"
     },
     "ok": "Çağ atlamaya hazır",
     "final": "Son çağa ulaşıldı",
@@ -586,6 +719,26 @@
     "humanism": {
       "name": "Hümanizm",
       "desc": "Ülkenin merkezinde insan."
+    },
+    "volley_fire": {
+      "name": "Yaylım Ateşi",
+      "desc": "Saf saf, tek emirle."
+    },
+    "land_registry": {
+      "name": "Tapu Kaydı",
+      "desc": "Her tarla ölçülü, her sınır çizili."
+    },
+    "trading_houses": {
+      "name": "Ticaret Evleri",
+      "desc": "Uğranan her limanda defterler ve depolar."
+    },
+    "navigation": {
+      "name": "Seyir Bilimi",
+      "desc": "Yıldızlar, haritalar ve şaşmayan bir saat."
+    },
+    "travellers_tales": {
+      "name": "Seyahatnameler",
+      "desc": "Nereleri gördüklerini dinlemeye bütün şehir gelir."
     }
   },
   "nation": {
@@ -625,6 +778,8 @@
   "power": {
     "special": "Özel birlik. Yerini aldığı birlik: {{unit}}. Geldiği çağ: {{age}}.",
     "arrives": "Özel birliğin geliyor: {{name}}. Yerini aldığı birlik: {{unit}}.",
+    "forms": "Askerlerin çağla birlikte dönüşür ve biraz güçlenir: {{forms}}",
+    "form": "{{from}} → {{to}}",
     "trade": {
       "name": "Tüccarlar",
       "desc": "Pazarlar ve Limanlar {{percent}} daha çok Servet kazandırır."
@@ -722,7 +877,7 @@
     "close": "Rehberi bitir",
     "keepPlaying": "Oynamaya devam et",
     "selectForMe": "Vatandaşları benim için seç",
-    "welcome": "Hoş geldin. Kamerayı WASD ile ya da ekranın kenarlarıyla gezdir, fare tekerleğiyle yakınlaştır. İstediğin an P ile duraklat. Bu maçta sana kimse saldırmayacak.",
+    "welcome": "Hoş geldin. Kamerayı {{camera}} ile, ekranın kenarlarıyla ya da farenin orta tuşuyla sürükleyerek gezdir; tekerlekle yakınlaştır. İstediğin an {{pause}} ile duraklat. Bu maçta sana kimse saldırmayacak.",
     "selectCitizens": "Vatandaşlar inşa eder ve çalışır. Birini seçmek için parlayan boşta vatandaş düğmesine tıkla ya da haritada çevrelerine kutu çiz.",
     "farm": "Vatandaşlar seçiliyken sağ altta inşaat menüsü açılır. Tarla'yı seç, sonra sınırlarının içinde açık bir yere tıkla.",
     "camp": "Yiyecek yeni vatandaşları ve askerleri doyurur; binaların bedeli Keresteyle ödenir. Yine vatandaş seç ve ormanın yanına bir Oduncu Kampı kur.",
@@ -736,7 +891,7 @@
     "police": "Karakol istikrarı yükseltir ve şehre muhafızlarını verir. Vatandaş seç, bir tane kur ve bitmesini bekle.",
     "policeDuty": "Muhafızlara sen emir vermezsin. Barışta şehrin çevresinde nöbet tutar, isyancı ya da düşman gelince kendiliğinden savaşırlar. Yükseltmek için Karakol'a tıkla: her kademe muhafız, istikrar ve gözle görülür savunmalar ekler.",
     "diplomacy": "Diğer uluslar Tarafsız başlar ve savaş ilan etmeden kimse saldıramaz. Diplomasi'yi aç ve bir komşuna ticaret öner. Anlaşma ikinize de Servet kazandırır ve ittifak için gereken güveni oluşturur.",
-    "finish": "Temelleri öğrendin. Normal maçta rakipler 10. dakikadan sonra savaşı seçebilir; bir Kışla'da asker de yetiştir. Kazanmak için bir düşman başkentini elinde tut, toprağın %40'ını elinde tut ya da 30. dakikada en yüksek puana sahip ol."
+    "finish": "Temelleri öğrendin. Normal maçta rakipler 10. dakikadan sonra savaşı seçebilir; bir Kışla'da asker de yetiştir. Her yeni çağ onlara yeni bir kıyafet ve biraz güç verir; asıl güç orada satın aldığın seviyelerden gelir. Kazanmak için bir düşman başkentini elinde tut, ulusunun Büyük Eserlerinden birini inşa edip ayakta tut ya da 35. dakikada en yüksek puana sahip ol."
   },
   "menu": {
     "starTitle": "GitHub'da yıldız ver",
@@ -749,7 +904,7 @@
     "comingLater": "Yakında",
     "savesHint": "Kaydettiğin bir maçı yükle ya da eskileri temizle.",
     "multiplayerHint": "Arkadaşlarınla oyna.",
-    "settingsHint": "Dil, ses, kamera, grafikler ve yardımcılar.",
+    "settingsHint": "Dil, ses, kamera, tuşlar, grafikler ve yardımcılar.",
     "back": "Geri",
     "continueHint": "{{nation}}, süre {{time}}, kayıt {{date}}.",
     "continueTutorial": "Rehberli maç: {{nation}}, süre {{time}}, kayıt {{date}}.",
@@ -764,9 +919,11 @@
     "difficultyHint": {
       "easy": "Rakipler yavaş karar verir ve daha az kazanır.",
       "normal": "Rakipler eşit şartlarda oynar.",
-      "hard": "Rakipler hızlı karar verir, daha çok keşfeder ve daha çok kazanır."
+      "hard": "Rakipler daha hızlı karar verir, daha çok keşfeder ve biraz daha çok kazanır.",
+      "expert": "Rakipler çok hızlı karar verir, her yeri keşfeder ve dörtte bir daha çok kazanır."
     },
     "footer": "Ücretsiz ve açık kaynak. Kayıtlar bu tarayıcıda kalır.",
+    "version": "Sürüm {{version}}",
     "format": "Maç",
     "otherSides": "Diğer taraflar",
     "otherSidesHint": "Her taraf için bir ulus seç ya da şansa bırak.",
@@ -800,7 +957,10 @@
       "2": "Normal",
       "3": "Bol"
     },
-    "navalNote": "Ayrı karalar: gemiyle geçilir"
+    "navalNote": "Ayrı karalar: gemiyle geçilir",
+    "victory": "Zafer yolları",
+    "victoryLast": "Zafer yollarından biri açık kalmalı.",
+    "victoryHint": "{{minutes}} dakika dolunca en yüksek puan kazanır."
   },
   "map": {
     "heartland": {
@@ -873,6 +1033,7 @@
     "songPlace": "{{place}}. {{name}}",
     "songPlaying": "Şimdi çalıyor",
     "songWithBattle": "{{desc}} · savaş ezgileri de var",
+    "songForBattle": "{{desc}} · savaşta çalar",
     "songOn": "Çalınsın: {{name}}",
     "songListen": "Şimdi dinle: {{name}}",
     "songListenOff": "Dinlemek için müziği aç",
@@ -891,6 +1052,14 @@
     "autumn-orchard": {
       "name": "Güz Bahçesi",
       "desc": "Lavtanın öncülüğünde bir yürüyüş şarkısı"
+    },
+    "fair-winds": {
+      "name": "Uğurlu Rüzgârlar",
+      "desc": "Santur ve flütle bir açık deniz şarkısı"
+    },
+    "banners-at-dawn": {
+      "name": "Şafakta Sancaklar",
+      "desc": "Davul, lavta ve viyolle coşkulu bir marş"
     }
   },
   "gameMenu": {
@@ -933,6 +1102,9 @@
     },
     "hard": {
       "name": "Zor"
+    },
+    "expert": {
+      "name": "Uzman"
     }
   },
   "sideView": {
@@ -949,7 +1121,7 @@
     "alliance": "Müttefik",
     "trading": "Ticaret",
     "panelTitle": "Diplomasi",
-    "key": "Diplomasiyi aç (O)",
+    "key": "Diplomasiyi aç ({{key}})",
     "score": "İlişki",
     "accept": "Kabul et",
     "decline": "Reddet",
@@ -1036,19 +1208,35 @@
     "landShare": "%{{n}}"
   },
   "victory": {
-    "territoryShare": "Toprak",
-    "shareValue": "{{have}} (zafer: {{need}})",
-    "territoryHolding": "Toprak payı elinde: {{have}}/{{need}} sn",
-    "capitalHolding": "Bir düşman başkenti elinde: {{have}}/{{need}} sn",
-    "capitalLost": "Başkentin düşmanın elinde: {{have}}/{{need}} sn"
+    "conquestHint": "Kazanmak için bir düşman başkentini al ve {{need}} boyunca elinde tut.",
+    "capitalHeld": "Bir başkent senin elinde: {{side}}",
+    "capitalLost": "Başkentini elinde tutan: {{side}}",
+    "capitalOther": "{{holder}} bir başkenti elinde tutuyor: {{founder}}",
+    "title": "Zafer yolları",
+    "type": {
+      "conquest": "Fetih",
+      "conquestDesc": "Bir düşman başkentini al ve {{minutes}} dakika elinde tut.",
+      "culture": "Kültür",
+      "cultureDesc": "Ulusunun Büyük Eser'ini inşa et ve {{minutes}} dakika ayakta tut."
+    },
+    "cultureHint": "Kazanmak için bir Büyük Eser inşa et ve {{need}} boyunca ayakta tut.",
+    "workMine": "Büyük Eserin ayakta: {{work}}",
+    "workOther": "{{side}}: {{work}} ayakta",
+    "workMineBuilding": "İnşa ediyorsun: {{work}}",
+    "workOtherBuilding": "{{side}} inşa ediyor: {{work}}",
+    "goTo": "Oraya git"
   },
   "cmd": {
     "attackMove": "Saldırarak ilerle",
     "attackMoveHint": "Saldırarak ilerle: sonra zemine tıkla; yoldaki her düşmanla savaşarak oraya yürürler (ya da Ctrl + sağ tık)",
     "stop": "Dur",
-    "stopHint": "Bütün emirleri durdur (H)",
+    "stopHint": "Bütün emirleri durdur",
+    "hold": "Yerini koru",
+    "holdHint": "Yerini koru: askerler yerinden ayrılmaz, yalnızca menziline girene vurur",
+    "patrol": "Devriye",
+    "patrolHint": "Devriye: sonra zemine tıkla; askerler oraya gidip gelir, karşılarına çıkanla savaşır",
     "explore": "Keşfet",
-    "exploreHint": "Gözcüler bilinmeyen yerleri kendiliğinden keşfeder (X)",
+    "exploreHint": "Gözcüler bilinmeyen yerleri kendiliğinden keşfeder",
     "queueHint": "Shift + sağ tık ara nokta ekler",
     "title": "Emirler",
     "unload": "İndir",
@@ -1086,22 +1274,27 @@
     "economyHint": "Ekonomi: toplanan her {{per}} kaynak için 1 puan (Kültür dahil değil)",
     "cultureHint": "Kültür: toplanan her {{per}} Kültür için 1 puan",
     "territoryHint": "Toprak: şu anda elde tutulan her {{per}} kare için 1 puan",
-    "militaryHint": "Askerî: yok edilen düşman birim ve binalarının bedelindeki her {{per}} için 1 puan",
+    "militaryHint": "Askerî: yok edilen düşman birim ve binalarının bedelindeki her {{per}} için 1 puan. Şehir devletlerininkiler sayılmaz",
     "ageHint": "Çağ: ulaşılan çağ; ilkinden sonraki her çağ için {{points}} puan",
     "totalHint": "Bütün bölümlerin toplamı. Süre dolunca en yüksek toplam kazanır.",
-    "rank": "#"
+    "rank": "#",
+    "teams": "Takımların toplamı",
+    "limitHintTeams": "{{limit}} dolunca toplam puanı en yüksek takım kazanır."
   },
   "end": {
     "victory": "Zafer",
     "defeat": "Yenilgi",
     "reason": {
       "capital": "{{side}} bir düşman başkentini elinde tuttu.",
-      "territory": "{{side}} toprak payını elinde tuttu.",
       "score": "Süre dolduğunda en yüksek puan: {{side}}.",
-      "none": ""
+      "none": "",
+      "culture": "{{side}} Büyük Eser'ini ayakta tuttu: {{work}}.",
+      "team": ""
     },
     "time": "Maç süresi {{time}}",
-    "rank": "{{total}} taraf içinde {{rank}}. sırada bitirdin"
+    "rank": "{{total}} taraf içinde {{rank}}. sırada bitirdin",
+    "team": "Takım zaferi",
+    "teamScore": "Takım {{value}}"
   },
   "city": {
     "title": "Şehirler",
@@ -1185,22 +1378,48 @@
     "researched": "Araştırma tamamlandı: {{name}}.",
     "cityLost": "Bir şehir kaybettin.",
     "cityGained": "Bir şehir kazandın.",
-    "capitalLost": "Başkentin düşmanın eline geçti.",
+    "capitalLost": "Başkentin düştü, alan taraf: {{side}}. {{seconds}} sn içinde geri almazsan maçı kaybedersin.",
+    "capitalTaken": "Bir başkent aldın: {{side}}. Kazanmak için {{seconds}} sn elinde tut.",
+    "capitalOther": "{{holder}} bir başkent aldı: {{founder}}. {{seconds}} sn içinde kimse geri almazsa maçı kazanır.",
+    "capitalFreed": "Bu başkent artık düşman elinde değil: {{side}}.",
     "attackBuilding": "Binaların saldırı altında!",
     "attackUnits": "Birliklerin saldırı altında!",
-    "goTo": "Oraya git (Backspace: en son uyarı)",
+    "goTo": "Oraya git ({{key}}: en son uyarı)",
     "hunger": "Yiyecek tükeniyor. Yiyecek gelmezse şehirlerin {{seconds}} sn sonra huzurunu kaybetmeye başlar.",
     "heroReady": "Kahramanın meydana çıktı: {{name}}.",
     "heroFallen": "Kahramanın düştü: {{name}}.",
+    "expeditionHome": "Bir sefer döndü. Getirdikleri: {{haul}}.",
+    "expeditionLost": "Bir sefer geri dönmedi.",
     "loot": "Yağma: {{amount}} kaynak ele geçirildi.",
     "special": "Özel birlik: {{unit}} birliklerin artık {{name}}.",
+    "forms": "Askerlerin çağla birlikte dönüştü: yeni bir ad, biraz daha güç.",
     "intel": "Misyonerin {{side}} tarafından döndü: {{soldiers}} asker, değeri {{strength}}",
     "missionaryCaught": "{{side}} misyonerini yakaladı; ilişkiler kötüleşiyor",
     "caughtMissionary": "{{side}} tarafından gelen bir misyoneri yakaladın",
     "wonOver_one": "Misyonerin {{value}} düşman askerini kazandı",
     "wonOver_other": "Misyonerlerin {{value}} düşman askeri kazandı",
     "wonAway_one": "Bir düşman misyoner {{value}} askerini kazandı",
-    "wonAway_other": "Düşman misyonerler {{value}} askerini kazandı"
+    "wonAway_other": "Düşman misyonerler {{value}} askerini kazandı",
+    "workBegun": "{{side}} bir Büyük Eser'e başladı: {{work}}.",
+    "workBegunMine": "Bir Büyük Eser'e başladın: {{work}}. Herkes haberini aldı.",
+    "workDone": "{{side}} bir Büyük Eser tamamladı: {{work}}. {{seconds}} sn sonra hâlâ ayaktaysa maçı kazanır.",
+    "workDoneMine": "Büyük Eserin tamamlandı: {{work}}. Kazanmak için {{seconds}} sn ayakta tut.",
+    "workLast": "Son bir dakika! Hâlâ ayakta: {{work}} ({{side}}).",
+    "workLastMine": "Zafere bir dakika! Büyük Eserini koru: {{work}}.",
+    "workFallen": "Bir Büyük Eser yok oldu: {{work}} ({{side}}).",
+    "workFallenMine": "Büyük Eserin yok oldu: {{work}}.",
+    "capitalTeam": "Takım arkadaşın {{holder}} bir başkent aldı: {{founder}}. Kazanmak için {{seconds}} sn birlikte elde tutun.",
+    "workDoneTeam": "Takım arkadaşın {{side}} bir Büyük Eser tamamladı: {{work}}. Kazanmak için {{seconds}} sn birlikte ayakta tutun.",
+    "state": {
+      "war": "Artık savaştasın: {{city}}.",
+      "peace": "Bir süredir çatışma yok, barış yapıldı: {{city}}.",
+      "friend": "{{city}} artık dostun. Gücünden pay alıyorsun.",
+      "friendOver": "{{city}} artık dostun değil.",
+      "besieged": "{{city}} kuşatma altında.",
+      "taken": "{{city}} ele geçirildi, alan taraf: {{side}}.",
+      "takenMine": "{{city}} artık senin. Şehir yatışınca gücü sana geçer.",
+      "freed": "{{city}} koptu, yeniden özgür."
+    }
   },
   "costTip": {
     "cost": "Bedel",
@@ -1244,12 +1463,19 @@
       "onePerCity": "Şehir başına bir tane",
       "perCity": "Şehir başına en fazla {{count}}",
       "capital": "Yalnızca başkentinde, aynı anda bir tane",
-      "fallsWithCapital": "Başkentin alınırsa yıkılır"
+      "fallsWithCapital": "Başkentin alınırsa yıkılır",
+      "wins": "{{minutes}} dakika ayakta kalınca maçı kazandırır",
+      "onePerSide": "Aynı anda bir tane",
+      "fallsWithCity": "Şehri alınırsa yıkılır"
     },
     "tabHint": "Şu anda {{total}} binanın {{ready}} tanesine kaynağın yetiyor",
+    "nextTabHint": "Sonraki sekme: {{key}}",
     "needsAge": "Açıldığı çağ: {{age}}",
     "locked": "Şu çağa kadar kilitli: {{age}}",
-    "standing": "Başkentinde zaten bir tane var."
+    "standing": "Başkentinde zaten bir tane var.",
+    "chooseWork": "Tıkla ve üç eserden birini seç.",
+    "tooLate": "Onunla kazanmak için çok geç: süre daha önce doluyor.",
+    "haveWork": "Zaten bir tane var."
   },
   "role": {
     "citizen": "Sivil",
@@ -1370,7 +1596,8 @@
       "1": "Gözcü rıhtımı",
       "2": "Tüccar rıhtımı",
       "3": "Surlu rıhtım",
-      "4": "Büyük liman"
+      "4": "Büyük liman",
+      "5": "Amirallik rıhtımı"
     },
     "raise": "{{level}}. seviye",
     "raiseTime": "{{seconds}} sn sürer",
@@ -1394,12 +1621,41 @@
     "top": "Bütün yollar açık.",
     "now": "Şimdi ticaret +{{percent}}"
   },
+  "expedition": {
+    "title": "Seferler",
+    "party": "Kafile",
+    "home": "Loncada",
+    "back": "Dönüşe {{seconds}} sn",
+    "amount": "{{amount}} {{name}}",
+    "trip": {
+      "short": "1 dakika",
+      "long": "2 dakika"
+    },
+    "goal": {
+      "knowledge": "Bilgi",
+      "soldiers": "Asker",
+      "materials": "Hammadde"
+    },
+    "safe": "Hep döner",
+    "risk": "Kaybolma riski {{percent}}",
+    "send": "Sefere gönder: {{goal}}, {{trip}}. {{haul}}",
+    "sendHint": "{{seconds}} saniyede getirir: {{haul}}.",
+    "hint": "Her Lonca'nın bir kafilesi var. Lonca yıkılırsa kafile de kaybolur.",
+    "dearer": "Başka kafileler dışarıdayken {{percent}} daha pahalı.",
+    "notGuild": "Seferi yalnızca bitmiş bir Kâşifler Loncası gönderir",
+    "needAge": "Keşif Çağı gerekir",
+    "settling": "Şehir henüz durulmadı",
+    "away": "Kafile dışarıda",
+    "popCap": "Askerler için nüfusta yer yok",
+    "cannotAfford": "Yeterli Servet yok"
+  },
   "siege": {
     "level": "Seviye",
     "levelName0": "Kuşatma Atölyesi",
     "levelName1": "Marangozlar Avlusu",
     "levelName2": "Mühendisler Salonu",
     "levelName3": "Tophane",
+    "levelName4": "Büyük Tophane",
     "train": "Yapım süresi",
     "trainValue": "−{{percent}}",
     "price": "Makine bedeli",
@@ -1590,5 +1846,306 @@
     "minutesAgo": "{{n}} dk önce",
     "onTheWay_one": "Yolda {{value}} misyoner, {{seconds}} sn sonra dönüyor",
     "onTheWay_other": "Yolda {{value}} misyoner, ilki {{seconds}} sn sonra dönüyor"
+  },
+  "keys": {
+    "title": "Tuşlar",
+    "list": "Tüm tuşlar",
+    "listHint": "Bütün tuşları görün, istediğinizi değiştirin.",
+    "edit": "Göster",
+    "done": "Tamam",
+    "arrows": "ok tuşları",
+    "layout": "Düzen",
+    "layoutName": {
+      "wasd": "WASD kamera",
+      "classic": "Klasik"
+    },
+    "layoutHint": {
+      "wasd": "Kamerayı WASD gezdirir. Emirler çevresindeki tuşlardadır.",
+      "classic": "Pek çok strateji oyunundaki gibi emirler A, S, H ve P tuşlarındadır. Kamerayı ok tuşları gezdirir."
+    },
+    "change": "Tuşu değiştir: {{action}}",
+    "press": "Bir tuşa bas",
+    "reset": "Düzenin tuşlarına dön",
+    "resetOne": "Eski haline dön: {{key}}",
+    "help": "Değiştirmek için bir tuşa tıkla, sonra yenisine bas. Escape vazgeçirir.",
+    "taken": "{{key}} başka bir işte kullanılıyor: {{action}}",
+    "reserved": "{{key}} oyuna ya da tarayıcıya ayrılmış",
+    "cameraCtrl": "Kamera için Ctrl içermeyen bir tuş gerekir",
+    "fixed": "Hep aynı kalanlar",
+    "group": {
+      "camera": "Kamera",
+      "orders": "Emirler",
+      "tiles": "Binalar ve eğitim",
+      "select": "Seçim",
+      "match": "Maç"
+    },
+    "action": {
+      "cameraUp": "Kamera yukarı",
+      "cameraLeft": "Kamera sola",
+      "cameraDown": "Kamera aşağı",
+      "cameraRight": "Kamera sağa",
+      "lastEvent": "Son uyarının yerine git",
+      "attackMove": "Saldırarak ilerle",
+      "stop": "Dur",
+      "hold": "Yerini koru",
+      "patrol": "Devriye",
+      "explore": "Keşfet (gözcüler)",
+      "tile1": "1. kutucuk",
+      "tile2": "2. kutucuk",
+      "tile3": "3. kutucuk",
+      "tile4": "4. kutucuk",
+      "tile5": "5. kutucuk",
+      "tile6": "6. kutucuk",
+      "tile7": "7. kutucuk",
+      "nextTab": "Sonraki bina sekmesi",
+      "idleCitizen": "Sıradaki boşta vatandaş",
+      "idleSoldier": "Sıradaki boşta asker",
+      "armyOnScreen": "Ekrandaki ordu",
+      "armyAll": "Bütün ordu",
+      "pause": "Duraklat",
+      "techTree": "Teknoloji Ağacı",
+      "score": "Puan",
+      "diplomacy": "Diplomasi"
+    },
+    "fixedKey": {
+      "groupSet": "Ctrl ya da Alt + 0-9",
+      "groupGet": "0-9",
+      "queue": "Shift + sağ tık",
+      "attack": "Ctrl + sağ tık",
+      "drag": "Orta tuş + sürükle",
+      "cancel": "Esc"
+    },
+    "fixedText": {
+      "groupSet": "Seçimi grup yap",
+      "groupGet": "Grubu seç; iki kez basınca kamera oraya gider",
+      "queue": "Ara nokta ekle",
+      "attack": "Saldırarak ilerle",
+      "drag": "Kamerayı gezdir",
+      "cancel": "Vazgeç ya da seçimi bırak"
+    },
+    "name": {
+      "Space": "Boşluk",
+      "Backspace": "Backspace",
+      "Tab": "Tab",
+      "Pause": "Pause",
+      "Insert": "Insert",
+      "Delete": "Delete",
+      "Home": "Home",
+      "End": "End",
+      "PageUp": "Page Up",
+      "PageDown": "Page Down"
+    }
+  },
+  "greatWork": {
+    "pick": "Büyük Eserini seç",
+    "pickHint": "Üçünün yalnızca görünüşü ve hikâyesi farklı; kuralları aynı.",
+    "price": "Bedel",
+    "time": "İnşaat süresi",
+    "timeValue": "{{count}} ustayla {{seconds}} sn",
+    "wins": "Zafer",
+    "winsValue": "{{minutes}} dakika ayakta kalınca",
+    "warn": "Başladığında ve bitirdiğinde herkes haberini alır, yerini görür. Yıkılırsa ya da şehri alınırsa eseri kaybedersin.",
+    "place": "Yerini seç",
+    "left": "Zafere kalan {{time}}",
+    "tower_of_london": {
+      "name": "Londra Kulesi",
+      "desc": "Fatih William'ın yaklaşık 1078'de yaptırdığı beyaz kale; sonradan iki sur ve bir hendekle çevrildi. Kralların kalesi, sarayı ve darphanesi oldu."
+    },
+    "windsor_castle": {
+      "name": "Windsor Kalesi",
+      "desc": "Surlu iki avlunun arasındaki tepede yuvarlak bir kule. Yapımı yaklaşık 1070'te başladı; o günden beri kraliyetin evi."
+    },
+    "hampton_court": {
+      "name": "Hampton Court Sarayı",
+      "desc": "1514'te başlanan kırmızı tuğlalı saray; büyük saati, burmalı bacaları ve bahçeleriyle tanınır."
+    },
+    "topkapi_palace": {
+      "name": "Topkapı Sarayı",
+      "desc": "1459'da Boğaz'a bakan tepede yapımına başlandı. Adalet Kulesi'nin altında iç içe avlular; yaklaşık dört yüz yıl padişahların sarayı oldu."
+    },
+    "sultan_ahmed_mosque": {
+      "name": "Sultanahmet Camii",
+      "desc": "1609-1616 arasında yapıldı: üst üste yükselen kubbeler, altı ince minare ve revaklı geniş bir avlu."
+    },
+    "hagia_sophia": {
+      "name": "Ayasofya",
+      "desc": "532-537 arasında, beş yılda yükseldi. Büyük kubbesinin yüzyıllarca eşi olmadı; minareleri Osmanlı döneminde eklendi."
+    },
+    "chambord": {
+      "name": "Chambord Şatosu",
+      "desc": "Bir kralın 1519'da başlanan av köşkü: bacalardan ve fener kulelerinden bir ormanın altında dört yuvarlak kule."
+    },
+    "louvre": {
+      "name": "Louvre",
+      "desc": "Saraya dönüşen bir kale: kare avlunun çevresinde dört kanat ve 1667-1674'te yapılan uzun sütunlu cephe."
+    },
+    "carcassonne": {
+      "name": "Carcassonne",
+      "desc": "Tepesinde surlarla çevrili bir şehir: iki sıra sur ve elliden fazla kule; çoğu 13. yüzyıldan."
+    },
+    "zwinger": {
+      "name": "Zwinger",
+      "desc": "Dresden'in 1710-1728 arasında yapılan şenlik alanı: bahçeli bir avluyu saran galeriler ve altın taçlı bir kapı."
+    },
+    "heidelberg_castle": {
+      "name": "Heidelberg Şatosu",
+      "desc": "Neckar'ın üzerinde kırmızı saray cepheleri. Orta Çağ'da başlandı; büyük cephesi 1601-1607 arasında yapıldı."
+    },
+    "brandenburg_gate": {
+      "name": "Brandenburg Kapısı",
+      "desc": "Berlin'in 1788-1791 arasında yapılan on iki sütunlu kapısı; kısa süre sonra üzerine dört atlı bir araba kondu."
+    },
+    "karakorum": {
+      "name": "Karakurum Sarayı",
+      "desc": "Ögeday Han'ın 1235 tarihli sarayı. Bir gezgin gümüş ağacını anlattı: tepesindeki melek borusunu çalınca yılanlarından içki akardı."
+    },
+    "shangdu": {
+      "name": "Şangdu",
+      "desc": "Kubilay Han'ın 1252-1256 arasında yapılan yazlık başkenti: iç içe surları ve av bahçesiyle şiirlerin Xanadu'su."
+    },
+    "wagon_palace": {
+      "name": "Han'ın Araba Sarayı",
+      "desc": "Tek bir arabanın üzerinde dev bir keçe çadır; 13. yüzyılda bir gezginin anlattığına göre onu 22 öküz çekerdi."
+    },
+    "jiayuguan": {
+      "name": "Jiayuguan'da Çin Seddi",
+      "desc": "Ming surlarının 1372'de başlanan batı kapısı: çölün kıyısında, kapılarının üzerinde kuleler yükselen bir kale."
+    },
+    "yellow_crane_tower": {
+      "name": "Sarı Turna Kulesi",
+      "desc": "İlk kez 223'te anıldı, defalarca yeniden yapıldı: Yangtze'nin üzerinde geniş altın rengi çatılar, şairlerin sevdiği kule."
+    },
+    "beijing_observatory": {
+      "name": "Pekin Eski Gözlemevi",
+      "desc": "1442 tarihli yüksek tuğla platform; gökyüzü burada tunç küreler ve halkalarla ölçülürdü."
+    },
+    "himeji_castle": {
+      "name": "Himeji Kalesi",
+      "desc": "1609'da tamamlanan Beyaz Balıkçıl: yüksek taş temelin üzerinde çok çatılı beyaz bir kule ve üç küçük kule."
+    },
+    "osaka_castle": {
+      "name": "Osaka Kalesi",
+      "desc": "Hideyoshi'nin 1583'te başlattığı kule: geniş hendeklerin arasında, altın varakla parlayan koyu duvarlar."
+    },
+    "nijo_castle": {
+      "name": "Nijō Kalesi",
+      "desc": "Şogunun Kyoto'daki 1601-1626 arasında yapılan konağı: altın alınlıklar altında birbirine bağlı alçak saraylar, bir bahçe ve gölet."
+    },
+    "kolomenskoye": {
+      "name": "Kolomenskoye Sarayı",
+      "desc": "Çarın Moskova yakınlarında 1667-1672 arasında yapılan ahşap sarayı: çadır, fıçı ve soğan biçimli, hiçbiri ötekine benzemeyen çatılar."
+    },
+    "peterhof": {
+      "name": "Peterhof",
+      "desc": "Büyük Petro'nun deniz kıyısında 1714'te başlanan sarayı: uzun cephenin önünde altın heykelli bir su merdiveni."
+    },
+    "sukharev_tower": {
+      "name": "Suharev Kulesi",
+      "desc": "Moskova'da 1692'de başlanan saatli, kademeli kule. Rusya'nın ilk denizcilik okulu burada ders verdi."
+    }
+  },
+  "cityState": {
+    "carthage": {
+      "name": "Kartaca",
+      "desc": "Batı Akdeniz'in en büyük deniz gücü olan Fenike kolonisi. Savaşlarını çoğunlukla paralı askerlerle yaptı.",
+      "power": "Paralı askerler: yerin oldukça her {{amount}} saniyede bir asker sana katılır"
+    },
+    "palmyra": {
+      "name": "Palmira",
+      "desc": "Suriye çölünde bir vaha. Tüccarları Roma ile Doğu arasındaki kervanları yönetti, şehri kendi meclisi idare etti.",
+      "power": "Kervanlar: dakikada +{{amount}} Servet; sınırı da o kadar yükselir"
+    },
+    "venice": {
+      "name": "Venedik",
+      "desc": "Bin yıl boyunca lagün üstünde yaşayan bir cumhuriyet. Tersanesi filoları baştan sona donattı.",
+      "power": "Tersane: gemiler ve kuşatma araçları {{amount}} ucuzdur"
+    },
+    "ragusa": {
+      "name": "Ragusa",
+      "desc": "Adriyatik'te küçük bir cumhuriyet, bugünkü Dubrovnik. 1377'de gelen yolcuları içeri almadan önce ayrı yerde bekletti: ilk karantinalardan biri.",
+      "power": "Karantina: kendi toprağında, savaş dışındaki askerler her saniye güçlerinin {{amount}} kadarını geri kazanır"
+    },
+    "samarkand": {
+      "name": "Semerkant",
+      "desc": "Çin yolundaki Soğd şehirlerinin en büyüğü. Sonraki bir çağda bilginleri kendi rasathanelerinden yıldızları ölçtü.",
+      "power": "İlim: dakikada +{{amount}} Bilgi; sınırı da o kadar yükselir"
+    },
+    "malacca": {
+      "name": "Malakka",
+      "desc": "Hindistan ile Çin arasındaki boğazda bir liman. Birçok ulusun gemileri rüzgârın dönmesini orada bekledi.",
+      "power": "Serbest liman: bütün ticaret sınırları {{amount}} yükselir"
+    },
+    "kilwa": {
+      "name": "Kilve",
+      "desc": "Svahili kıyısında bir ada şehri. İç bölgelerin altını, Arabistan ve Hindistan yolunda onun limanından geçti.",
+      "power": "Altın ticareti: dakikada +{{amount}} Metal; sınırı da o kadar yükselir"
+    },
+    "kano": {
+      "name": "Kano",
+      "desc": "Tarlaları bile içine alacak kadar uzun toprak surların ardında bir Hausa şehri.",
+      "power": "Surlar: binalarının canı {{amount}} artar"
+    }
+  },
+  "cityStates": {
+    "title": "Şehir devletleri",
+    "hint": "Kimsenin değildirler ve kimseye saldırmazlar. Hediyelerle dost edin ya da ele geçir.",
+    "none": "Yok",
+    "each": "Oyuncu başına {{n}}",
+    "total_one": "Haritada {{value}} şehir devleti",
+    "total_other": "Haritada {{value}} şehir devleti",
+    "off": "Haritada şehir devleti yok.",
+    "upTo": "Haritada en fazla {{value}}: seçilen harita kaçına yer bulursa.",
+    "landMax": "Bu haritada oyuncu başına {{n}} şehir devletine yer var.",
+    "landNone": "Bu haritada şehir devletlerine yer yok.",
+    "where": {
+      "near": "Her oyuncunun yakınında bir tane durur, hepsi kendi başkentine aynı uzaklıkta.",
+      "between": "Her oyuncunun yakınında bir, her iki komşunun arasında bir tane durur.",
+      "own": "Her oyuncunun yakınında iki tane durur, ikincisi daha uzakta."
+    },
+    "of": "Şehir devleti",
+    "ofAge": "Şehir devleti, {{age}}",
+    "status": {
+      "free": "Özgür",
+      "friend": "Dostun",
+      "war": "Seninle savaşta",
+      "yours": "Senin",
+      "held": "Elinde tutan: {{side}}",
+      "unknown": "Henüz bulunmadı"
+    },
+    "power": "Gücü",
+    "whole": "Ele geçir",
+    "share": "Dostu ol",
+    "have": "Şu an sende",
+    "settling": "Güç, şehir yatışınca gelir.",
+    "shareNote": "Dostu, gücün üçte birini alır.",
+    "wholeNote": "Şehri elinde tutan gücün tamamını, binalarını ve gelirini alır. Şehir sınırında yer tutmaz.",
+    "guards": "Muhafız",
+    "guardsHint": "Şehrin bu çağda tuttuğu asker sayısı. Kaybedilenin yerine, yakında düşman kalmayınca yenisi gelir.",
+    "towers": "Kule",
+    "standing": "İtibar",
+    "friendMark": "{{value}} ve üstü dost",
+    "standingHint": "Hediyeler yükseltir, zamanla yavaşça söner. {{value}} ve üstünde şehrin dostusun.",
+    "friends": "Diğer dostları: {{sides}}",
+    "gift": "Hediye gönder",
+    "giftHint": "Şehirdeki itibarını {{value}} artırır.",
+    "giftEffect": "İtibar +{{value}}",
+    "giftWait": "Sonraki hediye {{seconds}} sn sonra",
+    "war": "Savaş ilan et",
+    "warConfirm": "Savaşı onayla",
+    "warHint": "Askerlerin yaklaşınca muhafızları onlarla savaşır. Diğer taraflar karışmaz; bir süre çatışma olmazsa savaş biter.",
+    "warEffect": "Dostluk biter",
+    "peaceIn": "Uzak durursan {{time}} sonra barış",
+    "goTo": "Haritada göster",
+    "howTo": "Ele geçirmek için Şehir Merkezi'ni kuşatma araçlarıyla düşür ve yanında şehirden daha çok askerin olsun.",
+    "besieged": "Kuşatma altında",
+    "unfound_one": "{{value}} şehir devleti daha bulunmadı.",
+    "unfound_other": "{{value}} şehir devleti daha bulunmadı."
+  },
+  "gift": {
+    "notFree": "Şehir özgür değil",
+    "atWar": "Şehirle savaştasın",
+    "wait": "Az önce hediye gönderildi",
+    "full": "İtibarın daha fazla yükselemez",
+    "cannotAfford": "Yeterli Servet yok"
   }
 }

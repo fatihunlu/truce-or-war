@@ -8,8 +8,10 @@ import type { Mood, Song, Tune } from './notes.js';
 import { HEARTH_SONGS } from './songs/01-hearth-songs.js';
 import { CANDLELIT_COURT } from './songs/02-candlelit-court.js';
 import { AUTUMN_ORCHARD } from './songs/03-autumn-orchard.js';
+import { FAIR_WINDS } from './songs/04-fair-winds.js';
+import { BANNERS_AT_DAWN } from './songs/05-banners-at-dawn.js';
 
-export const SONGS: readonly Song[] = [HEARTH_SONGS, CANDLELIT_COURT, AUTUMN_ORCHARD];
+export const SONGS: readonly Song[] = [HEARTH_SONGS, CANDLELIT_COURT, AUTUMN_ORCHARD, FAIR_WINDS, BANNERS_AT_DAWN];
 
 /** Only song `number` of the game's list (1 is the first), or null when there is no such song. */
 export function onlySong(number: number): readonly Song[] | null {

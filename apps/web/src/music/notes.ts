@@ -4,14 +4,14 @@
  */
 
 export type Mood = 'calm' | 'battle';
-export type Instrument = 'lute' | 'flute' | 'strings' | 'drum' | 'harp' | 'viol';
+export type Instrument = 'lute' | 'flute' | 'strings' | 'drum' | 'harp' | 'viol' | 'dulcimer' | 'tabor';
 
 export interface Note {
   readonly instrument: Instrument;
   /** Seconds from the start of the tune. */
   readonly at: number;
   readonly seconds: number;
-  /** MIDI number: 60 is middle C. Ignored by the drum. */
+  /** MIDI number: 60 is middle C. Ignored by the drums. */
   readonly pitch: number;
   /** 0..1 */
   readonly gain: number;

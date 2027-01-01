@@ -33,6 +33,9 @@ export interface AiOptions {
   /** Trade offers (decision 0074), before the nation's pace: the first one's time, and the least wait between two. */
   readonly tradeFromTicks: number;
   readonly tradeGapTicks: number;
+  /** City-states (decision 0093): from when it may take one by storm, and how many it keeps as friends with gifts. */
+  readonly stateFromTicks: number;
+  readonly stateFriends: number;
 }
 
 /** What an AI remembers between thinks. Saved with `AiPlayer.saveMemory`. */
@@ -46,6 +49,10 @@ export interface Memory {
   readonly offerRefusals: Map<number, number>;
   /** The side's own entries are its waits between offers to anyone: trade offers, and (under alliance) its next turn. */
   readonly offerHold: Map<number, number>;
+  /** Tick each unfinished Great Work of another side was first seen, by site handle. */
+  readonly rivalSites: Map<number, number>;
+  /** Storms begun on each city-state, by its side: one that failed asks for a larger army (decision 0093). */
+  readonly storms: Map<number, number>;
 }
 
 export interface Ctx {
@@ -63,8 +70,12 @@ export interface Ctx {
   readonly unsettled: readonly number[];
   /** At war with someone, or about to be. */
   readonly warFooting: boolean;
-  /** Saving resources for the next age: no new buildings or research. */
+  /** Saving resources for the next age or a Great Work: no new buildings or research. */
   readonly saving: boolean;
+  /** What must stay in stock while saving: the next age's price, or a Great Work's (decision 0092); null when nothing is kept back. */
+  readonly reserve: readonly number[] | null;
+  /** Another side's Great Work is under way: this one waits with its own (decision 0092). */
+  readonly rivalWork: boolean;
 }
 
 export const B = (id: string): number => buildingKindIndex(id);

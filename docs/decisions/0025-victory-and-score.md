@@ -2,6 +2,8 @@
 
 Status: accepted (M3). Values are in `packages/content/src/victory.ts`; rules are in `packages/sim/src/systems/victory.ts`. The check runs once per second.
 
+**Changed by decision [0088](0088-conquest.md)** (2026-12-29): the territory condition is gone, and a capital is held for 2 minutes.
+
 All three conditions are on:
 
 | Condition | Rule (initial values) |

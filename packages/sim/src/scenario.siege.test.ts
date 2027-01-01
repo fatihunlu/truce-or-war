@@ -16,21 +16,26 @@ const unitsOf = (w: World, p: number, id: string): number => {
 };
 
 describe('the siege scenario (decision 0072)', () => {
-  it('puts side 0 in the Gunpowder age at war, with a top-level Workshop and a column of every engine', () => {
+  it('puts side 0 in the last age at war, with a top-level Workshop and a column of every engine', () => {
     const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0, scenario: 'siege' });
-    expect(w.sides.age[0]).toBe(AGES.findIndex((a) => a.id === 'gunpowder'));
+    expect(w.sides.age[0]).toBe(AGES.length - 1);
     expect(atWar(w.sides, 0, 1)).toBe(true);
     let shop = -1;
     for (let s = 0; s < w.entities.highWater; s++) if (alive(w, s) && w.cols.owner[s] === 0 && (w.cols.mask[s]! & C_BUILDING) !== 0 && w.cols.kind[s] !== undefined && w.cols.upPath[s] === 1 && w.cols.upTier[s] === BUILDING_UPGRADES['siege_workshop']![0]!.levels.length) shop = s;
     expect(shop).toBeGreaterThanOrEqual(0);
-    for (const [id, n] of [['ram', 2], ['catapult', 2], ['trebuchet', 2], ['siege_cannon', 1]] as const) expect(unitsOf(w, 0, id), id).toBe(n);
+    for (const [id, n] of [['ram', 2], ['catapult', 2], ['trebuchet', 2], ['siege_cannon', 1], ['field_gun', 1]] as const) expect(unitsOf(w, 0, id), id).toBe(n);
   });
 
   it('the column\'s engines bring down the outworks and the capital with their own shots, the same on every run', () => {
     const run = (): { shots: number; outworks: number; capital: number; hash: string } => {
       const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0, scenario: 'siege' });
       let shots = 0;
-      for (let t = 0; t < 20 * 90; t++) {
+      const foe = w.terrain.starts[1]!;
+      let heart = -1;
+      for (let s = 0; s < w.entities.highWater; s++) if (alive(w, s) && w.cols.owner[s] === 1 && w.cols.kind[s] === buildingKindIndex('city_center') && (w.cols.mask[s]! & C_BUILDING) !== 0) heart = s;
+      expect(heart, `a capital at ${foe.x}, ${foe.y}`).toBeGreaterThanOrEqual(0);
+      // Until the capital is open to capture; its soldiers take it moments later.
+      for (let t = 0; t < 20 * 90 && w.cols.hp[heart]! > 0; t++) {
         const before = w.shots.length;
         stepN(w, 1);
         if (w.shots.length > before) shots++;

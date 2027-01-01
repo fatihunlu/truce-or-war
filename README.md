@@ -12,11 +12,13 @@
 [![Deploy](https://github.com/fatihunlu/truce-or-war/actions/workflows/deploy.yml/badge.svg)](https://github.com/fatihunlu/truce-or-war/actions/workflows/deploy.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-<a href="https://fatihunlu.github.io/truce-or-war/"><img src="docs/media/gameplay-siege.webp" alt="Gameplay: the player selects an army of swordsmen, cavalry, musketeers and siege engines, orders an attack, and the army storms a blue coastal city, bringing down its harbor." width="100%"></a>
+<a href="https://fatihunlu.github.io/truce-or-war/"><img src="docs/media/cover-film.webp" alt="Film: age after age, two nations charge at each other, from spears to field guns: Mongolia and Russia, Türkiye and China, England and France, Germany and Japan, Türkiye and Russia. Then Great Works rise from their scaffolding amid fireworks, city-states appear one by one, and the game's name closes it." width="100%"></a>
+
+**[▶ Watch the film with sound](docs/media/cover-film.mp4)** (1080p, 31 seconds, 21 MB)
 
 </div>
 
-Build an economy, race through four ages and draw your borders. But armies alone won't carry you: a city that goes hungry, gets conquered or lives under endless war starts to unravel, and the neighbour you betrayed last time will remember it. Keep your people calm, choose your friends well, and go to war only when you must.
+Build an economy, race through the ages and draw your borders. But armies alone won't carry you: a city that goes hungry, gets conquered or lives under endless war starts to unravel, and the neighbour you betrayed last time will remember it. Keep your people calm, choose your friends well, and go to war only when you must.
 
 No install, no account: it runs in a browser tab.
 
@@ -26,7 +28,7 @@ No install, no account: it runs in a browser tab.
 
 <a href="docs/media/battle-film.mp4"><img src="docs/media/battle-film.webp" alt="Film: a French army of spearmen, musketeers, cavalry and siege engines marches on a Turkish city, and the two lines clash in front of it." width="100%"></a>
 
-Every soldier wears the dress of their nation and carries the arms you paid for. This battle runs in the game itself. **[Watch it in full quality](docs/media/battle-film.mp4)** (1080p, 10 seconds, 19 MB).
+Every soldier wears the dress of their nation and their age, and carries the arms you paid for. This battle runs in the game itself. **[Watch it in full quality](docs/media/battle-film.mp4)** (1080p, 10 seconds, 19 MB).
 
 ## A look around
 
@@ -37,7 +39,7 @@ Every soldier wears the dress of their nation and carries the arms you paid for.
 </tr>
 <tr>
 <td width="50%"><img src="docs/media/readme-diplomacy.jpg" alt="The Diplomacy window: allied with Germany under a trade pact, at war with Mongolia and Russia."><br><b>Choose your friends.</b> Trade, ally, make peace, or break your word and pay for it.</td>
-<td width="50%"><img src="docs/media/readme-tech-tree.jpg" alt="The tech tree in the Medieval age: five fields of research and the gate to the Gunpowder age."><br><b>Race through the ages.</b> Five fields of research, from the Ancient to the Gunpowder Age.</td>
+<td width="50%"><img src="docs/media/readme-tech-tree.jpg" alt="The tech tree in the Gunpowder Age: five fields of research and the gate to the Age of Discovery."><br><b>Race through the ages.</b> Five fields of research, from the Ancient Age to the Age of Discovery.</td>
 </tr>
 </table>
 
@@ -51,24 +53,27 @@ Build a Harbor and the water becomes your second front: fishing boats and sea tr
 
 We write every release up with care: what changed, how it plays, and pictures of it all. They are the best way to see how the game is growing.
 
+- **[v0.8.0: The Age of Discovery](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.8.0).** A fifth age, victory by a Great Work of your nation, city-states to befriend or take, soldiers that change with every age, expeditions, the Field Gun, and ships and guns of each nation's own.
 - **[v0.7.0: Nations and faith](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.7.0).** Nations with powers and special units of their own, temples and clergy, soldiers, engines and ships redrawn, and the game in Turkish.
 - **[v0.6.0: Heroes and trades](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.6.0).** Heroes to lead your army, cities that grow a trade of their own, and music and battle sounds.
-- **[v0.5.0: Sea and siege](https://github.com/fatihunlu/truce-or-war/releases/tag/v0.5.0).** Harbors, fleets and landings, siege engines, and six lands to fight over.
 
 **[See all releases →](https://github.com/fatihunlu/truce-or-war/releases)**
 
 ## What's in the game
 
-- **Up to four sides on a generated map,** in matches of 20 to 30 minutes: 1 v 1, free for all with 3 or 4 sides, or 2 v 2. Six lands to choose from (Heartland, Wildwood, Silver Sea, Iron Ridges, Sapphire Isles and Sundered Realms), each sized for the number of sides.
+- **Up to four sides on a generated map,** in matches of up to 35 minutes: 1 v 1, free for all with 3 or 4 sides, or 2 v 2. Six lands to choose from (Heartland, Wildwood, Silver Sea, Iron Ridges, Sapphire Isles and Sundered Realms), each sized for the number of sides.
 - **Eight nations:** England, Türkiye, France, Germany, Mongolia, China, Japan and Russia, each with powers and a special unit of its own.
-- **Seven resources, a research tree and four ages,** from the Ancient to the Gunpowder Age.
+- **Two ways to win, on or off for each match.** Conquest: hold an enemy capital for 2 minutes. Culture: build one of your nation's three Great Works, from the Tower of London to Hagia Sophia and Himeji Castle, and keep it standing for 4 minutes while everyone comes for it. When time runs out, the best score wins.
+- **City-states on the map.** Eight real cities, from Carthage and Venice to Samarkand and Kano, belong to nobody and attack nobody. Win one over with gifts for a share of its power, or bring your siege engines and take it whole. You choose how many there are.
+- **Seven resources, a research tree and a climb through the ages.** You start in the Ancient Age, and your city, your people and your soldiers change with every age you reach.
 - **Cities with a mood.** Culture and police keep a city calm; conquest, hunger and war unsettle it. Let it slide and rebels rise.
 - **Faith and temples.** Priests, imams, lamas and monks march with your army and heal it; missionaries gather intelligence and win enemy soldiers over.
 - **Diplomacy that remembers:** trust, trade pacts, alliances, and the price of breaking them.
 - **A hero of your own.** Each nation raises its champion in its capital. Soldiers fight better around them, and their dress changes with every age.
-- **Siege warfare.** Battering rams, catapults, trebuchets and siege cannons break towers, forts and cities from outside their reach.
+- **Siege warfare.** Battering rams, catapults, trebuchets and siege cannons break towers, forts and cities from outside their reach; field guns keep up with the infantry.
+- **Expeditions.** An Explorers' Guild sends parties out for knowledge, soldiers or raw materials, for Wealth alone.
 - **War and trade at sea,** with harbors, fishing boats, warships and landings.
-- **AI opponents** on three difficulty levels. They play by the same rules as you, fog of war included.
+- **AI opponents** on four difficulty levels. They play by the same rules as you, fog of war included.
 - **A guided first match,** saved games, sound and music.
 - **English and Turkish,** changed at any time in Settings.
 
@@ -80,16 +85,23 @@ New here? Pick **Guided match** on the title screen. It walks you through the ec
 
 | Control | Action |
 |---|---|
-| WASD, arrows, screen edges | Move the camera |
+| WASD, arrows, screen edges, middle mouse drag | Move the camera |
 | Mouse wheel | Zoom |
 | Left click or drag | Select |
 | Right click | Move, attack, or send citizens to work |
-| Ctrl + right click | Attack-move |
+| G, or Ctrl + right click | Attack-move |
 | Shift + right click | Queue a waypoint |
+| B / N / H | Hold position / patrol / stop |
+| Q E R F Z C V | Choose a tile to build or train |
+| Tab | Next build tab |
+| . / , | Next idle citizen / soldier |
+| Ctrl + A | Select the army on screen; with Shift, all of it |
 | P or Space | Pause |
 | T / L / O | Tech tree / score / diplomacy |
-| H / X | Stop / send scouts exploring |
+| X | Send scouts exploring |
 | Backspace | Jump to the latest alert |
+
+Every key can be changed under Settings, Keys. A classic layout with orders on A, S, H and P is there too.
 
 With soldiers selected, the **Formation** picker beside the orders lines them up as a block, a line or a column wherever you send them.
 

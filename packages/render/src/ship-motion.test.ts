@@ -37,10 +37,10 @@ describe('ships under way (decision 0085)', () => {
   it('turns her archers to the target wherever the bow points', () => {
     const fight = { since: 0, interval: 1.3, blows: 1, hurt: 99, close: false };
     const out = newSoldierPose();
-    expect(sailorPose('archer_ship', 1, moment(), fight, 0.7, out)).toBe(0.7);
+    expect(sailorPose('archer_ship', 1, moment(), fight, 0.7, 'bow', out)).toBe(0.7);
     expect(out[ARM_R]).toBeLessThan(-0.8);
     // The gunners of the battery that fires bend to their guns.
-    expect(sailorPose('bombard_ship', 1, moment({ side: 1 }), fight, 0, out)).toBeCloseTo(Math.PI / 2);
-    expect(sailorPose('bombard_ship', 2, moment({ side: 1 }), fight, 0, out)).toBeCloseTo(-Math.PI / 2);
+    expect(sailorPose('bombard_ship', 1, moment({ side: 1 }), fight, 0, 'none', out)).toBeCloseTo(Math.PI / 2);
+    expect(sailorPose('bombard_ship', 2, moment({ side: 1 }), fight, 0, 'none', out)).toBeCloseTo(-Math.PI / 2);
   });
 });

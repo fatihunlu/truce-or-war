@@ -42,14 +42,13 @@ describe('content validation', () => {
     expect(MAP_TYPES.filter((m) => mapTraits(m).naval).map((m) => m.id)).toEqual(['sapphire_isles', 'sundered_realms']);
   });
 
-  it('ships four ages and a 20-25 tech tree with 4-5 techs per field', () => {
-    expect(AGES.map((a) => a.id)).toEqual(['ancient', 'classical', 'medieval', 'gunpowder']);
-    expect(TECHS.length).toBeGreaterThanOrEqual(20);
-    expect(TECHS.length).toBeLessThanOrEqual(25);
+  it('ships five ages and a tech tree with 5-6 techs per field', () => {
+    expect(AGES.map((a) => a.id)).toEqual(['ancient', 'classical', 'medieval', 'gunpowder', 'discovery']);
+    expect(TECHS.length).toBe(28);
     for (const f of RESEARCH_FIELDS) {
       const n = TECHS.filter((t) => t.field === f).length;
-      expect(n, f).toBeGreaterThanOrEqual(4);
-      expect(n, f).toBeLessThanOrEqual(5);
+      expect(n, f).toBeGreaterThanOrEqual(5);
+      expect(n, f).toBeLessThanOrEqual(6);
     }
   });
 

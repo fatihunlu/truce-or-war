@@ -15,8 +15,8 @@ const UPDATE_MS = 400;
 const PAUSE_S: Readonly<Record<Mood, readonly [number, number]>> = { calm: [10, 16], battle: [3, 5] };
 /** When the mood turns to battle, the calm tune fades over this long. */
 const TURN_S = 3;
-const LEVEL: Readonly<Record<Instrument, number>> = { lute: 0.6, flute: 0.32, strings: 0.2, drum: 0.6, harp: 0.26, viol: 0.23 };
-const PAN: Readonly<Record<Instrument, number>> = { lute: -0.22, flute: 0.24, strings: 0, drum: 0.08, harp: 0.16, viol: -0.14 };
+const LEVEL: Readonly<Record<Instrument, number>> = { lute: 0.6, flute: 0.32, strings: 0.2, drum: 0.6, harp: 0.26, viol: 0.23, dulcimer: 0.3, tabor: 0.34 };
+const PAN: Readonly<Record<Instrument, number>> = { lute: -0.22, flute: 0.24, strings: 0, drum: 0.08, harp: 0.16, viol: -0.14, dulcimer: -0.1, tabor: 0.14 };
 
 /** A hall to play in: quiet echoes that darken as they fade. Made at the context's own rate, which a convolver insists on. */
 function hall(ctx: BaseAudioContext): ConvolverNode {
@@ -67,7 +67,7 @@ export class Band {
     const sample = this.samples[note.instrument].reduce((best, s) => (Math.abs(s.pitch - note.pitch) < Math.abs(best.pitch - note.pitch) ? s : best));
     const source = ctx.createBufferSource();
     source.buffer = sample.buffer;
-    source.playbackRate.value = note.instrument === 'drum' ? 1 : 2 ** ((note.pitch - sample.pitch) / 12);
+    source.playbackRate.value = UNPITCHED.has(note.instrument) ? 1 : 2 ** ((note.pitch - sample.pitch) / 12);
     const amp = ctx.createGain();
     const held = HELD.has(note.instrument);
     const attack = note.instrument === 'strings' ? Math.min(0.5, note.seconds * 0.3) : note.instrument === 'flute' ? 0.07 : note.instrument === 'viol' ? Math.min(0.12, note.seconds * 0.3) : 0.002;
@@ -111,6 +111,8 @@ interface Playing {
 }
 
 const HELD: ReadonlySet<Instrument> = new Set(['flute', 'strings', 'viol']);
+/** Drums have one note, whatever is written. */
+const UNPITCHED: ReadonlySet<Instrument> = new Set(['drum', 'tabor']);
 /** A tune that goes on from the middle comes in over this long. */
 const COME_IN_S = 0.9;
 

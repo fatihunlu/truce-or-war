@@ -4,8 +4,8 @@
  * never receives information the player should not have.
  */
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, packExtra, packWorks, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
-  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_FISH, withCargo, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withDeploy, withSpecial, withUpgrade,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_WORKS, ENT_X, ENT_Y, UNIT_HOLDS, UNIT_PATROLS, packExtra, packGreatWork, packWorks, withCityState, META_FACING_SHIFT, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING,
+  META_FLAG_MOVING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_BUILD, WORK_FISH, withCargo, WORK_CHOP, WORK_FARM, WORK_FORMATION, WORK_INSIDE, WORK_MINE, WORK_STUDY, packMeta, withCombat, withDeploy, withDress, withSpecial, withUpgrade,
 } from '@truce-or-war/protocol';
 import { fxLength } from './math/isqrt.js';
 import { buildingAttack, buildingLevel, buildingPath, unitLevel } from './systems/upgrades.js';
@@ -15,12 +15,13 @@ import { fxAtan2 } from './math/trig.js';
 import { TASK_FISH, TASK_NONE, isSheltered } from './systems/tasks.js';
 import { isFishing } from './systems/fishing.js';
 import { cargoOf } from './systems/transport.js';
+import { ORDER_HOLD, ORDER_PATROL } from './systems/combat.js';
 import { deployState } from './systems/siege.js';
 import { C_BUILDING, C_CAPITAL, C_COMPLETE, C_MOVING, C_POSITION } from './ecs/columns.js';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { formOf, unitMaxHp } from './units/stats.js';
 import { workLevel } from './systems/city-works.js';
-import { BUILDING_KINDS, CITY_WORKS, UNIT_KINDS } from '@truce-or-war/content';
+import { BUILDING_KINDS, CITY_WORKS, UNIT_KINDS, VICTORY, isSpecialForm } from '@truce-or-war/content';
 import { FX_SHIFT } from './math/fixed.js';
 import { isVisible } from './systems/fog.js';
 import { POLICE_STATION, policeActive, stationOf } from './systems/police.js';
@@ -93,6 +94,24 @@ function combatView(w: World, s: number): Combat {
   return combat;
 }
 
+/** What a unit keeps doing until told otherwise, for its owner's order buttons. */
+function standingOrder(order: number): number {
+  return order === ORDER_HOLD ? UNIT_HOLDS : order === ORDER_PATROL ? UNIT_PATROLS : 0;
+}
+
+/** The works word of a building: a city's works, or a Great Work's choice and progress. */
+function buildingWorks(w: World, s: number): number {
+  const c = w.cols;
+  if (c.greatWork[s] !== 0) {
+    const built = (c.mask[s]! & C_COMPLETE) !== 0 ? 1000 : Math.min(999, Math.floor((c.progress[s]! * 1000) / kindOf(w, s).buildTicks));
+    return packGreatWork(c.greatWork[s]! - 1, built, Math.floor((c.holdTicks[s]! * 1000) / VICTORY.greatWorkHoldTicks));
+  }
+  const works = c.works0[s] !== 0 || c.works1[s] !== 0 || c.workNow[s] !== 0 ? packWorks(CITY_WORKS.length, (k) => workLevel(w, s, k), c.workNow[s]! - 1) : 0;
+  // A City Center founded as a city-state shows its landmark, whoever holds it (decision 0093).
+  const state = w.sides.cityState[c.origOwner[s]!] ?? 0;
+  return state !== 0 && BUILDING_KINDS[c.kind[s]!]?.category === 'city' ? withCityState(works, state - 1) : works;
+}
+
 /** Fills `out` (capacity * ENT_STRIDE ints) and returns the slot count written. Viewer -1 sees everything. */
 export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): number {
   const c = w.cols;
@@ -140,15 +159,17 @@ export function writeRenderSnapshot(w: World, viewer: number, out: Int32Array): 
     const look = byAge ? (w.sides.age[owner] ?? 0) : owner < w.playerCount ? unitLevel(w, owner, c.kind[s]!) : 0;
     let extra = packExtra(Math.floor((Math.max(0, c.hp[s]!) * 1000) / Math.max(1, full)), look, fight.striking, tier, onDuty);
     if ((mask & C_BUILDING) !== 0 && c.upPath[s] !== 0) extra = withUpgrade(extra, buildingPath(w, s), buildingLevel(w, s));
+    // ... and a unit the age it is dressed for (decision 0086).
+    if ((mask & C_BUILDING) === 0) extra = withDress(extra, w.sides.age[owner] ?? 0);
     // A nation's special unit looks its own way (decision 0083).
-    if ((mask & C_BUILDING) === 0 && formOf(w, owner, c.kind[s]!) !== unit) extra = withSpecial(extra);
+    if ((mask & C_BUILDING) === 0 && isSpecialForm(w.sides.nation[owner]!, w.sides.age[owner]!, c.kind[s]!)) extra = withSpecial(extra);
     // A transport shows how many units it carries (decision 0069); it never fights.
     const carry = (mask & C_BUILDING) === 0 ? (UNIT_KINDS[c.kind[s]!]?.carry ?? 0) : 0;
     if (carry > 0) extra = withCargo(extra, cargoOf(w, handleOf(w.entities, s)).length);
     // A trebuchet shows whether it is set up (decision 0072).
     if ((mask & C_BUILDING) === 0 && c.deploy[s] !== 0) extra = withDeploy(extra, deployState(w, s));
     out[o + ENT_EXTRA] = carry > 0 ? extra : withCombat(extra, fight.engaged || fight.striking, fight.quarterTiles);
-    out[o + ENT_WORKS] = (mask & C_BUILDING) !== 0 && (c.works0[s] !== 0 || c.works1[s] !== 0 || c.workNow[s] !== 0) ? packWorks(CITY_WORKS.length, (k) => workLevel(w, s, k), c.workNow[s]! - 1) : 0;
+    out[o + ENT_WORKS] = (mask & C_BUILDING) !== 0 ? buildingWorks(w, s) : viewer < 0 || owner === viewer ? standingOrder(c.order[s]!) : 0;
   }
   return highWater;
 }

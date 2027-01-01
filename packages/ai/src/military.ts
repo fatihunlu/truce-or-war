@@ -7,22 +7,28 @@ import {
   C_BUILDING, C_COMPLETE, C_UNIT, FX_ONE, ORDER_IDLE, atWar, batchSize, isShip, slotOf, canAfford, checkTrain, handleOf, isCityCentre, isVisible, popCap, popUsed, queueBatches, queueKinds, queueLength, regionSize, unitAge, unitPrice,
 } from '@truce-or-war/sim';
 import { U, idleSoldiers, tile, type Ctx } from './context.js';
+import { storm, stormTarget } from './city-states.js';
+import { answerTarget, countdowns, guard, ownPrize, strike } from './great-work.js';
 import { homecoming } from './homecoming.js';
 import { fielded, leaningOf, raidManager } from './nations.js';
 import { ferry, landRegionNear, overseas, unitRegion } from './naval.js';
+
+const FIELD_GUN = UNIT_KINDS.findIndex((k) => k.troopsFirst);
 
 /** Soldiers each building can train, by id. */
 const ROSTER: Readonly<Record<string, readonly string[]>> = {
   barracks: ['musketeer', 'swordsman', 'spearman', 'archer'],
   stable: ['heavy_cavalry', 'light_cavalry'],
   harbor: ['bombard_ship', 'archer_ship'],
-  siege_workshop: ['siege_cannon', 'trebuchet', 'catapult', 'ram'],
+  siege_workshop: ['field_gun', 'siege_cannon', 'trebuchet', 'catapult', 'ram'],
 };
 /** A wave waits until it is this much stronger than the enemies seen at its target, per mille. */
 const WAVE_ADVANTAGE_MILLI = 1200;
 /** A land region at least this big is open ground, not a pocket walled in by buildings (tiles). */
 const OPEN_GROUND = 64;
 const NEAR_TARGET_TILES = 12;
+/** Against a count to victory smaller groups march, one after another, whatever waits for them (decision 0092). */
+const URGENT_WAVE_MILLI = 500;
 
 /** Visible enemy units by class, for choosing counters. */
 function enemyClasses(c: Ctx): Map<TargetClass, number> {
@@ -84,6 +90,8 @@ function engineCounts(c: Ctx): number[] {
  * The engine to train next (decision 0072): the newest the side can build,
  * and within an age the kind it has fewer of, so rams and catapults go
  * together. None while the side has its share of engines for its soldiers.
+ * Field Guns are for troops and the rest for walls, so they take turns
+ * (decision 0086).
  */
 function siegeChoice(c: Ctx, options: readonly number[]): number | undefined {
   if (!c.warFooting || options.length === 0) return undefined;
@@ -91,7 +99,9 @@ function siegeChoice(c: Ctx, options: readonly number[]): number | undefined {
   const engines = counts.reduce((a, b) => a + b, 0);
   const soldiers = ownSoldiers(c) - engines;
   if (engines >= Math.floor((soldiers * c.options.siegeShareMilli) / 1000)) return undefined;
-  return [...options].sort((a, b) => unitAge(b) - unitAge(a) || counts[a]! - counts[b]! || a - b)[0];
+  const guns = counts[FIELD_GUN]!;
+  if (options.includes(FIELD_GUN) && guns <= engines - guns) return FIELD_GUN;
+  return options.filter((u) => u !== FIELD_GUN).sort((a, b) => unitAge(b) - unitAge(a) || counts[a]! - counts[b]! || a - b)[0];
 }
 
 /** Later-age units are worth more, and the nation's own special unit more than the common one (decision 0083); each enemy of a class the unit counters adds to that. */
@@ -230,29 +240,49 @@ export function armyManager(c: Ctx): void {
   const { w, out, options, memory } = c;
   // Soldiers left on a peaceful side's land go home first (decision 0071).
   const back = homecoming(c);
-  const idle = idleSoldiers(c, ORDER_IDLE).filter((h) => !back.sent.has(h));
+  let idle = idleSoldiers(c, ORDER_IDLE).filter((h) => !back.sent.has(h));
   const threat = intruder(c);
-  if (threat && idle.length > 0) {
+  // A count that would end the match comes before everything but a sooner one of its own (decision 0092).
+  const prize = ownPrize(c);
+  const mine = countdowns(w).find((x) => x.slot === prize)?.left ?? Number.MAX_SAFE_INTEGER;
+  const count = answerTarget(c);
+  const urgent = count !== null && count.left < mine;
+  if (urgent) {
+    const sent = strike(c, count);
+    idle = idle.filter((h) => !sent.has(h));
+  }
+  if (threat && !urgent && idle.length > 0) {
     // Soldiers on the land the intruder stands on, and the warships; others cannot get there on foot.
-    // Siege engines stay back: they are no use against troops (decision 0072).
+    // Siege engines stay back: they are no use against troops (decision 0072). Field Guns are made for them (decision 0086).
     const region = landRegionNear(w, tile(threat[0]), tile(threat[1]));
-    const go = idle.filter((h) => !isEngine(w, slotOf(h)) && (isShip(w, slotOf(h)) || unitRegion(w, slotOf(h)) === region));
+    const go = idle.filter((h) => (!isEngine(w, slotOf(h)) || w.cols.kind[slotOf(h)] === FIELD_GUN) && (isShip(w, slotOf(h)) || unitRegion(w, slotOf(h)) === region));
     if (go.length > 0) {
       out.push({ kind: 'attackMove', units: go, x: threat[0], y: threat[1] });
       return;
     }
   }
+  if (prize >= 0 && !urgent) {
+    guard(c, prize, idle);
+    return;
+  }
   // Raiders burn what is near for the loot before they ride on (decision 0083).
-  const raiders = raidManager(c, idle);
+  const raiders = urgent ? new Set<number>() : raidManager(c, idle);
   const ready = idle.filter((h) => !raiders.has(h));
   const lean = leaningOf(w, c.p);
-  const waveMin = Math.max(1, Math.floor((options.waveMin * lean.waveMinMilli) / 1000));
-  const due = memory.lastWave < 0 || w.tick - memory.lastWave >= Math.floor((options.waveEveryTicks * lean.waveEveryMilli) / 1000);
+  const waveMin = Math.max(1, Math.floor((options.waveMin * (urgent ? URGENT_WAVE_MILLI : lean.waveMinMilli)) / 1000));
+  const due = urgent || memory.lastWave < 0 || w.tick - memory.lastWave >= Math.floor((options.waveEveryTicks * lean.waveEveryMilli) / 1000);
   const sea = overseas(c);
   // The transports are bringing soldiers home: the next wave waits for them.
   if (sea && back.ferried) return;
   if (!sea && (ready.length < waveMin || !due)) return;
-  const goal = waveTarget(c);
+  // A city-state near home falls to an army that is a match for its guards, before the wave marches on a player (decision 0093).
+  const siege = urgent ? null : stormTarget(c, ready);
+  if (siege && due) {
+    storm(c, siege);
+    memory.lastWave = w.tick;
+    return;
+  }
+  const goal = urgent ? { x: w.cols.posX[count.slot]!, y: w.cols.posY[count.slot]!, guards: 0 } : waveTarget(c);
   if (!goal) return;
   if (!sea) {
     if (ready.length * 1000 < goal.guards * WAVE_ADVANTAGE_MILLI) return;

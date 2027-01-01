@@ -39,6 +39,9 @@ const COMBAT_FILES: Readonly<Record<CombatSound, readonly string[]>> = {
   // Siege (decision 0072).
   thump: ['thump1', 'thump2'],
   crash: ['crash1', 'crash2'],
+  rocket: [],
+  firework: [],
+  collapse: [],
 };
 /** The same sound does not restart within this many milliseconds; the ones that call for attention much longer. */
 const MIN_GAP_MS = 70;
@@ -135,6 +138,65 @@ function boomBuffer(ctx: AudioContext, variant: number, crack: number, thumpHz: 
   return buf;
 }
 
+/** A rocket going up: a hiss that climbs and thins out. */
+function rocketBuffer(ctx: AudioContext, variant: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const n = Math.floor(rate * 0.95);
+  const buf = ctx.createBuffer(1, n, rate);
+  const d = buf.getChannelData(0);
+  const rnd = noise(0x3c6e + variant * 977);
+  let lp = 0;
+  let bp = 0;
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    const u = t / 0.95;
+    lp += (rnd() - lp) * (0.18 + 0.3 * u);
+    bp += (lp - bp) * 0.1;
+    phase += (2 * Math.PI * (620 + variant * 90 + 900 * u * u)) / rate;
+    const env = Math.min(1, t / 0.04) * (1 - u) ** 1.3;
+    d[i] = ((lp - bp) * 1.1 + Math.sin(phase) * 0.16) * env;
+  }
+  return buf;
+}
+
+/** A firework: a soft thump far up, then a rain of crackles. */
+function fireworkBuffer(ctx: AudioContext, variant: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const buf = boomBuffer(ctx, variant, 0.5, 58, 1.5);
+  const d = buf.getChannelData(0);
+  const rnd = noise(0x6a09 + variant * 1301);
+  for (let c = 0; c < 46; c++) {
+    const at = Math.floor(rate * (0.16 + Math.abs(rnd()) * 1.1));
+    const loud = 0.3 * Math.exp(-(at / rate) * 1.6) * (0.4 + Math.abs(rnd()) * 0.6);
+    for (let i = 0; i < rate * 0.006 && at + i < d.length; i++) d[at + i] = Math.max(-1, Math.min(1, d[at + i]! + rnd() * loud * Math.exp(-i / (rate * 0.0015))));
+  }
+  return buf;
+}
+
+/** A great building coming down: a long rumble with stones falling through it. */
+function collapseBuffer(ctx: AudioContext, variant: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const n = Math.floor(rate * 4.2);
+  const buf = ctx.createBuffer(1, n, rate);
+  const d = buf.getChannelData(0);
+  const rnd = noise(0x1f83 + variant * 709);
+  let deep = 0;
+  let mid = 0;
+  let knock = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    const x = rnd();
+    deep += (x - deep) * 0.012;
+    mid += (x - mid) * 0.07;
+    if (rnd() > 0.99965 - 0.0006 * Math.exp(-t)) knock = 1;
+    knock *= 0.9988;
+    const env = Math.min(1, t / 0.25) * Math.min(1, (4.2 - t) / 2.4) ** 1.5;
+    d[i] = Math.max(-1, Math.min(1, (deep * 5.5 + mid * 0.5 + mid * knock * 1.6) * env));
+  }
+  return buf;
+}
+
 /** Sounds made in code instead of loaded. */
 const MADE: Readonly<Partial<Record<SoundId, (ctx: AudioContext) => AudioBuffer>>> = { age: ageBuffer, research: researchBuffer };
 
@@ -162,7 +224,7 @@ export class SoundBoard {
     document.addEventListener('visibilitychange', () => this.applySettings());
     // The menu and a match are pages of their own: the next one takes the music up where this one left it.
     window.addEventListener('pagehide', () => { if (this.player) writeMemory(this.player.memory()); });
-    gameStore.setState({ songs: SONGS.map((s) => ({ id: s.id, battle: s.tunes.some((t) => t.mood === 'battle') })) });
+    gameStore.setState({ songs: SONGS.map((s) => ({ id: s.id, battle: s.tunes.some((t) => t.mood === 'battle'), calm: s.tunes.some((t) => t.mood === 'calm') })) });
   }
 
   private unlock(): void {
@@ -193,6 +255,9 @@ export class SoundBoard {
     // Made just after the click that unlocked sound, not during it.
     setTimeout(() => {
       for (const [id, make] of Object.entries(MADE)) this.buffers.set(id, make(ctx));
+      this.made.set('rocket', Array.from({ length: VARIANTS }, (_, v) => rocketBuffer(ctx, v)));
+      this.made.set('firework', Array.from({ length: VARIANTS }, (_, v) => fireworkBuffer(ctx, v)));
+      this.made.set('collapse', [collapseBuffer(ctx, 0)]);
       this.startMurmur(ctx);
       void this.startMusic(ctx);
     }, 0);

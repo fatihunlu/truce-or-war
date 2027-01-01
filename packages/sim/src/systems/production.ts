@@ -24,7 +24,9 @@ import { TASK_NONE, setTask, taskFor } from './tasks.js';
 import { harborBoats } from './harbor.js';
 import { assignFishing, fishersAt } from './fishing.js';
 import { bestTempleLevel, clergyLimit } from './religion.js';
+import { statePower } from './state-powers.js';
 import { missionaryLimit, missionsAway } from './missionary.js';
+import { partiesPop } from './parties.js';
 import { handleOf } from '../ecs/entities.js';
 
 export const QUEUE_COLUMNS = ['q0', 'q1', 'q2', 'q3', 'q4'] as const;
@@ -87,7 +89,8 @@ export function popUsed(w: World, player: number): number {
     }
   }
   // Missionaries away on a mission keep their place (decision 0084), so one coming back never goes past the limit.
-  return n + missionsAway(w, player) * (UNIT_KINDS[MISSIONARY_KIND]?.pop ?? 0);
+  // So do the soldiers an expedition is to bring home (decision 0086).
+  return n + missionsAway(w, player) * (UNIT_KINDS[MISSIONARY_KIND]?.pop ?? 0) + partiesPop(w, player);
 }
 
 export function popCap(w: World, player: number): number {
@@ -112,10 +115,15 @@ export function unitCount(w: World, player: number, kind: number): number {
   return n;
 }
 
-/** Per mille of the price paid at building slot `b` (-1 = anywhere): a Siege Workshop's levels take some off (decision 0072), and a seafaring nation's ships cost less (decision 0083). */
+/** However many reductions come together, this much of a price is left, per mille. */
+const LEAST_PRICE_MILLI = 300;
+
+/** Per mille of the price paid at building slot `b` (-1 = anywhere): a Siege Workshop's levels take some off (decision 0072), a seafaring nation's ships cost less (decision 0083), and an arsenal builds ships and engines cheaper (decision 0093). */
 function priceMilliAt(w: World, b: number, player: number, kind: number): number {
-  const ships = UNIT_KINDS[kind]?.naval ? powerOf(w, player, 'shipCost') : 0;
-  return (b >= 0 ? 1000 - priceOffAt(w, b) : 1000) - ships;
+  const k = UNIT_KINDS[kind];
+  const ships = k?.naval ? powerOf(w, player, 'shipCost') : 0;
+  const arsenal = k?.naval || k?.unitClass === 'siege' ? statePower(w, player, 'arsenal') : 0;
+  return Math.max(LEAST_PRICE_MILLI, (b >= 0 ? 1000 - priceOffAt(w, b) : 1000) - ships - arsenal);
 }
 
 /** Price of one production (a whole batch) of `kind` for the side now, at building handle `building` when given. */
@@ -256,7 +264,7 @@ function openRegion(g: NavGrid, x0: number, y0: number, size: number): number {
 }
 
 /** Spawns finished units on open tiles next to the building, and sends them to its rally point. */
-function release(w: World, b: number, kind: number, count: number): void {
+export function release(w: World, b: number, kind: number, count: number): void {
   const c = w.cols;
   const size = kindOf(w, b).size;
   const owner = c.owner[b]!;

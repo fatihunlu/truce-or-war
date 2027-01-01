@@ -69,6 +69,11 @@ const riderLegs = (cloth: string, boots: string): Part[] => pair((x) => [
   box(0.02, 0.36, 0.035, LEATHER, x * 0.262, 0.36, 0.09),
 ]);
 
+/** A horse standing without a rider, in one piece: for a stable's yard. */
+export const standingHorse = (c: Coat): Part[] => [...body(c), ...neck(c), ...tail(c), ...leg(c, 0.13, 0.34, false), ...leg(c, -0.13, 0.34, false), ...leg(c, 0.14, -0.38, true), ...leg(c, -0.14, -0.38, true)];
+/** Only its neck and head, looking out over a door. */
+export const horseHead = (c: Coat): Part[] => neck(c);
+
 export function horse(id: string, h: Steed): Recipe[] {
   const at = (part: (typeof HORSE_PARTS)[number], ...layers: Dress[]): Recipe[] => layers.map((parts, i) => ({ id: `unit:${id}:${part}${'+'.repeat(i)}`, parts }));
   const legs = [['mount-front-left', 0.13, 0.34, false], ['mount-front-right', -0.13, 0.34, false], ['mount-hind-left', 0.14, -0.38, true], ['mount-hind-right', -0.14, -0.38, true]] as const;

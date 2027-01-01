@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, type CityStatus, type DigestMessage } from '@truce-or-war/protocol';
+import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, type CapturedCapital, type CityStatus, type DigestMessage } from '@truce-or-war/protocol';
 import { AttackWatch, FEED_MAX, FEED_MS, PING_MS, SiegeWatch, attackItems, feedStore, pruneFeed, pushFeed } from './alerts.js';
 import { unitKindIndex } from '@truce-or-war/content';
 import { digestEvents } from './WarHud.js';
@@ -113,8 +113,8 @@ describe('event feed', () => {
 describe('city events point at the city', () => {
   const city = (handle: number, state: CityStatus['state'], tileX: number, extra: Partial<CityStatus> = {}): CityStatus =>
     ({ handle, capital: false, tileX, tileY: 20, stability: 50, target: 50, state, loseSeconds: 0, rebels: 0, policeTier: 0, policeOnDuty: false, ...extra }) as CityStatus;
-  const digest = (cities: CityStatus[], capitalLostSeconds = 0): DigestMessage =>
-    ({ sides: [], research: { active: [], status: [] }, cityStatus: cities, cities: cities.length, match: { capitalLostSeconds }, faith: { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 } }) as unknown as DigestMessage;
+  const digest = (cities: CityStatus[], capitals: readonly CapturedCapital[] = [], player = 0): DigestMessage =>
+    ({ player, sides: [], research: { active: [], status: [] }, cityStatus: cities, cityStates: [], cities: cities.length, match: { capitals, capitalNeedSeconds: 120, greatWorks: [], greatWorkNeedSeconds: 240 }, faith: { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 }, expedition: { seq: 0 } }) as unknown as DigestMessage;
 
   it('a revolt is a danger event at the City Center', () => {
     const [ev] = digestEvents(digest([city(1, 'calm', 30)]), digest([city(1, 'revolt', 30)]));
@@ -126,10 +126,30 @@ describe('city events point at the city', () => {
     expect(lost).toMatchObject([{ tone: 'danger', place: { x: 60.5, z: 20.5 } }]);
     const gained = digestEvents(digest([city(1, 'calm', 30)]), digest([city(1, 'calm', 30), city(3, 'calm', 90)]));
     expect(gained).toMatchObject([{ tone: 'info', place: { x: 90.5, z: 20.5 } }]);
-    const fallen = digestEvents(digest([city(1, 'calm', 30, { capital: true }), city(2, 'calm', 60)]), digest([city(2, 'calm', 60)], 90));
+    const fallen = digestEvents(digest([city(1, 'calm', 30, { capital: true }), city(2, 'calm', 60)]), digest([city(2, 'calm', 60)], [{ holder: 1, founder: 0, seconds: 1, tileX: 30, tileY: 20 }]));
     expect(fallen.map((e) => e.place)).toEqual([{ x: 30.5, z: 20.5 }, { x: 30.5, z: 20.5 }]);
   });
 
+  it('a captured capital is told to the side that took it, the one that lost it and the bystander', () => {
+    const taken: CapturedCapital = { holder: 1, founder: 2, seconds: 1, tileX: -1, tileY: -1 };
+    const told = (player: number, from: readonly CapturedCapital[], to: readonly CapturedCapital[]) => digestEvents(digest([], from, player), digest([], to, player));
+    expect(told(0, [], [taken])).toMatchObject([{ tone: 'danger', place: null }]);
+    expect(told(1, [], [taken])).toMatchObject([{ tone: 'info' }]);
+    expect(told(2, [], [taken])).toMatchObject([{ tone: 'danger' }]);
+    // Once, not every second; again when a third side takes it over; and at the end when it is free.
+    expect(told(0, [taken], [{ ...taken, seconds: 2 }])).toEqual([]);
+    expect(told(0, [taken], [{ ...taken, holder: 3, seconds: 1 }])).toMatchObject([{ tone: 'danger' }]);
+    expect(told(0, [taken], [])).toMatchObject([{ tone: 'info' }]);
+  });
+
+  it('a city-state taken or freed again has its own line, not the one for cities won and lost (decision 0093)', () => {
+    const state = (holder: number) => ({ side: 5, kind: 0, holder, found: true, handle: 3, tileX: 90, tileY: 20, war: false, tie: 'none' });
+    const at = (holder: number, cities: CityStatus[]) => ({ ...digest(cities), cityStates: [state(holder)] }) as unknown as DigestMessage;
+    const free = at(5, [city(1, 'calm', 30)]);
+    const ours = at(0, [city(1, 'calm', 30), city(3, 'calm', 90)]);
+    expect(digestEvents(free, ours)).toMatchObject([{ text: expect.stringContaining('You have taken Carthage'), place: { x: 90.5, z: 20.5 } }]);
+    expect(digestEvents(ours, free)).toMatchObject([{ tone: 'danger', text: expect.stringContaining('Carthage') }]);
+  });
   it('a City Center foundation is not a city: placing or losing one is no event', () => {
     // `cities` counts foundations too; cityStatus holds finished cities only.
     const one = digest([city(1, 'calm', 30)]);
@@ -174,7 +194,7 @@ describe('missionary events (decision 0084)', () => {
   const faith = { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 };
   const rival = (intel: { soldiers: number; strength: number; age: number; secondsAgo: number } | null) => ({ player: 1, nation: 0, relation: 'war', age: 0, intel });
   const digest = (f: Partial<typeof faith>, intel: Parameters<typeof rival>[0] = null): DigestMessage =>
-    ({ player: 0, sides: [rival(intel)], research: { active: [], status: [] }, cityStatus: [], cities: 0, ageInfo: { age: 0 }, hungerSeconds: -1, match: { capitalLostSeconds: 0 }, hero: null, faith: { ...faith, ...f } }) as unknown as DigestMessage;
+    ({ player: 0, sides: [rival(intel)], research: { active: [], status: [] }, cityStatus: [], cityStates: [], cities: 0, ageInfo: { age: 0 }, hungerSeconds: -1, expedition: { seq: 0 }, match: { capitals: [], capitalNeedSeconds: 120, greatWorks: [], greatWorkNeedSeconds: 240 }, hero: null, faith: { ...faith, ...f } }) as unknown as DigestMessage;
 
   it('a report brought back, a missionary caught either way, and soldiers won over or lost are events', () => {
     const report = { soldiers: 12, strength: 900, age: 1, secondsAgo: 0 };
@@ -186,5 +206,19 @@ describe('missionary events (decision 0084)', () => {
     expect(digestEvents(digest({}), digest({ wonOver: 2 }))).toEqual([expect.objectContaining({ tone: 'info' })]);
     expect(digestEvents(digest({}), digest({ wonAway: 1 }))).toEqual([expect.objectContaining({ tone: 'danger' })]);
     expect(digestEvents(digest({}), digest({}))).toEqual([]);
+  });
+});
+
+describe('expedition news (decision 0086)', () => {
+  const digest = (expedition: { seq: number; goal: number; trip: number; lost: boolean }): DigestMessage =>
+    ({ player: 0, sides: [{ player: 0, nation: 0, relation: 'self', age: 4, intel: null }], research: { active: [], status: [] }, cityStatus: [], cityStates: [], cities: 0, ageInfo: { age: 4 }, hungerSeconds: -1, match: { capitals: [], capitalNeedSeconds: 120, greatWorks: [], greatWorkNeedSeconds: 240 }, hero: null, faith: { missions: [], caughtFrom: -1, caughtSeq: 0, lostTo: -1, lostSeq: 0, wonOver: 0, wonAway: 0 }, expedition: { ...expedition, tileX: 17, tileY: 11 } }) as unknown as DigestMessage;
+  const none = { seq: 0, goal: 0, trip: 0, lost: false };
+
+  it('says what a party brought home, or that it is lost, at its Guild', () => {
+    const place = { x: 17.5, z: 11.5 };
+    expect(digestEvents(digest(none), digest(none))).toEqual([]);
+    expect(digestEvents(digest(none), digest({ seq: 1, goal: 0, trip: 1, lost: false }))).toEqual([{ text: 'An expedition is home. It brings 180 Knowledge.', tone: 'info', place }]);
+    expect(digestEvents(digest(none), digest({ seq: 1, goal: 1, trip: 0, lost: false }))).toEqual([{ text: 'An expedition is home. It brings 2 Line Infantry.', tone: 'info', place }]);
+    expect(digestEvents(digest(none), digest({ seq: 1, goal: 0, trip: 1, lost: true }))).toEqual([{ text: 'An expedition has not come back.', tone: 'danger', place }]);
   });
 });

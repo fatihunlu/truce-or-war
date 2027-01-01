@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDING_KINDS, UNIT_KINDS } from '@truce-or-war/content';
-import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_WORKING, META_WORK_SHIFT, WORK_INSIDE, packExtra, packMeta } from '@truce-or-war/protocol';
-import { ControlGroups, UnitGrid, applyPick, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, prune, unitsInRect, type SnapshotView } from './selection.js';
+import { ENT_STRIDE, ENT_WORKS, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_WORKING, META_WORK_SHIFT, UNIT_HOLDS, UNIT_PATROLS, WORK_INSIDE, packExtra, packMeta } from '@truce-or-war/protocol';
+import { ControlGroups, UnitGrid, applyPick, armyOf, attackTarget, centroid, citizenTarget, countByKind, foreignUnitAt, prune, standingOf, unitsInRect, type SnapshotView } from './selection.js';
 
 /** Units as [handle, owner, kind, x, z] in tile units. */
 function snap(units: [number, number, number, number, number][]): SnapshotView {
@@ -32,6 +32,41 @@ describe('police officers', () => {
     expect(grid.nearest(20.5, 20.5, 0.4)).toBe(0);
     expect(grid.nearest(21, 20.5, 0.4)).toBe(302);
     expect(unitsInRect(s, 0, { x0: 0, y0: 0, x1: 640, y1: 640 }, toScreen)).toEqual([302]);
+  });
+});
+
+describe('the whole army (decision 0090)', () => {
+  const id = (name: string): number => UNIT_KINDS.findIndex((k) => k.id === name);
+  const s = snap([
+    [1, 0, id('spearman'), 10, 10],
+    [2, 0, id('archer'), 90, 90],
+    [3, 0, id('citizen'), 11, 10],
+    [4, 0, id('scout'), 12, 10],
+    [5, 1, id('spearman'), 13, 10],
+  ]);
+  const screen = { x0: 0, y0: 0, x1: 640, y1: 480 };
+
+  it('is every soldier, on screen or anywhere, without citizens, scouts or other sides', () => {
+    expect(armyOf(s, 0, screen, toScreen)).toEqual([1]);
+    expect(armyOf(s, 0, null, toScreen)).toEqual([1, 2]);
+  });
+});
+
+describe('the standing order on the command card (decision 0091)', () => {
+  const soldier = UNIT_KINDS.findIndex((k) => k.role === 'military');
+  const orders = (...works: number[]): SnapshotView => {
+    const view = snap(works.map((_, i) => [i + 1, 0, i === 2 ? 0 : soldier, 10 + i, 10]));
+    works.forEach((w, i) => { view.ents[i * ENT_STRIDE + ENT_WORKS] = w; });
+    return view;
+  };
+
+  it('shows when every selected soldier has it, whatever the citizens with them do', () => {
+    expect(standingOf(orders(UNIT_HOLDS, UNIT_HOLDS, 0), 0, new Set([1, 2, 3]))).toBe('hold');
+    expect(standingOf(orders(UNIT_PATROLS, UNIT_PATROLS), 0, new Set([1, 2]))).toBe('patrol');
+    expect(standingOf(orders(UNIT_HOLDS, UNIT_PATROLS), 0, new Set([1, 2]))).toBeNull();
+    expect(standingOf(orders(UNIT_HOLDS, 0), 0, new Set([1, 2]))).toBeNull();
+    expect(standingOf(orders(UNIT_HOLDS, 0), 0, new Set([1]))).toBe('hold');
+    expect(standingOf(orders(UNIT_HOLDS), 0, new Set())).toBeNull();
   });
 });
 

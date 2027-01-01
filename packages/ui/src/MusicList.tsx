@@ -50,7 +50,7 @@ function SongRow({ song, place, ids, silent }: { song: SongInfo; place: number; 
         <span className="tow-song-name">{t('settings.songPlace', { place: formatNumber(place), name })}</span>
         {playing
           ? <span className="tow-song-playing" data-testid="song-playing">{t('settings.songPlaying')}</span>
-          : <span className="tow-hint">{song.battle ? t('settings.songWithBattle', { desc: t(`song.${song.id}.desc`) }) : t(`song.${song.id}.desc`)}</span>}
+          : <span className="tow-hint">{song.battle ? t(song.calm ? 'settings.songWithBattle' : 'settings.songForBattle', { desc: t(`song.${song.id}.desc`) }) : t(`song.${song.id}.desc`)}</span>}
       </span>
       <span className="tow-song-buttons">
         <button

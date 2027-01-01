@@ -3,7 +3,8 @@
  * waves and march on the city centre. They belong to the rebel side, which
  * is hostile to everyone and has no diplomacy. A revolt ends when stability
  * recovers; left unresolved for long enough, the city becomes independent
- * (owned by the rebel side) and can be retaken like any enemy city.
+ * (owned by the rebel side) and can be retaken like any enemy city. A taken
+ * city-state is its own master again instead (decision 0093).
  * Runs once per second, after stability.
  */
 import { REVOLT, STABILITY, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
@@ -14,7 +15,7 @@ import { FX_SHIFT } from '../math/fixed.js';
 import { spiralPassable, tileCenter } from '../nav/grid.js';
 import { isCityCentre } from '../buildings/cities.js';
 import { unitSpeed } from '../units/stats.js';
-import { rebelSide, spawnUnit, type World } from '../world.js';
+import { isStateSide, rebelSide, spawnUnit, type World } from '../world.js';
 import { slotOf } from '../ecs/entities.js';
 import { captureCity } from './capture.js';
 import { commandMove } from './combat.js';
@@ -69,7 +70,8 @@ export function revoltSystem(w: World): void {
     c.revolt[s] = Math.min(0xffff, c.revolt[s]! + TICK_RATE);
     if (c.revolt[s]! >= REVOLT.loseAfterTicks) {
       c.revolt[s] = 0;
-      captureCity(w, s, rebelSide(w));
+      const founder = c.origOwner[s]!;
+      captureCity(w, s, isStateSide(w, founder) ? founder : rebelSide(w));
     }
   }
 }

@@ -73,7 +73,7 @@ export const COLUMN_DEFS = {
   origOwner: Uint8Array,
   /** City centre: ticks of assimilation left after a capture (0 = none). */
   assimilate: Uint16Array,
-  /** City centre: ticks a capturer has held this capital (capital victory). */
+  /** City centre: ticks a capturer has held this capital (capital victory). Great Work: ticks it has stood finished. */
   holdTicks: Uint16Array,
   /** Moving unit: ticks without getting closer to its destination, and the closest distance so far (Q16.16). */
   stuck: Uint8Array,
@@ -122,6 +122,12 @@ export const COLUMN_DEFS = {
   /** City centre: the works waiting after it, paid for, in order: work + 1 in four bits each, eight a column. */
   workQ0: Int32Array,
   workQ1: Int32Array,
+  /** Explorers' Guild (decision 0086): what its party went for + 1 (0 = nobody away), how far, and the ticks until it is home. */
+  partyGoal: Uint8Array,
+  partyTrip: Uint8Array,
+  partyTimer: Uint16Array,
+  /** Great Work (decision 0092): which of its nation's it is + 1 (0 = not one). How long it has stood is in `holdTicks`. */
+  greatWork: Uint8Array,
 } as const;
 
 export type ColumnName = keyof typeof COLUMN_DEFS;

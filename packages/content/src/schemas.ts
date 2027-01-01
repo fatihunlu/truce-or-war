@@ -7,19 +7,23 @@
 import { z } from 'zod';
 import { CITY_WORKS, MAX_CITY_WORKS, MAX_WORK_LEVELS, WORKS_AGE } from './city-works.js';
 import { BUILDING_KINDS, ECONOMY, RESOURCES, resourceNameKey } from './economy.js';
-import { DEFAULT_MAP, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, START_LAYOUTS, TILE, TILE_TYPES, mapGenFor } from './map.js';
+import { DEFAULT_MAP, FORMATIONS, FORMATION_CLASS_ORDER, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, START_LAYOUTS, START_NEIGHBOURS, TILE, TILE_TYPES, mapGenFor } from './map.js';
 import { HERO, heroDescKey, heroNameKey } from './hero.js';
 import { CLERGY, MISSIONARY } from './religions.js';
 import { AGES, RESEARCH, RESEARCH_FIELDS, TECHS, UNIT_CLASSES, fieldNameKey } from './research.js';
 import { BATCH, NATIONS, NATION_POWER_KINDS, RELIGIONS } from './nations.js';
+import { UNIT_FORMS } from './unit-forms.js';
 import { DEFAULT_FORMAT, MATCH_FORMATS } from './match.js';
-import { VICTORY } from './victory.js';
+import { VICTORY, VICTORY_TYPES } from './victory.js';
+import { GREAT_WORKS, GREAT_WORK_CHOICES, GREAT_WORK_KIND } from './great-works.js';
+import { CITY_STATE, CITY_STATES } from './city-states.js';
 import { COMBAT, FOG_INTERVAL_TICKS, TARGET_CLASSES, TEAM_COUNT, UNIT_KINDS } from './units.js';
 import { POLICE, STABILITY } from './stability.js';
 import { BUILDING_UPGRADES, UNIT_UPGRADES, buildingAge } from './upgrades.js';
 import { DIFFICULTIES, DIPLOMACY } from './diplomacy.js';
 import { HARBOR, SEA_TRADE, TRANSPORT } from './naval.js';
 import { SIEGE } from './siege.js';
+import { EXPEDITIONS, EXPEDITION_GOALS, EXPEDITION_SOLDIER, GUILD_KIND } from './expeditions.js';
 
 /** The territory radius of a city centre: a start's Harbor must fit inside it (decision 0069). */
 const CITY_TERRITORY = BUILDING_KINDS.find((k) => k.category === 'city')?.territoryRadius ?? 0;
@@ -82,7 +86,7 @@ export const NationSchema = z.object({
   batch: z.record(id, z.array(z.number().int().min(1).max(3)).length(AGES.length)),
   tradePaceMilli: posInt.min(500).max(2000),
   powers: z.array(z.object({ kind: z.enum(NATION_POWER_KINDS), milli: posInt.max(1000) })).length(2).optional(),
-  special: z.object({ id, nameKey: translationKey, replaces: id, age: id, stats: UnitKindSchema.pick({ hp: true, attack: true, attackTicks: true, rangeMilli: true, speedMilli: true, sightTiles: true, bonus: true, closeBonusMilli: true }).partial() }).optional(),
+  special: z.object({ id, nameKey: translationKey, replaces: id, age: id, last: id, stats: UnitKindSchema.pick({ hp: true, attack: true, attackTicks: true, rangeMilli: true, speedMilli: true, sightTiles: true, bonus: true, closeBonusMilli: true }).partial() }).optional(),
   religion: z.enum(RELIGIONS),
   /** The first layer must cover the whole flag. */
   flag: z.array(FlagLayerSchema).min(1).refine((f) => f[0]!.kind !== 'rect' && f[0]!.kind !== 'disc' && f[0]!.kind !== 'star', 'a flag starts with a field or stripes'),
@@ -135,6 +139,8 @@ export const BuildingKindSchema = z.object({
     .optional(),
   age: id.optional(),
   capitalOnly: z.boolean().optional(),
+  onePerSide: z.boolean().optional(),
+  victory: z.literal('culture').optional(),
 });
 
 export const EconomySchema = z
@@ -401,6 +407,7 @@ export function validateContent(): void {
   }
   for (const [n, layout] of Object.entries(START_LAYOUTS)) {
     if (layout.length !== Number(n) || layout.some(([x, y]) => x <= 0 || y <= 0 || x >= 1000 || y >= 1000)) throw new Error(`content: bad start layout for ${n} sides`);
+    if (START_NEIGHBOURS[Number(n)]?.length !== layout.length) throw new Error(`content: ${n} starts need a pair of neighbours each`);
   }
 
   z.array(BuildingKindSchema).min(1).max(255).parse(BUILDING_KINDS);
@@ -418,10 +425,12 @@ export function validateContent(): void {
   }
   validateResearch();
   validateMilitary();
+  validateCityStates();
   validateNaval();
   validateSiege();
   validateCityWorks();
   validateHero();
+  validateGreatWorks();
   validateClergy();
 }
 
@@ -447,6 +456,7 @@ function validateSiege(): void {
     if (BUILDING_KINDS.some((b) => b.trains?.includes(k.id) && b.category !== 'military')) throw new Error(`content: engine "${k.id}" is trained at a building that is not military`);
   }
   z.object({ hitTenths: posInt.max(30), repairEveryTicks: posInt.max(1200) }).parse(SIEGE);
+  validateExpeditions();
 }
 
 /** Heroes (decision 0076): one kind of land soldier, trained singly in a building of the capital alone, with sane settings. */
@@ -466,6 +476,50 @@ function validateHero(): void {
   if (halls.length !== 1 || !halls[0]!.capitalOnly) throw new Error('content: the hero is trained in one building, of the capital only');
   for (const b of BUILDING_KINDS) if (b.capitalOnly && (b.category === 'city' || !b.needsEconomicRadius || b.perCity !== 1)) throw new Error(`content: capital building "${b.id}" belongs to a city, one each`);
   for (const n of NATIONS) if (n.batch[k.id]) throw new Error(`content: nation "${n.id}" trains heroes in batches`);
+}
+
+/** Great Works (decision 0092): one building kind that wins by Culture, and for every nation as many works as it can choose from, all different. */
+function validateGreatWorks(): void {
+  const kinds = BUILDING_KINDS.filter((b) => b.victory);
+  if (kinds.length !== 1 || kinds[0] !== BUILDING_KINDS[GREAT_WORK_KIND]) throw new Error('content: exactly one Great Work kind');
+  const k = kinds[0]!;
+  if (!k.onePerSide || !k.needsEconomicRadius || k.perCity !== 1 || k.category === 'city') throw new Error('content: a Great Work belongs to a city, one per side');
+  if (!(k.cost.culture && k.cost.faith)) throw new Error('content: a Great Work is paid in Culture and Faith');
+  const seen = new Set<string>();
+  for (const n of NATIONS) {
+    const works = GREAT_WORKS[n.id];
+    if (works?.length !== GREAT_WORK_CHOICES) throw new Error(`content: nation "${n.id}" needs ${GREAT_WORK_CHOICES} Great Works`);
+    for (const g of works) {
+      if (seen.has(g.id)) throw new Error(`content: Great Work "${g.id}" listed twice`);
+      seen.add(g.id);
+    }
+  }
+}
+
+/** City-states (decision 0093): enough of them for the fullest match, each its own colour and power, with a value for every age. */
+function validateCityStates(): void {
+  uniqueIds(CITY_STATES, 'city-state');
+  const most = Math.max(...MATCH_FORMATS.map((f) => f.players)) * Math.max(...CITY_STATE.perPlayer);
+  if (CITY_STATES.length < most) throw new Error(`content: a match can hold ${most} city-states, there are ${CITY_STATES.length}`);
+  // The renderer reads which one a city is from four bits.
+  if (CITY_STATES.length > 15) throw new Error('content: at most 15 city-states');
+  if (new Set(CITY_STATES.map((c) => c.color)).size !== CITY_STATES.length) throw new Error('content: two city-states share a colour');
+  const powers = CITY_STATES.map((c) => (c.power.kind === 'income' ? c.power.resource : c.power.kind));
+  if (new Set(powers).size !== powers.length) throw new Error('content: two city-states have the same power');
+  for (const c of CITY_STATES) {
+    posInt.parse(c.power.amount);
+    NationSchema.shape.flag.parse(c.flag);
+    if (c.power.kind === 'arsenal' && c.power.amount >= 1000) throw new Error('content: an arsenal gives ships away');
+  }
+  const r = CITY_STATE;
+  if (!r.perPlayer.includes(r.defaultPerPlayer) || r.perPlayer[0] !== 0) throw new Error('content: bad city-state choices');
+  for (const [name, list] of Object.entries({ ageTicks: r.ageTicks, guards: r.guards, towers: r.towers })) {
+    if (list.length !== AGES.length) throw new Error(`content: city-state ${name} needs a value for each age`);
+    list.forEach((v, i) => {
+      if (i > 0 && v < list[i - 1]!) throw new Error(`content: city-state ${name} falls with age ${i}`);
+    });
+  }
+  if (r.ageTicks[0] !== 0 || r.friendAt > 100 || r.friendShareMilli > 1000 || r.giftStanding < 1 || r.warStanding < -100) throw new Error('content: bad city-state settings');
 }
 
 /** Clergy (decision 0084): one unarmed kind, trained at the temple alone, with a value for every temple level that never falls. */
@@ -555,8 +609,7 @@ function validateNaval(): void {
 export const VictorySchema = z
   .object({
     capitalHoldTicks: posInt.max(65535),
-    territoryShareMilli: posInt.max(1000),
-    territoryHoldTicks: posInt.max(65535),
+    greatWorkHoldTicks: posInt.max(65535),
     timeLimitTicks: posInt,
     score: z.object({
       gatheredPerPoint: posInt,
@@ -566,7 +619,7 @@ export const VictorySchema = z
       agePoints: nonNegInt,
     }),
   })
-  .refine((v) => v.capitalHoldTicks < v.timeLimitTicks && v.territoryHoldTicks < v.timeLimitTicks, 'hold timers longer than the match');
+  .refine((v) => Math.max(v.capitalHoldTicks, v.greatWorkHoldTicks) < v.timeLimitTicks, 'hold timer longer than the match');
 
 function validateMilitary(): void {
   VictorySchema.parse(VICTORY);
@@ -587,6 +640,7 @@ function validateMilitary(): void {
     if (from < AGES.findIndex((a) => a.id === base.age)) throw new Error(`content: special unit "${sp.id}" comes before the "${base.id}" it replaces`);
     if (UNIT_KINDS.some((x) => x.id === sp.id) || NATIONS.some((x) => x !== n && x.special?.id === sp.id)) throw new Error(`content: special unit "${sp.id}" is not the only one of its name`);
   }
+  validateForms();
   if (BATCH.costMilli.length !== 3 || BATCH.timeMilli.length !== 3) throw new Error('content: batch tables need sizes 1-3');
   for (const k of UNIT_KINDS) {
     if (!AGES.some((a) => a.id === k.age)) throw new Error(`content: unit "${k.id}" has unknown age "${k.age}"`);
@@ -597,12 +651,46 @@ function validateMilitary(): void {
   if (DIPLOMACY.proposalTicks <= 0 || DIPLOMACY.proposalCooldownTicks < DIPLOMACY.proposalTicks) throw new Error('content: a proposal must lapse before its cooldown ends');
   for (const d of Object.values(DIFFICULTIES)) if (d.siegeFromAge < 1 || d.siegeFromAge >= AGES.length || d.siegeWorkshops < 1 || d.siegeShareMilli < 0 || d.siegeShareMilli > 500) throw new Error('content: bad difficulty siege settings');
   for (const d of Object.values(DIFFICULTIES)) if (d.tradeFromTicks <= 0 || d.tradeGapTicks <= 0) throw new Error('content: bad difficulty trade settings');
+  for (const d of Object.values(DIFFICULTIES)) if (d.stateFromTicks <= 0 || d.stateFriends < 0) throw new Error('content: bad difficulty city-state settings');
   for (const d of Object.values(DIFFICULTIES)) if (d.thinkEveryTicks <= 0 || d.incomeMilli <= 0 || d.scouts < 0 || d.armyPeaceMilli < 0 || d.armyWarMilli < d.armyPeaceMilli || d.armyWarMilli > 1000) throw new Error('content: bad difficulty');
   if (POLICE.tiers.length !== 3) throw new Error('content: police need three tiers');
   POLICE.tiers.forEach((tier, i) => {
     const prev = POLICE.tiers[i - 1];
     if (prev && (tier.officers <= prev.officers || tier.stability <= prev.stability)) throw new Error(`content: police tier ${i} does not improve on the last`);
   });
+}
+
+/** Expeditions (decision 0086): every trip pays off in every way, a longer one more, and only the price is Wealth. */
+function validateExpeditions(): void {
+  if (GUILD_KIND < 0 || UNIT_KINDS[EXPEDITION_SOLDIER]?.role !== 'military') throw new Error('content: expeditions need the Guild and a soldier');
+  const trip = z.object({
+    id, nameKey: translationKey, ticks: posInt.max(0xffff), wealth: posInt, lostMilli: nonNegInt.max(500), knowledge: posInt, soldiers: posInt.max(10),
+    materials: CostSchema.refine((c) => Object.keys(c).length > 0 && c.wealth === undefined && c.knowledge === undefined, 'materials are Food, Timber and Metal'),
+  });
+  z.array(trip).min(1).max(8).parse(EXPEDITIONS.trips);
+  nonNegInt.max(2000).parse(EXPEDITIONS.awayMilli);
+  EXPEDITIONS.trips.forEach((t, i) => {
+    const prev = EXPEDITIONS.trips[i - 1];
+    if (prev && (t.ticks <= prev.ticks || t.wealth <= prev.wealth || t.knowledge <= prev.knowledge || t.soldiers <= prev.soldiers)) throw new Error(`content: expedition "${t.id}" does not go further than the last`);
+  });
+}
+
+/** Forms by age (decision 0086): in order, never weaker than the last, each with a name of its own. */
+function validateForms(): void {
+  const names = [...Object.values(UNIT_FORMS).flatMap((fs) => fs.map((f) => f.id)), ...NATIONS.flatMap((n) => (n.special ? [n.special.last] : []))];
+  if (new Set(names).size !== names.length || names.some((id) => UNIT_KINDS.some((k) => k.id === id))) throw new Error('content: two unit forms share a name');
+  for (const [id, forms] of Object.entries(UNIT_FORMS)) {
+    const k = UNIT_KINDS.find((x) => x.id === id);
+    if (!k || k.role !== 'military' || k.hero) throw new Error(`content: forms for "${id}", which is no soldier`);
+    let age = AGES.findIndex((a) => a.id === k.age);
+    let last = { hp: 0, attack: 0 };
+    for (const f of forms) {
+      const at = AGES.findIndex((a) => a.id === f.age);
+      if (at <= age || f.hp < last.hp || f.attack < last.attack) throw new Error(`content: form "${f.id}" of "${id}" is out of order`);
+      age = at;
+      last = f;
+    }
+  }
 }
 
 /** Every translation key referenced by content, for catalog completeness checks. */
@@ -618,11 +706,17 @@ export function contentTranslationKeys(): string[] {
     ...NATIONS.map((n) => n.nameKey),
     ...NATION_POWER_KINDS.flatMap((k) => [`power.${k}.name`, `power.${k}.desc`]),
     ...RELIGIONS.flatMap((r) => [`religion.${r}.name`, `religion.${r}.temple`, `religion.${r}.clergy`, `religion.${r}.missionary`, ...[1, 2, 3, 4].map((n) => `religion.${r}.level${n}`)]),
-    ...NATIONS.flatMap((n) => (n.special ? [n.special.nameKey, `unit.${n.special.id}.desc`] : [])),
+    ...NATIONS.flatMap((n) => (n.special ? [n.special.nameKey, `unit.${n.special.id}.desc`, `form.${n.special.last}.name`, `form.${n.special.last}.desc`] : [])),
+    ...Object.values(UNIT_FORMS).flatMap((fs) => fs.flatMap((f) => [`form.${f.id}.name`, `form.${f.id}.desc`])),
     ...Object.values(DIFFICULTIES).map((d) => d.nameKey),
     ...MATCH_FORMATS.flatMap((f) => [f.nameKey, f.descKey]),
     ...FORMATIONS.flatMap((f) => [f.nameKey, f.hintKey]),
     ...CITY_WORKS.flatMap((k) => [k.nameKey, k.descKey]),
+    ...EXPEDITIONS.trips.map((x) => x.nameKey),
+    ...VICTORY_TYPES.flatMap((v) => [v.nameKey, v.descKey]),
+    ...Object.values(GREAT_WORKS).flatMap((works) => works.flatMap((g) => [g.nameKey, g.descKey])),
+    ...CITY_STATES.flatMap((c) => [c.nameKey, c.descKey, c.powerKey]),
+    ...EXPEDITION_GOALS.flatMap((g) => [`expedition.goal.${g}`]),
     ...NATIONS.flatMap((_, i) => [heroNameKey(i), heroDescKey(i)]),
     ...Object.values(BUILDING_UPGRADES).flatMap((paths) => paths.flatMap((p) => [p.nameKey, p.descKey])),
   ];

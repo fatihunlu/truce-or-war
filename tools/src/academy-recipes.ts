@@ -4,7 +4,21 @@
  * The tallest part stands at the back, the court opens toward the camera (+z).
  */
 import { chimney, type Part, type Recipe } from './asset-recipes.js';
-import { PLASTER, MARBLE, MARBLE_DARK, GREY, GREY_DARK, BRICK, TRIM, TIMBER, GLASS, GLOW, GREEN, HEDGE, WATER, column, block, door, roofFacing, lectern, hedge, portico } from './civic-parts.js';
+import { CHALK, GRAVEL, LAWN, LEAF, OAK_DARK, STUCCO, cupola, group, house, lamp, mansard, stack } from './discovery-parts.js';
+import { GOLD, box, gable, pair, taper, turned } from './hero-hall-recipes.js';
+import { PLASTER, MARBLE, MARBLE_DARK, GREY, GREY_DARK, BRICK, TRIM, TIMBER, GLASS, GLOW, GREEN, HEDGE, WATER, archWindow, column, block, door, roofFacing, lectern, hedge, portico } from './civic-parts.js';
+
+/** A long telescope slung from its mast, the way the age's astronomers used them. */
+const longGlass = (x: number, z: number, base: number): Part[] => [
+  turned([[0.34, 0], [0.34, 0.06], [0.28, 0.06], [0.28, 0.12]], CHALK, x, base, z, { sides: 10 }),
+  turned([[0.045, 0], [0.028, 1.42]], OAK_DARK, x, base + 0.12, z, { sides: 6 }), turned([[0, 0], [0.045, 0.04], [0, 0.09]], GOLD, x, base + 1.52, z, { sides: 6 }),
+  // The tube, its brass mouths and the ropes that hold it level.
+  ...group([
+    turned([[0.055, 0], [0.055, 0.34], [0.045, 0.34], [0.045, 0.98], [0.06, 0.98], [0.06, 1.12]], '#a9713c', 0, 0, 0, { sides: 8, rz: 52 }),
+    turned([[0.066, 0], [0.066, 0.05]], GOLD, 0, 0, 0, { sides: 8, rz: 52 }), turned([[0.07, 0], [0.07, 0.05]], GOLD, -0.87, 0.68, 0, { sides: 8, rz: 52 }),
+  ], x + 0.42, base + 0.72, z + 0.06, -28),
+  box(0.012, 0.52, 0.012, '#d9cba8', x + 0.13, base + 0.98, z + 0.05, { rz: 28 }), box(0.012, 0.42, 0.012, '#d9cba8', x - 0.13, base + 1.15, z - 0.04, { rz: -32 }),
+];
 
 export const ACADEMIES: readonly Recipe[] = [
   {
@@ -119,6 +133,38 @@ export const ACADEMIES: readonly Recipe[] = [
       { lathe: [[0.13, 0], [0.13, 0.04], [0.04, 0.08], [0.04, 0.24], [0.08, 0.28]], sides: 8, color: TRIM, p: [0, 0.1, 0.72] },
       { lathe: [[0, 0], [0.07, 0.04], [0.09, 0.1], [0.07, 0.16], [0, 0.2]], sides: 8, color: '#c8963e', p: [0, 0.38, 0.72] },
       { lathe: [[0.17, 0], [0.17, 0.02], [0.14, 0.02]], sides: 12, color: '#c8963e', p: [0, 0.47, 0.72], rx: 28 },
+    ],
+  },
+  {
+    // Discovery: a college of natural philosophy. A long hall under an armillary sphere, a glasshouse of foreign plants, a sundial in the court and a telescope slung from its mast.
+    id: 'building:university@4',
+    parts: [
+      box(2.6, 0.08, 2.6, '#c3ab88', 0, 0, 0), box(1.02, 0.014, 1.5, GRAVEL, 0.06, 0.08, 0.5),
+      ...house(0, -0.86, 2.34, 0.82, 0.62, 0.08, { windows: 9, lit: [1, 7, 10, 15], skip: [4, 13] }),
+      ...mansard(0, -0.86, 2.34, 0.62, 0.36, 0.9, 7, [2]),
+      // The middle: an open gate, a tall lit window and the sphere on its lantern.
+      box(0.56, 1.12, 0.74, STUCCO, 0, 0.08, -0.84), box(0.64, 0.06, 0.82, CHALK, 0, 1.18, -0.84), ...pair((s) => [box(0.07, 1.04, 0.05, CHALK, s * 0.25, 0.1, -0.47)]),
+      ...archWindow(0, 0.1, -0.475, 0.26, 0.46, OAK_DARK, CHALK), ...archWindow(0, 0.68, -0.475, 0.2, 0.4, GLOW, CHALK),
+      gable(0.6, 0.16, 0.66, CHALK, 0, 1.24, -0.76, { ry: 90 }), gable(0.62, 0.2, 0.76, '#ffffff', 0, 1.245, -0.8, { ry: 90, team: true }),
+      ...cupola(0, -0.84, 0.17, 0.24, 1.42, false),
+      ...[0, 60, 120].map((ry) => turned([[0.19, 0], [0.19, 0.022], [0.165, 0.022], [0.165, 0]], GOLD, 0, 2.17, -0.84, { rx: 90, ry, sides: 14, open: true })),
+      turned([[0.19, 0], [0.19, 0.026], [0.16, 0.026], [0.16, 0]], GOLD, 0, 2.155, -0.84, { sides: 14, open: true }), turned([[0, 0], [0.05, 0.045], [0, 0.1]], '#4d92bb', 0, 2.12, -0.84, { sides: 8 }),
+      box(0.014, 0.44, 0.014, GOLD, 0, 1.95, -0.84),
+      ...stack(-0.92, -0.92, 1.12, 0.36), ...stack(0.92, -0.92, 1.12, 0.36),
+      // The glasshouse: white ribs, pale glass, and what grows in it.
+      box(0.62, 0.14, 1.36, CHALK, -0.9, 0.08, 0.3), box(0.54, 0.42, 1.28, '#8fb58f', -0.9, 0.22, 0.3),
+      ...[-0.36, -0.12, 0.12, 0.36].flatMap((dz) => [-1, 1].map((s) => box(0.03, 0.44, 0.03, CHALK, -0.9 + s * 0.27, 0.2, 0.3 + dz * 1.7))),
+      gable(1.36, 0.28, 0.66, '#b6d8de', -0.9, 0.63, 0.3, { ry: 90 }), ...[-0.62, -0.31, 0, 0.31, 0.62].map((dz) => gable(0.035, 0.3, 0.7, CHALK, -0.9, 0.63, 0.3 + dz, { ry: 90 })),
+      box(0.05, 0.03, 1.4, CHALK, -0.9, 0.9, 0.3), ...archWindow(-0.9, 0.12, 0.985, 0.17, 0.36, '#4f7a5a', CHALK), ...pair((s) => [box(0.13, 0.3, 0.03, '#6f9f74', -0.9 + s * 0.19, 0.24, 0.945)]),
+      ...pair((s) => [turned([[0.06, 0], [0.08, 0.1]], '#b5714a', -0.9 + s * 0.24, 0.08, 1.12, { sides: 7 }), turned([[0.02, 0], [0.13, 0.06], [0.05, 0.13], [0, 0.17]], LEAF, -0.9 + s * 0.24, 0.17, 1.12, { sides: 6 })]),
+      // The great sundial, its hours and its gilt pointer.
+      turned([[0.42, 0], [0.42, 0.05], [0.38, 0.05]], CHALK, 0.06, 0.09, 0.52, { sides: 20 }), turned([[0.38, 0], [0.38, 0.012]], '#e9dcc0', 0.06, 0.125, 0.52, { sides: 20 }),
+      ...Array.from({ length: 9 }, (_, i) => { const a = ((i * 22.5 - 90) * Math.PI) / 180; return box(0.022, 0.012, 0.09, OAK_DARK, 0.06 + Math.sin(a) * 0.31, 0.136, 0.52 + Math.cos(a) * 0.31, { ry: i * 22.5 - 90 }); }),
+      taper(0.02, 0.4, 0.02, 0.02, 0.3, GOLD, 0.06, 0.135, 0.44),
+      // The telescope on its mast, over a lawn.
+      box(0.62, 0.02, 1.44, LAWN, 0.94, 0.08, 0.5), ...longGlass(0.94, 0.12, 0.08),
+      { box: [0.3, 0.12, 0.12], color: TIMBER, p: [0.94, 0.1, 0.92] },
+      ...lamp(-0.42, 1.16, 0.08), ...lamp(0.54, 1.16, 0.08),
     ],
   },
 ];

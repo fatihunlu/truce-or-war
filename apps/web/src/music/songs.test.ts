@@ -4,6 +4,8 @@ import { NO_TURNS, SONGS, keptTurns, moodFor, nextTune, onlySong, took, type Tur
 import { HEARTH_PARTS } from './songs/01-hearth-songs.js';
 import { COURT, COURT_SCALE } from './songs/02-candlelit-court.js';
 import { ORCHARD, ORCHARD_SCALE } from './songs/03-autumn-orchard.js';
+import { WINDS, WINDS_SCALE } from './songs/04-fair-winds.js';
+import { BANNERS, BANNERS_SCALE } from './songs/05-banners-at-dawn.js';
 
 const TUNES = SONGS.flatMap((s) => s.tunes);
 
@@ -88,30 +90,38 @@ describe('songs (decision 0075)', () => {
     }
   });
 
-  it('Autumn Orchard keeps its bars full and in the scale, its strong beats in the chord, and its two voices in agreement', () => {
-    for (const [name, part] of Object.entries(ORCHARD)) {
+  /** Songs whose parts keep these rules: name, parts, scale, beats a bar, and the beats where two voices meet. */
+  const CHECKED = [
+    ['Autumn Orchard', ORCHARD, ORCHARD_SCALE, 4, [0, 2]],
+    ['Fair Winds', WINDS, WINDS_SCALE, 4, [0, 2]],
+    ['Banners at Dawn', BANNERS, BANNERS_SCALE, 6, [0, 3]],
+  ] as const;
+
+  it.each(CHECKED)('%s keeps its bars full and in the scale, its strong beats in the chord, and its two voices in agreement', (_, parts, scale, perBar, meet) => {
+    for (const [name, part] of Object.entries(parts)) {
       for (const voice of [part.melody, ...(part.descant ? [part.descant] : [])]) {
         const bars = barsOf(voice);
         expect(bars.length, name).toBe(part.chords.length);
         bars.forEach((bar, i) => {
           const where = `${name} bar ${i + 1}`;
-          expect(bar.reduce((n, [, beats]) => n + beats, 0), where).toBeCloseTo(4);
+          expect(bar.reduce((n, [, beats]) => n + beats, 0), where).toBeCloseTo(perBar);
           const chords = part.chords[i]!.split(' ');
+          const span = perBar / chords.length;
           let t = 0;
           for (const [pitch, beats] of bar) {
-            if (pitch !== null) expect(ORCHARD_SCALE, where).toContain(pitch % 12);
-            if (pitch !== null && t % (4 / chords.length) === 0) expect(chordOf(chords[t / (4 / chords.length)]!), `${where}, beat ${t + 1}`).toContain(pitch % 12);
+            if (pitch !== null) expect(scale, where).toContain(pitch % 12);
+            if (pitch !== null && t % span === 0) expect(chordOf(chords[t / span]!), `${where}, beat ${t + 1}`).toContain(pitch % 12);
             t += beats;
           }
-          for (const c of chords) for (const p of chordOf(c)) expect(ORCHARD_SCALE, where).toContain(p);
+          for (const c of chords) for (const p of chordOf(c)) expect(scale, where).toContain(p);
         });
       }
       if (!part.descant) continue;
       for (let bar = 0; bar < part.chords.length; bar++) {
-        for (const beat of [0, 2]) {
+        for (const beat of meet) {
           const low = soundingAt(part.melody, bar, beat);
           const high = soundingAt(part.descant, bar, beat);
-          if (low !== null && high !== null) expect([0, 3, 4, 5, 7, 8, 9], `bar ${bar + 1}, beat ${beat + 1}`).toContain((high - low + 120) % 12);
+          if (low !== null && high !== null) expect([0, 3, 4, 5, 7, 8, 9], `${name} bar ${bar + 1}, beat ${beat + 1}`).toContain((high - low + 120) % 12);
         }
       }
     }
@@ -128,7 +138,7 @@ describe('songs (decision 0075)', () => {
         for (const n of notes) {
           expect(n.gain).toBeGreaterThan(0);
           expect(n.gain).toBeLessThanOrEqual(0.6);
-          if (n.instrument === 'drum') expect(tune.mood).toBe('battle');
+          if (n.instrument === 'drum' || n.instrument === 'tabor') expect(tune.mood).toBe('battle');
           else {
             expect(n.pitch).toBeGreaterThanOrEqual(38);
             expect(n.pitch).toBeLessThanOrEqual(82);
@@ -143,9 +153,9 @@ describe('songs (decision 0075)', () => {
   });
 
   it('take turns in the order of the list, each with its next tune (decision 0079)', () => {
-    expect(play(7, 'calm').ids).toEqual(['field_morning', 'candlelit_court', 'autumn_orchard', 'river_road', 'candlelit_court', 'autumn_orchard', 'lantern_evening']);
+    expect(play(9, 'calm').ids).toEqual(['field_morning', 'candlelit_court', 'autumn_orchard', 'fair_winds', 'river_road', 'candlelit_court', 'autumn_orchard', 'fair_winds', 'lantern_evening']);
     expect(play(2, 'calm', [SONGS[2]!, SONGS[0]!]).ids).toEqual(['autumn_orchard', 'field_morning']);
-    expect(play(3, 'battle').ids).toEqual(['iron_sky', 'long_march', 'iron_sky']);
+    expect(play(4, 'battle').ids).toEqual(['iron_sky', 'banners_at_dawn', 'long_march', 'banners_at_dawn']);
     // A fight does not cost the calm songs their turn.
     expect(play(1, 'calm', SONGS, play(1, 'battle', SONGS, play(1, 'calm').turns).turns).ids).toEqual(['candlelit_court']);
   });

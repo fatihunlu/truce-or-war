@@ -1,21 +1,20 @@
 # Publishes the static build to GitHub Pages (decision 0040).
 #
-# Runs after CI succeeds on `main`, the release branch, and builds that same
-# commit, so nothing reaches players without passing CI. GitHub starts
-# `workflow_run` workflows only from the default branch (`develop`), so this
-# file must live there; the commit it publishes always comes from `main`.
+# Runs when `main`, the release branch, gets a new commit, and builds that same
+# commit. Nothing reaches players without passing CI: a release is a merge of
+# `develop`, whose content CI has already tested (decision 0087). When `main` is
+# not exactly what `develop` tested, all of CI runs here first.
 # It can also be started by hand from the Actions tab.
 name: Deploy
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  checks: read
   pages: write
   id-token: write
 
@@ -25,8 +24,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Is this commit's content that of the merged branch, and did both required checks pass there?
+  tested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      already: ${{ steps.look.outputs.already }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the commit and both its parents
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          already=false
+          if merged=$(git rev-parse --verify --quiet 'HEAD^2') && git diff --quiet "$merged" HEAD; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$merged/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success") | .name | select(. == "check" or . == "browsers")] | unique | length')
+            if [ "$passed" = 2 ]; then already=true; fi
+          fi
+          echo "Already tested: $already"
+          echo "already=$already" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: tested
+    if: needs.tested.outputs.already != 'true'
+    uses: ./.github/workflows/ci.yml
+
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    needs: [tested, ci]
+    if: ${{ !cancelled() && needs.tested.result == 'success' && (needs.tested.outputs.already == 'true' || needs.ci.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -34,8 +62,6 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

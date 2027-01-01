@@ -13,8 +13,11 @@ import { t, useLanguage } from './i18n/index.js';
 export { debugActions, debugStore, type BenchResult, type BackendId, type DebugActions, type DebugState } from './store.js';
 export { GRAPHICS_CHOICES, RANDOM_MAP, RANDOM_NATION, gameStore, hudActions, type GraphicsChoice, type GraphicsLevel, type GameUiState, type DragRect, type HoverHint, type HudActions, type ResumeSummary, type SaveSummary } from './game-store.js';
 export { Minimap, type MinimapHandlers } from './minimap.js';
+export { CityLabels } from './city-labels.js';
 export { AttackWatch, SiegeWatch, attackItems, pushFeed, siegeItems, type AttackAlert } from './alerts.js';
 export { initSettings, updateSettings } from './settings.js';
+export { keysOf } from './keys.js';
+export { readKeyboard } from './keys-ui.js';
 export { orderedSongs, songsToPlay } from './song-list.js';
 export type { GameSettings, SoundId } from './game-store.js';
 
@@ -63,12 +66,12 @@ function Localized({ draw }: { draw: () => ReactNode }) {
   return draw();
 }
 
-/** Mounts the main menu instead of the game. */
-export function mountMenu(el: HTMLElement): void {
+/** Mounts the main menu instead of the game; `version` is the game's own, shown at the foot of every menu screen. */
+export function mountMenu(el: HTMLElement, version: string): void {
   root ??= createRoot(el);
   root.render(
     <StrictMode>
-      <Localized draw={() => <MainMenu />} />
+      <Localized draw={() => <MainMenu version={version} />} />
     </StrictMode>,
   );
 }

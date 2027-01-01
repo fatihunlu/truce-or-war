@@ -8,7 +8,9 @@ import {
   ARM_L, ARM_R, GRIP_R, HEAD_PITCH, LEAN, LEG_L, LEG_R, SPREAD_L, SPREAD_R, TWIST, marchPose, standPose, type SoldierPose,
 } from './soldier-motion.js';
 
-export type EngineKind = 'ram' | 'catapult' | 'trebuchet' | 'siege_cannon';
+export type EngineKind = 'ram' | 'catapult' | 'trebuchet' | 'siege_cannon' | 'field_gun';
+/** Those that shoot with powder: served from the muzzle, and thrown back by the shot. */
+export const isGun = (kind: string): boolean => kind === 'siege_cannon' || kind === 'field_gun';
 
 /** What the simulation says of an engine now. */
 export interface EngineMoment {
@@ -28,9 +30,9 @@ export interface EngineMoment {
 }
 
 /** The shot leaves this long after the strike shows, when the arm reaches the top of its swing (s); combat.ts holds the stone back until then. */
-export const RELEASE_S: Readonly<Record<EngineKind, number>> = { ram: 0, catapult: 0.12, trebuchet: 0.42, siege_cannon: 0 };
+export const RELEASE_S: Readonly<Record<EngineKind, number>> = { ram: 0, catapult: 0.12, trebuchet: 0.42, siege_cannon: 0, field_gun: 0 };
 /** Where the shot leaves an engine, in tiles at scale 1: ahead of its middle and above the ground. */
-export const MUZZLE: Readonly<Record<EngineKind, readonly [number, number]>> = { ram: [1.2, 0.5], catapult: [0.1, 1.32], trebuchet: [0.1, 2.75], siege_cannon: [1.0, 0.6] };
+export const MUZZLE: Readonly<Record<EngineKind, readonly [number, number]>> = { ram: [1.2, 0.5], catapult: [0.1, 1.32], trebuchet: [0.1, 2.75], siege_cannon: [1.0, 0.6], field_gun: [0.78, 0.52] };
 /** The ram's head meets the wall this long after the strike shows (combat.ts). */
 export const RAM_CONTACT_S = 0.16;
 
@@ -101,11 +103,12 @@ export function enginePose(kind: EngineKind, m: Readonly<EngineMoment>, out: Rig
     out.stone = m.setUp > 0.97 && (t < release || u > 0.86) ? 1 : 0;
     if (m.setUp > 0 && m.setUp < 1) out.pitch += 0.012 * Math.sin(m.time * 5.3);
   } else {
-    // It leaps back with its smoke, is loaded there, and is run up again.
+    // It leaps back with its smoke, is loaded there, and is run up again; a light gun gives less.
+    const force = kind === 'field_gun' ? 0.75 : 1;
     const kick = t < 0.1 ? smooth(t / 0.1) : 1;
-    out.lunge = t < 99 ? -0.3 * kick * (1 - span(u, 0.62, 0.84)) : 0;
+    out.lunge = t < 99 ? -0.3 * force * kick * (1 - span(u, 0.62, 0.84)) : 0;
     const jump = t < 0.45 ? Math.sin(clamp(t / 0.45) * Math.PI) : 0;
-    out.pitch -= 0.07 * jump;
+    out.pitch -= 0.07 * force * jump;
     out.arm = ELEVATION * (1 - 0.6 * (fired ? span(u, 0.1, 0.16) - span(u, 0.55, 0.62) : 0));
     out.slide = -0.06 * jump;
   }
@@ -116,7 +119,7 @@ export function enginePose(kind: EngineKind, m: Readonly<EngineMoment>, out: Rig
 export function wreckPose(kind: EngineKind, k: number, side: number, out: RigPose): RigPose {
   const w = smooth(k);
   atRest(out);
-  out.arm = kind === 'catapult' ? mix(CATAPULT.cocked, -1.7, w) : kind === 'trebuchet' ? mix(TREBUCHET.packed, -2.5, w) : kind === 'siege_cannon' ? 0.22 * w : 0;
+  out.arm = kind === 'catapult' ? mix(CATAPULT.cocked, -1.7, w) : kind === 'trebuchet' ? mix(TREBUCHET.packed, -2.5, w) : isGun(kind) ? 0.22 * w : 0;
   out.weight = -out.arm;
   out.sling = Math.PI;
   out.slide = 0.2 * w;
@@ -150,6 +153,8 @@ export const CREW: Readonly<Record<EngineKind, readonly Hand[]>> = {
   siege_cannon: [
     { job: 'sponge', road: [0.34, -1.12, 0], work: [0.34, 1.16, Math.PI + 0.35], clear: [0.72, 0.5, 0.1] }, { job: 'fire', road: [-0.34, -1.18, 0], work: [-0.52, -0.5, 0.75], clear: [-0.62, -0.42, 0.75] }, { job: 'load', road: [-0.66, 0.2, 0], work: [0.62, -0.95, LEFTWARD + 0.7] },
   ],
+  // Two men are enough for a light gun.
+  field_gun: [{ job: 'sponge', road: [0.26, -1.16, 0], work: [0.3, 0.94, Math.PI + 0.35], clear: [0.66, 0.3, 0.1] }, { job: 'fire', road: [-0.26, -1.22, 0], work: [-0.46, -0.52, 0.7], clear: [-0.56, -0.44, 0.7] }],
 };
 
 export interface Place { x: number; z: number; yaw: number }
@@ -218,9 +223,9 @@ export function crewPose(kind: EngineKind, i: number, m: Readonly<EngineMoment>,
   if (man.job === 'wind') {
     if (fired && winding) wind(7);
   } else if (man.job === 'load') {
-    if (fired && kind !== 'siege_cannon' && u > 0.72 && u < 0.9) lift((u - 0.72) / 0.18);
+    if (fired && !isGun(kind) && u > 0.72 && u < 0.9) lift((u - 0.72) / 0.18);
     // Running the gun up again.
-    else if (fired && kind === 'siege_cannon' && u > 0.6 && u < 0.86) {
+    else if (fired && isGun(kind) && u > 0.6 && u < 0.86) {
       apart();
       out[LEAN] = 0.5;
       out[ARM_L] = out[ARM_R] = -1.2;
@@ -245,7 +250,7 @@ export function crewPose(kind: EngineKind, i: number, m: Readonly<EngineMoment>,
     out[GRIP_R] = 0.95;
   }
   // Everyone ducks from the bang.
-  if (kind === 'siege_cannon' && fired && m.since < 0.7) {
+  if (isGun(kind) && fired && m.since < 0.7) {
     const k = Math.sin(clamp(m.since / 0.7) * Math.PI);
     out[LEAN]! += 0.25 * k;
     out[HEAD_PITCH]! += 0.25 * k;

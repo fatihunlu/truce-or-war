@@ -2,13 +2,14 @@
  * Religion helpers (decision 0084): which faith a side keeps, and the names
  * its temple goes by. The rules are the same for every religion.
  */
+import { peopleCityState } from './city-states.js';
 import type { BuildingKind } from './economy.js';
 import { NATIONS, type ReligionId } from './nations.js';
 import { UNIT_KINDS } from './units.js';
 
-/** The religion of a nation by index, or undefined for none (a plain side, index 255). */
+/** The religion of a people by index (a nation, or a city-state after them), or undefined for none (a plain side, index 255). */
 export function religionOf(nation: number): ReligionId | undefined {
-  return NATIONS[nation]?.religion;
+  return (NATIONS[nation] ?? peopleCityState(nation))?.religion;
 }
 
 /** Translation key of a building as a side of this nation calls it: its temple by its religion, the rest by their own name. */

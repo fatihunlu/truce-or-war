@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_FORMAT, DIFFICULTIES, MATCH_FORMATS, NATIONS, matchFormat, type DifficultyId, type MatchFormat } from '@truce-or-war/content';
+import { CITY_STATE, DEFAULT_FORMAT, DIFFICULTIES, MATCH_FORMATS, NATIONS, VICTORY, VICTORY_TYPES, matchFormat, victoryHoldTicks, victoryTypes, type DifficultyId, type MatchFormat } from '@truce-or-war/content';
+import { TICK_RATE } from '@truce-or-war/protocol';
 import { NationPowers } from './nation-ui.js';
 import { formatNumber, formatDateTime, t } from './i18n/index.js';
 import { RANDOM_MAP, RANDOM_NATION, gameStore, hudActions, useGame } from './game-store.js';
@@ -7,6 +8,8 @@ import { SavesList, SettingsSection, matchTime } from './SavesPanel.js';
 import { DifficultyIcon, FormatIcon, MenuGlyph } from './menu-icons.js';
 import { NationPicker } from './NationPicker.js';
 import { MapCard } from './MapPicker.js';
+import { CityStateChoice } from './CityStates.js';
+import { cityStatePlan } from './city-state-ui.js';
 import { Crest, Embers, FrameCorner, TitleScene } from './title-scene.js';
 import logoUrl from './brand/logo.svg';
 
@@ -35,7 +38,9 @@ function SideRow({ side, format, choice, onChange }: { side: number; format: Mat
   );
 }
 
-function NewGame({ format, map }: { format: string; map: string }) {
+function NewGame({ format, map, cityStates }: { format: string; map: string; cityStates: number }) {
+  // Every way to win is in play unless the player clears one.
+  const [victories, setVictories] = useState<readonly string[]>(() => victoryTypes());
   const [nation, setNation] = useState(RANDOM_NATION);
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
   const [others, setOthers] = useState<string[]>(() => Array.from({ length: MAX_OTHER_SIDES }, () => RANDOM_NATION));
@@ -91,11 +96,13 @@ function NewGame({ format, map }: { format: string; map: string }) {
         <p className="tow-level-hint">{t(`menu.difficultyHint.${difficulty}`)}</p>
       </div>
 
+      <VictoryChoice chosen={victories} onChange={setVictories} />
+
       <button
         type="button"
         className="tow-menu-start tow-menu-primary"
         data-testid="menu-start"
-        onClick={() => hudActions.startGame?.(nation, difficulty, format, others.slice(0, current.players - 1), map)}
+        onClick={() => hudActions.startGame?.(nation, difficulty, format, others.slice(0, current.players - 1), map, victories, cityStatePlan(map, current.players, cityStates).each)}
       >
         {t('menu.start')}
       </button>
@@ -127,6 +134,44 @@ function FormatCard({ format, onChange }: { format: string; onChange: (id: strin
       </div>
       <p className="tow-format-desc">{t(current.descKey)}</p>
     </section>
+  );
+}
+
+/** The ways to win in play, each with a check mark (decision 0092). One must stay on, so the last one cannot be cleared. */
+function VictoryChoice({ chosen, onChange }: { chosen: readonly string[]; onChange: (ids: readonly string[]) => void }) {
+  return (
+    <>
+      <div className="tow-menu-label">
+        {t('menu.victory')}
+        <span className="tow-menu-label-hint">{t('menu.victoryHint', { minutes: formatNumber(VICTORY.timeLimitTicks / TICK_RATE / 60) })}</span>
+      </div>
+      <div className="tow-victories" data-testid="menu-victory" role="group" aria-label={t('menu.victory')}>
+        {VICTORY_TYPES.map((v) => {
+          const on = chosen.includes(v.id);
+          const last = on && chosen.length === 1;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              aria-disabled={last}
+              className={['tow-vtype', on ? 'tow-vtype-on' : '', last ? 'tow-vtype-last' : ''].filter(Boolean).join(' ')}
+              data-testid={`menu-victory-${v.id}`}
+              title={last ? t('menu.victoryLast') : undefined}
+              onClick={() => !last && onChange(VICTORY_TYPES.map((x) => x.id).filter((id) => (id === v.id ? !on : chosen.includes(id))))}
+            >
+              <MenuGlyph id={v.id} className="tow-icon tow-vtype-icon" />
+              <span className="tow-vtype-text">
+                <span className="tow-vtype-name">{t(v.nameKey)}</span>
+                <span className="tow-vtype-desc">{t(v.descKey, { minutes: formatNumber(victoryHoldTicks(v.id) / TICK_RATE / 60) })}</span>
+              </span>
+              <MenuGlyph id={on ? 'checked' : 'unchecked'} className="tow-icon tow-vtype-check" />
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -250,10 +295,12 @@ function StarBanner() {
   );
 }
 
-export function MainMenu() {
+export function MainMenu({ version }: { version: string }) {
   const [format, setFormat] = useState(DEFAULT_FORMAT);
   // The land starts as random: the seed draws it when the match starts.
   const [map, setMap] = useState(RANDOM_MAP);
+  // City-states per player (decision 0093); a land with less room for them has fewer without forgetting the choice.
+  const [cityStates, setCityStates] = useState<number>(CITY_STATE.defaultPerPlayer);
   // A failed load comes back to the menu with its reason, shown on the saves screen.
   const [screen, setScreen] = useState<Screen>(() => (gameStore.getState().saveNotice !== null ? 'saves' : 'home'));
   const menuRef = useRef<HTMLElement>(null);
@@ -282,11 +329,11 @@ export function MainMenu() {
     setScreen('home');
     gameStore.setState({ saveNotice: null });
   };
-  // Escape steps back to the title menu.
+  // Escape steps back to the title menu, also when the browser around the page has prevented it (see useMatchKeys).
   useEffect(() => {
     if (screen === 'home') return;
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape' && !ev.defaultPrevented) home();
+      if (ev.key === 'Escape') home();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -302,11 +349,12 @@ export function MainMenu() {
           <SubScreen glyph="sword" title={t('menu.skirmish')} testId="menu-skirmish-screen" backTestId="menu-back" wide onBack={home}>
             <div className="tow-menu-grid">
               <div className="tow-menu-main">
-                <NewGame format={format} map={map} />
+                <NewGame format={format} map={map} cityStates={cityStates} />
               </div>
               <aside className="tow-menu-side">
                 <FormatCard format={format} onChange={setFormat} />
                 <MapCard map={map} sides={matchFormat(format).players} onChange={setMap} />
+                <CityStateChoice map={map} players={matchFormat(format).players} value={cityStates} onChange={setCityStates} />
               </aside>
             </div>
           </SubScreen>
@@ -327,7 +375,10 @@ export function MainMenu() {
             </section>
           </SubScreen>
         )}
-        <footer className="tow-menu-footer">{t('menu.footer')}</footer>
+        <footer className="tow-menu-footer">
+          {t('menu.footer')}
+          <span className="tow-menu-version" data-testid="menu-version">{t('menu.version', { version })}</span>
+        </footer>
       </div>
     </main>
   );

@@ -20,8 +20,10 @@ interface PartRig { readonly name: string; readonly angle?: number; readonly on?
 const PARTS: readonly PartRig[] = [
   { name: 'base', shown: BASE }, { name: 'body' }, { name: 'hull' }, { name: 'own' }, { name: 'yard', shown: YARD }, { name: 'wheel-front', angle: WHEEL }, { name: 'wheel-rear', angle: WHEEL },
   { name: 'arm', angle: ARM }, { name: 'barrel', angle: ARM, slides: true }, { name: 'beam', slides: true }, { name: 'weight', angle: WEIGHT, on: ARM }, { name: 'sling', angle: SLING, on: ARM },
-  { name: 'sail', cloth: true }, { name: 'sail-2', cloth: true }, { name: 'oars', oars: true }, { name: 'net', shown: STONE }, { name: 'wake', shown: YARD },
+  { name: 'sail', cloth: true }, { name: 'sail-2', cloth: true }, { name: 'sail-3', cloth: true }, { name: 'oars', oars: true }, { name: 'net', shown: STONE }, { name: 'wake', shown: YARD },
 ];
+/** What a bought level adds to a part is a model of its own, '<part>+<level>', turning with it (tools/src/discovery-gun-recipes.ts). */
+const LAYERS = ['', '+1', '+2', '+3', '+4', '+5'] as const;
 const ROWS = ['rowX', 'rowY', 'rowZ', 'angles', 'shown', 'team', 'flow'] as const;
 
 interface Look {
@@ -79,10 +81,10 @@ function join(models: Models, look: string): BufferGeometry {
   const armPin = models.get(`unit:${look}:arm`)?.pivot ?? [0, 0, 0];
   // The stone lies in the sling when there is one, else in the arm's bowl.
   const stone: PartRig = models.has(`unit:${look}:sling`) ? { name: 'stone', angle: SLING, on: ARM, shown: STONE } : { name: 'stone', angle: ARM, shown: STONE };
-  const found = [...PARTS, stone].flatMap((part) => {
-    const m = models.get(`unit:${look}:${part.name}`);
+  const found = [...PARTS, stone].flatMap((part) => LAYERS.flatMap((layer) => {
+    const m = models.get(`unit:${look}:${part.name}${layer}`);
     return m ? [{ geo: m.body, part, m, pin: m.pivot, team: 0 }, ...(m.team ? [{ geo: m.team, part, m, pin: m.pivot, team: 1 }] : [])] : [];
-  });
+  }));
   const total = found.reduce((n, f) => n + f.geo.getAttribute('position').count, 0);
   const position = new Float32Array(total * 3);
   const color = new Float32Array(total * 3);

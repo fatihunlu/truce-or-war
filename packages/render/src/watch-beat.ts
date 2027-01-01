@@ -44,6 +44,7 @@ export const GUARDHOUSE_DOOR: readonly { readonly x: number; readonly inZ: numbe
   { x: 0, inZ: -0.15 },
   { x: -0.3, inZ: 0 },
   { x: 0, inZ: -0.1 },
+  { x: 0, inZ: -0.2 },
 ];
 const DOOR_OUT_Z = 1.35;
 

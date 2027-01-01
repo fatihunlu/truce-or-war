@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sceneCursor } from './scene-cursor.js';
 
-const at = (over: Partial<Parameters<typeof sceneCursor>[0]>) => sceneCursor({ placing: false, attackMove: false, action: null, ...over });
+const at = (over: Partial<Parameters<typeof sceneCursor>[0]>) => sceneCursor({ placing: false, ordering: false, action: null, ...over });
 
 describe('the cursor over the map', () => {
   it('is the plain arrow when a right click does nothing special', () => {
@@ -15,7 +15,7 @@ describe('the cursor over the map', () => {
   });
 
   it('shows the mode first: placing a building, then attack-move', () => {
-    expect(at({ attackMove: true, action: 'attack' })).toBe('attack-move');
-    expect(at({ placing: true, attackMove: true })).toBe('work');
+    expect(at({ ordering: true, action: 'attack' })).toBe('attack-move');
+    expect(at({ placing: true, ordering: true })).toBe('work');
   });
 });

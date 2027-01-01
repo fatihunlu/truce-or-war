@@ -1,3 +1,4 @@
+import { DEFAULT_LAYOUT, type KeyChanges, type KeyLayout } from './keys.js';
 import { createStore } from 'zustand/vanilla';
 import type { BuildingCategory } from '@truce-or-war/content';
 import { useStore } from 'zustand';
@@ -44,6 +45,9 @@ export interface GameSettings {
   readonly language: LanguageId;
   readonly smartCitizens: boolean;
   readonly edgePan: boolean;
+  /** The key layout, and the player's own keys in each (decision 0090). */
+  readonly keyLayout: KeyLayout;
+  readonly keyChanges: KeyChanges;
   readonly showStats: boolean;
   /** Sound effects on or off, and how loud, 0-100. */
   readonly sound: boolean;
@@ -64,7 +68,10 @@ export interface GameSettings {
 /** A song the settings can list; its words are `song.<id>`. `battle`: it has tunes for fighting too. */
 export interface SongInfo {
   readonly id: string;
+  /** It has battle tunes. */
   readonly battle: boolean;
+  /** It has calm tunes. */
+  readonly calm: boolean;
 }
 
 export type SoundId = 'click' | 'order' | 'build' | 'notice' | 'age' | 'war' | 'alarm' | 'research' | 'victory' | 'defeat';
@@ -77,16 +84,21 @@ export interface GameUiState {
   readonly songs: readonly SongInfo[];
   readonly nowPlaying: string | null;
   /** Selected unit count and per-kind counts as [kindIndex, count]. */
-  /** `aboard` and `hold`: units riding in the selected transports and their room (decision 0069). */
-  readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[]; readonly aboard?: number; readonly hold?: number };
+  /**
+   * `aboard` and `hold`: units riding in the selected transports and their room (decision 0069).
+   * `standing`: the order every selected soldier keeps to until told otherwise (decision 0091).
+   */
+  readonly selection: { readonly count: number; readonly byKind: readonly (readonly [number, number])[]; readonly aboard?: number; readonly hold?: number; readonly standing?: 'hold' | 'patrol' | null };
+  /** What the player's keyboard prints on each physical key, where the browser tells (keys.ts). */
+  readonly keyNames: Readonly<Record<string, string>>;
   /** Box-selection rectangle in client pixels while dragging. */
   readonly drag: DragRect | null;
   /** Latest economy digest from the Worker. */
   readonly economy: DigestMessage | null;
   /** Building placement mode: kind being placed and the latest placement code. */
-  readonly placing: { readonly building: number; readonly code: string } | null;
+  readonly placing: { readonly building: number; readonly code: string; readonly choice?: number } | null;
   /** Open modal panel, if any. */
-  readonly modal: 'tech' | 'score' | 'diplomacy' | 'saves' | 'side' | null;
+  readonly modal: 'tech' | 'score' | 'diplomacy' | 'saves' | 'side' | 'greatWork' | null;
   /** The other side's unit clicked last, for the side window (decision 0071). */
   readonly sideView: { readonly player: number; readonly kind: number } | null;
   /** The match's map type id (content MAP_TYPES); null = the default land. */
@@ -110,8 +122,8 @@ export interface GameUiState {
   readonly tutorial: boolean;
   /** The guided match's current step (index into TUTORIAL_STEPS). */
   readonly tutorialStep: number;
-  /** Attack-move mode: the next left click on the ground orders an attack-move. */
-  readonly attackMove: boolean;
+  /** The next left click on the ground gives this order; null when it only selects (decision 0091). */
+  readonly orderMode: 'attackMove' | 'patrol' | null;
   /** The formation group moves use, as an index into FORMATIONS (decision 0063). */
   readonly formation: number;
   /** Open tab of the build bar. */
@@ -138,6 +150,7 @@ export interface HoverHint {
 
 export const gameStore = createStore<GameUiState>(() => ({
   selection: { count: 0, byKind: [] },
+  keyNames: {},
   drag: null,
   economy: null,
   placing: null,
@@ -148,7 +161,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   resume: null,
   saveNotice: null,
   // Smart citizens start off (owner's choice, 2026-11-10): citizens wait for orders or a rally point.
-  settings: { language: DEFAULT_LANGUAGE, smartCitizens: false, edgePan: true, showStats: false, sound: true, volume: 60, battleVolume: 70, music: true, musicVolume: 50, musicOrder: [], musicOff: [], graphics: 'auto', citiesOpen: false },
+  settings: { language: DEFAULT_LANGUAGE, smartCitizens: false, edgePan: true, keyLayout: DEFAULT_LAYOUT, keyChanges: {}, showStats: false, sound: true, volume: 60, battleVolume: 70, music: true, musicVolume: 50, musicOrder: [], musicOff: [], graphics: 'auto', citiesOpen: false },
   graphicsLevel: null,
   songs: [],
   nowPlaying: null,
@@ -158,7 +171,7 @@ export const gameStore = createStore<GameUiState>(() => ({
   tutorialStep: 0,
   loading: false,
   fatal: null,
-  attackMove: false,
+  orderMode: null,
   formation: 0,
   buildTab: 'economy',
   hover: null,
@@ -176,9 +189,14 @@ export const RANDOM_MAP = 'random';
 
 export interface HudActions {
   selectIdle?: (all: boolean) => void;
+  /** The next soldier, engine or warship with nothing to do, with the camera on it. */
+  selectIdleSoldier?: () => void;
+  /** The army on screen, or all of it. */
+  selectArmy?: (all: boolean) => void;
   /** Selects the side's hero and moves the camera to it (decision 0076). */
   selectHero?: () => void;
-  startPlacing?: (building: number) => void;
+  /** `choice`: which of its nation's Great Works, for that building (decision 0092). */
+  startPlacing?: (building: number, choice?: number) => void;
   train?: (unit: number) => void;
   cancelTrain?: (index: number) => void;
   /** Removes the selected building's rally point. */
@@ -190,11 +208,17 @@ export interface HudActions {
   advanceAge?: () => void;
   cancelAdvance?: () => void;
   declareWar?: (side: number) => void;
+  /** A gift of Wealth to a city-state (decision 0093). */
+  sendGift?: (side: number) => void;
   propose?: (side: number, proposal: 'peace' | 'alliance' | 'trade') => void;
   respond?: (side: number, accept: boolean) => void;
   breakAlliance?: (side: number) => void;
   cancelTrade?: (side: number) => void;
   attackMoveMode?: () => void;
+  /** The next left click on the ground sends the selected soldiers on patrol there and back (decision 0091). */
+  patrolMode?: () => void;
+  /** The selected soldiers hold their ground. */
+  hold?: () => void;
   /** Chooses the formation for group moves and re-forms the selected soldiers in it. */
   setFormation?: (formation: number) => void;
   stop?: () => void;
@@ -206,6 +230,8 @@ export interface HudActions {
   /** The side's next Sea Trade level at the selected Harbor, and stopping it. */
   upgradeSeaTrade?: () => void;
   cancelSeaTrade?: () => void;
+  /** Sends a party out from the selected Explorers' Guild (decision 0086). */
+  sendExpedition?: (goal: number, trip: number) => void;
   demolish?: (handle: number) => void;
   upgradePolice?: () => void;
   saveGame?: () => void;
@@ -213,7 +239,7 @@ export interface HudActions {
   /** Plays a song now; the list goes on after it. */
   playSong?: (id: string) => void;
   /** `opponents`: nation id per other side in side order, or RANDOM_NATION. `map`: a land's id, or RANDOM_MAP. */
-  startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[], map: string) => void;
+  startGame?: (nation: string, difficulty: string, format: string, opponents: readonly string[], map: string, victories: readonly string[], cityStates: number) => void;
   startTutorial?: () => void;
   /** Upgrades (decisions 0050, 0051): a soldier kind's next level at the selected building, and the selected tower's path. */
   upgradeUnit?: (unit: number) => void;

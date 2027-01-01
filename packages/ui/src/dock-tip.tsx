@@ -25,6 +25,8 @@ export interface DockTip<K> {
   readonly host: React.RefObject<HTMLDivElement | null>;
   readonly tip: ({ readonly key: K } & TipAt) | null;
   show(key: K, el: HTMLElement): void;
+  /** The same for the tile marked `data-slot`, when its key asks (decision 0090). */
+  showSlot(key: K, slot: number): void;
   hide(): void;
 }
 
@@ -32,19 +34,24 @@ export interface DockTip<K> {
 export function useDockTip<K>(): DockTip<K> {
   const host = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<({ key: K } & TipAt) | null>(null);
+  const show = (key: K, el: HTMLElement): void => {
+    const h = host.current;
+    if (!h) return;
+    const hostRect = h.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    // Centred over the tile, kept inside the dock's width, just above the dock.
+    const dock = h.closest('.tow-dock')?.getBoundingClientRect() ?? hostRect;
+    const centre = r.left + r.width / 2;
+    const x = Math.max(dock.left, Math.min(centre - TIP_WIDTH / 2, dock.right - TIP_WIDTH));
+    setTip({ key, x, bottom: window.innerHeight - dock.top + 10 });
+  };
   return {
     host,
     tip,
-    show(key, el) {
-      const h = host.current;
-      if (!h) return;
-      const hostRect = h.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      // Centred over the tile, kept inside the dock's width, just above the dock.
-      const dock = h.closest('.tow-dock')?.getBoundingClientRect() ?? hostRect;
-      const centre = r.left + r.width / 2;
-      const x = Math.max(dock.left, Math.min(centre - TIP_WIDTH / 2, dock.right - TIP_WIDTH));
-      setTip({ key, x, bottom: window.innerHeight - dock.top + 10 });
+    show,
+    showSlot(key, slot) {
+      const el = host.current?.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+      if (el) show(key, el);
     },
     hide() {
       setTip(null);

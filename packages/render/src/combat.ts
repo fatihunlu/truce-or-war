@@ -17,22 +17,24 @@
  * - A unit that loses hit points flinches; a unit that vanishes hurt, or
  *   right after a hit, falls and sinks into the ground.
  */
-import { BUILDING_KINDS, BUILDING_UPGRADES, COMBAT, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, COMBAT } from '@truce-or-war/content';
 import {
-  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraAge, extraAttacking, extraEngaged,
+  ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, extraAge, extraAttacking, extraDress, extraEngaged,
   extraHpMilli, extraLevel, extraPath, extraRemembered, extraTargetDistance, metaFacing, metaInside, metaKind, metaOwner, extraDeploy, DEPLOY_PACKING, DEPLOY_SETTING_UP,
 } from '@truce-or-war/protocol';
 import { Color, CylinderGeometry, IcosahedronGeometry, MeshBasicNodeMaterial, MeshLambertNodeMaterial, Object3D, type Group } from 'three/webgpu';
 import { normalLocal, vec3 } from 'three/tsl';
 import { copiesOf, showCopies } from './copies.js';
-import { MUZZLE, RAM_CONTACT_S, RELEASE_S, type EngineKind } from './engine-motion.js';
-import type { Moment } from './soldier-motion.js';
+import { MUZZLE, RAM_CONTACT_S, RELEASE_S, isGun, type EngineKind } from './engine-motion.js';
+import { weaponOf, type Moment } from './soldier-motion.js';
 import type { Heightfield } from './terrain.js';
-import { ENGINE_SCALE, LOOK_KIND, UNIT_LOOKS, levelScale, unitLook } from './unit-looks.js';
+import { ENGINE_SCALE, UNIT_LOOKS, crewLook, levelScale, unitLook } from './unit-looks.js';
 import { towerShotHeight } from './towers.js';
 import { WATER_LEVEL } from './water.js';
 
-export type CombatSound = 'swing' | 'clash' | 'charge' | 'bow' | 'musket' | 'arrowHit' | 'fall' | 'cannon' | 'blast' | 'thump' | 'crash';
+export type CombatSound = 'swing' | 'clash' | 'charge' | 'bow' | 'musket' | 'arrowHit' | 'fall' | 'cannon' | 'blast' | 'thump' | 'crash' | SceneSound;
+/** Sounds of the scene that are no fighting: a Great Work's rockets, and its fall (great-works.ts). */
+export type SceneSound = 'rocket' | 'firework' | 'collapse';
 
 /** Something that makes a sound, at a ground position in tile units. */
 export interface CombatEvent {
@@ -54,7 +56,9 @@ export interface Corpse {
   readonly handle: number;
   readonly kind: number;
   readonly owner: number;
+  /** Its side's age, and the level its kind was bought to. */
   readonly age: number;
+  readonly level: number;
   readonly x: number;
   readonly z: number;
   readonly heading: number;
@@ -66,29 +70,31 @@ export interface Corpse {
 
 type Style = 'melee' | 'cavalry' | 'bow' | 'gun' | 'deck' | 'broadside' | 'ram' | 'throw' | 'siegeGun' | 'none';
 
-const STYLE: readonly Style[] = UNIT_LOOKS.map((k, i) => {
+/** How each look fights in each age: a soldier's weapon changes with its form (decision 0086). */
+const STYLES: readonly (readonly Style[])[] = UNIT_LOOKS.map((k) => AGES.map((_, age) => {
   if (k.attack <= 0) return 'none';
   // Siege engines (decision 0072): a ram strikes; the others shoot, a stone or a ball.
-  if (k.unitClass === 'siege') return (k.flightTicks ?? 0) === 0 ? 'ram' : k.id === 'siege_cannon' ? 'siegeGun' : 'throw';
+  if (k.unitClass === 'siege') return (k.flightTicks ?? 0) === 0 ? 'ram' : isGun(k.id) ? 'siegeGun' : 'throw';
   // Warships (decision 0069): archers loose from the deck; a gunship fires its side battery.
   if (k.naval) return (k.splashTenths ?? 0) > 0 ? 'broadside' : 'deck';
-  if (UNIT_KINDS[LOOK_KIND[i]!]!.id === 'musketeer') return 'gun';
+  if (weaponOf(k.id, age) === 'gun') return 'gun';
   if (k.rangeMilli > 1500) return 'bow';
   return k.unitClass === 'cavalry' ? 'cavalry' : 'melee';
-});
+}));
+const styleOf = (look: number, age: number): Style => STYLES[look]?.[Math.min(age, AGES.length - 1)] ?? 'none';
 /** Within this many tiles a gunner with a blade draws it (decision 0083); 0 for the rest. */
 const BLADE_TILES = UNIT_LOOKS.map((k) => (k.closeBonusMilli ? COMBAT.closeMilli / 1000 : 0));
 /** How a unit fights at the distance its target is at now. */
 function styleAt(look: number, extra: number): Style {
-  return BLADE_TILES[look]! > 0 && extraTargetDistance(extra) <= BLADE_TILES[look]! ? 'melee' : (STYLE[look] ?? 'none');
+  return BLADE_TILES[look]! > 0 && extraTargetDistance(extra) <= BLADE_TILES[look]! ? 'melee' : styleOf(look, extraDress(extra));
 }
 const ATTACK_S = UNIT_LOOKS.map((k) => k.attackTicks / 20);
 /** A siege shot's time in the air (s), as long as the simulation's (content flightTicks at 20 Hz). */
 const FLIGHT_S = UNIT_LOOKS.map((k) => (k.flightTicks ?? 0) / 20);
 /** Where and when a shot leaves an engine as drawn (engine-motion.ts), in tiles on the map. */
-const muzzle = (look: number, age: number): readonly [ahead: number, up: number] => {
+const muzzle = (look: number, level: number): readonly [ahead: number, up: number] => {
   const [ahead, up] = MUZZLE[UNIT_LOOKS[look]!.id as EngineKind];
-  const s = levelScale(age) * ENGINE_SCALE;
+  const s = levelScale(level) * ENGINE_SCALE;
   return [ahead * s, up * s];
 };
 const releaseOf = (look: number): number => RELEASE_S[UNIT_LOOKS[look]!.id as EngineKind];
@@ -133,7 +139,7 @@ interface Track {
   x: number;
   z: number;
   heading: number;
-  /** A building's upgrade path id and level (decision 0051), or '' and 0. */
+  /** A building's upgrade path id (decision 0051), or ''; and its level on it, or the level a unit's kind was bought to. */
   path: string;
   level: number;
 }
@@ -322,7 +328,7 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
     const hz = Math.cos(t.heading);
     const d = Math.max(0.6, extraTargetDistance(extra));
     // Ships sit on the water, not on the lake bed under it.
-    const ground = STYLE[t.kind] === 'deck' || STYLE[t.kind] === 'broadside' ? (t.building ? hf.sample(t.x, t.z) : WATER_LEVEL) : hf.sample(t.x, t.z);
+    const ground = !t.building && UNIT_LOOKS[t.kind]?.naval ? WATER_LEVEL : hf.sample(t.x, t.z);
     t.strikeAt = time;
     t.blows++;
     if (t.building && t.path === 'harbor_works') {
@@ -361,14 +367,14 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
         break;
       case 'throw': {
         // The arm swings, and the stone leaves from the top of the swing; it lands when the simulation's does.
-        const [ahead, up] = muzzle(t.kind, t.age);
+        const [ahead, up] = muzzle(t.kind, t.level);
         const after = releaseOf(t.kind);
         lob(t.x + hx * ahead, ground + up, t.z + hz * ahead, t.x + hx * d, t.z + hz * d, time + after, FLIGHT_S[t.kind]! - after, true);
         events.push({ sound: 'thump', x: t.x, z: t.z });
         break;
       }
       case 'siegeGun': {
-        const [ahead, up] = muzzle(t.kind, t.age);
+        const [ahead, up] = muzzle(t.kind, t.level);
         smoke(t.x + hx * ahead, ground + up, t.z + hz * ahead, hx, hz, time);
         lob(t.x + hx * ahead, ground + up, t.z + hz * ahead, t.x + hx * d, t.z + hz * d, time, FLIGHT_S[t.kind]!, false);
         events.push({ sound: 'cannon', x: t.x, z: t.z });
@@ -386,7 +392,15 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
         events.push({ sound: 'bow', x: t.x, z: t.z });
         break;
       case 'deck':
-        // Two archers loose together from the deck.
+        // Two of the archers aboard loose together, or fire their muskets when that is what their nation arms them with.
+        if (weaponOf(crewLook('archer', nations[t.owner], t.age), t.age) === 'gun') {
+          for (const side of [-0.2, 0.2]) {
+            smoke(t.x + hx * 0.5 + hz * side, ground + 0.62, t.z + hz * 0.5 - hx * side, hx, hz, time, MUSKET_SMOKE);
+            shoot(t.x + hx * 0.3 + hz * side, ground + 0.7, t.z + hz * 0.3 - hx * side, t.x + hx * d + hz * side, t.z + hz * d - hx * side, time, false);
+          }
+          events.push({ sound: 'musket', x: t.x, z: t.z });
+          break;
+        }
         for (const side of [-0.18, 0.18]) shoot(t.x + hz * side, ground + 0.6, t.z - hx * side, t.x + hx * d + hz * side, t.z + hz * d - hx * side, time, true);
         events.push({ sound: 'bow', x: t.x, z: t.z });
         break;
@@ -436,8 +450,9 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
         t.seen = frame;
         t.owner = metaOwner(meta);
         t.kind = building ? metaKind(meta) : unitLook(metaKind(meta), extra, nations[t.owner]);
-        t.age = extraAge(extra);
-        if (building) {
+        t.age = building ? extraAge(extra) : extraDress(extra);
+        if (!building) t.level = extraAge(extra);
+        else {
           t.path = BUILDING_UPGRADES[BUILDING_KINDS[t.kind]?.id ?? '']?.[extraPath(extra)]?.id ?? '';
           t.level = extraLevel(extra);
         }
@@ -462,7 +477,7 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
         // Gone from one snapshot to the next: a unit hit or badly hurt has fallen (not one that walked into the fog unharmed).
         if (t.building || t.seen !== frame - 1 || (t.hp > DEATH_HP && time - t.hitAt > DEATH_HIT_S)) continue;
         if (corpses.length >= MAX_CORPSES) corpses.shift();
-        corpses.push({ handle: h, kind: t.kind, owner: t.owner, age: t.age, x: t.x, z: t.z, heading: t.heading, at: time, side: rnd() < 0.5 ? -1 : 1 });
+        corpses.push({ handle: h, kind: t.kind, owner: t.owner, age: t.age, level: t.level, x: t.x, z: t.z, heading: t.heading, at: time, side: rnd() < 0.5 ? -1 : 1 });
         dust(t.x, hf.sample(t.x, t.z) + 0.1, t.z, 4, 0.18, time);
         events.push({ sound: 'fall', x: t.x, z: t.z });
       }
@@ -479,7 +494,7 @@ export function createCombatFx(parent: Group, hf: Heightfield): CombatFx {
       out.hurt = t ? time - t.hitAt : 99;
       out.interval = ATTACK_S[look]!;
       out.close = BLADE_TILES[look]! > 0 && extraTargetDistance(extra) <= BLADE_TILES[look]!;
-      return STYLE[look] !== 'none' && (extraEngaged(extra) || extraAttacking(extra) || out.since < CONTACT_S + RECOVER_S);
+      return styleOf(look, 0) !== 'none' && (extraEngaged(extra) || extraAttacking(extra) || out.since < CONTACT_S + RECOVER_S);
     },
     motion(handle, kind, extra, time, out) {
       const t = tracks.get(handle);

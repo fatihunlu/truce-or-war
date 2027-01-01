@@ -6,29 +6,33 @@
  * Every bought level is stouter and better shod than the last. The men who
  * work them are figures of their own, in their nation's dress.
  */
-import { NATIONS, UNIT_UPGRADES } from '@truce-or-war/content';
+import { NATIONS } from '@truce-or-war/content';
 import type { Part, Recipe } from './asset-recipes.js';
 import { BLACK, BRONZE, CREAM, GOLD, HAND, IRON, LEATHER, STEEL, TEAM, WHITE, WOOD, arc, box, pair, taper, turned } from './hero-recipes.js';
-import { LOOKS, bracer, coatSleeve, figure, strap, type Figure } from './infantry-recipes.js';
-import { tunic } from './worker-recipes.js';
+import { crewUniform } from './discovery-army-recipes.js';
+import { clothes } from './foot-recipes.js';
+import { LOOKS, figure, type Figure } from './infantry-recipes.js';
 
 type YZ = readonly [number, number];
 
-const TIMBER = '#7f5a37';
-const PALE = '#a07a4c';
-const DARK = '#5a4029';
+export const TIMBER = '#7f5a37';
+export const PALE = '#a07a4c';
+export const DARK = '#5a4029';
 const ROPE = '#c9b48a';
 const HIDE = '#8d6a48';
 const STONE = '#8f887d';
-/** Fittings by level: rope and bronze, iron, steel, gilt. */
-const FITTING = [BRONZE, IRON, STEEL, GOLD] as const;
+/** Fittings by level: rope and bronze, iron, steel, gilt; and gilt on tarred timber in the Age of Discovery. */
+const FITTING = [BRONZE, IRON, STEEL, GOLD, GOLD] as const;
+const TARRED = new Map<string, string>([[TIMBER, '#4a433c'], [PALE, '#7d6a50'], [DARK, '#2f2b29']]);
+/** An engine's last level: its timbers tarred black against its gilding (decision 0086). */
+const tarred = (recipes: Recipe[]): Recipe[] => recipes.map((r) => ({ ...r, parts: r.parts.map((p) => ('color' in p && p.color !== undefined && TARRED.has(p.color) ? { ...p, color: TARRED.get(p.color)! } : p)) }));
 
 /** A squared timber from one point to another beside the engine's middle at `x`. */
-function bar(x: number, [y0, z0]: YZ, [y1, z1]: YZ, w: number, d: number, color: string, more: { team?: true } = {}): Part {
+export function bar(x: number, [y0, z0]: YZ, [y1, z1]: YZ, w: number, d: number, color: string, more: { team?: true } = {}): Part {
   return box(w, Math.hypot(y1 - y0, z1 - z0), d, color, x, y0, z0, { rx: (Math.atan2(z1 - z0, y1 - y0) * 180) / Math.PI, ...more });
 }
 /** Something round lying across the engine, `w` wide about x = 0. */
-const across = (r: number, w: number, color: string, y: number, z: number, sides = 8): Part => turned([[r, 0], [r, w]], color, [w / 2, y, z], { rz: 90, sides });
+export const across = (r: number, w: number, color: string, y: number, z: number, sides = 8): Part => turned([[r, 0], [r, w]], color, [w / 2, y, z], { rz: 90, sides });
 
 /** A wheel standing at `x`, its axle at (y, z): planks held by battens, or spokes in an iron tyre. */
 function wheel(x: number, y: number, z: number, r: number, spoked: boolean, tyre: string): Part[] {
@@ -50,24 +54,24 @@ function wheel(x: number, y: number, z: number, r: number, spoked: boolean, tyre
   ];
 }
 /** A pair of wheels on their axle, turning about it. */
-const wheels = (id: string, end: 'front' | 'rear', x: number, r: number, z: number, spoked: boolean, tyre: string): Recipe => ({
+export const wheels = (id: string, end: 'front' | 'rear', x: number, r: number, z: number, spoked: boolean, tyre: string): Recipe => ({
   id: `${id}:wheel-${end}`, pivot: { at: [0, r, z] }, parts: [across(r * 0.16, x * 2, DARK, r, z, 6), ...pair((s) => wheel(s * x, r, z, r, spoked, tyre))],
 });
 /** The side's colour on the ground under it, so it is told from far above. */
-const ground = (id: string, r: number): Recipe => ({ id: `${id}:base`, parts: [{ lathe: [[r, 0.028]], sides: 16, color: WHITE, team: true }, { lathe: [[r + 0.024, 0.014], [r - 0.008, 0.034]], sides: 16, color: '#2a2622', open: true }] });
+export const ground = (id: string, r: number): Recipe => ({ id: `${id}:base`, parts: [{ lathe: [[r, 0.028]], sides: 16, color: WHITE, team: true }, { lathe: [[r + 0.024, 0.014], [r - 0.008, 0.034]], sides: 16, color: '#2a2622', open: true }] });
 /** A round stone, or shot. */
-const ball = (r: number, color: string, x: number, y: number, z: number): Part => turned([[r * 0.5, 0], [r, r * 0.55], [r, r * 1.3], [r * 0.5, r * 1.85]], color, [x, y, z], { sides: 7 });
-const pile = (r: number, color: string, x: number, z: number): Part[] => [ball(r, color, x - r, 0, z), ball(r, color, x + r, 0, z + r * 0.3), ball(r, color, x, 0, z - r * 1.6), ball(r, color, x, r * 1.4, z - r * 0.4)];
+export const ball = (r: number, color: string, x: number, y: number, z: number): Part => turned([[r * 0.5, 0], [r, r * 0.55], [r, r * 1.3], [r * 0.5, r * 1.85]], color, [x, y, z], { sides: 7 });
+export const pile = (r: number, color: string, x: number, z: number): Part[] => [ball(r, color, x - r, 0, z), ball(r, color, x + r, 0, z + r * 0.3), ball(r, color, x, 0, z - r * 1.6), ball(r, color, x, r * 1.4, z - r * 0.4)];
 /** A small flag of the side on a pole. */
-const flag = (x: number, y: number, z: number, h: number): Part[] => [box(0.03, h, 0.03, WOOD, x, y, z), turned([[0.03, 0], [0, 0.07]], GOLD, [x, y + h, z], { sides: 6 }), box(0.02, 0.2, 0.3, WHITE, x, y + h - 0.23, z - 0.165, TEAM), taper(0.02, 0.2, 0.02, 0.02, 0.14, WHITE, x, y + h - 0.13, z - 0.31, { rx: -90, ...TEAM })];
+export const flag = (x: number, y: number, z: number, h: number): Part[] => [box(0.03, h, 0.03, WOOD, x, y, z), turned([[0.03, 0], [0, 0.07]], GOLD, [x, y + h, z], { sides: 6 }), box(0.02, 0.2, 0.3, WHITE, x, y + h - 0.23, z - 0.165, TEAM), taper(0.02, 0.2, 0.02, 0.02, 0.14, WHITE, x, y + h - 0.13, z - 0.31, { rx: -90, ...TEAM })];
 
 /* --------------------------------------------------------------------- ram */
 
-/** A roof on wheels over a hanging beam: hides, then planks, then iron plates, then steel edged with gold. */
+/** A roof on wheels over a hanging beam: hides, then planks, then iron plates, then steel edged with gold, then black plates like a dragon's back. */
 function ram(level: number): Recipe[] {
   const id = `unit:ram@${level}`;
   const fit = FITTING[level]!;
-  const [roof, seam] = ([[HIDE, DARK], [PALE, IRON], [IRON, '#4c5157'], [STEEL, GOLD]] as const)[level]!;
+  const [roof, seam] = ([[HIDE, DARK], [PALE, IRON], [IRON, '#4c5157'], [STEEL, GOLD], ['#3f4650', GOLD]] as const)[level]!;
   const slope = 33.5;
   const body: Part[] = [
     ...pair((x) => [
@@ -87,7 +91,14 @@ function ram(level: number): Recipe[] {
   ];
   if (level === 0) body.push(...pair((x) => [-0.67, 0.48].map((z) => box(0.34, 0.03, 0.2, x > 0 ? '#7a5a3c' : '#a5835c', x * 0.3, 0.95, z, { rz: -x * slope, ry: x * 7 }))));
   if (level >= 2) body.push(...pair((x) => [-0.42, 0, 0.42].map((z) => box(0.04, 0.34, 0.38, z === 0 ? seam : roof, x * 0.41, 0.36, z)))); // plates down the flanks
-  if (level === 3) body.push(...[-0.87, 0.67].map((z) => turned([[0.055, 0], [0.07, 0.05], [0, 0.16]], GOLD, [0, 1.15, z], { sides: 6 })), ...flag(0, 1.12, -0.62, 0.5));
+  if (level >= 3) body.push(...[-0.87, 0.67].map((z) => turned([[0.055, 0], [0.07, 0.05], [0, 0.16]], GOLD, [0, 1.15, z], { sides: 6 })), ...flag(0, 1.12, -0.62, 0.5));
+  if (level === 4) body.push(
+    // A crest of gilt teeth along the ridge, plates hung over the eaves, and the side's boards before the men who push.
+    ...[-0.45, -0.2, 0.08, 0.36].map((z) => taper(0.05, 0.14, 0.02, 0, 0.13, GOLD, 0, 1.17, z)),
+    ...pair((x) => Array.from({ length: 6 }, (_, i) => taper(0.035, 0.2, 0.035, 0.1, 0.13, i % 2 === 0 ? '#59626d' : GOLD, x * 0.545, 0.81, -0.74 + i * 0.255, { rz: 180 }))),
+    ...pair((x) => [box(0.05, 0.42, 0.34, WHITE, x * 0.43, 0.32, -0.74, TEAM), box(0.06, 0.045, 0.37, GOLD, x * 0.43, 0.73, -0.74)]),
+    ...flag(0, 1.12, 0.52, 0.42),
+  );
   // The beam on its ropes, and what it strikes with.
   const y = 0.5;
   const beam: Part[] = [
@@ -95,11 +106,12 @@ function ram(level: number): Recipe[] {
     ...[-0.62, -0.2, 0.3, 0.78, 0.96].map((z) => turned([[0.108, 0], [0.108, 0.07]], level === 0 ? ROPE : fit, [0, y, z], { rx: 90, sides: 8 })),
     ...[-0.5, 0.5].flatMap((z) => pair((x) => [box(0.025, 0.34, 0.025, ROPE, x * 0.09, y + 0.02, z, { rz: -x * 12 })])),
   ];
-  const [face, horn] = ([[BRONZE, '#8a6a34'], [IRON, '#4c5157'], [IRON, STEEL], [GOLD, STEEL]] as const)[level]!;
+  const [face, horn] = ([[BRONZE, '#8a6a34'], [IRON, '#4c5157'], [IRON, STEEL], [GOLD, STEEL], [GOLD, '#4c5157']] as const)[level]!;
   // A ram's head: brow, muzzle and curled horns.
   beam.push(turned([[0.12, 0], [0.14, 0.1], [0.1, 0.24]], face, [0, y, 1.04], { rx: 90, sides: 8 }), taper(0.15, 0.17, 0.11, 0.11, 0.17, face, 0, y - 0.005, 1.23, { rx: 98 }));
   if (level >= 1) beam.push(...pair((x) => [turned([[0.045, 0], [0.095, 0.02], [0.095, 0.07], [0.045, 0.09]], horn, [x > 0 ? 0.2 : -0.11, y + 0.02, 1.13], { rz: 90, sides: 8 }), box(0.03, 0.03, 0.03, BLACK, x * 0.075, y + 0.06, 1.27)]));
-  if (level === 2) beam.push(turned([[0.07, 0], [0, 0.16]], STEEL, [0, y, 1.38], { rx: 90, sides: 6 }));
+  if (level === 2 || level === 4) beam.push(turned([[0.07, 0], [0, level === 4 ? 0.24 : 0.16]], STEEL, [0, y, 1.38], { rx: 90, sides: 6 }));
+  if (level === 4) beam.push(...pair((x) => [taper(0.06, 0.06, 0, 0, 0.26, '#4c5157', x * 0.2, y + 0.06, 1.17, { rx: 62, rz: -x * 18 })]));
   return [
     ground(id, 0.92), { id: `${id}:body`, parts: body }, { id: `${id}:beam`, pivot: { at: [0, y, 0] }, parts: beam },
     wheels(id, 'front', 0.44, 0.19, 0.5, level >= 2, fit), wheels(id, 'rear', 0.44, 0.19, -0.5, level >= 2, fit),
@@ -112,7 +124,7 @@ function ram(level: number): Recipe[] {
 function catapult(level: number): Recipe[] {
   const id = `unit:catapult@${level}`;
   const fit = FITTING[level]!;
-  const stout = 1 + level * 0.12;
+  const stout = 1 + Math.min(level, 3) * 0.12;
   const axle: YZ = [0.4, -0.02];
   const body: Part[] = [
     ...pair((x) => [
@@ -135,7 +147,13 @@ function catapult(level: number): Recipe[] {
   if (level >= 1) body.push(...pair((x) => [-0.55, 0.45].map((z) => box(0.13 * stout, 0.15, 0.07, fit, x * 0.32, 0.19, z))), ...pair((x) => [box(0.13 * stout, 0.07, 0.14, fit, x * 0.32, 0.93, 0.17)]));
   // Higher up, steel frames stand about the springs, and gilded finials on the beam.
   if (level >= 2) body.push(...pair((x) => [box(0.06, 0.34, 0.3, fit, x * 0.41, 0.24, axle[1]), turned([[0.05, 0], [0.065, 0.04], [0, 0.15]], fit, [x * 0.36, 1.17, 0.17], { sides: 6 })]));
-  if (level === 3) body.push(...flag(0.32, 1.17, 0.17, 0.5));
+  if (level >= 3) body.push(...flag(0.32, 1.17, 0.17, 0.5));
+  if (level === 4) body.push(
+    ...flag(-0.32, 1.17, 0.17, 0.5),
+    // Steel springs in fans before the uprights, and boards of the side's colour down the flanks.
+    ...pair((x) => [-14, 8, 30].map((rx, i) => box(0.05, 0.46 - i * 0.06, 0.035, STEEL, x * 0.22, 0.42, 0.24 + i * 0.015, { rx }))),
+    ...pair((x) => [box(0.03, 0.2, 0.62, WHITE, x * 0.4, 0.3, -0.34, TEAM), box(0.04, 0.04, 0.66, GOLD, x * 0.4, 0.5, -0.34), box(0.04, 0.04, 0.66, GOLD, x * 0.4, 0.27, -0.34)]),
+  );
   const tip = 0.9;
   const pivot = { at: [0, axle[0], axle[1]] as const };
   const [ay, az] = axle;
@@ -180,13 +198,19 @@ function trebuchet(level: number): Recipe[] {
     ...pair((x) => [box(0.025, 0.36, 0.5, WHITE, x * (x0 + 0.055), 0.27, 0, TEAM), box(0.032, 0.045, 0.52, fit, x * (x0 + 0.056), 0.63, 0)]),
   ];
   if (level >= 1) body.push(...pair((x) => [turned([[0.05, 0], [0.07, 0.04], [0, 0.17]], fit, [x * x0, top + 0.1, 0], { sides: 6 })]), ...[0.74, -0.74].flatMap((z) => pair((x) => [bar(x * (x0 + 0.05), [0.5, z * 0.755], [0.6, z * 0.68], 0.03, 0.12, fit)])));
-  if (level === 2) body.push(...flag(x0, top + 0.1, 0, 0.6), ...flag(-x0, top + 0.1, 0, 0.6));
+  if (level >= 2) body.push(...flag(x0, top + 0.1, 0, 0.6), ...flag(-x0, top + 0.1, 0, 0.6));
+  if (level === 3) body.push(
+    // The trestles boarded in the side's colour between their legs, gilt suns on the axle's ends, gilt feet.
+    ...pair((x) => [taper(0.025, 0.66, 0.025, 0.3, 0.36, WHITE, x * (x0 + 0.03), 0.7, 0, TEAM), box(0.04, 0.045, 0.74, GOLD, x * (x0 + 0.035), 0.68, 0), box(0.04, 0.045, 0.36, GOLD, x * (x0 + 0.035), 1.04, 0)]),
+    ...pair((x) => [turned([[0.13, 0], [0.13, 0.03], [0.05, 0.06]], GOLD, [x * 0.46, top, 0], { rz: -x * 90, sides: 8 })]),
+    ...pair((x) => [-0.9, 0.9].map((z) => box(0.12, 0.13, 0.13, GOLD, x * 0.42, 0.165, z))),
+  );
   const arm: Part[] = [
     taper(0.15, 0.16, 0.07, 0.08, long + short, PALE, 0, top - short, 0),
     ...[-0.22, 0.12, 0.34, 0.6, 0.84].map((h, i) => box(0.165 - i * 0.017, 0.05, 0.175 - i * 0.017, level === 0 && i > 1 ? ROPE : fit, 0, top + h, 0)),
     turned([[0.025, 0], [0.02, 0.08]], fit, [0, top + long, 0], { sides: 6 }),
   ];
-  const w = 0.38 + level * 0.02;
+  const w = 0.38 + level * 0.025;
   const weight: Part[] = [
     ...pair((x) => [box(0.035, 0.2, 0.07, fit, x * 0.11, top - short - 0.15, 0)]),
     taper(w * 0.86, w * 1.05, w, w * 1.3, 0.36, level === 0 ? DARK : TIMBER, 0, top - short - 0.5, 0),
@@ -207,7 +231,7 @@ function trebuchet(level: number): Recipe[] {
 
 /* ------------------------------------------------------------ siege cannon */
 
-/** A hooped iron bombard, then a cast bronze gun on a painted carriage. */
+/** A hooped iron bombard, then a cast bronze gun on a painted carriage; the Age of Discovery's are in discovery-gun-recipes.ts. */
 function siegeCannon(level: number): Recipe[] {
   const id = `unit:siege_cannon@${level}`;
   const cast = level === 1;
@@ -242,16 +266,20 @@ function siegeCannon(level: number): Recipe[] {
 /** A gunner's staff: a wet sponge at one end, the rammer's block at the other. */
 const rammer: readonly Part[] = [box(0.035, 1.05, 0.035, WOOD, HAND[0], HAND[1] - 0.35, HAND[2]), turned([[0.05, 0], [0.065, 0.03], [0.065, 0.14], [0.05, 0.17]], CREAM, [HAND[0], HAND[1] + 0.68, HAND[2]], { sides: 7 }), turned([[0.05, 0], [0.05, 0.1]], DARK, [HAND[0], HAND[1] - 0.4, HAND[2]], { sides: 7 })];
 
-/** 'unit:crew_<nation>@<level>' work the wooden engines and 'unit:gunner_<nation>@<level>' the gun: no base of their own, for they stand about the engine's. */
+/**
+ * 'unit:crew_<nation>@<age>' work the wooden engines and 'unit:gunner_<nation>@<age>' the guns, dressed for their
+ * side's age as its soldiers are (decision 0086). No base of their own, for they stand about the engine's.
+ */
 const CREW: readonly Recipe[] = NATIONS.flatMap(({ id }) => {
   const n = LOOKS[id]!;
-  const man = (name: string, f: Partial<Figure>): Recipe[] => figure(name, { ...n, ownHair: false, head: [], body: [], ...f }).filter((r) => !r.id.endsWith(':base'));
-  const levels = (engine: string): number[] => Array.from({ length: UNIT_UPGRADES[engine]!.length + 1 }, (_, l) => l);
+  const man = (name: string, f: Figure): Recipe[] => figure(name, f).filter((r) => !r.id.endsWith(':base'));
   return [
-    ...levels('ram').flatMap((l) => man(`crew_${id}@${l}`, { head: [n.hats[l]!], body: [tunic(n.trim, LEATHER, 0.13), [strap(LEATHER)]], arms: (s) => bracer(s, LEATHER) })),
-    ...levels('siege_cannon').flatMap((l) => man(`gunner_${id}@${l}`, { head: [n.gunHat[l]!], body: [tunic(l > 0 ? GOLD : n.trim, LEATHER, 0.18), [strap(CREAM)]], arms: (s) => coatSleeve(s, l > 0 ? GOLD : n.trim), right: rammer })),
+    ...[0, 1, 2, 3].flatMap((age) => man(`crew_${id}@${age}`, { ...clothes(n, age), ownHair: n.ownHair === true && age === 0, head: [n.hats[age]!] })),
+    ...man(`crew_${id}@4`, crewUniform(n, id)), ...man(`gunner_${id}@3`, { ...clothes(n, 3), head: [n.gunHat], right: rammer }), ...man(`gunner_${id}@4`, { ...crewUniform(n, id), right: rammer }),
   ];
 });
 
 const MAKE: Readonly<Record<string, (level: number) => Recipe[]>> = { ram, catapult, trebuchet, siege_cannon: siegeCannon };
-export const ENGINES: readonly Recipe[] = [...Object.entries(MAKE).flatMap(([kind, make]) => Array.from({ length: (UNIT_UPGRADES[kind]?.length ?? 0) + 1 }, (_, l) => make(l)).flat()), ...CREW];
+/** Levels drawn here: all, but for the cannon, which becomes another gun with the Age of Discovery. */
+const LEVELS: Readonly<Record<string, number>> = { ram: 4, catapult: 4, trebuchet: 3, siege_cannon: 1 };
+export const ENGINES: readonly Recipe[] = [...Object.entries(MAKE).flatMap(([kind, make]) => Array.from({ length: LEVELS[kind]! + 1 }, (_, l) => (kind !== 'siege_cannon' && l === LEVELS[kind] ? tarred(make(l)) : make(l))).flat()), ...CREW];

@@ -29,6 +29,7 @@ pnpm test:determinism:browsers
 Useful tools:
 
 ```
+pnpm test:changed                          # only the unit tests your uncommitted changes can reach
 pnpm bench [-- --war]                      # simulation speed
 pnpm match -- --seed 1                     # one full match, replay re-verified
 pnpm ai-matches -- --n 20 --seed 1         # parallel AI matches and a metrics report

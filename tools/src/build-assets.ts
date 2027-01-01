@@ -7,11 +7,12 @@
  * the renderer tints per side. Output: assets/game/models.json and models.bin.
  *
  * Usage: pnpm --filter @truce-or-war/tools build-assets -- [--from assets/incoming/extracted]
+ * While drawing, `--only <regex> --out <dir>` builds just the models whose id matches, somewhere else, and no sounds.
  */
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { inflateSync } from 'node:zlib';
+import { gzipSync, inflateSync } from 'node:zlib';
 import { packModels } from '@truce-or-war/content';
 import { GALLERY_MODELS, SOUNDS, type Part, type Recipe } from './asset-recipes.js';
 
@@ -473,9 +474,13 @@ function bake(recipe: Recipe, packs: Packs): Baked {
 function main(): void {
   const argv = process.argv.slice(2);
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const i = argv.indexOf('--from');
-  const from = i >= 0 ? resolve(argv[i + 1]!) : join(repo, 'assets/incoming/extracted');
+  const option = (name: string): string | undefined => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const from = resolve(option('--from') ?? join(repo, 'assets/incoming/extracted'));
+  const only = option('--only');
+  const outDir = resolve(option('--out') ?? join(repo, 'assets/game'));
+  if (only !== undefined && option('--out') === undefined) throw new Error('--only builds a part of the models: name another folder with --out');
   const packs = new Packs(from);
+  const wanted = only === undefined ? GALLERY_MODELS : GALLERY_MODELS.filter((r) => new RegExp(only).test(r.id));
   const manifest: Record<string, { height: number; body: [number, number]; team: [number, number]; pivot?: Vec3; smoke?: Vec3[]; mount?: Vec3; spots?: Vec3[] }> = {};
   // Interleaved x y z r g b per vertex.
   const vertices: number[] = [];
@@ -487,7 +492,7 @@ function main(): void {
   };
   // Models made the same way share their data: a hero's limbs are the same in every dress.
   const made = new Map<string, string>();
-  for (const recipe of GALLERY_MODELS) {
+  for (const recipe of wanted) {
     const how = JSON.stringify({ ...recipe, id: '' });
     const same = made.get(how);
     if (same !== undefined) {
@@ -505,11 +510,14 @@ function main(): void {
     if (baked.smoke.length > 0) manifest[recipe.id]!.smoke = baked.smoke.map((p) => p.map((v) => Math.round(v * 1e3) / 1e3) as Vec3);
     triangles += (baked.body.length + baked.team.length) / 18;
   }
-  const outDir = join(repo, 'assets/game');
   mkdirSync(outDir, { recursive: true });
   const bytes = packModels(vertices);
-  writeFileSync(join(outDir, 'models.bin'), bytes);
+  // The renderer unpacks it (packages/render/src/models.ts): hosts of static pages do not squeeze such files themselves.
+  const zipped = gzipSync(bytes, { level: 9 });
+  writeFileSync(join(outDir, 'models.bin'), zipped);
   writeFileSync(join(outDir, 'models.json'), `${JSON.stringify(manifest)}\n`);
+  console.log(`models: ${wanted.length}, triangles: ${triangles}, size: ${(zipped.length / 1048576).toFixed(2)} MB, unpacked ${(bytes.length / 1048576).toFixed(2)} MB`);
+  if (only !== undefined) return;
   const audioDir = join(outDir, 'audio');
   mkdirSync(audioDir, { recursive: true });
   const unpacked = readdirSync(from);
@@ -519,7 +527,6 @@ function main(): void {
     copyFileSync(join(from, d, 'Audio', file), join(audioDir, `${id}.ogg`));
   }
   console.log(`sounds: ${Object.keys(SOUNDS).length}`);
-  console.log(`models: ${GALLERY_MODELS.length}, triangles: ${triangles}, size: ${(bytes.length / 1048576).toFixed(2)} MB`);
 }
 
 // Run as a script; imported (for checks), only the readers are used.

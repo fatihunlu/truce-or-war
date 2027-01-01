@@ -33,6 +33,8 @@ Made in code, like the bow and the musket: no file to download, no license to tr
 
 Measured at the default level: −29 to −32 dB RMS, with peaks between −9 and −13 dB.
 
+- Songs 4, "Fair Winds", and 5, "Banners at Dawn", were added on 2026-12-28 at the owner's request, with two new instruments made in code: a hammered dulcimer and a tabor. One is calm and one is for battle, because battles had only two tunes. Loudness, tuning and clashing notes were measured against the first three songs; the owner still has to hear them.
+
 How the next tune is chosen, and keeping the place: changed by decision [0079](0079-song-list.md).
 
 Not chosen: downloaded tracks. They would add several megabytes and licenses to check, and could not follow the match.

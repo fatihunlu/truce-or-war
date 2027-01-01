@@ -3,7 +3,7 @@
  * unit, as a short card for the menu, the game menu and the other sides in
  * the diplomacy window. Everything comes from the content tables.
  */
-import { AGES, HERO, NATIONS, UNIT_KINDS, type NationPower, type NationPowerKind } from '@truce-or-war/content';
+import { AGES, HERO, NATIONS, UNIT_KINDS, newForms, specialUnitAt, unitForm, type NationPower, type NationPowerKind } from '@truce-or-war/content';
 import type { ReactNode } from 'react';
 import { formatNumber, formatPercent, t } from './i18n/index.js';
 import { UnitIcon } from './icons.js';
@@ -46,7 +46,16 @@ export function specialText(nation: number): string {
 export function arrivalText(nation: number, age: number, key = 'power.arrives'): string {
   const sp = NATIONS[nation]?.special;
   if (!sp || AGES[age]?.id !== sp.age) return '';
-  return t(key, { name: t(sp.nameKey), unit: t(UNIT_KINDS.find((k) => k.id === sp.replaces)!.nameKey) });
+  // The common unit by the name it had until now (decision 0086).
+  const kind = UNIT_KINDS.findIndex((k) => k.id === sp.replaces);
+  return t(key, { name: t(sp.nameKey), unit: t(unitForm(nation, age - 1, kind)!.nameKey) });
+}
+
+/** The soldiers that take a new form on entering `age` (decision 0086), as "Spearman → Shield Bearer · ...", or ''. The special unit's arrival has its own line. */
+export function formsText(nation: number, age: number): string {
+  const kinds = newForms(nation, age).filter((k) => k !== specialUnitAt(nation, age));
+  if (kinds.length === 0) return '';
+  return t('power.forms', { forms: kinds.map((k) => t('power.form', { from: t(unitForm(nation, age - 1, k)!.nameKey), to: t(unitForm(nation, age, k)!.nameKey) })).join(' · ') });
 }
 
 /** The card. Renders nothing for a nation without powers. `compact` shows names only, the sentences on hover. */

@@ -6,7 +6,7 @@
  * stops at the first victory or at the time limit plus a minute. The replay
  * is recorded and re-verified from scratch.
  *
- * Usage: pnpm match -- [--seed 1] [--side0 passive|scripted] [--war 9] [easy|normal|hard] [--map wildwood]
+ * Usage: pnpm match -- [--seed 1] [--side0 passive|scripted] [--war 9] [easy|normal|hard|expert] [--map wildwood] [--citystates 1]
  *   --war: minute at which the opponents declare war (default from the script)
  * Writes details to tools/out/match-run.json and the replay to tools/out/replays/.
  */
@@ -28,9 +28,11 @@ const warMinute = intArg(argv, 'war', Math.floor(DEFAULT_AI.warAtTick / (TICK_RA
 const TICKS_PER_MIN = TICK_RATE * 60;
 const PLAYERS = 4;
 
-const difficulty = (['easy', 'normal', 'hard'] as const).find((d) => argv.includes(d)) ?? 'normal';
+const difficulty = (['easy', 'normal', 'hard', 'expert'] as const).find((d) => argv.includes(d)) ?? 'normal';
 const map = strArg(argv, 'map', '');
-const setup = { seed, playerCount: PLAYERS, unitsPerSide: 0, difficulties: Array.from({ length: PLAYERS }, (_, p) => (p === 0 ? ('normal' as const) : difficulty)), ...(map ? { map } : {}) };
+/** City-states per player (decision 0093). */
+const cityStates = intArg(argv, 'citystates', 0);
+const setup = { seed, playerCount: PLAYERS, unitsPerSide: 0, difficulties: Array.from({ length: PLAYERS }, (_, p) => (p === 0 ? ('normal' as const) : difficulty)), ...(map ? { map } : {}), ...(cityStates ? { cityStates } : {}) };
 const { world } = createMatch(setup);
 const recorder = new ReplayRecorder(setup);
 const options = { ...DEFAULT_AI, warAtTick: warMinute * TICKS_PER_MIN };
@@ -107,7 +109,7 @@ writeFileSync(new URL('match-run.json', outDir), `${JSON.stringify(result, null,
 
 console.log(`match: seed ${seed}, side 0 ${side0}, opponents declare war at minute ${warMinute}`);
 console.log(`  result: ${winner >= 0 ? `side ${winner} wins by ${result.reason}` : 'no winner'} at minute ${result.minutes.toFixed(1)}`);
-console.log(`  ages (minute entered Classical/Medieval/Gunpowder): ${ageAt.map((a, p) => `${p}: ${a.join('/') || '-'}`).join('  ')}`);
+console.log(`  ages (minute entered Classical/Medieval/Gunpowder/Discovery): ${ageAt.map((a, p) => `${p}: ${a.join('/') || '-'}`).join('  ')}`);
 for (const e of events.filter((x) => x.text.includes('captures')).slice(0, 8)) console.log(`  ${e.minute.toFixed(1)}  ${e.text}`);
 const last = samples[samples.length - 1] as { sides: { pop: number; military: number; techs: number; score: number }[] } | undefined;
 if (last) console.log(`  last minute: ${last.sides.map((s, p) => `${p}: pop ${s.pop} army ${s.military} techs ${s.techs} score ${s.score}`).join(' | ')}`);

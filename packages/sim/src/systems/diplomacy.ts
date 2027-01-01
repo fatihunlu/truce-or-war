@@ -7,7 +7,9 @@
 import { ANSWER_REASONS, DIPLOMACY, PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { RELATION_ALLIANCE, RELATION_NEUTRAL, RELATION_WAR, RELATION_WIDTH, atWar, setRelation, type Sides } from '../sides.js';
-import { NO_TEAM, type World } from '../world.js';
+import { NO_TEAM, isStateSide, type World } from '../world.js';
+import { offend } from './city-states.js';
+import { isFreeState } from './state-powers.js';
 
 export const DIPLOMACY_CODES = [
   'ok', 'diplomacy.invalid', 'diplomacy.cooldown', 'diplomacy.pending', 'diplomacy.notAtWar', 'diplomacy.atWar', 'diplomacy.alreadyAllied',
@@ -83,6 +85,8 @@ function endTrade(sides: Sides, a: number, b: number): void {
 /* ------------------------------------------------------------------ checks */
 
 export function checkDeclareWar(w: World, from: number, to: number): DiplomacyCode {
+  // War on a city-state is between it and the attacker alone, and only while it is free (decision 0093).
+  if (isStateSide(w, to)) return !isFreeState(w, to) ? 'diplomacy.invalid' : atWar(w.sides, from, to) ? 'diplomacy.alreadyAtWar' : 'ok';
   if (!validPair(w, from, to)) return 'diplomacy.invalid';
   if (sameTeam(w, from, to)) return 'diplomacy.team';
   if (atWar(w.sides, from, to)) return 'diplomacy.alreadyAtWar';
@@ -126,6 +130,11 @@ export function pendingProposal(sides: Sides, from: number, to: number): Proposa
 export function declareWar(w: World, from: number, to: number): void {
   if (checkDeclareWar(w, from, to) !== 'ok') return;
   const s = w.sides;
+  if (isStateSide(w, to)) {
+    setRelation(s, from, to, RELATION_WAR);
+    offend(w, from, to);
+    return;
+  }
   changeState(s, from, to, RELATION_WAR);
   endTrade(s, from, to);
   adjust(s, from, to, DIPLOMACY.warScore);

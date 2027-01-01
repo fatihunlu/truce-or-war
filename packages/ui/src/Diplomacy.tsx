@@ -10,8 +10,9 @@
  * the unit at the top, then the same card for its side alone.
  */
 import { useState, type CSSProperties } from 'react';
-import { AGES, NATIONS, UNIT_KINDS } from '@truce-or-war/content';
+import { AGES, NATIONS, unitForm } from '@truce-or-war/content';
 import type { DigestMessage, SideInfo } from '@truce-or-war/protocol';
+import { unitTitleKey } from './hero-ui.js';
 import { NationPowers } from './nation-ui.js';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
@@ -19,6 +20,8 @@ import { AgeIcon, NationFlag } from './menu-icons.js';
 import { IntelFacts } from './faith-ui.js';
 import { ActionIcon, UnitIcon } from './icons.js';
 import { ModalClose } from './modal.js';
+import { CityStateStrip, CityStateWindow } from './CityStates.js';
+import { cityStateOfSide } from './city-state-ui.js';
 import { TreeMark } from './field-icons.js';
 import { DipEmblem, type DipEmblemId } from './diplomacy-icons.js';
 import { actionEffect, actionSlots, gaugePercent, landShare, moodOf, stanceOf, standing, type ActionKind, type ActionSlot, type Stance } from './diplomacy-view.js';
@@ -215,7 +218,7 @@ export function DiplomacyPanel({ e }: { e: DigestMessage }) {
   const st = standing(e.sides);
   const wealth = st.trading * actionEffect('trade').wealthPerMin!;
   return (
-    <div className="tow-modal tow-dip" data-testid="diplomacy" style={{ '--cols': others.length } as CSSProperties}>
+    <div className={e.cityStates.length > 0 ? 'tow-modal tow-dip tow-dip-with-cities' : 'tow-modal tow-dip'} data-testid="diplomacy" style={{ '--cols': others.length } as CSSProperties}>
       <div className="tow-modal-head">
         <span className="tow-panel-title">{t('diplomacy.panelTitle')}</span>
         <span className="tow-dip-standing">
@@ -241,27 +244,36 @@ export function DiplomacyPanel({ e }: { e: DigestMessage }) {
           <SideCard key={s.player} s={s} landTiles={e.match.landTiles} />
         ))}
       </div>
+      <CityStateStrip e={e} />
     </div>
   );
 }
 
-/** The window about the side of a unit the player clicked (decision 0071). */
+/** The unit clicked, as its side fields and calls it now: a special unit, or the form of the age (decisions 0083, 0086). */
+export function SideUnit({ kind, side }: { kind: number; side: Pick<SideInfo, 'player' | 'nation' | 'age'> }) {
+  const unit = unitForm(side.nation, side.age, kind);
+  return (
+    <span className="tow-side-unit">
+      {unit && <UnitIcon id={unit.id} className="tow-icon tow-side-unit-icon" />}
+      <span className="tow-side-unit-text">
+        <span className="tow-panel-title" data-testid="side-view-unit">{unit ? t(unitTitleKey(kind, side.nation, side.age)) : ''}</span>
+        <span className="tow-side-unit-sub">{t('sideView.of', { nation: t(NATIONS[side.nation]?.nameKey ?? 'nation.turkiye.name'), n: formatNumber(side.player + 1) })}</span>
+      </span>
+    </span>
+  );
+}
+
+/** The window about the side of a unit the player clicked (decision 0071), or about a city-state (decision 0093). */
 export function SideView({ e }: { e: DigestMessage }) {
   const view = useGame((st) => st.sideView);
+  const city = view ? cityStateOfSide(e, view.player) : undefined;
+  if (city) return <CityStateWindow key={city.side} e={e} s={city} />;
   const s = view ? e.sides.find((x) => x.player === view.player && x.relation !== 'self') : undefined;
   if (!view || !s) return null;
-  const unit = UNIT_KINDS[view.kind];
-  const nation = NATIONS[s.nation];
   return (
     <div className="tow-modal tow-dip tow-side-view" data-testid="side-view" style={{ '--cols': 1 } as CSSProperties}>
       <div className="tow-modal-head">
-        <span className="tow-side-unit">
-          {unit && <UnitIcon id={unit.id} className="tow-icon tow-side-unit-icon" />}
-          <span className="tow-side-unit-text">
-            <span className="tow-panel-title" data-testid="side-view-unit">{unit ? t(unit.nameKey) : ''}</span>
-            <span className="tow-side-unit-sub">{t('sideView.of', { nation: t(nation?.nameKey ?? 'nation.turkiye.name'), n: formatNumber(s.player + 1) })}</span>
-          </span>
-        </span>
+        <SideUnit kind={view.kind} side={s} />
         <button type="button" className="tow-action tow-side-all" data-testid="side-view-all" onClick={() => gameStore.setState({ modal: 'diplomacy' })}>
           {t('sideView.allNations')}
         </button>

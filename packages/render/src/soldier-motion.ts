@@ -37,19 +37,29 @@ export function mixPose(a: SoldierPose, b: SoldierPose, t: number, out: SoldierP
   return out;
 }
 
-export type Weapon = 'spear' | 'sword' | 'greatsword' | 'polearm' | 'bow' | 'crossbow' | 'gun' | 'lance' | 'riderSword' | 'riderBow' | 'staff' | 'none';
+export type Weapon = 'spear' | 'pike' | 'sword' | 'greatsword' | 'polearm' | 'bow' | 'crossbow' | 'gun' | 'bayonet' | 'lance' | 'riderSword' | 'riderBow' | 'staff' | 'none';
 
-/** What each look fights with; anything not here is unarmed. */
-const WEAPONS: Readonly<Record<string, Weapon>> = {
-  spearman: 'spear', swordsman: 'sword', rebel: 'sword', archer: 'bow', musketeer: 'gun', scout: 'staff', light_cavalry: 'lance', heavy_cavalry: 'riderSword',
-  longbowman: 'bow', janissary: 'gun', landsknecht: 'greatsword', repeating_crossbow: 'crossbow', warrior_monk: 'polearm', strelets: 'gun', horse_archer: 'riderBow', gendarme: 'lance',
+/**
+ * What each look fights with, by the age it is dressed for: a soldier's weapon changes with its form
+ * (decision 0086; tools/src/infantry-recipes.ts and its neighbours draw them). One for every age, or the first
+ * age each is used from; anything not here is unarmed.
+ */
+const WEAPONS: Readonly<Record<string, Weapon | readonly (readonly [from: number, Weapon])[]>> = {
+  spearman: [[0, 'spear'], [2, 'polearm'], [3, 'pike'], [4, 'bayonet']], archer: [[0, 'bow'], [2, 'crossbow'], [4, 'gun']], swordsman: 'sword', musketeer: 'gun',
+  light_cavalry: [[0, 'lance'], [4, 'riderSword']], heavy_cavalry: [[0, 'riderSword'], [3, 'lance'], [4, 'riderSword']], rebel: 'sword', scout: 'staff',
+  longbowman: [[0, 'bow'], [4, 'gun']], janissary: 'gun', gendarme: [[0, 'lance'], [4, 'riderSword']], landsknecht: [[0, 'greatsword'], [4, 'bayonet']],
+  horse_archer: 'riderBow', repeating_crossbow: [[0, 'crossbow'], [4, 'bow']], warrior_monk: [[0, 'polearm'], [4, 'pike']], strelets: 'gun',
 };
-/** Heroes' weapons per nation and age (tools/src/hero-recipes.ts HERO_LOOKS); a sword or a mace unless named here. */
+/** Heroes' weapons per nation and age (tools/src/hero-recipes.ts HERO_LOOKS, discovery-hero-recipes.ts); a sword or a mace unless named here. */
 const HERO_WEAPONS: Readonly<Record<string, readonly Weapon[]>> = {
-  germany: ['polearm', 'sword', 'sword', 'greatsword'], mongolia: ['riderSword', 'riderSword', 'lance', 'riderSword'], china: ['polearm', 'sword', 'polearm', 'polearm'], russia: ['polearm', 'sword', 'sword', 'polearm'],
+  germany: ['polearm', 'sword', 'sword', 'greatsword', 'polearm'], mongolia: ['riderSword', 'riderSword', 'lance', 'riderSword', 'lance'], china: ['polearm', 'sword', 'polearm', 'polearm'], russia: ['polearm', 'sword', 'sword', 'polearm'],
 };
 export const heroWeapon = (nation: string, age: number): Weapon => HERO_WEAPONS[nation]?.[age] ?? 'sword';
-export const weaponOf = (look: string): Weapon => WEAPONS[look] ?? (look.startsWith('missionary') ? 'staff' : 'none');
+export function weaponOf(look: string, age: number): Weapon {
+  const w = WEAPONS[look];
+  if (!w) return look.startsWith('missionary') ? 'staff' : 'none';
+  return typeof w === 'string' ? w : w.reduce((now, [from, next]) => (from <= age ? next : now), w[0]![1]);
+}
 
 interface Fight {
   /** Marching and standing at ease. */
@@ -83,6 +93,14 @@ const FIGHTS: Readonly<Record<Weapon, Fight>> = {
     wind: key({ ...STAND, lean: 0.02, twist: -0.65, armR: 0.45, spreadR: 0.35, gripR: 1.35, armL: -1.1, spreadL: 0.4, headYaw: 0.5 }),
     hit: key({ ...LUNGE_STEP, lean: 0.36, twist: 0.35, armR: -1.35, spreadR: 0.6, gripR: 1.16, armL: -0.5, headYaw: -0.25, lunge: 0.22 }),
     hit2: key({ ...LUNGE_STEP, lean: 0.3, twist: 0.3, armR: -2.1, spreadR: 0.5, gripR: 1.42, armL: -0.6, headYaw: -0.2, lunge: 0.2 }),
+  },
+  // Longer than a spear and in both hands: levelled at the hip, and pushed.
+  pike: {
+    carry: key({ armR: -0.25, gripR: 0.04 }),
+    guard: key({ ...STAND, lean: 0.14, twist: -0.4, armR: -0.4, spreadR: 0.4, gripR: 1.3, armL: -1.0, spreadL: 0.95, headYaw: 0.35 }),
+    wind: key({ ...STAND, lean: 0.04, twist: -0.6, armR: 0.2, spreadR: 0.4, gripR: 1.42, armL: -0.95, spreadL: 1.0, headYaw: 0.5 }),
+    hit: key({ ...LUNGE_STEP, lean: 0.34, twist: 0.1, armR: -1.05, spreadR: 0.6, gripR: 1.2, armL: -1.35, spreadL: 0.85, headYaw: -0.05, lunge: 0.2 }),
+    hit2: key({ ...LUNGE_STEP, lean: 0.26, twist: 0.05, armR: -1.45, spreadR: 0.55, gripR: 1.38, armL: -1.6, spreadL: 0.85, headYaw: 0, lunge: 0.18 }),
   },
   sword: {
     carry: key({ armR: -0.3, gripR: 0.35 }),
@@ -130,6 +148,14 @@ const FIGHTS: Readonly<Record<Weapon, Fight>> = {
     hit: key({ ...STAND, lean: -0.2, twist: -0.42, armR: -1.35, spreadR: 0.5, gripR: 1.3, armL: -1.5, spreadL: 0.75, headYaw: 0.3, lunge: -0.09 }),
     // The butt on the ground, ramming the ball home.
     load: key({ ...STAND, lean: 0.14, armR: -0.6, spreadR: 0.75, gripR: 0.05, armL: -1.5, spreadL: 1.15, headPitch: 0.22 }),
+  },
+  // A gun that is not fired: carried like one, thrust like a short pike.
+  bayonet: {
+    carry: key({ armR: -0.75, spreadR: 0.2, gripR: -0.4 }),
+    guard: key({ ...STAND, lean: 0.14, twist: -0.35, armR: -0.55, spreadR: 0.45, gripR: 1.25, armL: -1.05, spreadL: 0.95, headYaw: 0.3 }),
+    wind: key({ ...STAND, lean: 0.02, twist: -0.6, armR: 0.25, spreadR: 0.4, gripR: 1.4, armL: -0.95, spreadL: 1.0, headYaw: 0.5 }),
+    hit: key({ ...LUNGE_STEP, lean: 0.38, twist: 0.2, armR: -1.3, spreadR: 0.6, gripR: 1.2, armL: -1.45, spreadL: 0.8, headYaw: -0.15, lunge: 0.26 }),
+    hit2: key({ ...LUNGE_STEP, lean: 0.28, twist: 0.15, armR: -1.8, spreadR: 0.55, gripR: 1.45, armL: -1.8, spreadL: 0.8, headYaw: -0.1, lunge: 0.22 }),
   },
   lance: {
     carry: key({ armR: -0.35, gripR: 0.1, armL: -0.6, spreadL: 0.6 }),
@@ -248,7 +274,7 @@ const guardMoved = newSoldierPose();
 
 /** Fighting: on guard, winding up in time for the next blow, striking and recovering; or loading, aiming and loosing. */
 export function fightPose(weapon: Weapon, m: Readonly<Moment>, time: number, seed: number, out: SoldierPose): SoldierPose {
-  const w = weapon === 'gun' && m.close ? 'spear' : weapon;
+  const w = weapon === 'gun' && m.close ? 'bayonet' : weapon;
   const f = FIGHTS[w];
   const struck = m.blows > 0;
   // Short intervals leave less time for each part of the blow.

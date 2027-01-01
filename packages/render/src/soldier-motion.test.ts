@@ -2,22 +2,25 @@ import { describe, expect, it } from 'vitest';
 import {
   ARM_R, FRONT_L, GRIP_R, KNEE_FL, KNEE_HR, LEG_L, LEG_R, LUNGE, POSE_SIZE, REAR, fallenPose, fightPose, flinch, marchPose, newSoldierPose, standPose, weaponOf, type Moment, type SoldierPose, type Weapon,
 } from './soldier-motion.js';
+import { AGES } from '@truce-or-war/content';
 import { UNIT_LOOKS } from './unit-looks.js';
 
 const moment = (since: number, more: Partial<Moment> = {}): Moment => ({ since, interval: 1, blows: 2, hurt: 99, close: false, ...more });
 const at = (w: Weapon, m: Moment): SoldierPose => fightPose(w, m, 3, 0.2, newSoldierPose());
 const gap = (a: SoldierPose, b: SoldierPose): number => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
-const ARMED: readonly Weapon[] = ['spear', 'sword', 'greatsword', 'polearm', 'bow', 'crossbow', 'gun', 'lance', 'riderSword', 'riderBow'];
+const ARMED: readonly Weapon[] = ['spear', 'pike', 'sword', 'greatsword', 'polearm', 'bow', 'crossbow', 'gun', 'bayonet', 'lance', 'riderSword', 'riderBow'];
 
 describe('how soldiers move (decision 0085)', () => {
-  it('gives every fighting land unit a weapon', () => {
-    for (const l of UNIT_LOOKS) if (l.role === 'military' && !l.naval && l.unitClass !== 'siege' && !l.hero) expect(weaponOf(l.id), l.id).not.toBe('none');
-    expect(weaponOf('clergy_islam')).toBe('none');
-    expect(weaponOf('missionary_shinto')).toBe('staff');
+  it('gives every fighting land unit a weapon in every age, and a new one with some of its forms (decision 0086)', () => {
+    for (const l of UNIT_LOOKS) if (l.role === 'military' && !l.naval && l.unitClass !== 'siege' && !l.hero) AGES.forEach((_, age) => expect(weaponOf(l.id, age), l.id).not.toBe('none'));
+    expect(AGES.map((_, age) => weaponOf('spearman', age))).toEqual(['spear', 'spear', 'polearm', 'pike', 'bayonet']);
+    expect(AGES.map((_, age) => weaponOf('archer', age))).toEqual(['bow', 'bow', 'crossbow', 'crossbow', 'gun']);
+    expect(weaponOf('clergy_islam', 0)).toBe('none');
+    expect(weaponOf('missionary_shinto', 0)).toBe('staff');
   });
 
   it('lands a blow when the simulation does: the weapon level and the body stepping in at contact, back on guard later', () => {
-    for (const w of ['spear', 'sword', 'greatsword', 'polearm', 'lance', 'riderSword'] as const) {
+    for (const w of ['spear', 'pike', 'bayonet', 'sword', 'greatsword', 'polearm', 'lance', 'riderSword'] as const) {
       const hit = at(w, moment(0.1));
       expect(hit[LUNGE], w).toBeGreaterThan(0.15);
       expect(hit[GRIP_R], w).toBeGreaterThan(1);
@@ -44,7 +47,7 @@ describe('how soldiers move (decision 0085)', () => {
   });
 
   it('a gunner with the enemy upon it thrusts instead of shooting', () => {
-    expect(at('gun', moment(0.1, { close: true }))).toEqual(at('spear', moment(0.1)));
+    expect(at('gun', moment(0.1, { close: true }))).toEqual(at('bayonet', moment(0.1)));
     expect(at('gun', moment(0.1))[LUNGE]).toBeLessThan(0);
   });
 

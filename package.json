@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r --parallel typecheck && tsc -p .",
     "test": "vitest run",
+    "test:changed": "vitest run --changed",
     "test:determinism": "vitest run determinism",
     "test:e2e": "playwright test --project chromium",
     "bench": "pnpm --filter @truce-or-war/tools bench",

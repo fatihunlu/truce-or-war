@@ -1,5 +1,5 @@
 /**
- * Fixed-angle RTS camera: pan with keys or screen edges, zoom with the wheel.
+ * Fixed-angle RTS camera: pan with keys, screen edges or a middle-button drag, zoom with the wheel.
  * Pitch and yaw never change.
  */
 import { PerspectiveCamera } from 'three/webgpu';
@@ -15,6 +15,16 @@ export interface CameraState {
   readonly dist: number;
 }
 
+/** The keys that pan, as `KeyboardEvent.code`, or the character for punctuation (decision 0090). */
+export interface CameraKeys {
+  readonly up: readonly string[];
+  readonly left: readonly string[];
+  readonly down: readonly string[];
+  readonly right: readonly string[];
+}
+
+const DEFAULT_KEYS: CameraKeys = { up: ['KeyW', 'ArrowUp'], left: ['KeyA', 'ArrowLeft'], down: ['KeyS', 'ArrowDown'], right: ['KeyD', 'ArrowRight'] };
+
 export class CameraController {
   readonly camera = new PerspectiveCamera(40, 1, 0.5, 1200);
   private focusX: number;
@@ -22,7 +32,11 @@ export class CameraController {
   private dist: number;
   /** Whether the mouse at a screen edge moves the camera. */
   edgePan = true;
-  private readonly keys = new Set<string>();
+  panKeys: CameraKeys = DEFAULT_KEYS;
+  /** Keys held down: the physical key, and the character it gave when pressed. */
+  private readonly keys = new Map<string, string>();
+  /** Where the middle button last held the ground, in client pixels; null while it is up. */
+  private grab: { x: number; y: number } | null = null;
   private mouseX = -1;
   private mouseY = -1;
   private readonly abort = new AbortController();
@@ -32,9 +46,28 @@ export class CameraController {
     this.focusX = mapW / 2;
     this.focusZ = mapH / 2;
     const signal = this.abort.signal;
-    window.addEventListener('keydown', (e) => this.keys.add(e.code), { signal });
+    window.addEventListener('keydown', (e) => {
+      // With Ctrl, Alt or Command a key is a command, such as Ctrl+A, and does not pan.
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      this.keys.set(e.code, e.key);
+    }, { signal });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), { signal });
-    window.addEventListener('blur', () => this.keys.clear(), { signal });
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.grab = null;
+    }, { signal });
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 1) return;
+      // Also keeps the browser's own scrolling away.
+      e.preventDefault();
+      this.grab = { x: e.clientX, y: e.clientY };
+    }, { signal });
+    window.addEventListener('mousemove', (e) => {
+      if (this.grab) this.drag(e.clientX, e.clientY);
+    }, { signal });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 1) this.grab = null;
+    }, { signal });
     el.addEventListener('mousemove', (e) => { this.mouseX = e.clientX; this.mouseY = e.clientY; }, { signal });
     el.addEventListener('mouseleave', () => { this.mouseX = -1; this.mouseY = -1; }, { signal });
     el.addEventListener('wheel', (e) => {
@@ -53,11 +86,13 @@ export class CameraController {
   update(dt: number): void {
     let dx = 0;
     let dz = 0;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dz -= 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dz += 1;
-    if (this.mouseX >= 0) {
+    const chars = [...this.keys.values()];
+    const held = (keys: readonly string[]): boolean => keys.some((k) => this.keys.has(k) || chars.includes(k));
+    if (held(this.panKeys.left)) dx -= 1;
+    if (held(this.panKeys.right)) dx += 1;
+    if (held(this.panKeys.up)) dz -= 1;
+    if (held(this.panKeys.down)) dz += 1;
+    if (this.mouseX >= 0 && !this.grab) {
       const r = this.el.getBoundingClientRect();
       if (this.edgePan && this.mouseX - r.left < EDGE_PX) dx -= 1;
       if (this.edgePan && r.right - this.mouseX < EDGE_PX) dx += 1;
@@ -70,6 +105,14 @@ export class CameraController {
       this.focusZ = Math.min(this.mapH, Math.max(0, this.focusZ + Math.sign(dz) * speed));
     }
     this.apply();
+  }
+
+  /** Moves the ground with the mouse: the point first grabbed stays under it, exactly so in the middle of the screen. */
+  private drag(x: number, y: number): void {
+    const grab = this.grab!;
+    const perPixel = (2 * this.dist * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(1, this.el.getBoundingClientRect().height);
+    this.focusOn(this.focusX - (x - grab.x) * perPixel, this.focusZ - ((y - grab.y) * perPixel) / Math.sin(PITCH));
+    this.grab = { x, y };
   }
 
   /** Centres the view on a world position in tile units. */

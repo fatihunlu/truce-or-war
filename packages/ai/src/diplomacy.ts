@@ -8,9 +8,11 @@
  */
 import { NATIONS, PROPOSALS, type AnswerReason, type ProposalKind } from '@truce-or-war/content';
 import {
-  allied, atWar, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, scoreOf, territoryCounts, trading, type World,
+  allied, atWar, checkBreakAlliance, checkCancelTrade, checkDeclareWar, checkProposal, lastAnswer, pendingProposal, relationScore, sameTeam, scoreOf, territoryCounts, trading, type World,
 } from '@truce-or-war/sim';
 import type { Ctx } from './context.js';
+import { countdowns, frontRunner, hostileCounts, noticed, rivalBuilders } from './great-work.js';
+import { hasHandsFull } from './city-states.js';
 import { ownSoldiers } from './military.js';
 
 const MIN = 20 * 60;
@@ -46,6 +48,10 @@ export interface View {
   readonly others: readonly number[];
   readonly allies: number;
   readonly trades: number;
+  /** Sides counting down to victory, or building their Great Work (decision 0092). */
+  readonly winning: readonly number[];
+  /** The one of them who would win first, against whom the others put their own wars aside; -1 for none. */
+  readonly leader: number;
 }
 
 function view(c: Ctx): View {
@@ -53,8 +59,11 @@ function view(c: Ctx): View {
   const tiles = territoryCounts(w);
   const power = Array.from({ length: w.playerCount }, (_, q) => scoreOf(w, q, tiles[q]).total + POWER_FLOOR);
   const others = power.map((_, q) => q).filter((q) => q !== p);
-  return { c, power, others, allies: others.filter((q) => allied(w.sides, p, q)).length, trades: others.filter((q) => trading(w.sides, p, q)).length };
+  return { c, power, others, allies: others.filter((q) => allied(w.sides, p, q)).length, trades: others.filter((q) => trading(w.sides, p, q)).length, winning: [...rivalBuilders(c), ...hostileCounts(c).map((x) => x.holder)], leader: frontRunner(c)?.holder ?? -1 };
 }
+
+/** Whether `q` would win by the leader's count: the leader itself, or its teammate. */
+const leads = (v: View, q: number): boolean => v.leader >= 0 && (q === v.leader || sameTeam(v.c.w, q, v.leader));
 
 /** Someone at war with both sides gives them a reason to stand together. */
 function commonEnemy(w: World, a: number, b: number): boolean {
@@ -68,6 +77,9 @@ function verdict(v: View, q: number, kind: ProposalKind): AnswerReason | null {
   const trust = relationScore(w.sides, p, q);
   const mine = v.power[p]!;
   const theirs = v.power[q]!;
+  // No alliance with a side on its way to victory, and no peace with the first of them; peace with all others until it is stopped (decision 0092).
+  if (kind === 'alliance' ? v.winning.includes(q) : kind === 'peace' && leads(v, q)) return 'noBenefit';
+  if (kind === 'peace' && v.leader >= 0) return null;
   if (kind === 'peace') {
     if (trust < -80) return 'lowTrust';
     return mine * 1000 > theirs * 1500 ? 'tooStrong' : null;
@@ -132,11 +144,12 @@ function atPace(w: World, p: number, ticks: number): number {
   return Math.floor((ticks * (NATIONS[w.sides.nation[p]!]?.tradePaceMilli ?? 1000)) / 1000);
 }
 
-/** Makes at most one offer: peace when losing, then an alliance, then trade. */
+/** Makes at most one offer: peace to turn on whoever is about to win, peace when losing, then an alliance, then trade. */
 function makeOffer(v: View): void {
   const { w, p, out, memory, options } = v.c;
   const offer = (target: number, proposal: ProposalKind): boolean => {
-    if (w.tick < (memory.offerHold.get(offerKey(target, proposal)) ?? 0) || checkProposal(w, p, target, proposal) !== 'ok') return false;
+    if (proposal === 'alliance' && v.winning.includes(target)) return false;
+    if ((proposal === 'peace' && leads(v, target)) || w.tick < (memory.offerHold.get(offerKey(target, proposal)) ?? 0) || checkProposal(w, p, target, proposal) !== 'ok') return false;
     out.push({ kind: 'propose', units: [], target, proposal });
     return true;
   };
@@ -144,6 +157,7 @@ function makeOffer(v: View): void {
   // Equal trust: each side has its own order, so they do not all ask the same one first.
   const chance = v.power.map((_, q) => vary(w, p, 16 + q, 4096));
   const byTrust = [...v.others].sort((a, b) => relationScore(w.sides, p, b) - relationScore(w.sides, p, a) || chance[a]! - chance[b]! || a - b);
+  if (v.leader >= 0) for (const q of byTrust) if (atWar(w.sides, p, q) && offer(q, 'peace')) return;
   for (const q of byTrust) {
     if (atWar(w.sides, p, q) && mine * 1000 < v.power[q]! * 800 && relationScore(w.sides, p, q) > -80 && offer(q, 'peace')) return;
   }
@@ -198,7 +212,8 @@ function considerWar(v: View): void {
   const c = v.c;
   const { w, p, out, options } = c;
   if (w.tick < options.warAtTick || (w.tick + p * 97) % WAR_CHECK_TICKS >= options.thinkEveryTicks) return;
-  if (v.others.some((q) => atWar(w.sides, p, q)) || ownSoldiers(c) < options.waveMin) return;
+  // While anyone counts down to victory there is no time for a war of choice.
+  if (v.others.some((q) => atWar(w.sides, p, q)) || ownSoldiers(c) < options.waveMin || countdowns(w).length > 0 || hasHandsFull(c)) return;
   let best = -1;
   let bestScore = 0;
   for (const q of options.enemies) {
@@ -212,11 +227,30 @@ function considerWar(v: View): void {
   if (best >= 0) out.push({ kind: 'declareWar', units: [], target: best });
 }
 
+/** Fewest soldiers with which a side goes to war to stop a count: with none it could only lose the more. */
+const ANSWER_SOLDIERS = 4;
+
+/**
+ * Stops other sides' counts to victory (decision 0092): ends the alliances in
+ * the way as soon as a Great Work is begun, for that takes a minute, and goes to war with the one who would win first, whatever its
+ * other wars. The next in line follow when that one is stopped: against all of
+ * them at once every side fought every other, and nobody was stopped.
+ */
+function answerCounts(v: View): void {
+  const { c } = v;
+  const { w, p, out, options } = c;
+  for (const q of new Set(v.winning)) if (checkBreakAlliance(w, p, q) === 'ok') out.push({ kind: 'breakAlliance', units: [], target: q });
+  const first = frontRunner(c);
+  if (!first || !noticed(options, first) || atWar(w.sides, p, first.holder)) return;
+  if (ownSoldiers(c) >= ANSWER_SOLDIERS && checkDeclareWar(w, p, first.holder) === 'ok') out.push({ kind: 'declareWar', units: [], target: first.holder });
+}
+
 export function diplomacyManager(c: Ctx): void {
   const v = view(c);
   noteAnswers(v);
   answerOffers(v);
   makeOffer(v);
   reviewPacts(v);
+  answerCounts(v);
   considerWar(v);
 }

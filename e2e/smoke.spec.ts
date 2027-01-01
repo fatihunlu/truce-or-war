@@ -1,9 +1,30 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
     __towBench?: { entities: number; frames: number; ticks: number; backend: string };
   }
+}
+
+/**
+ * Without a graphics card (`pnpm test:e2e` and CI) the browser draws in software: three frames a second, and every
+ * click waits for a few of them. So only the tests tagged @draws, which look at the picture, draw there; for the
+ * others the draw calls do nothing, while models, shaders and everything else load and run as always. Nor is the
+ * empty picture copied to the screen buffer (`blitFramebuffer`): those copies pile up, and the next page load waited
+ * 20 seconds for them. On a real graphics card (`pnpm test:e2e:webgpu`) every test draws (decision 0087).
+ */
+const DRAWS = { tag: '@draws' };
+test.beforeEach(async ({ page }, info) => {
+  if (info.project.name !== 'chromium' || info.tags.includes(DRAWS.tag)) return;
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    gl.drawElements = gl.drawArrays = gl.drawElementsInstanced = gl.drawArraysInstanced = gl.drawRangeElements = gl.blitFramebuffer = () => undefined;
+  });
+});
+
+/** Tests that draw in software do it in a small window, which is three times as fast. */
+async function smallWithoutCard(page: Page, project: string): Promise<void> {
+  if (project === 'chromium') await page.setViewportSize({ width: 640, height: 360 });
 }
 
 async function collectErrors(page: Page): Promise<string[]> {
@@ -15,9 +36,27 @@ async function collectErrors(page: Page): Promise<string[]> {
   return errors;
 }
 
-/** Counts distinct colours in a screenshot sample to prove the scene drew something. */
+/** As in VS Code's built-in browser: every Escape reaches the page's own scripts already prevented. */
+async function preventEscape(page: Page): Promise<void> {
+  await page.addInitScript(() => window.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); }));
+}
+
+/**
+ * Clicks this far from the middle of the view and says whether the panel opened. The pause matters on a fast
+ * machine: without it the next click takes the selection away before the panel is drawn.
+ */
+async function clickOpens(page: Page, panel: Locator, dx: number, dy: number): Promise<boolean> {
+  await page.mouse.click(640 + dx, 360 + dy);
+  await page.waitForTimeout(150);
+  return panel.isVisible();
+}
+
+/** More colours than this and the scene has drawn something: an empty one has a single colour, a drawn one thousands. */
+const DRAWN = 200;
+
+/** Counts distinct colours in a sample of the scene. The panels over it are hidden first: they have hundreds of their own. */
 async function distinctColours(page: Page): Promise<number> {
-  const png = await page.locator('#scene').screenshot();
+  const png = await page.locator('#scene').screenshot({ style: '#ui { visibility: hidden !important; }' });
   return page.evaluate(async (b64) => {
     const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
     const c = new OffscreenCanvas(img.width, img.height);
@@ -30,11 +69,13 @@ async function distinctColours(page: Page): Promise<number> {
   }, png.toString('base64'));
 }
 
-for (const [name, query, expected] of [
-  ['forced WebGL2', '?webgl2&reveal&units=125', 'WebGL2'],
-  ['default backend', '?reveal&units=125', null],
+// Without a graphics card both come to WebGL2, so only the first draws there.
+for (const [name, query, expected, draws] of [
+  ['forced WebGL2', '?webgl2&reveal&units=125', 'WebGL2', DRAWS],
+  ['default backend', '?reveal&units=125', null, {}],
 ] as const) {
-  test(`renders with ${name}`, async ({ page }, info) => {
+  test(`renders with ${name}`, draws, async ({ page }, info) => {
+    await smallWithoutCard(page, info.project.name);
     const errors = await collectErrors(page);
     await page.goto(`/${query}`); // ?reveal: every unit is drawn, so the count is exact
     const backend = page.getByTestId('debug-backend');
@@ -44,7 +85,7 @@ for (const [name, query, expected] of [
     // 500 stress units plus each side's starting units (buildings are not counted).
     await expect(page.getByTestId('debug-entities')).toHaveText(/^5[0-9]{2}$/);
     await expect.poll(async () => Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, '')), { timeout: 10_000 }).toBeGreaterThan(20);
-    expect(await distinctColours(page)).toBeGreaterThan(20);
+    if (draws === DRAWS || info.project.name !== 'chromium') expect(await distinctColours(page)).toBeGreaterThan(DRAWN);
     info.annotations.push({ type: 'backend', description: (await backend.textContent()) ?? '' });
     await page.locator('#scene').screenshot({ path: info.outputPath('scene.png') });
     expect(errors).toEqual([]);
@@ -135,6 +176,7 @@ test('economy by hand: select idle citizens, place a farm, train a citizen', asy
 });
 
 test('ages and war HUD: tech tree, declaring war, score view, command palette', async ({ page }) => {
+  await preventEscape(page);
   test.slow(); // slow without a graphics card
   await page.goto('/?noai');
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
@@ -153,6 +195,11 @@ test('ages and war HUD: tech tree, declaring war, score view, command palette', 
   await expect(page.getByTestId('age-band-gunpowder')).toContainText('Gunpowder Age');
   await expect(page.getByTestId('gate-medieval')).toContainText('Medieval Age');
   await page.getByTestId('close-modal').click();
+  await expect(page.getByTestId('tech-tree')).toBeHidden();
+  // Escape closes it too, even where the browser around the page has prevented the key.
+  await page.getByTestId('open-tech-tree').click();
+  await expect(page.getByTestId('tech-tree')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('tech-tree')).toBeHidden();
 
   // Matches start Neutral; declaring war takes a confirmation.
@@ -223,8 +270,18 @@ test('city additions: the City Center shows them, and several can be queued and 
   await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1500);
   const panel = page.getByTestId('city-works');
-  for (let dy = 0; dy < 4 && !(await panel.isVisible()); dy++) await page.mouse.click(642, 345 + dy * 12);
+  for (let dy = -15; dy <= 21; dy += 12) if (await clickOpens(page, panel, 2, dy)) break;
   await expect(panel).toBeVisible();
+  // Each building of the city has its name on its own line of the list, not over the others.
+  const rows = page.locator('[data-testid^="city-building-"]');
+  expect(await rows.count()).toBeGreaterThan(3);
+  for (const row of await rows.all()) {
+    const line = (await row.boundingBox())!;
+    const name = (await row.locator('.tow-city-name').boundingBox())!;
+    const middle = name.y + name.height / 2;
+    expect(middle).toBeGreaterThan(line.y);
+    expect(middle).toBeLessThan(line.y + line.height);
+  }
   // A full city with none built yet: every one is open.
   for (const id of ['bakery', 'sawmill', 'foundry', 'printing_house', 'mint', 'playhouse']) await expect(page.getByTestId(`city-work-${id}`)).toBeInViewport({ ratio: 1 });
   await page.getByTestId('city-work-bakery').hover();
@@ -265,18 +322,17 @@ test('the sea: a Harbor at its top level with its towers, boats at work and the 
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        await page.mouse.click(640 + dx * 40, 360 + dy * 32);
-        if (await panel.isVisible()) break outer;
+        if (await clickOpens(page, panel, dx * 40, dy * 32)) break outer;
       }
     }
   }
   await expect(panel).toBeVisible();
-  await expect(page.getByTestId('harbor-level')).toContainText('4');
+  await expect(page.getByTestId('harbor-level')).toContainText('5');
   await expect(page.getByTestId('harbor-boats')).toBeVisible();
   await expect(page.getByTestId('harbor-trade')).toBeVisible();
   // The Harbor's works and the nation's Sea Trade share one column as two tabs.
   await expect(page.getByTestId('harbor-upgrades')).toBeVisible();
-  await expect(page.getByTestId('harbor-tab-works')).toContainText('4/4');
+  await expect(page.getByTestId('harbor-tab-works')).toContainText('5/5');
   await page.screenshot({ path: info.outputPath('harbor.png') });
   await page.getByTestId('harbor-tab-trade').click();
   await expect(page.getByTestId('sea-trade')).toBeVisible();
@@ -285,6 +341,36 @@ test('the sea: a Harbor at its top level with its towers, boats at work and the 
   await expect(page.getByTestId('sea-trade-upgrading')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('harbor-tab-trade')).toBeInViewport();
   await page.screenshot({ path: info.outputPath('sea-trade.png') });
+  expect(errors).toEqual([]);
+});
+
+test("the Age of Discovery: soldiers change with the age, and the Explorers' Guild sends a party out (decision 0086)", async ({ page }, info) => {
+  test.slow(); // the Guild is found by clicking across the screen
+  const errors = await collectErrors(page);
+  // What the tech tree says of the next age: a normal match, as the showcase below turns an age seconds after its start.
+  await page.goto('/?noai&nation=england');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('open-tech-tree').click();
+  await expect(page.getByTestId('new-forms')).toContainText('Spearman → Shield Bearer');
+  await page.goto('/?scenario=discovery&noai&nation=england');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('match-panel')).toContainText('Age of Discovery', { timeout: 60_000 });
+  const panel = page.getByTestId('guild-panel');
+  outer: for (let r = 1; r <= 6; r++) {
+    for (let dy = -r; dy <= 0; dy++) {
+      for (let dx = 0; dx <= r; dx++) {
+        if (Math.max(dx, -dy) !== r) continue;
+        if (await clickOpens(page, panel, dx * 32, dy * 24)) break outer;
+      }
+    }
+  }
+  await expect(panel).toBeVisible();
+  await page.getByTestId('expedition-soldiers-short').click();
+  await expect(page.getByTestId('guild-party')).toHaveText('Soldiers', { timeout: 10_000 });
+  await expect(page.getByTestId('guild-back')).toBeVisible();
+  await expect(page.getByTestId('expedition-knowledge-short')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('expeditions')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('guild.png') });
   expect(errors).toEqual([]);
 });
 
@@ -352,6 +438,111 @@ test('heroes: the resource bar finds the hero, its Hall shows it, and only one c
   expect(errors).toEqual([]);
 });
 
+test('victory types: the menu chooses them, one always stays, and the match plays by the choice (decision 0092)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-skirmish').click();
+  const conquest = page.getByTestId('menu-victory-conquest');
+  const culture = page.getByTestId('menu-victory-culture');
+  await expect(conquest).toHaveAttribute('aria-checked', 'true');
+  await expect(culture).toHaveAttribute('aria-checked', 'true');
+  await culture.click();
+  await expect(culture).toHaveAttribute('aria-checked', 'false');
+  // The last one stays: the control says so and does nothing.
+  await expect(conquest).toHaveAttribute('aria-disabled', 'true');
+  await conquest.click({ force: true });
+  await expect(conquest).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('menu-start').click();
+  await page.waitForURL(/play.*victory=conquest(&|$)/);
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('way-conquest')).toBeVisible();
+  await expect(page.getByTestId('way-culture')).toBeHidden();
+});
+
+test("the Great Work: one of the nation's three is chosen, placed and built, and everyone's counts are shown (decision 0092)", async ({ page }, info) => {
+  test.slow(); // a place for it is found by moving across the screen
+  const errors = await collectErrors(page);
+  await page.goto('/?scenario=greatwork&noai&nation=turkiye');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('great-work-1')).toContainText('stands');
+  await expect(page.getByTestId('great-work-2')).toContainText('is building');
+  await page.getByTestId('idle-citizens').click({ modifiers: ['Shift'] });
+  await page.getByTestId('build-tab-city').click();
+  await page.getByTestId('build-great_work').click();
+  const picker = page.getByTestId('great-work-picker');
+  await expect(picker).toContainText('Topkapı Palace');
+  await expect(picker).toContainText('Sultan Ahmed Mosque');
+  await expect(picker).toContainText('Hagia Sophia');
+  await expect.poll(() => picker.locator('img').evaluateAll((all) => all.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length)).toBe(3);
+  await page.screenshot({ path: info.outputPath('great-works.png') });
+  await picker.getByTestId('great-work-2').click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByTestId('placement-status')).toBeVisible();
+  let placed = false;
+  outer: for (const dy of [-170, 170, -110, 110]) {
+    for (const dx of [0, -200, 200, -300, 300, -100, 100]) {
+      await page.mouse.move(640 + dx, 360 + dy);
+      try {
+        await expect(page.getByTestId('placement-code')).toHaveText('Can build here', { timeout: 1500 });
+      } catch {
+        continue;
+      }
+      await page.mouse.down();
+      await page.mouse.up();
+      placed = true;
+      break outer;
+    }
+  }
+  expect(placed).toBe(true);
+  await expect(page.getByTestId('great-work-0')).toContainText('Hagia Sophia', { timeout: 15_000 });
+  await page.screenshot({ path: info.outputPath('great-work-begun.png') });
+  expect(errors).toEqual([]);
+});
+
+test('city-states: the menu chooses how many, and a match shows their names, a window, gifts and war (decision 0093)', async ({ page }, info) => {
+  const errors = await collectErrors(page);
+  await page.goto('/');
+  await page.getByTestId('menu-skirmish').click();
+  await expect(page.getByTestId('menu-city-states-1')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('menu-city-states-2').click();
+  await expect(page.getByTestId('menu-city-states-total')).toContainText('Up to 8');
+  await page.getByTestId('menu-format-duel').click();
+  await expect(page.getByTestId('menu-city-states-total')).toContainText('Up to 4');
+  await page.getByTestId('menu-start').click();
+  await expect(page).toHaveURL(/citystates=2/);
+
+  await page.goto('/?scenario=citystates&noai&nation=turkiye&seed=1');
+  await expect(page.getByTestId('match-panel')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('open-diplomacy').click();
+  const strip = page.getByTestId('city-states');
+  await expect(strip.getByRole('button')).toHaveCount(4);
+
+  // One gift short of a friend: the gift makes one, and its share of the power is had.
+  await strip.getByTestId('city-state-ragusa').click();
+  const window = page.getByTestId('city-state-window');
+  await expect(window.getByTestId('city-state-name')).toHaveText('Ragusa');
+  await expect(window.getByTestId('city-state-guards')).toHaveText('24 / 24');
+  // Its picture and all it says leave room for what can be done, on a short screen too.
+  await expect(window.getByTestId('city-state-picture')).toBeVisible();
+  await expect(window.getByTestId('city-state-look')).toBeInViewport({ ratio: 1 });
+  await window.getByTestId('city-state-gift').click();
+  await expect(window.getByTestId('city-state-status')).toHaveText('Your friend');
+  await expect(window.getByTestId('city-state-have')).toBeVisible();
+  await expect(page.getByTestId('event-feed')).toContainText('Ragusa is your friend now');
+
+  // War is asked twice, and the city's name on the map says so too.
+  await window.getByTestId('city-state-all').click();
+  await strip.getByTestId('city-state-samarkand').click();
+  await window.getByTestId('city-state-look').click();
+  await expect(page.getByTestId('city-name-samarkand')).toBeVisible();
+  await window.getByTestId('city-state-war').click();
+  await window.getByTestId('city-state-war-confirm').click();
+  await expect(window.getByTestId('city-state-peace')).toBeVisible();
+  await expect(window.getByTestId('city-state-gift')).toBeDisabled();
+  await expect(page.getByTestId('city-name-samarkand')).toHaveClass(/is-war/);
+  await page.screenshot({ path: info.outputPath('city-state.png') });
+  expect(errors).toEqual([]);
+});
+
 test('siege: the Workshop is locked in the first age; the siege scenario opens it, at its top level (decision 0072)', async ({ page }, info) => {
   test.slow(); // the Workshop is found by clicking across the screen
   const errors = await collectErrors(page);
@@ -373,8 +564,7 @@ test('siege: the Workshop is locked in the first age; the siege scenario opens i
   const panel = page.getByTestId('siege-panel');
   outer: for (let dy = 2; dy <= 12; dy++) {
     for (const dx of [0, -1, 1, -2, 2]) {
-      await page.mouse.click(640 + dx * 40, 360 + dy * 24);
-      if (await panel.isVisible()) break outer;
+      if (await clickOpens(page, panel, dx * 40, dy * 24)) break outer;
     }
   }
   await expect(panel).toBeVisible();
@@ -489,11 +679,13 @@ test('main menu: choose a nation and difficulty, start, and return', async ({ pa
 });
 
 test('main menu: settings are remembered, and a bad save comes back with a reason', async ({ page }) => {
+  await preventEscape(page);
   await page.goto('/?saveError=save.corrupt');
   // The saves dialog opens by itself with the reason, over the menu.
   await expect(page.getByTestId('save-notice')).toContainText('damaged');
   await page.getByTestId('menu-saves-close').click();
   await expect(page.getByTestId('menu-saves')).toBeHidden();
+  await expect(page.getByTestId('menu-version')).toHaveText(/^Version \d+\.\d+\.\d+$/);
   await expect(page.getByTestId('menu-star')).toHaveAttribute('href', 'https://github.com/fatihunlu/truce-or-war');
   await page.getByTestId('menu-settings-open').click();
   await expect(page.getByTestId('menu-star')).toBeHidden();
@@ -502,15 +694,15 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
   await expect(page.getByTestId('setting-music')).toBeChecked();
   await expect(page.getByTestId('setting-sound')).toBeChecked();
   await page.getByTestId('setting-battle-volume').fill('30');
-  // The song list (decision 0079): three songs, all on; turn one off and move another to the top.
+  // The song list (decision 0079): five songs, all on; turn one off and move another to the top.
   await page.getByTestId('songs-edit').click();
   const songs = page.getByTestId('song-list').locator('li');
-  await expect(songs).toHaveCount(3);
+  await expect(songs).toHaveCount(5);
   await page.getByTestId('song-on-candlelit-court').uncheck();
   await page.getByTestId('song-up-autumn-orchard').click();
   await page.getByTestId('song-up-autumn-orchard').click();
   await expect(songs.first()).toContainText('1. Autumn Orchard');
-  await expect(page.getByTestId('songs-count')).toHaveText('2 of 3 songs on');
+  await expect(page.getByTestId('songs-count')).toHaveText('4 of 5 songs on');
   await page.getByTestId('setting-music').uncheck();
   await expect(page.getByTestId('setting-music-volume')).toBeDisabled();
   await page.getByTestId('setting-sound').uncheck();
@@ -526,7 +718,13 @@ test('main menu: settings are remembered, and a bad save comes back with a reaso
   await expect(page.getByTestId('song-on-candlelit-court')).not.toBeChecked();
   await page.getByTestId('songs-reset').click();
   await expect(page.getByTestId('song-list').locator('li').first()).toContainText('1. Hearth Songs');
-  await expect(page.getByTestId('songs-count')).toHaveText('3 of 3 songs on');
+  await expect(page.getByTestId('songs-count')).toHaveText('5 of 5 songs on');
+  await expect(page.getByTestId('song-list').locator('li').last()).toContainText('plays in battle');
+  // Escape steps back to the title menu, from a slider too.
+  await page.getByTestId('setting-battle-volume').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('setting-battle-volume')).toBeHidden();
+  await expect(page.getByTestId('menu-settings-open')).toBeVisible();
 });
 
 test('language: Turkish shows at once, is remembered, and holds in a match', async ({ page }) => {
@@ -559,7 +757,113 @@ test('language: Turkish shows at once, is remembered, and holds in a match', asy
   await expect(page.locator('#ui')).not.toContainText('Teknoloji Ağacı');
 });
 
-test('graphics quality: auto picks a level, each level renders, and the choice is remembered', async ({ page }, info) => {
+test('keys: a layout is chosen, a key is changed, and both are remembered', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-settings-open').click();
+  // WASD moves the camera unless the player says otherwise (decision 0090).
+  await expect(page.getByTestId('setting-keys-wasd')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('keys-edit').click();
+  const stop = page.getByTestId('key-set-stop');
+  await expect(stop).toHaveText('H');
+  await stop.click();
+  await expect(stop).toHaveText('Press a key');
+  await page.keyboard.press('Escape');
+  await expect(stop).toHaveText('H');
+  await expect(page.getByTestId('settings')).toBeVisible();
+  // A key in use is refused, by name.
+  await stop.click();
+  await page.keyboard.press('KeyG');
+  await expect(page.getByTestId('key-problem')).toHaveText('G is already used for: Attack-move');
+  await stop.click();
+  await page.keyboard.press('KeyU');
+  await expect(stop).toHaveText('U');
+  await expect(page.getByTestId('key-problem')).toBeHidden();
+  await page.reload();
+  await page.getByTestId('menu-settings-open').click();
+  await page.getByTestId('keys-edit').click();
+  await expect(stop).toHaveText('U');
+  // The other layout has keys of its own, and comes back after a reload too.
+  await page.getByTestId('setting-keys-classic').click();
+  await expect(stop).toHaveText('S');
+  await page.reload();
+  await page.getByTestId('menu-settings-open').click();
+  await expect(page.getByTestId('setting-keys-classic')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('setting-keys-wasd').click();
+  await page.getByTestId('keys-edit').click();
+  await page.getByTestId('key-back-stop').click();
+  await expect(stop).toHaveText('H');
+  await expect(page.getByTestId('keys-reset')).toBeHidden();
+});
+
+test('orders by key: the army holds and patrols, buildings and tabs have keys, in both layouts', async ({ page }) => {
+  const errors = await collectErrors(page);
+  await page.goto('/?scenario=heroes&noai&nation=turkiye&play');
+  await expect(page.getByTestId('clock')).not.toHaveText('0:00', { timeout: 20_000 });
+  const active = /tow-active/;
+  const hold = page.getByTestId('cmd-hold');
+  const patrol = page.getByTestId('cmd-patrol');
+  await page.keyboard.press('Control+Shift+KeyA');
+  await expect(page.getByTestId('selection-count')).toHaveText(/^\d+ units? selected$/);
+  await expect(hold).not.toHaveClass(active);
+  // Hold position and patrol (decision 0091): the card shows the order the soldiers keep to.
+  await page.keyboard.press('KeyB');
+  await expect(hold).toHaveClass(active);
+  await page.keyboard.press('KeyN');
+  await expect(patrol).toHaveClass(active);
+  await page.mouse.click(760, 420);
+  await expect(hold).not.toHaveClass(active);
+  await expect(patrol).toHaveClass(active);
+  await page.keyboard.press('KeyH');
+  await expect(patrol).not.toHaveClass(active);
+  // An idle citizen, the next tab of buildings, and the first tile of it.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('.');
+  await expect(page.getByTestId('build-tab-economy')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('build-tab-civic')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('KeyQ');
+  await expect(page.getByTestId('placement-status')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('placement-status')).toBeHidden();
+  // The classic layout, chosen in the middle of the match: H now holds. While a key is being chosen, the match does not hear it.
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('game-menu-settings').click();
+  await page.getByTestId('setting-keys-classic').click();
+  await page.getByTestId('keys-edit').click();
+  await page.getByTestId('key-set-pause').click();
+  await page.keyboard.press('KeyT');
+  await expect(page.getByTestId('key-problem')).toContainText('Tech tree');
+  await expect(page.getByTestId('settings')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('settings')).toBeHidden();
+  await page.keyboard.press('Control+Shift+KeyA');
+  await page.keyboard.press('KeyH');
+  await expect(hold).toHaveClass(active);
+  expect(errors).toEqual([]);
+});
+
+test('closing the tab in a running match asks first; going to the menu does not', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.type());
+    void d.accept();
+  });
+  await page.goto('/?play&noai');
+  await expect(page.getByTestId('clock')).not.toHaveText('0:00', { timeout: 20_000 });
+  await page.mouse.click(640, 360);
+  await page.reload();
+  expect(asked).toEqual(['beforeunload']);
+  await expect(page.getByTestId('clock')).not.toHaveText('0:00', { timeout: 20_000 });
+  await page.mouse.click(640, 360);
+  await page.getByTestId('open-saves').click();
+  await page.getByTestId('main-menu').click();
+  await page.getByTestId('confirm-main-menu').click();
+  await expect(page.getByTestId('main-menu-screen')).toBeVisible({ timeout: 20_000 });
+  expect(asked).toHaveLength(1);
+});
+
+test('graphics quality: auto picks a level, each level renders, and the choice is remembered', DRAWS, async ({ page }, info) => {
+  await smallWithoutCard(page, info.project.name);
   test.slow(); // triple the configured timeout: 180 s locally, 540 s in CI
   const errors = await collectErrors(page);
   await page.goto('/?reveal');
@@ -581,7 +885,7 @@ test('graphics quality: auto picks a level, each level renders, and the choice i
     // A few frames at this level: shaders build and draw without errors.
     const tick = Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, ''));
     await expect.poll(async () => Number((await page.getByTestId('debug-tick').textContent())?.replace(/\D/g, '')), { timeout: 15_000 }).toBeGreaterThan(tick + 5);
-    expect(await distinctColours(page)).toBeGreaterThan(20);
+    expect(await distinctColours(page)).toBeGreaterThan(DRAWN);
   }
   await page.goto('/');
   await page.getByTestId('menu-settings-open').click();

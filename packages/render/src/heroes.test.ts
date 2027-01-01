@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Group, InstancedBufferGeometry, InstancedMesh, Mesh } from 'three/webgpu';
 import { HERO, HERO_HALL_KIND, HERO_KIND, NATIONS, TILE, UNIT_KINDS } from '@truce-or-war/content';
-import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta } from '@truce-or-war/protocol';
+import { ENT_STRIDE, FX_ONE, META_FLAG_BUILDING, packExtra, packMeta, withDress } from '@truce-or-war/protocol';
 import { createBuildings } from './buildings.js';
 import { createCombatFx } from './combat.js';
 import { createHeroes } from './heroes.js';
@@ -30,7 +30,7 @@ const models: Models = new Map([
 type Ent = readonly [handle: number, owner: number, kind: number, x: number, z: number, age: number, flags?: number];
 const snapshot = (ents: readonly Ent[]): Int32Array => {
   const out = new Int32Array(ents.length * ENT_STRIDE);
-  ents.forEach(([h, owner, kind, x, z, age, flags], i) => out.set([h, x * FX_ONE, z * FX_ONE, packMeta(owner, kind, flags ?? 0), packExtra(1000, age, false), 0], i * ENT_STRIDE));
+  ents.forEach(([h, owner, kind, x, z, age, flags], i) => out.set([h, x * FX_ONE, z * FX_ONE, packMeta(owner, kind, flags ?? 0), withDress(packExtra(1000, age, false), (flags ?? 0) & META_FLAG_BUILDING ? 0 : age), 0], i * ENT_STRIDE));
   return out;
 };
 /** Shown meshes by their own or their geometry's name, with how many of each. */

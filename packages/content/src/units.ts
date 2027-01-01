@@ -17,6 +17,8 @@ export interface EntityKind {
   readonly id: string;
   /** Translation key for the display name. */
   readonly nameKey: string;
+  /** The name it goes by in its side's age, when that is not its own (unit-forms.ts): texts `form.<form>.name` and `.desc`. */
+  readonly form?: string;
   readonly role: UnitRole;
   /** Military class (stat modifiers and counters); civilians have none. */
   readonly unitClass?: UnitClass;
@@ -55,6 +57,8 @@ export interface EntityKind {
   readonly splashMilli?: number;
   /** Siege (decision 0072): strikes buildings only, never units. */
   readonly buildingsOnly?: boolean;
+  /** Siege: on its own it picks troops before buildings (the Field Gun; decision 0086). */
+  readonly troopsFirst?: boolean;
   /** Siege: cannot strike anything closer than this, centre to target edge, in per mille tiles. */
   readonly minRangeMilli?: number;
   /** Siege: the shot flies this many ticks and lands where the target stood when it was loosed. */
@@ -164,6 +168,12 @@ export const UNIT_KINDS: readonly EntityKind[] = [
   {
     id: 'missionary', nameKey: 'unit.missionary.name', role: 'missionary', speedMilli: 2100, sightTiles: 9, cost: { faith: 150, wealth: 50 }, trainTicks: 500, pop: 1, terraceMilli: 0,
     hp: 80, attack: 0, attackTicks: 20, rangeMilli: 600, bonus: {}, age: 'medieval',
+  },
+  // The Field Gun (decision 0086): a light gun that keeps up with the infantry and fires into massed troops. Little use on walls; riders are its bane.
+  {
+    id: 'field_gun', nameKey: 'unit.field_gun.name', role: 'military', unitClass: 'siege', speedMilli: 1800, sightTiles: 9, cost: { timber: 60, metal: 110, wealth: 60 }, trainTicks: 560, pop: 2, terraceMilli: 30,
+    hp: 220, attack: 34, attackTicks: 70, rangeMilli: 8500, bonus: { infantry: 1500, ranged: 1600, cavalry: 600, building: 400, siege: 800, civilian: 800 }, age: 'discovery', troopsFirst: true,
+    minRangeMilli: 2000, flightTicks: 8, splashTenths: 13, splashMilli: 550,
   },
 ];
 

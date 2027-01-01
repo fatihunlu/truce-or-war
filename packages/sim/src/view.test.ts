@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, extraAttacking, extraEngaged, extraTargetDistance, metaFacing, metaKind, metaOwner } from '@truce-or-war/protocol';
+import { ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, extraAge, extraAttacking, extraDress, extraEngaged, extraTargetDistance, metaFacing, metaKind, metaOwner } from '@truce-or-war/protocol';
 import { slotOf } from './ecs/entities.js';
 import { fxFromInt } from './math/fixed.js';
 import { passable } from './nav/grid.js';
@@ -7,7 +7,7 @@ import { spawnStartingUnits } from './scenario.js';
 import { stepN } from './step.js';
 import { writeRenderSnapshot } from './view.js';
 import { createWorld, spawnUnit } from './world.js';
-import { MAP_GEN, unitKindIndex } from '@truce-or-war/content';
+import { MAP_GEN, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
 import { RELATION_WAR, setRelation } from './sides.js';
 import { submitCommand } from './commands.js';
 
@@ -52,6 +52,23 @@ describe('render snapshot', () => {
       else between = true;
     }
     expect(struck && between).toBe(true);
+  });
+});
+
+describe('what a soldier looks like (decision 0086)', () => {
+  it('follows its side\'s age for the dress and the levels bought for the gear, whoever looks', () => {
+    const w = createWorld({ seed: 1, map: { width: 64, height: 64 }, playerCount: 2 });
+    const kind = unitKindIndex('spearman');
+    const [mine, theirs] = [0, 1].map((owner) => spawnUnit(w, { kind, owner, x: fxFromInt(10 + owner * 2), y: fxFromInt(10), speed: 0 })) as [number, number];
+    w.sides.age[0] = 3;
+    w.sides.age[1] = 2;
+    w.sides.unitLevel[UNIT_KINDS.length + kind] = 1;
+    stepN(w, 1);
+    const out = new Int32Array(w.entities.capacity * ENT_STRIDE);
+    writeRenderSnapshot(w, 0, out);
+    const extra = (h: number): number => out[slotOf(h) * ENT_STRIDE + ENT_EXTRA]!;
+    expect([extraDress(extra(mine)), extraAge(extra(mine))]).toEqual([3, 0]);
+    expect([extraDress(extra(theirs)), extraAge(extra(theirs))]).toEqual([2, 1]);
   });
 });
 

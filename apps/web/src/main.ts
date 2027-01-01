@@ -9,15 +9,17 @@
  *   ?reveal        debug: no fog, show every unit
  *   ?quality=low|medium|high   graphics level for this run, over the setting (decision 0055)
  */
-import { MAP_TYPES, NATIONS, mapType, matchFormat } from '@truce-or-war/content';
-import { TICK_MS, type Command, type InitMessage, type MainToWorker, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
+import { MAP_TYPES, NATIONS, mapType, matchFormat, sideColors, victoryTypes } from '@truce-or-war/content';
+import { TICK_MS, type Command, type DigestMessage, type InitMessage, type MainToWorker, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { createGameView, loadModels, type Snapshot } from '@truce-or-war/render';
-import { AttackWatch, SiegeWatch, siegeItems, Minimap, RANDOM_MAP, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, mountMenu, mountUi, showLanguage, t, type BenchResult } from '@truce-or-war/ui';
+import { AttackWatch, CityLabels, SiegeWatch, siegeItems, Minimap, RANDOM_MAP, RANDOM_NATION, attackItems, pushFeed, debugActions, debugStore, gameStore, hudActions, initSettings, keysOf, readKeyboard, mountMenu, mountUi, showLanguage, t, type BenchResult } from '@truce-or-war/ui';
 import { SoundBoard } from './audio.js';
 import { AUTOSAVE_ID, deleteResume, deleteSave, latestResume, listSaves, readResume, readSave, writeSave, type ResumeEntry } from './saves.js';
 import { bootPlan, keepsResume, playsAsFromMenu, resumeUrl } from './boot.js';
 import { BenchRecorder } from './bench.js';
 import { InputController } from './input.js';
+import { isHostile } from './hostile.js';
+import { version } from '../package.json';
 import './main.css';
 
 declare global {
@@ -44,15 +46,19 @@ const flags = {
   opponentNations: params.get('ai')?.split(',').map((id) => NATIONS.findIndex((n) => n.id === id)),
   // In the guided match nobody may choose war.
   warMinute: params.has('tutorial') ? TUTORIAL_NO_WAR_MINUTE : params.has('war') ? Math.max(0, Number(params.get('war')) || 0) : undefined,
-  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : params.get('scenario') === 'works' ? ('works' as const) : params.get('scenario') === 'heroes' ? ('heroes' as const) : params.get('scenario') === 'nations' ? ('nations' as const) : params.get('scenario') === 'religion' ? ('religion' as const) : params.get('scenario') === 'army' ? ('army' as const) : params.get('scenario') === 'march' ? ('march' as const) : params.get('scenario') === 'victory' ? ('victory' as const) : params.get('scenario') === 'defeat' ? ('defeat' as const) : undefined,
+  scenario: params.has('tutorial') ? ('tutorial' as const) : params.get('scenario') === 'unrest' ? ('unrest' as const) : params.get('scenario') === 'watch' ? ('watch' as const) : params.get('scenario') === 'harbor' ? ('harbor' as const) : params.get('scenario') === 'siege' ? ('siege' as const) : params.get('scenario') === 'works' ? ('works' as const) : params.get('scenario') === 'heroes' ? ('heroes' as const) : params.get('scenario') === 'nations' ? ('nations' as const) : params.get('scenario') === 'religion' ? ('religion' as const) : params.get('scenario') === 'army' ? ('army' as const) : params.get('scenario') === 'march' ? ('march' as const) : params.get('scenario') === 'discovery' ? ('discovery' as const) : params.get('scenario') === 'greatwork' ? ('greatwork' as const) : params.get('scenario') === 'citystates' ? ('citystates' as const) : params.get('scenario') === 'victory' ? ('victory' as const) : params.get('scenario') === 'defeat' ? ('defeat' as const) : undefined,
   tutorial: params.has('tutorial'),
   /** Play only this song of the list (docs/music.md). */
   song: Number(params.get('song')) || 0,
-  difficulty: (['easy', 'normal', 'hard'] as const).find((d) => d === params.get('difficulty')),
+  difficulty: (['easy', 'normal', 'hard', 'expert'] as const).find((d) => d === params.get('difficulty')),
   /** Sides and teams; an unknown or missing id means the default four-side free-for-all. */
   format: matchFormat(params.get('format')),
   /** The land; an unknown or missing id means the default (decision 0068). */
   map: mapType(params.get('map')).id,
+  /** The ways to win in play (`?victory=conquest,culture`); missing or unknown means all of them (decision 0092). The guided match teaches one. */
+  victories: params.has('tutorial') ? (['conquest'] as const) : victoryTypes(params.get('victory')?.split(',')),
+  /** City-states per player (`?citystates=1`; decision 0093), up to what the land holds; the guided match has none. */
+  cityStates: params.has('tutorial') ? 0 : Math.max(0, Math.trunc(Number(params.get('citystates'))) || 0),
   /** Graphics level for this run (tests, benchmarks, screenshots); overrides the setting. */
   quality: (['low', 'medium', 'high'] as const).find((q) => q === params.get('quality')),
 };
@@ -73,10 +79,7 @@ const siegeWatch = new SiegeWatch();
 function watchAttacks(snap: Snapshot, sounds: SoundBoard): void {
   const digest = gameStore.getState().economy;
   if (!digest) return;
-  const hostile = (owner: number): boolean => {
-    const side = digest.sides.find((x) => x.player === owner);
-    return !side || side.relation === 'war';
-  };
+  const hostile = (owner: number): boolean => isHostile(digest, owner);
   const now = performance.now();
   const alerts = attackWatch.update(snap.ents, snap.count, digest.player, hostile, now);
   const engines = siegeWatch.update(snap.ents, snap.count, digest.player, hostile, now);
@@ -101,9 +104,16 @@ function refreshSaves(): void {
 }
 
 /** Save-list actions, shared by the main menu and the in-game menu. */
+/** The game itself is going to another page, so leaving needs no question. */
+let leaving = false;
+function go(url: string): void {
+  leaving = true;
+  location.assign(url);
+}
+
 function wireSaves(): void {
   hudActions.refreshSaves = refreshSaves;
-  hudActions.loadGame = (id) => location.assign(`${location.pathname}?load=${encodeURIComponent(id)}`);
+  hudActions.loadGame = (id) => go(`${location.pathname}?load=${encodeURIComponent(id)}`);
   hudActions.deleteSave = (id) => void deleteSave(id).then(refreshSaves);
 }
 
@@ -112,14 +122,14 @@ function showMenu(uiRoot: HTMLElement): void {
   const error = params.get('saveError');
   if (error && SAVE_ERRORS.includes(error)) gameStore.setState({ saveNotice: error });
   wireSaves();
-  hudActions.startGame = (nation, difficulty, format, opponents, map) => {
+  hudActions.startGame = (nation, difficulty, format, opponents, map, victories, cityStates) => {
     const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
     // "Random nation" for the player is settled here from the seed, so the match URL names a nation.
     const own = nation === RANDOM_NATION ? NATIONS[seed % NATIONS.length]!.id : nation;
     // "Random land" too, from the high bits of a seed mix (the low bits would tie the land to the nation).
     const land = map === RANDOM_MAP ? MAP_TYPES[(Math.imul(seed ^ 0x2545f491, 0x9e3779b1) >>> 16) % MAP_TYPES.length]!.id : map;
     const ai = opponents.some((id) => id !== RANDOM_NATION) ? `&ai=${opponents.map(encodeURIComponent).join(',')}` : '';
-    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(own)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}&map=${encodeURIComponent(land)}${ai}&seed=${seed}`);
+    location.assign(`${location.pathname}?play&nation=${encodeURIComponent(own)}&difficulty=${encodeURIComponent(difficulty)}&format=${encodeURIComponent(format)}&map=${encodeURIComponent(land)}&victory=${victories.map(encodeURIComponent).join(',')}&citystates=${cityStates}${ai}&seed=${seed}`);
   };
   hudActions.startTutorial = () => location.assign(`${location.pathname}?play&tutorial&difficulty=easy&seed=3`);
   // The match left by a reload or by going back to the menu; storage may be unavailable (private windows).
@@ -131,7 +141,7 @@ function showMenu(uiRoot: HTMLElement): void {
     },
     (err: unknown) => console.warn('resume', err),
   );
-  mountMenu(uiRoot);
+  mountMenu(uiRoot, version);
 }
 
 function returnToMenu(code: string): void {
@@ -144,6 +154,7 @@ async function start(): Promise<void> {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui')!;
   initSettings({ showStats: import.meta.env.DEV });
+  void readKeyboard();
   // Before anything is drawn. If the catalog does not arrive, this visit is in English and the choice is kept.
   await showLanguage(gameStore.getState().settings.language);
   const sounds = new SoundBoard(import.meta.env.BASE_URL, flags.song);
@@ -177,6 +188,9 @@ async function start(): Promise<void> {
   let nationsKey = '';
   /** Nation per side from the latest digest, applied to the view on the next frame (the view may not exist yet). */
   let pendingNations: number[] | null = null;
+  /** Where the Great Work stands that won the match, once it is won by one. */
+  let feast: { readonly x: number; readonly z: number } | null = null;
+  let feasting = false;
   let curAt = 0;
   // Set by the build-placement controller; a holder object so callbacks see later assignments.
   const placement: { listener: ((id: number, code: string) => void) | null } = { listener: null };
@@ -222,6 +236,11 @@ async function start(): Promise<void> {
           return;
         case 'digest': {
           gameStore.setState({ economy: msg });
+          // Won by a Great Work: the eye goes to it, and rockets go up over it behind the result (decision 0092).
+          if (!feast && msg.match.winner >= 0 && msg.match.reason === 'culture') {
+            const work = msg.match.greatWorks.find((g) => g.owner === msg.match.winner);
+            if (work && work.tileX >= 0) feast = { x: work.tileX, z: work.tileY };
+          }
           const key = msg.sides.map((x) => x.nation).join(',');
           if (key !== nationsKey) {
             nationsKey = key;
@@ -273,7 +292,7 @@ async function start(): Promise<void> {
       return;
     }
     send({ type: 'load', save, revealMap: flags.reveal, ...(resumeId ? { resumeId } : {}) });
-  } else send({ type: 'start', ...(resumeId ? { resumeId } : {}), autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, players: flags.format.players, map: flags.map, ...(flags.opponentNations ? { nations: [flags.nation, ...flags.opponentNations] } : {}), ...(flags.format.teams ? { teams: flags.format.teams } : {}), ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
+  } else send({ type: 'start', ...(resumeId ? { resumeId } : {}), autosave: flags.benchS === 0 && !flags.tutorial, seed: flags.seed, unitsPerSide: flags.unitsPerSide, revealMap: flags.reveal, opponents: flags.opponents, nation: flags.nation, players: flags.format.players, map: flags.map, victories: flags.victories, ...(flags.cityStates > 0 ? { cityStates: flags.cityStates } : {}), ...(flags.opponentNations ? { nations: [flags.nation, ...flags.opponentNations] } : {}), ...(flags.format.teams ? { teams: flags.format.teams } : {}), ...(flags.warMinute === undefined ? {} : { warMinute: flags.warMinute }), ...(flags.scenario ? { scenario: flags.scenario } : {}), ...(flags.difficulty ? { difficulty: flags.difficulty } : {}) });
   await ready;
 
   // A missing model file falls back to plain shapes rather than stopping the game.
@@ -310,7 +329,7 @@ async function start(): Promise<void> {
     const hero = gameStore.getState().economy?.hero;
     if (hero && !hero.aboard) input.selectIdle([hero.handle], false);
   };
-  hudActions.startPlacing = (building) => input.startPlacing(building);
+  hudActions.startPlacing = (building, choice) => input.startPlacing(building, choice);
   hudActions.train = (unit) => {
     if (input.selectedBuilding !== 0) command({ kind: 'train', units: [], building: input.selectedBuilding, unit, count: 1 });
   };
@@ -329,11 +348,16 @@ async function start(): Promise<void> {
   hudActions.advanceAge = () => command({ kind: 'advanceAge', units: [] });
   hudActions.cancelAdvance = () => command({ kind: 'cancelAdvance', units: [] });
   hudActions.declareWar = (side) => command({ kind: 'declareWar', units: [], target: side });
+  hudActions.sendGift = (side) => command({ kind: 'sendGift', units: [], target: side });
   hudActions.propose = (side, proposal) => command({ kind: 'propose', units: [], target: side, proposal });
   hudActions.respond = (side, accept) => command({ kind: 'respondProposal', units: [], target: side, accept });
   hudActions.breakAlliance = (side) => command({ kind: 'breakAlliance', units: [], target: side });
   hudActions.cancelTrade = (side) => command({ kind: 'cancelTrade', units: [], target: side });
-  hudActions.attackMoveMode = () => input.toggleAttackMove();
+  hudActions.attackMoveMode = () => input.toggleOrderMode('attackMove');
+  hudActions.patrolMode = () => input.toggleOrderMode('patrol');
+  hudActions.hold = () => input.hold();
+  hudActions.selectIdleSoldier = () => input.selectIdle(gameStore.getState().economy?.idleSoldiers ?? [], false, 'soldier');
+  hudActions.selectArmy = (all) => input.selectArmy(all);
   hudActions.setFormation = (f) => input.setFormation(f);
   hudActions.stop = () => input.stop();
   hudActions.explore = () => input.explore();
@@ -361,12 +385,15 @@ async function start(): Promise<void> {
   hudActions.cancelBuildingUpgrade = () => {
     if (input.selectedBuilding !== 0) command({ kind: 'cancelBuildingUpgrade', units: [], building: input.selectedBuilding });
   };
+  hudActions.sendExpedition = (goal, trip) => {
+    if (input.selectedBuilding !== 0) command({ kind: 'sendExpedition', units: [], building: input.selectedBuilding, goal, trip });
+  };
   hudActions.upgradePolice = () => {
     if (input.selectedBuilding !== 0) command({ kind: 'upgradePolice', units: [], building: input.selectedBuilding });
   };
   debugActions.downloadReplay = () => send({ type: 'requestReplay' });
   hudActions.downloadReplay = () => send({ type: 'requestReplay' });
-  hudActions.mainMenu = () => location.assign(location.pathname);
+  hudActions.mainMenu = () => go(location.pathname);
   wireSaves();
   let manualPause = false;
   const applyPause = (): void => {
@@ -382,6 +409,7 @@ async function start(): Promise<void> {
   const applySettings = (): void => {
     const settings = gameStore.getState().settings;
     view.setEdgePan(settings.edgePan);
+    view.setCameraKeys({ up: keysOf(settings, 'cameraUp'), left: keysOf(settings, 'cameraLeft'), down: keysOf(settings, 'cameraDown'), right: keysOf(settings, 'cameraRight') });
     const choice = flags.quality ?? settings.graphics;
     if (choice !== graphics) {
       graphics = choice;
@@ -403,9 +431,10 @@ async function start(): Promise<void> {
     );
   };
   hudActions.saveGame = () => send({ type: 'requestSave' });
-  const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles);
+  const minimap = new Minimap(init!.map.width, init!.map.height, init!.tiles, sideColors(init!.playerCount, init!.cityStates));
   minimap.setHandlers({ look: (x, z) => view.focusOn(x, z), order: (x, z) => input.orderMove(x, z) });
   hudActions.focus = (x, z) => view.focusOn(x, z);
+  const labels = init!.cityStates.length > 0 ? new CityLabels(uiRoot) : null;
   mountUi(uiRoot, minimap);
   let minimapAt = 0;
   window.addEventListener('resize', () => view.resize());
@@ -425,6 +454,11 @@ async function start(): Promise<void> {
   });
   // Best effort as the page closes or reloads; the regular resume saves are the guarantee.
   window.addEventListener('pagehide', () => sendResumeView(true));
+  // With orders on Ctrl and a click, and the camera on W, Ctrl+W is one slip away; no page can stop that key, only ask.
+  window.addEventListener('beforeunload', (ev) => {
+    const match = gameStore.getState().economy?.match;
+    if (!leaving && !bench && match && match.winner < 0) ev.preventDefault();
+  });
   document.addEventListener('visibilitychange', applyPause);
   let resumeViewAt = 0;
 
@@ -434,6 +468,7 @@ async function start(): Promise<void> {
   let statFrames = 0;
   let statFrameMs = 0;
   let drawn = 0;
+  let named: DigestMessage | null = null;
   let benchDone = false;
 
   const frame = (now: number): void => {
@@ -464,10 +499,20 @@ async function start(): Promise<void> {
     // The selected building's rally flag, from the latest digest.
     const inspected = gameStore.getState().economy?.inspected;
     view.setRally(inspected && inspected.handle === input.selectedBuilding ? inspected.rally : null);
+    if (feast && !feasting) {
+      feasting = true;
+      view.focusOn(feast.x, feast.z);
+      view.celebrate(feast.x, feast.z);
+    }
     const alpha = Math.min(1, (now - curAt) / TICK_MS);
     drawn = view.frame(dt / 1000, prev!, cur!, alpha, input.selection, input.selectedBuilding);
     // "Auto" may step the graphics level down while frames stay slow.
     if (view.quality() !== gameStore.getState().graphicsLevel) gameStore.setState({ graphicsLevel: view.quality() });
+    if (labels) {
+      const digest = gameStore.getState().economy;
+      if (digest && digest !== named) labels.set((named = digest).cityStates, digest.player);
+      labels.place(view.toScreen, innerWidth, innerHeight);
+    }
     const fighting = view.combatEvents();
     sounds.battleFrame(manualPause ? [] : fighting, view.viewCorners(), view.cameraState().dist);
     if (now - resumeViewAt >= RESUME_VIEW_MS) {
