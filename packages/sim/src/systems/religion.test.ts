@@ -150,11 +150,11 @@ describe('Faith and the temple (decision 0084)', () => {
     expect(bestTempleLevel(w, 1)).toBe(0);
   });
 
-  it('raises the population limit to 160', () => {
-    expect(ECONOMY.maxPopCap).toBe(160);
+  it('raises the population limit to 175', () => {
+    expect(ECONOMY.maxPopCap).toBe(175);
     const w = world();
     w.sides.popCap[0] = 255;
-    expect(popCap(w, 0)).toBe(160);
+    expect(popCap(w, 0)).toBe(175);
   });
 
   it('shows every level of temple in the religion scenario', () => {

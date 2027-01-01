@@ -9,7 +9,7 @@
  * the clothes joined to the limb under them, so a look costs as many draws as
  * the one citizen of old did.
  */
-import { NATIONS } from '@truce-or-war/content';
+import { AGES, NATIONS } from '@truce-or-war/content';
 import { BufferAttribute, BufferGeometry, Color, Euler, InstancedMesh, Matrix4, MeshLambertNodeMaterial, Vector3, type Group } from 'three/webgpu';
 import { LEVEL, followSlope, type Footing } from './footing.js';
 import type { Models } from './models.js';
@@ -18,7 +18,7 @@ import { NO_TOOL, TOOLS } from './work-motion.js';
 
 const PARTS = ['torso', 'head', 'head2', 'arm-left', 'arm-right', 'leg-left', 'leg-right'] as const;
 const [TORSO, HEAD, HEAD2, ARM_L, ARM_R, LEG_L, LEG_R] = [0, 1, 2, 3, 4, 5, 6] as const;
-const AGES = 4;
+const LOOK_AGES = AGES.length;
 /** Room a mesh starts with; it doubles when a crowd outgrows it. */
 const FIRST_ROOM = 64;
 /** A citizen's height in tiles at scale 1 (health bars sit above it). */
@@ -46,7 +46,7 @@ export interface Crew {
 }
 
 /** Id of a citizen's look in the model set. */
-export const workerLook = (nation: number, age: number): string => `worker:${NATIONS[nation]?.id ?? ''}@${Math.min(Math.max(0, age), AGES - 1)}`;
+export const workerLook = (nation: number, age: number): string => `worker:${NATIONS[nation]?.id ?? ''}@${Math.min(Math.max(0, age), LOOK_AGES - 1)}`;
 
 /** Whether a citizen wears the look's second head. Told from its handle, so it never changes. */
 export const secondHead = (handle: number): boolean => (Math.imul(handle, 0x9e3779b1) >>> 31) === 1;
@@ -120,10 +120,10 @@ export function createCrew(parent: Group, models: Models | null): Crew | null {
   const base = part('worker:base');
   const tools = new Map<number, Part>();
   const toolOf = (tool: number, age: number): Part => {
-    const key = tool * AGES + Math.min(Math.max(0, age), AGES - 1);
+    const key = tool * LOOK_AGES + Math.min(Math.max(0, age), LOOK_AGES - 1);
     let t = tools.get(key);
     if (!t) {
-      t = part(`worker:tool-${TOOLS[tool]}@${key % AGES}`);
+      t = part(`worker:tool-${TOOLS[tool]}@${key % LOOK_AGES}`);
       tools.set(key, t);
     }
     return t;

@@ -12,17 +12,18 @@ import type { InitMessage, RallyInfo } from '@truce-or-war/protocol';
 import { createRally } from './rally.js';
 import { createCapitalFlags } from './flags.js';
 import { createCombatFx, type CombatEvent } from './combat.js';
-import { CameraController, type CameraState } from './camera.js';
+import { CameraController, type CameraKeys, type CameraState } from './camera.js';
 import { SKY_COLOR } from './palette.js';
-import { BUILDING_KINDS, HERO_HALL_KIND } from '@truce-or-war/content';
-import { createBuildings, hallLook, templeLook, type HoverTone } from './buildings.js';
+import { BUILDING_KINDS, GREAT_WORK_KIND, HERO_HALL_KIND, cityStatePeople, sideColors } from '@truce-or-war/content';
+import { createBuildings, greatWorkLook, hallLook, templeLook, type HoverTone } from './buildings.js';
 import { createHeroes } from './heroes.js';
 import { createSmoke } from './smoke.js';
 import { createBirds } from './birds.js';
 import { createLeaves } from './leaves.js';
 export type { HoverTone } from './buildings.js';
-export type { CameraState } from './camera.js';
+export type { CameraKeys, CameraState } from './camera.js';
 export type { CombatEvent, CombatSound } from './combat.js';
+import { createGreatWorks } from './great-works.js';
 import { createGhost } from './ghost.js';
 import { createTerrain } from './terrain.js';
 import { createUnits } from './units.js';
@@ -66,7 +67,7 @@ export interface GameView {
   /** New tile bytes as the player knows them (a city's clearing; decision 0070). Updates the array the view was created with. */
   setTiles(tiles: Uint8Array): void;
   /** Placement ghost for building `kind` at a footprint origin; kind -1 hides it. */
-  setGhost(kind: number, tileX: number, tileY: number, valid: boolean): void;
+  setGhost(kind: number, tileX: number, tileY: number, valid: boolean, choice?: number): void;
   /** The selected building's rally flag (from the digest), or null to hide it. */
   setRally(rally: RallyInfo | null): void;
   /** Highlights the building under the cursor that the selection can act on (0 = none). */
@@ -80,7 +81,9 @@ export interface GameView {
   /** Ground points under the four canvas corners (for the minimap view outline). */
   viewCorners(): { x: number; z: number }[];
   focusOn(x: number, z: number): void;
-  /** Sounds of the fighting drawn since the last call (strikes, shots, hits, falls), with where they happened. */
+  /** The match is won by the Great Work at (x, z): rockets over it, without end. */
+  celebrate(x: number, z: number): void;
+  /** Sounds of what was drawn since the last call (strikes, shots, hits, falls, rockets), with where they happened. */
   combatEvents(): CombatEvent[];
   /** Camera focus (tile units) and distance. */
   cameraState(): CameraState;
@@ -88,6 +91,8 @@ export interface GameView {
   setFog(fog: Uint8Array): void;
   resize(): void;
   setEdgePan(on: boolean): void;
+  /** The keys that pan the camera (decision 0090). */
+  setCameraKeys(keys: CameraKeys): void;
   /** Stops (or restarts) the cosmetic animation clock: walking, work poses, flags, patrols and water. */
   setPaused(on: boolean): void;
   dispose(): void;
@@ -122,7 +127,8 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   const pastEdge = smoothstep(EDGE_HAZE_START, EDGE_HAZE_END, outsideNode(positionWorld.xz, vec2(width, height)));
   scene.fogNode = fog(color(SKY_COLOR), max(rangeFogFactor(hazeNear, hazeFar).mul(HAZE_MAX), pastEdge));
 
-  const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed, opts.models ?? null, init.starts);
+  const colors = sideColors(init.playerCount, init.cityStates);
+  const terrain = createTerrain(width, height, init.tiles, opts.cosmeticSeed, opts.models ?? null, init.starts, colors, init.playerCount);
   scene.add(terrain.group);
   const birds = createBirds(scene, init.tiles, width, height, opts.cosmeticSeed, (x, z) => terrain.heightfield.sample(x, z));
   const leaves = createLeaves(scene, terrain.leafyTrees, (x, z) => terrain.heightfield.sample(x, z), opts.cosmeticSeed);
@@ -131,15 +137,17 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
   scene.add(unitGroup);
   const combat = createCombatFx(unitGroup, terrain.heightfield);
   // The city watch: Guardhouse rounds and officers on duty, one rig (decision 0053).
-  const watch = createWatch(unitGroup, terrain.heightfield, opts.models ?? null, { width, height, tiles: init.tiles });
-  const heroes = createHeroes(unitGroup, terrain.heightfield, init.capacity);
-  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch, heroes);
+  const watch = createWatch(unitGroup, terrain.heightfield, opts.models ?? null, { width, height, tiles: init.tiles }, colors);
+  const heroes = createHeroes(unitGroup, terrain.heightfield, init.capacity, colors);
+  const units = createUnits(unitGroup, init.capacity, terrain.heightfield, opts.models ?? null, combat, watch, heroes, colors);
   const smoke = createSmoke(unitGroup);
-  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch, smoke);
+  // A Great Work rising, its feast and its fall (decision 0092).
+  const greatWorks = createGreatWorks(unitGroup, terrain.heightfield);
+  const buildings = createBuildings(unitGroup, terrain.heightfield, opts.models ?? null, (x, z, half) => terrain.flatten(x, z, half), watch, smoke, greatWorks, colors);
   let nations: readonly number[] = [];
   // The Hall of Heroes is shown in its nation's manner before it is placed, too.
-  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null, (kind) =>
-    kind === HERO_HALL_KIND ? hallLook(nations[init.humanPlayer] ?? 0, 0) : BUILDING_KINDS[kind]!.id === 'temple' ? templeLook(nations[init.humanPlayer] ?? 0, 0) : `building:${BUILDING_KINDS[kind]!.id}`,
+  const ghost = createGhost(unitGroup, terrain.heightfield, opts.models ?? null, (kind, choice) =>
+    kind === GREAT_WORK_KIND ? greatWorkLook(nations[init.humanPlayer] ?? 0, choice) : kind === HERO_HALL_KIND ? hallLook(nations[init.humanPlayer] ?? 0, 0) : BUILDING_KINDS[kind]!.id === 'temple' ? templeLook(nations[init.humanPlayer] ?? 0, 0) : `building:${BUILDING_KINDS[kind]!.id}`,
   );
   const rally = createRally(unitGroup, terrain.heightfield, opts.models ?? null, init.humanPlayer);
   const capitalFlags = createCapitalFlags(unitGroup, terrain.heightfield);
@@ -203,6 +211,9 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     setEdgePan(on) {
       cam.edgePan = on;
     },
+    setCameraKeys(keys) {
+      cam.panKeys = keys;
+    },
     setPaused(on) {
       paused = on;
     },
@@ -239,10 +250,13 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
     setFog: (fog) => terrain.setFog(fog),
     setTerritory: (owners) => terrain.setTerritory(owners),
     setTiles: (tiles) => terrain.setTiles(tiles),
-    setGhost: (kind, tileX, tileY, valid) => ghost.set(kind, tileX, tileY, valid),
+    setGhost: (kind, tileX, tileY, valid, choice) => ghost.set(kind, tileX, tileY, valid, choice),
     setRally: (info) => rally.set(info),
     setHover: (handle, tone) => buildings.setHover(handle, tone),
-    setNations(next) {
+    setNations(own) {
+      // The city-states come after the players and the rebels (decision 0093).
+      const next = [...own];
+      init.cityStates.forEach((kind, i) => { next[init.playerCount + 1 + i] = cityStatePeople(kind); });
       nations = next;
       capitalFlags.setNations(next);
       buildings.setNations(next);
@@ -288,7 +302,8 @@ export async function createGameView(canvas: HTMLCanvasElement, init: InitMessag
       return corners;
     },
     focusOn: (x, z) => cam.focusOn(x, z),
-    combatEvents: () => combat.takeEvents(),
+    celebrate: (x, z) => greatWorks.celebrate(x, z),
+    combatEvents: () => [...combat.takeEvents(), ...greatWorks.takeEvents()],
     cameraState: () => cam.state(),
     setCameraState: (state) => cam.setState(state),
     resize,

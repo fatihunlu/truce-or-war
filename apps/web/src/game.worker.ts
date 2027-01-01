@@ -7,7 +7,7 @@ import { FOG_INTERVAL_TICKS, validateContent } from '@truce-or-war/content';
 import { ENT_STRIDE, TICK_MS, type MainToWorker, type MatchSetup, type ResumeView, type SaveGame, type WorkerToMain } from '@truce-or-war/protocol';
 import { DEFAULT_AI, createOpponents, createSave, loadSave, type AiPlayer } from '@truce-or-war/ai';
 import {
-  ReplayRecorder, buildDigest, checkPlacement, createMatch, fogBytes, matchWinner, step, submitCommand, writeRenderSnapshot, type World,
+  ReplayRecorder, buildDigest, checkPlacement, createMatch, firstStateSide, fogBytes, matchWinner, step, submitCommand, writeRenderSnapshot, type World,
 } from '@truce-or-war/sim';
 import { deleteResume, writeResume } from './saves.js';
 import { revealOrder } from './reveal-orders.js';
@@ -162,7 +162,7 @@ function postInit(w: World, setup: MatchSetup): void {
   const tiles = w.terrain.tiles.slice();
   knownTiles = w.terrain.tiles.slice();
   scope.postMessage(
-    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: w.playerCount, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity, ...(setup.map ? { mapType: setup.map } : {}) },
+    { type: 'init', map: w.map, tiles, starts: w.terrain.starts, playerCount: w.playerCount, humanPlayer: HUMAN, seed: setup.seed, capacity: w.entities.capacity, ...(setup.map ? { mapType: setup.map } : {}), cityStates: Array.from({ length: w.stateCount }, (_, i) => w.sides.cityState[firstStateSide(w) + i]! - 1) },
     [tiles.buffer],
   );
 }
@@ -243,6 +243,8 @@ scope.onmessage = (e) => {
         ...(msg.teams && msg.teams.length === players ? { teams: msg.teams } : {}),
         ...(msg.nations ? { nations: msg.nations.slice(0, players) } : {}),
         ...(msg.map ? { map: msg.map } : {}),
+        ...(msg.victories ? { victories: msg.victories } : {}),
+        ...(msg.cityStates ? { cityStates: msg.cityStates } : {}),
       };
       const w = createMatch(setup).world;
       const options = msg.warMinute === undefined ? DEFAULT_AI : { ...DEFAULT_AI, warAtTick: msg.warMinute * 60 * 20 };

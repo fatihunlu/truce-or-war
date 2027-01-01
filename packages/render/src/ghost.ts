@@ -21,11 +21,11 @@ const PLATE_OPACITY = 0.3;
 export const THROUGH_OPACITY = 0.3;
 
 export interface Ghost {
-  /** Shows `kind` with its footprint origin at (tileX, tileY), or hides with kind -1. */
-  set(kind: number, tileX: number, tileY: number, valid: boolean): void;
+  /** Shows `kind` with its footprint origin at (tileX, tileY), or hides with kind -1. `choice`: which of its nation's Great Works (decision 0092). */
+  set(kind: number, tileX: number, tileY: number, valid: boolean, choice?: number): void;
 }
 
-export function createGhost(parent: Group, hf: Heightfield, models: Models | null = null, modelId: (kind: number) => string = (kind) => `building:${BUILDING_KINDS[kind]!.id}`): Ghost {
+export function createGhost(parent: Group, hf: Heightfield, models: Models | null = null, modelId: (kind: number, choice: number) => string = (kind) => `building:${BUILDING_KINDS[kind]!.id}`): Ghost {
   const tint = uniform(new Color(VALID));
   // The model keeps its colours under a light tint; depth writes keep its own faces from showing through each other.
   const modelMat = new MeshLambertNodeMaterial({ transparent: true, opacity: MODEL_OPACITY, depthWrite: true });
@@ -46,14 +46,14 @@ export function createGhost(parent: Group, hf: Heightfield, models: Models | nul
   plate.renderOrder = 10;
   root.add(plate);
 
-  /** One child per building kind, made on first use. */
-  const shapes = new Map<number, Group>();
-  const shapeFor = (kind: number): Group => {
-    let g = shapes.get(kind);
+  /** One child per model, made on first use. */
+  const shapes = new Map<string, Group>();
+  const shapeFor = (kind: number, id: string): Group => {
+    let g = shapes.get(id);
     if (g) return g;
     g = new Group();
     const k = BUILDING_KINDS[kind]!;
-    const model = models?.get(modelId(kind)) ?? models?.get(`building:${k.id}`);
+    const model = models?.get(id) ?? models?.get(`building:${k.id}`);
     const parts: BufferGeometry[] = model ? [model.body, ...(model.team ? [model.team] : [])] : [];
     if (parts.length > 0) {
       for (const geo of parts) {
@@ -75,22 +75,23 @@ export function createGhost(parent: Group, hf: Heightfield, models: Models | nul
     }
     g.visible = false;
     root.add(g);
-    shapes.set(kind, g);
+    shapes.set(id, g);
     return g;
   };
 
-  let shown = -1;
+  let shown: Group | null = null;
   return {
-    set(kind, tileX, tileY, valid) {
+    set(kind, tileX, tileY, valid, choice = 0) {
       const k = BUILDING_KINDS[kind];
       if (!k) {
         root.visible = false;
         return;
       }
-      if (shown !== kind) {
-        if (shown >= 0) shapeFor(shown).visible = false;
-        shapeFor(kind).visible = true;
-        shown = kind;
+      const shape = shapeFor(kind, modelId(kind, choice));
+      if (shown !== shape) {
+        if (shown) shown.visible = false;
+        shape.visible = true;
+        shown = shape;
       }
       const half = k.size / 2;
       const x = tileX + half;

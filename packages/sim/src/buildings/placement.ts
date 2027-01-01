@@ -11,7 +11,7 @@ import { regionAt, regionSize } from '../nav/grid.js';
 import { canAfford } from '../sides.js';
 import { allied } from '../systems/diplomacy.js';
 import { NO_OWNER, type World } from '../world.js';
-import { buildingPrice } from './buildings.js';
+import { buildingPrice, countBuildings } from './buildings.js';
 import { citySlots, cityRulesFor, withinFoundingReach } from './cities.js';
 
 export type PlacementCode =
@@ -33,7 +33,9 @@ export type PlacementCode =
   | 'place.tooCloseToCity'
   | 'place.unreachable'
   | 'place.cannotAfford'
-  | 'place.age';
+  | 'place.age'
+  | 'place.victoryOff'
+  | 'place.onePerSide';
 
 export interface PlacementResult {
   readonly code: PlacementCode;
@@ -102,6 +104,9 @@ export function checkPlacement(w: World, player: number, kind: number, tx: numbe
   if (!k) return fail('place.unknownKind');
   // A building that opens in a later age shows, locked, until then (decision 0072).
   if (w.sides.age[player]! < buildingAge(kind)) return fail('place.age');
+  // The building of a victory type this match is played without, or a second one where a side has one at a time (decision 0092).
+  if (k.victory && !w.victories.includes(k.victory)) return fail('place.victoryOff');
+  if (k.onePerSide && countBuildings(w, player, kind) > 0) return fail('place.onePerSide');
   const { width, height } = w.map;
   if (!Number.isInteger(tx) || !Number.isInteger(ty) || tx < 0 || ty < 0 || tx + k.size > width || ty + k.size > height) {
     return fail('place.outOfBounds');

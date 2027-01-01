@@ -60,9 +60,9 @@ export function RandomFlag({ className }: { className?: string | undefined }) {
 }
 
 /** Chevron tops, bottom first: a difficulty shows as many lit rank chevrons as its level. */
-const CHEVRON_Y = [36, 25, 14];
+const CHEVRON_Y = [35, 26, 17, 8];
 
-/** A rank badge of three chevrons with `level` of them lit, from the bottom up. */
+/** A rank badge of four chevrons with `level` of them lit, from the bottom up. */
 export function DifficultyIcon({ level, className }: { level: number; className?: string | undefined }) {
   return (
     <Glyph className={className}>
@@ -239,6 +239,17 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M4 24h40M24 4v40M24 4c-13 10-13 30 0 40M24 4c13 10 13 30 0 40" fill="none" stroke="rgb(0 0 0 / 55%)" strokeWidth="3" />
     </>
   ),
+  // Three keys of a keyboard, one above two: the keys of the game.
+  keys: (
+    <>
+      {[[16.5, 5], [5, 25], [28, 25]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <rect className="tow-ic-b" width="15" height="17" rx="3" />
+          <rect className="tow-ic-a" x="2" y="1.5" width="11" height="11" rx="2" />
+        </g>
+      ))}
+    </>
+  ),
   // An open eye: what is drawn on screen.
   eye: (
     <>
@@ -334,6 +345,16 @@ const AGE: Record<string, ReactNode> = {
       <path className="tow-ic-c" d="M38 10l4-4 1 3-3 3z" />
     </>
   ),
+  // A compass rose in its brass case.
+  discovery: (
+    <>
+      <circle className="tow-ic-b" cx="24" cy="24" r="20" />
+      <circle className="tow-ic-c" cx="24" cy="24" r="16" />
+      <path className="tow-ic-b" d="M24 24l-9-9 7 2zM24 24l9-9-2 7zM24 24l9 9-7-2zM24 24l-9 9 2-7z" />
+      <path className="tow-ic-a" d="M24 6l4 14 14 4-14 4-4 14-4-14-14-4 14-4z" />
+      <circle className="tow-ic-b" cx="24" cy="24" r="2.5" />
+    </>
+  ),
 };
 
 export function AgeIcon({ id, className }: { id: string; className?: string | undefined }) {
@@ -363,6 +384,44 @@ Object.assign(GLYPHS, {
       <circle className="tow-ic-c" cx="24" cy="24" r="2.5" />
     </>
   ),
+  // A keep with the taker's banner over it: victory by conquest (decision 0088).
+  conquest: (
+    <>
+      <path className="tow-ic-b" d="M4 44h40v-4H4z" />
+      <path className="tow-ic-a" d="M8 40V20h5v4h5v-4h12v4h5v-4h5v20z" />
+      <path className="tow-ic-b" d="M20 40v-8a4 4 0 0 1 8 0v8zM12 28h4v5h-4zM32 28h4v5h-4z" />
+      <path className="tow-ic-b" d="M22.500 20V3h2.500v17z" />
+      <path className="tow-ic-c" d="M25 3h16l-5 5 5 5H25z" />
+    </>
+  ),
+  // A walled city on a hill of its own under one flag: a city-state (decision 0093).
+  cityState: (
+    <>
+      <path className="tow-ic-b" d="M4 44c3-6 9-9 20-9s17 3 20 9z" />
+      <path className="tow-ic-a" d="M9 38V23h4v3h3v-3h4v3h8v-3h4v3h3v-3h4v15z" />
+      <path className="tow-ic-b" d="M18 26v-9h2.500v2h2v-2h3v2h2v-2H30v9z" />
+      <path className="tow-ic-b" d="M21 38v-5a3 3 0 0 1 6 0v5z" />
+      <path className="tow-ic-b" d="M23 17V4h2v13z" />
+      <path className="tow-ic-c" d="M25 4l11 4-11 4z" />
+    </>
+  ),
+  // A dome over columns in its own light: victory by culture (decision 0092).
+  culture: (
+    <>
+      <path className="tow-ic-b" d="M4 44h40v-4H4zM8 40h32v-3H8z" />
+      <path className="tow-ic-a" d="M10 25h5v12h-5zM18 25h4v12h-4zM26 25h4v12h-4zM33 25h5v12h-5z" />
+      <path className="tow-ic-b" d="M7 25h34v-3H7z" />
+      <path className="tow-ic-c" d="M11 22c0-9 6-14 13-14s13 5 13 14zM22.500 8V3h3v5z" />
+      <path className="tow-ic-l" d="M6 14l4 2M42 14l-4 2M11 5l3 4M37 5l-3 4" />
+    </>
+  ),
+  checked: (
+    <>
+      <path className="tow-ic-c" d="M10 6h28a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z" />
+      <path className="tow-ic-check" d="M14 25l7 7 14-16" />
+    </>
+  ),
+  unchecked: <path className="tow-ic-l" d="M10 6h28a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z" />,
   // Two shields side by side: the other players.
   players: (
     <>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_UPGRADES, unitKindIndex } from '@truce-or-war/content';
+import { BUILDING_UPGRADES, UNIT_KINDS, unitKindIndex } from '@truce-or-war/content';
 import { ENT_EXTRA, ENT_HANDLE, ENT_STRIDE, extraLevel, extraPath } from '@truce-or-war/protocol';
 import { C_BUILDING, C_UNIT } from './ecs/columns.js';
 import { handleOf } from './ecs/entities.js';
@@ -27,6 +27,9 @@ describe('the sea scenario (decision 0069)', () => {
       const [b] = harborsOf(w, p);
       expect(b, `side ${p}`).toBeDefined();
       expect(w.cols.upTier[b!]).toBe(top - p);
+      // Each is in the age that opens this level, with the levels its ships can have there (decision 0086).
+      expect(w.sides.age[p]).toBe(top - p - 1);
+      expect(w.sides.unitLevel[p * UNIT_KINDS.length + transport]).toBe(top - p);
       expect(harborTowers(w, b!) > 0).toBe(top - p > 0);
       expect(fishersAt(w, handleOf(w.entities, b!))).toBe(harborBoats(w, b!));
       let carried = 0;

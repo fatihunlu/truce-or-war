@@ -3,6 +3,7 @@
  * empty (private windows), so every access falls back to the defaults.
  */
 import { gameStore, type GameSettings } from './game-store.js';
+import { cleanKeys } from './keys.js';
 
 const KEY = 'truce-or-war.settings';
 /**
@@ -24,7 +25,7 @@ export function initSettings(defaults: Partial<GameSettings> = {}): void {
   }
   const { v, ...values } = saved;
   if ((v ?? 1) < VERSION) delete values.smartCitizens;
-  gameStore.setState((s) => ({ settings: { ...s.settings, ...defaults, ...values } }));
+  gameStore.setState((s) => ({ settings: { ...s.settings, ...defaults, ...values, ...cleanKeys(values.keyLayout, values.keyChanges) } }));
 }
 
 export function updateSettings(change: Partial<GameSettings>): void {

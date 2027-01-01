@@ -5,7 +5,7 @@
  * and must obey them, so both are hashed and snapshotted.
  */
 import { BUILDING_KINDS, FOG_INTERVAL_TICKS } from '@truce-or-war/content';
-import { C_BUILDING, C_OWNED, C_POSITION } from '../ecs/columns.js';
+import { C_BUILDING, C_COMPLETE, C_OWNED, C_POSITION } from '../ecs/columns.js';
 import { FX_SHIFT } from '../math/fixed.js';
 import type { World } from '../world.js';
 import { formOf } from '../units/stats.js';
@@ -65,6 +65,27 @@ function shareAlliedVision(w: World): void {
   }
 }
 
+/** How far around a finished Great Work every side sees, in tiles: the work and whoever stands before it. */
+const GREAT_WORK_SEEN = 6;
+
+/** A finished Great Work is known to all: every side sees it and the ground around it (decision 0092). */
+function showGreatWorks(w: World): void {
+  const c = w.cols;
+  const { width, height } = w.map;
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || c.greatWork[s] === 0 || (c.mask[s]! & C_COMPLETE) === 0) continue;
+    const d = disc(GREAT_WORK_SEEN);
+    const cx = c.posX[s]! >> FX_SHIFT;
+    const cy = c.posY[s]! >> FX_SHIFT;
+    for (let dy = -GREAT_WORK_SEEN; dy <= GREAT_WORK_SEEN; dy++) {
+      const y = cy + dy;
+      if (y < 0 || y >= height) continue;
+      const hw = d[dy + GREAT_WORK_SEEN]!;
+      for (const bits of w.fog.visible) setBits(bits, width, y, Math.max(0, cx - hw), Math.min(width - 1, cx + hw));
+    }
+  }
+}
+
 /** Recomputes every side's visibility now. */
 export function recomputeFog(w: World): void {
   const fog = w.fog;
@@ -91,6 +112,7 @@ export function recomputeFog(w: World): void {
       setBits(bits, width, y, Math.max(0, cx - hw), Math.min(width - 1, cx + hw));
     }
   }
+  showGreatWorks(w);
   shareAlliedVision(w);
   for (let p = 0; p < w.playerCount; p++) {
     const v = fog.visible[p]!;

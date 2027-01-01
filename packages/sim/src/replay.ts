@@ -5,16 +5,17 @@
  * so the pending-command queue (which is hashed) matches the live run at
  * every checkpoint.
  */
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, HERO, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, NATIONS, POLICE, REVOLT, SEA_TRADE, STABILITY, START_LAYOUTS, TECHS, TILE_TYPES, UNIT_KINDS, UNIT_UPGRADES, mapGenFor } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_STATE, CITY_STATES, CITY_STATE_SITES, CITY_WORKS, COMBAT, DIFFICULTIES, DIPLOMACY, ECONOMY, FORMATIONS, FORMATION_CLASS_ORDER, GREAT_WORKS, HERO, MAP_GEN, MAP_SIZE_BY_PLAYERS, MAP_TYPES, MOVEMENT, NATIONS, POLICE, REVOLT, SEA_TRADE, STABILITY, START_LAYOUTS, START_NEIGHBOURS, TECHS, TILE_TYPES, UNIT_KINDS, UNIT_UPGRADES, VICTORY, cityStatesPerPlayer, mapGenFor, mapType } from '@truce-or-war/content';
 import {
   REPLAY_VERSION, type MatchSetup, type Replay, type ReplayCheckpoint, type ReplayCommand, type ScheduledCommand,
 } from '@truce-or-war/protocol';
 import { scheduleCommand } from './commands.js';
-import { setupArmyScenario, setupBases, setupEndingScenario, setupHarborScenario, setupHeroesScenario, setupMarchScenario, setupNationsScenario, setupReligionScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, setupWorksScenario, spawnStartingUnits } from './scenario.js';
+import { setupArmyScenario, setupBases, setupCityStatesScenario, setupEndingScenario, setupHarborScenario, setupGreatWorkScenario, setupHeroesScenario, setupMarchScenario, setupDiscoveryScenario, setupNationsScenario, setupReligionScenario, setupSiegeScenario, setupTutorial, setupUnrestScenario, setupWatchScenario, setupWorksScenario, spawnStartingUnits } from './scenario.js';
 import { hashState } from './state.js';
 import { step } from './step.js';
 import { createWorld, type World } from './world.js';
 import { formTeams } from './systems/diplomacy.js';
+import { foundCityStates } from './systems/city-states.js';
 
 /**
  * Creates the standard match world: generated map of the chosen type, a capital and starting
@@ -24,11 +25,14 @@ import { formTeams } from './systems/diplomacy.js';
 export function createMatch(setup: MatchSetup): { world: World; sides: number[][] } {
   // The land and its size follow the map type and the side count (decision 0068).
   const gen = mapGenFor(setup.map, setup.playerCount);
-  const world = createWorld({ seed: setup.seed, map: { width: gen.width, height: gen.height }, playerCount: setup.playerCount, mapGen: gen, ...(setup.teams ? { teams: setup.teams } : {}) });
+  // City-states (decision 0093): as many per player as asked for and as the land can hold.
+  const perPlayer = cityStatesPerPlayer(setup.map, setup.scenario === 'citystates' ? Math.max(1, setup.cityStates ?? 1) : setup.cityStates);
+  const world = createWorld({ seed: setup.seed, map: { width: gen.width, height: gen.height }, playerCount: setup.playerCount, mapGen: gen, cityStates: { perPlayer, second: mapType(setup.map).cityStates.second }, ...(setup.teams ? { teams: setup.teams } : {}), ...(setup.victories ? { victories: setup.victories } : {}) });
   formTeams(world);
   matchNations(setup).forEach((n, p) => (world.sides.nation[p] = n));
   setup.difficulties?.forEach((d, p) => (world.sides.incomeMilli[p] = DIFFICULTIES[d].incomeMilli));
   const bases = setupBases(world);
+  foundCityStates(world, setup.seed);
   const extra = setup.unitsPerSide > 0 ? spawnStartingUnits(world, setup.unitsPerSide) : bases.map(() => []);
   if (setup.scenario === 'unrest') setupUnrestScenario(world);
   if (setup.scenario === 'tutorial') setupTutorial(world);
@@ -41,6 +45,9 @@ export function createMatch(setup: MatchSetup): { world: World; sides: number[][
   if (setup.scenario === 'religion') setupReligionScenario(world);
   if (setup.scenario === 'army') setupArmyScenario(world);
   if (setup.scenario === 'march') setupMarchScenario(world);
+  if (setup.scenario === 'discovery') setupDiscoveryScenario(world);
+  if (setup.scenario === 'greatwork') setupGreatWorkScenario(world);
+  if (setup.scenario === 'citystates') setupCityStatesScenario(world);
   if (setup.scenario === 'victory') setupEndingScenario(world, 0, 1);
   if (setup.scenario === 'defeat') setupEndingScenario(world, 1, 0);
   return { world, sides: bases.map((b, p) => [...b, ...extra[p]!]) };
@@ -61,7 +68,7 @@ export function matchNations(setup: MatchSetup): number[] {
 
 /** FNV-1a fingerprint of the content tables that affect simulation. */
 export function contentFingerprint(): string {
-  const text = JSON.stringify([MAP_GEN, MAP_TYPES, MAP_SIZE_BY_PLAYERS, START_LAYOUTS, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER, UNIT_UPGRADES, BUILDING_UPGRADES, SEA_TRADE, CITY_WORKS, HERO]);
+  const text = JSON.stringify([MAP_GEN, MAP_TYPES, MAP_SIZE_BY_PLAYERS, START_LAYOUTS, MOVEMENT, TILE_TYPES, UNIT_KINDS, BUILDING_KINDS, ECONOMY, AGES, TECHS, NATIONS, COMBAT, STABILITY, REVOLT, POLICE, DIPLOMACY, DIFFICULTIES, FORMATIONS, FORMATION_CLASS_ORDER, UNIT_UPGRADES, BUILDING_UPGRADES, SEA_TRADE, CITY_WORKS, HERO, VICTORY, GREAT_WORKS, CITY_STATES, CITY_STATE, CITY_STATE_SITES, START_NEIGHBOURS]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');

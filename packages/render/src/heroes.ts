@@ -37,8 +37,8 @@ export interface Heroes {
   commit(): void;
 }
 
-export function createHeroes(parent: Group, hf: Heightfield, marks: number): Heroes {
-  const colors = TEAM_COLORS.map((hex) => new Color(hex));
+export function createHeroes(parent: Group, hf: Heightfield, marks: number, sides: readonly number[] = TEAM_COLORS): Heroes {
+  const colors = sides.map((hex) => new Color(hex));
 
   // Aura rings: dashes laid on the ground, rebuilt every frame as the hero walks.
   interface Ring { readonly mesh: Mesh; readonly material: MeshBasicNodeMaterial; readonly pos: BufferAttribute }

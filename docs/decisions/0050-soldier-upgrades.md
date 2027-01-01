@@ -18,3 +18,7 @@ Soldiers grew stronger by themselves: each age gave every side's units 8% more h
 ## Effect
 
 40 AI matches on seed 1 (with decision 0051): Age 2 at minute 10.1 by 95% of sides, Age 3 at 19.8 by 78%, wins 29 by score and 11 by capital: close to before. The AI takes a few levels per match. Golden hash and determinism fixture regenerated.
+
+## Later
+
+Decision 0086 gives soldiers a small free gain with each age again (a new form, about 5%), at the owner's request. The levels remain most of a soldier's strength.

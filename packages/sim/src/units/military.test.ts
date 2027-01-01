@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGES, BATCH, NATIONS, RESOURCE_COUNT, UNIT_KINDS, nationIndex, techIndex, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BATCH, NATIONS, RESOURCE_COUNT, UNIT_FORMS, UNIT_KINDS, nationIndex, techIndex, unitKindIndex } from '@truce-or-war/content';
 import { C_CAPITAL, C_UNIT } from '../ecs/columns.js';
 import { slotOf } from '../ecs/entities.js';
 import { submitCommand } from '../commands.js';
@@ -12,6 +12,7 @@ import { matchNations } from '../replay.js';
 import { checkTrain, popUsed, queueBatches, unitPrice } from '../systems/production.js';
 import { applyEffects } from '../systems/research.js';
 import { recomputeTerritory } from '../systems/territory.js';
+import { unitLevelData } from '../systems/upgrades.js';
 import { batchSize, batchTicks, unitAttack, unitMaxHp, unitSpeed } from './stats.js';
 
 const CITY = buildingKindIndex('city_center');
@@ -46,12 +47,13 @@ function ownUnits(w: World, kind: number): number[] {
 }
 
 describe('military roster', () => {
-  it('has 6-8 military roles on land across the four ages, each with a class', () => {
+  it('has 6-8 military roles on land from the first four ages, each with a class', () => {
     // Siege engines (decision 0072) are counted apart, like ships.
     const military = UNIT_KINDS.filter((k) => k.role === 'military' && !k.naval && k.unitClass !== 'siege');
     expect(military.length).toBeGreaterThanOrEqual(6);
     expect(military.length).toBeLessThanOrEqual(8);
-    expect(new Set(military.map((k) => k.age))).toEqual(new Set(AGES.map((a) => a.id)));
+    // The Age of Discovery gives these kinds new forms instead of new kinds (decision 0086).
+    expect(new Set(military.map((k) => k.age))).toEqual(new Set(AGES.slice(0, 4).map((a) => a.id)));
   });
 
   it('forms a counter cycle: spears beat cavalry, cavalry beats ranged, ranged beats infantry', () => {
@@ -164,14 +166,16 @@ describe('military production', () => {
 });
 
 describe('unit upgrades', () => {
-  it('entering an age no longer raises soldiers by itself: levels are bought (decision 0050)', () => {
+  it('entering an age raises soldiers only by the small gain of their new form (decision 0086): levels are bought (decision 0050)', () => {
     const { w } = base();
     spawnUnit(w, { kind: SPEAR, owner: 0, x: fxFromInt(30), y: fxFromInt(30), speed: unitSpeed(w, 0, SPEAR) });
     const hp0 = unitMaxHp(w, 0, SPEAR);
     const atk0 = unitAttack(w, 0, SPEAR);
     applyEffects(w, 0, [], () => (w.sides.age[0] = 1)); // as entering an age does
-    expect(unitMaxHp(w, 0, SPEAR)).toBe(hp0);
-    expect(unitAttack(w, 0, SPEAR)).toBe(atk0);
+    const form = UNIT_FORMS['spearman']![0]!;
+    expect(unitMaxHp(w, 0, SPEAR)).toBe(hp0 + form.hp);
+    expect(unitAttack(w, 0, SPEAR)).toBe(atk0 + form.attack);
+    expect(form.hp).toBeLessThan(unitLevelData(SPEAR, 1)!.hp);
   });
 
   it('applies research stat modifiers to existing units when the tech completes', () => {

@@ -16,8 +16,8 @@ import { reapplyFootprints } from './buildings/buildings.js';
 import { createWorld, type World } from './world.js';
 
 const MAGIC = 0x544f5753; // "TOWS"
-/** 7: rally points on training buildings. 11: formation facing per unit (decision 0063). 13: siege set-up and shots in flight (decision 0072). 14: city works (decision 0073). 16: queued city works. */
-export const SNAPSHOT_VERSION = 16;
+/** 7: rally points on training buildings. 11: formation facing per unit (decision 0063). 13: siege set-up and shots in flight (decision 0072). 14: city works (decision 0073). 16: queued city works. 17: expeditions (decision 0086). 18: no territory victory (decision 0088). 20: city-states (decision 0093). */
+export const SNAPSHOT_VERSION = 20;
 
 type Sink = (v: number) => void;
 
@@ -28,6 +28,7 @@ function visitState(w: World, out: Sink): void {
   out(w.map.width);
   out(w.map.height);
   out(w.playerCount);
+  out(w.stateCount);
   out(w.entities.capacity);
   out(w.tick);
 
@@ -158,8 +159,8 @@ export function snapshotWorld(w: World): Uint8Array {
   return bytes;
 }
 
-/** Rebuilds a world from snapshotWorld() output. Throws on a bad or newer snapshot. */
-export function restoreWorld(bytes: Uint8Array, teams?: readonly number[]): World {
+/** Rebuilds a world from snapshotWorld() output; teams and ways to win are setup, not state. Throws on a bad or newer snapshot. */
+export function restoreWorld(bytes: Uint8Array, teams?: readonly number[], victories?: readonly string[]): World {
   if (bytes.byteLength % 4 !== 0) throw new RangeError('snapshot: truncated');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = bytes.byteLength / 4;
@@ -180,6 +181,7 @@ export function restoreWorld(bytes: Uint8Array, teams?: readonly number[]): Worl
   const width = u32();
   const height = u32();
   const playerCount = u32();
+  const stateCount = u32();
   const capacity = u32();
   const tick = u32();
 
@@ -195,7 +197,7 @@ export function restoreWorld(bytes: Uint8Array, teams?: readonly number[]): Worl
     if (i + 3 < tiles.length) tiles[i + 3] = v >>> 24;
   }
 
-  const w = createWorld({ seed, map: { width, height }, playerCount, capacity, terrain: { width, height, tiles, starts }, ...(teams ? { teams } : {}) });
+  const w = createWorld({ seed, map: { width, height }, playerCount, stateCount, capacity, terrain: { width, height, tiles, starts }, ...(teams ? { teams } : {}), ...(victories ? { victories } : {}) });
   w.tick = tick;
 
   const streams = u32();

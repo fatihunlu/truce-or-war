@@ -1,53 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CLERGY_KIND, DIFFICULTIES, DIPLOMACY, RESOURCES, TECHS, UNIT_KINDS, resourceIndex } from '@truce-or-war/content';
-import { C_UNIT, ReplayRecorder, ageOf, allied, handleOf, popCap, atWar, buildingKindIndex, checkAdvance, spawnBuilding, verifyReplay, capitalSlot, citySlots, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, matchWinner, step, submitCommand, victoryReason, type World } from '@truce-or-war/sim';
-import { lastAnswer, pendingProposal, regionAt, regionSize, trading } from '@truce-or-war/sim';
+import { DIFFICULTIES, DIPLOMACY, RESOURCES, TECHS, UNIT_KINDS, resourceIndex, type DifficultyId } from '@truce-or-war/content';
+import { C_UNIT, ReplayRecorder, ageOf, allied, handleOf, popCap, atWar, buildingKindIndex, checkAdvance, spawnBuilding, verifyReplay, capitalSlot, countBuildings, createMatch, hashState, restoreWorld, snapshotWorld, stationOf, step, submitCommand, type World } from '@truce-or-war/sim';
+import { RELATION_WIDTH, lastAnswer, pendingProposal, regionAt, regionSize, trading } from '@truce-or-war/sim';
 import { DEFAULT_AI, AiPlayer, WAR_STAGGER_TICKS, createOpponents, withDifficulty } from './ai.js';
 import { OFFER_TURN_TICKS, firstTradeOffer } from './diplomacy.js';
 import { overseas } from './naval.js';
-import { siteRegion, takeBuilders, type AiOptions, type Ctx } from './context.js';
-
-const MIN = 20 * 60;
-
-function run(seed: number, minutes: number, options: Partial<AiOptions> = {}): { w: World; log: string[] } {
-  const { world: w } = createMatch({ seed, playerCount: 4, unitsPerSide: 0 });
-  const ais = [1, 2, 3].map((p) => new AiPlayer(p, { ...DEFAULT_AI, ...options }));
-  const log: string[] = [];
-  while (w.tick < minutes * MIN && matchWinner(w) < 0) {
-    for (const ai of ais) {
-      for (const cmd of ai.think(w)) {
-        submitCommand(w, ai.player, cmd);
-        log.push(`${w.tick}:${ai.player}:${cmd.kind}`);
-      }
-    }
-    step(w);
-  }
-  return { w, log };
-}
+import type { Ctx } from './context.js';
+import { MIN, run } from './testing.js';
 
 describe('scripted opponent', () => {
-  it('builds an economy, researches and reaches the Classical age within 8 minutes', () => {
-    const { w } = run(1, 8);
-    for (const p of [1, 2, 3]) {
-      expect(w.sides.age[p], `side ${p}`).toBeGreaterThanOrEqual(1);
-      expect(countBuildings(w, p, buildingKindIndex('library')), `side ${p}`).toBeGreaterThanOrEqual(1);
-      let techs = 0;
-      for (let t = 0; t < TECHS.length; t++) techs += w.sides.techs[p * TECHS.length + t]!;
-      expect(techs, `side ${p}`).toBeGreaterThanOrEqual(2);
-      expect(w.sides.smartCitizens[p]).toBe(0); // it assigns its own citizens
-    }
-  });
-
-  it('declares no war before its war time, and chooses one when strong enough', () => {
-    const early = run(1, 3, { warAtTick: 4 * MIN });
-    expect(early.log.some((l) => l.endsWith('declareWar'))).toBe(false);
-    // Seed 2 pairs two Germanies with a Russia: one side is clearly stronger by minute 12. Whether a war
-    // is chosen depends on the balance of power, so an even seed may stay at peace (that is by design).
-    const { w, log } = run(2, 12, { warAtTick: 4 * MIN });
-    expect(log.some((l) => l.endsWith('declareWar'))).toBe(true);
-    for (const p of [1, 2, 3]) for (const q of [1, 2, 3]) if (q !== p) expect(atWar(w.sides, p, q)).toBe(false);
-  }, 60_000);
-
   it('sets up match opponents who may fight every other side, one war time after another', () => {
     const ais = createOpponents([1, 2, 3], 4, { ...DEFAULT_AI, warAtTick: MIN });
     expect(ais.map((a) => a.options.warAtTick)).toEqual([MIN, MIN + WAR_STAGGER_TICKS, MIN + 2 * WAR_STAGGER_TICKS]);
@@ -58,24 +19,6 @@ describe('scripted opponent', () => {
     const ais = createOpponents([1, 2, 3], 4, DEFAULT_AI, 'normal', [0, 0, 1, 1]);
     expect(ais.map((a) => a.options.enemies)).toEqual([[2, 3], [0, 1], [0, 1]]);
   });
-
-  it('builds a Culture Center with artists, a Police Station and a temple with worshippers and clergy (decision 0084)', () => {
-    const { w } = run(1, 16, { warAtTick: 40 * MIN });
-    for (const p of [1, 2, 3]) {
-      expect(countBuildings(w, p, buildingKindIndex('temple')), `side ${p}`).toBeGreaterThanOrEqual(1);
-      expect(w.sides.stock[p * RESOURCES.length + resourceIndex('faith')], `side ${p}`).toBeGreaterThan(0);
-      let clergy = 0;
-      for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && w.cols.owner[s] === p && w.cols.kind[s] === CLERGY_KIND) clergy++;
-      expect(clergy, `side ${p} clergy`).toBeGreaterThanOrEqual(1);
-      expect(countBuildings(w, p, buildingKindIndex('culture_center')), `side ${p}`).toBeGreaterThanOrEqual(1);
-      expect(countBuildings(w, p, buildingKindIndex('police_station')), `side ${p}`).toBeGreaterThanOrEqual(1);
-    }
-  }, 60_000);
-
-  it('founds a second city soon after the Classical age, even while it saves for the next one (decision 0081)', () => {
-    const { w } = run(1, 12, { warAtTick: 40 * MIN });
-    for (const p of [1, 2, 3]) expect(citySlots(w, p).length, `side ${p}`).toBeGreaterThanOrEqual(2);
-  }, 60_000);
 
   it('goes on with its opening when a building of it has nowhere to stand (regression: idle all match)', () => {
     const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0 });
@@ -180,16 +123,10 @@ describe('scripted opponent', () => {
     expect(hashState(b.w)).toBe(hashState(a.w));
   });
 
-  it('ends a match against a passive side by taking its capital', () => {
-    const { w } = run(2, 30);
-    const winner = matchWinner(w);
-    expect(winner).toBeGreaterThan(0);
-    expect(victoryReason(w, winner)).toBe('capital');
-  }, 60_000);
 });
 
 describe('AI diplomacy', () => {
-  const W = 9;
+  const W = RELATION_WIDTH;
   function setup(tick = 0, playerCount = 4): { w: World; ai: AiPlayer; play: (ticks: number) => void; offer: (proposal: 'peace' | 'alliance' | 'trade') => void; trust: (v: number) => void } {
     const { world: w } = createMatch({ seed: 1, playerCount, unitsPerSide: 0 });
     w.tick = tick;
@@ -356,18 +293,28 @@ describe('AI diplomacy', () => {
 });
 
 describe('difficulty', () => {
-  it('uses one AI, differing only in decision frequency, scouts, army size and income', () => {
-    const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map((d) => withDifficulty(DEFAULT_AI, d));
-    expect(easy!.thinkEveryTicks).toBeGreaterThan(normal!.thinkEveryTicks);
-    expect(hard!.thinkEveryTicks).toBeLessThan(normal!.thinkEveryTicks);
+  const LEVELS = Object.keys(DIFFICULTIES) as DifficultyId[];
+
+  it('uses one AI, differing only in decision frequency, scouts, army size, income and what it does about city-states', () => {
+    const [easy, normal, hard, expert] = LEVELS.map((d) => withDifficulty(DEFAULT_AI, d));
+    // Weakest first, and every level is a step up from the one before (decision 0089).
+    expect(LEVELS).toEqual(['easy', 'normal', 'hard', 'expert']);
+    for (let i = 1; i < LEVELS.length; i++) {
+      const [below, level] = [DIFFICULTIES[LEVELS[i - 1]!], DIFFICULTIES[LEVELS[i]!]];
+      expect(level.incomeMilli).toBeGreaterThan(below.incomeMilli);
+      expect(level.thinkEveryTicks).toBeLessThan(below.thinkEveryTicks);
+      expect(level.scouts).toBeGreaterThanOrEqual(below.scouts);
+      expect(level.siegeShareMilli).toBeGreaterThan(below.siegeShareMilli);
+      // It goes for city-states sooner, and keeps more of them as friends (decision 0093).
+      expect(level.stateFromTicks).toBeLessThan(below.stateFromTicks);
+      expect(level.stateFriends).toBeGreaterThanOrEqual(below.stateFriends);
+    }
     expect(hard!.scouts).toBeGreaterThan(normal!.scouts);
     // Easy keeps a much smaller army (decision 0071).
     expect(easy!.armyWarMilli).toBeLessThan(normal!.armyWarMilli);
     expect(easy!.armyPeaceMilli).toBeLessThan(normal!.armyPeaceMilli);
-    const rest = { thinkEveryTicks: 0, scouts: 0, armyPeaceMilli: 0, armyWarMilli: 0, siegeFromAge: 0, siegeWorkshops: 0, siegeShareMilli: 0, tradeFromTicks: 0, tradeGapTicks: 0 };
-    expect({ ...hard!, ...rest }).toEqual({ ...easy!, ...rest });
-    expect(DIFFICULTIES.easy.incomeMilli).toBeLessThan(DIFFICULTIES.normal.incomeMilli);
-    expect(DIFFICULTIES.hard.incomeMilli).toBeGreaterThan(DIFFICULTIES.normal.incomeMilli);
+    const rest = { thinkEveryTicks: 0, scouts: 0, armyPeaceMilli: 0, armyWarMilli: 0, siegeFromAge: 0, siegeWorkshops: 0, siegeShareMilli: 0, tradeFromTicks: 0, tradeGapTicks: 0, stateFromTicks: 0, stateFriends: 0 };
+    for (const level of [normal!, hard!, expert!]) expect({ ...level, ...rest }).toEqual({ ...easy!, ...rest });
   });
 
   it('keeps a smaller army on Easy (decision 0071)', () => {
@@ -407,7 +354,7 @@ describe('difficulty', () => {
   });
 
   it('gives Hard more scouts, which still only see what they see', () => {
-    const scouts = (d: 'normal' | 'hard'): number => {
+    const scouts = (d: DifficultyId): number => {
       const { world: w } = createMatch({ seed: 2, playerCount: 4, unitsPerSide: 0 });
       const ai = new AiPlayer(1, { ...withDifficulty(DEFAULT_AI, d), warAtTick: 200 * MIN });
       for (let i = 0; i < 6 * MIN; i++) {
@@ -420,11 +367,12 @@ describe('difficulty', () => {
       return n;
     };
     expect(scouts('normal')).toBe(1);
-    expect(scouts('hard')).toBe(3);
+    expect(scouts('hard')).toBe(2);
+    expect(scouts('expert')).toBe(3);
   }, 60_000);
 
   it('scales income from the match setup, and replays it exactly', () => {
-    const income = (d: 'easy' | 'normal' | 'hard'): number => {
+    const income = (d: DifficultyId): number => {
       const setup = { seed: 3, playerCount: 2, unitsPerSide: 0, difficulties: [d, 'normal'] as const };
       const { world: w } = createMatch(setup);
       w.sides.nation[0] = 255; // no nation, so no trade power (decision 0083)
@@ -440,6 +388,7 @@ describe('difficulty', () => {
     expect(income('normal')).toBe(60);
     expect(income('easy')).toBe(Math.floor((60 * DIFFICULTIES.easy.incomeMilli) / 1000));
     expect(income('hard')).toBe(Math.floor((60 * DIFFICULTIES.hard.incomeMilli) / 1000));
+    expect(income('expert')).toBe(Math.floor((60 * DIFFICULTIES.expert.incomeMilli) / 1000));
   });
 
   it('verifies a recorded match played at a difficulty', () => {
@@ -454,90 +403,4 @@ describe('difficulty', () => {
     }
     expect(verifyReplay(rec.finish(w)).ok).toBe(true);
   }, 60_000);
-});
-
-describe('AI at sea (decision 0069)', () => {
-  const HARBOR = buildingKindIndex('harbor');
-  const kind = (id: string): number => UNIT_KINDS.findIndex((k) => k.id === id);
-  function sea(seed: number, minutes: number): World {
-    const { world: w } = createMatch({ seed, playerCount: 2, unitsPerSide: 0, map: 'sapphire_isles' });
-    const [ai] = createOpponents([1], 2, { ...DEFAULT_AI, warAtTick: 8 * MIN }, 'normal');
-    while (w.tick < minutes * MIN && matchWinner(w) < 0) {
-      for (const cmd of ai!.think(w)) submitCommand(w, 1, cmd);
-      step(w);
-    }
-    return w;
-  }
-  const count = (w: World, p: number, k: number): number => {
-    let n = 0;
-    for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & C_UNIT) !== 0 && w.cols.owner[s] === p && w.cols.kind[s] === k) n++;
-    return n;
-  };
-
-  it('sends to a site only builders who can walk there', () => {
-    const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0, map: 'sapphire_isles' });
-    const c = { w, p: 1, used: new Set<number>() } as unknown as Ctx;
-    const [own, other] = [w.terrain.starts[1]!, w.terrain.starts[0]!];
-    // A site on another island (or a pocket walled in by buildings) gets no one.
-    expect(takeBuilders(c, 2, siteRegion(w, other.x + 4, other.y, 2))).toEqual([]);
-    expect(takeBuilders(c, 2, siteRegion(w, own.x + 4, own.y, 2))).toHaveLength(2);
-  });
-
-  it('builds a Harbor on its island and sets fishing boats to work', () => {
-    const w = sea(1, 12);
-    expect(countBuildings(w, 1, HARBOR)).toBeGreaterThanOrEqual(1);
-    expect(count(w, 1, kind('fishing_boat'))).toBeGreaterThanOrEqual(2);
-  }, 60_000);
-
-  it('ferries an army over the sea and takes the capital of a passive side', () => {
-    const w = sea(1, 30);
-    expect(count(w, 1, kind('transport_ship'))).toBeGreaterThanOrEqual(1);
-    expect(matchWinner(w)).toBe(1);
-    expect(victoryReason(w, 1)).toBe('capital');
-  }, 120_000);
-});
-
-describe('AI siege (decision 0072)', () => {
-  const WORKSHOP = buildingKindIndex('siege_workshop');
-  const ENGINES = UNIT_KINDS.flatMap((k, i) => (k.unitClass === 'siege' ? [i] : []));
-  function match(minutes: number, warAt: number): World {
-    const { world: w } = createMatch({ seed: 1, playerCount: 2, unitsPerSide: 0 });
-    const [ai] = createOpponents([1], 2, { ...DEFAULT_AI, warAtTick: warAt * MIN }, 'normal');
-    while (w.tick < minutes * MIN && matchWinner(w) < 0) {
-      for (const cmd of ai!.think(w)) submitCommand(w, 1, cmd);
-      step(w);
-    }
-    return w;
-  }
-  const engines = (w: World, p: number): number => {
-    let n = 0;
-    for (let s = 0; s < w.entities.highWater; s++) if (w.entities.alive[s] === 1 && (w.cols.mask[s]! & C_UNIT) !== 0 && w.cols.owner[s] === p && ENGINES.includes(w.cols.kind[s]!)) n++;
-    return n;
-  };
-
-  it('trains no engines at peace', () => {
-    const w = match(14, 40);
-    expect(engines(w, 1)).toBe(0);
-  }, 120_000);
-
-  it('at war, builds a Siege Workshop from the Classical age and trains engines for its wars', () => {
-    // Every side an AI, so wars last and cities hold out: where engines earn their place.
-    const { world: w } = createMatch({ seed: 1, playerCount: 4, unitsPerSide: 0 });
-    const ais = [0, 1, 2, 3].map((p) => new AiPlayer(p, { ...DEFAULT_AI, warAtTick: 6 * MIN }));
-    let trained = 0;
-    let shopAge = -1;
-    while (w.tick < 22 * MIN && matchWinner(w) < 0) {
-      for (const ai of ais) {
-        for (const cmd of ai.think(w)) {
-          if (cmd.kind === 'train' && ENGINES.includes(cmd.unit)) trained++;
-          if (cmd.kind === 'build' && cmd.building === WORKSHOP && shopAge < 0) shopAge = w.sides.age[ai.player]!;
-          submitCommand(w, ai.player, cmd);
-        }
-      }
-      step(w);
-    }
-    expect(shopAge).toBeGreaterThanOrEqual(1);
-    expect([0, 1, 2, 3].filter((p) => countBuildings(w, p, WORKSHOP) > 0).length).toBeGreaterThanOrEqual(1);
-    expect(trained).toBeGreaterThanOrEqual(1);
-  }, 180_000);
 });

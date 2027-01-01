@@ -107,6 +107,29 @@ describe('special units (decision 0083)', () => {
     }
   });
 
+  it('a common soldier takes the form of each age free, in the field too, and keeps its level and its wounds (decision 0086)', () => {
+    const w = world('england', 0);
+    const kind = unitKindIndex('spearman');
+    w.sides.unitLevel[kind] = 1;
+    const fresh = slotOf(unit(w, kind, 0, 20, 20));
+    const hurt = slotOf(unit(w, kind, 0, 24, 20));
+    w.cols.hp[hurt] = 50;
+    const stock = [...w.sides.stock];
+    for (let age = 1; age < AGES.length; age++) {
+      const before = { hp: unitMaxHp(w, 0, kind), attack: unitAttack(w, 0, kind), armor: unitArmor(w, 0, kind), hurt: w.cols.hp[hurt]! };
+      const f = unitForm(w.sides.nation[0]!, age, kind)!;
+      const last = unitForm(w.sides.nation[0]!, age - 1, kind)!;
+      enterAge(w, age);
+      const full = unitMaxHp(w, 0, kind);
+      expect(full - before.hp).toBe(f.hp - last.hp);
+      expect(unitAttack(w, 0, kind) - before.attack).toBe(f.attack - last.attack);
+      expect(unitArmor(w, 0, kind)).toBe(before.armor);
+      expect(w.cols.hp[fresh]).toBe(full);
+      expect(w.cols.hp[hurt]).toBe(before.hurt + full - before.hp);
+    }
+    expect([...w.sides.stock]).toEqual(stock);
+  });
+
   it('a soldier of another nation stays the common kind', () => {
     const w = world('england', 3);
     const s = slotOf(unit(w, unitKindIndex('musketeer'), 0, 20, 20));

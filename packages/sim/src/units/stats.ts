@@ -3,7 +3,7 @@
  * (bought upgrades, decision 0050) and completed research. Derived on use from hashed side state, so no extra
  * per-unit state is needed (current hit points are stored in `hp`).
  */
-import { AGES, BATCH, BUILDING_KINDS, HERO, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, nationPower, unitForm, type EntityKind, type NationPowerKind, type UnitClass, type UnitStat } from '@truce-or-war/content';
+import { AGES, BATCH, BUILDING_KINDS, HERO, NATIONS, TECHS, UNIT_KINDS, UNIT_UPGRADES, commonForm, nationPower, unitForm, type EntityKind, type NationPowerKind, type UnitClass, type UnitStat } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { floorDiv, fxFromRatio, type Fx } from '../math/fixed.js';
 import type { World } from '../world.js';
@@ -14,7 +14,7 @@ export function unitAge(kind: number): number {
   return UNIT_AGE[kind] ?? 0;
 }
 
-/** A unit kind as this side fields it now: its nation's special unit stands in from its age on (decision 0083). */
+/** A unit kind as this side fields it now: its form of the age (decision 0086), or its nation's special unit from its age on (decision 0083). */
 export function formOf(w: World, player: number, kind: number): EntityKind | undefined {
   return unitForm(w.sides.nation[player]!, w.sides.age[player]!, kind);
 }
@@ -49,7 +49,7 @@ function scaled(base: number, milli: number): number {
 }
 
 /** Trainable infantry, oldest first (officers measure themselves against these). */
-const INFANTRY = UNIT_KINDS.map((k, i) => ({ k, age: UNIT_AGE[i]! }))
+const INFANTRY = UNIT_KINDS.map((k, i) => ({ k, kind: i, age: UNIT_AGE[i]! }))
   .filter(({ k }) => k.role === 'military' && !k.hero && k.unitClass === 'infantry' && BUILDING_KINDS.some((b) => b.trains?.includes(k.id)))
   .sort((a, b) => a.age - b.age);
 
@@ -86,7 +86,7 @@ function baseStat(w: World, player: number, kind: number, stat: 'hp' | 'attack')
   if (k.matchInfantryMilli === undefined) return k[stat] + levelSum(w, player, kind, stat);
   const age = w.sides.age[player]!;
   let best = k[stat];
-  for (const inf of INFANTRY) if (inf.age <= age) best = floorDiv(inf.k[stat] * k.matchInfantryMilli, 1000);
+  for (const inf of INFANTRY) if (inf.age <= age) best = floorDiv(commonForm(age, inf.kind)![stat] * k.matchInfantryMilli, 1000);
   return best;
 }
 

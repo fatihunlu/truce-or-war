@@ -175,6 +175,30 @@ const BUILDINGS: Record<string, ReactNode> = {
       <path className="tow-ic-c" d="M21.5 15V9h5v6zM24 8.4A2.7 2.7 0 1 1 24 3a2.7 2.7 0 0 1 0 5.4zM26 10l5-7 1.4 1-5 7.6z" />
     </>
   ),
+  // A house of maps: a globe on its stand before the door, a flag over the roof (decision 0086).
+  explorers_guild: (
+    <>
+      <path className="tow-ic-b" d="M4 44h40v-3H4z" />
+      <path className="tow-ic-a" d="M7 41V20h34v21z" />
+      <path className="tow-ic-b" d="M4 21L24 8l20 13z" />
+      <path className="tow-ic-l" d="M24 9V2" />
+      <path className="tow-ic-c" d="M25 2h9l-2.6 2.6L34 7.2h-9z" />
+      <circle className="tow-ic-c" cx="24" cy="29" r="7.5" />
+      <path className="tow-ic-l" d="M16.5 29h15M24 21.5c-5 4-5 11 0 15M24 21.5c5 4 5 11 0 15M20 40h8M24 36.5V40" />
+    </>
+  ),
+  // Domes over a colonnade, rays of glory behind it (decision 0092).
+  great_work: (
+    <>
+      <path className="tow-ic-l" d="M24 1v6M9 6l4 5M39 6l-4 5M3 19l6 1M45 19l-6 1" />
+      <path className="tow-ic-b" d="M2 45h44v-4H2zM5 41h38v-3H5z" />
+      <path className="tow-ic-a" d="M7 26h34v12H7z" />
+      <path className="tow-ic-b" d="M10 29h4v9h-4zM18 29h4v9h-4zM26 29h4v9h-4zM34 29h4v9h-4z" />
+      <path className="tow-ic-c" d="M13 26c0-8 5-13 11-13s11 5 11 13z" />
+      <path className="tow-ic-b" d="M5 26h38v-2.500H5z" />
+      <path className="tow-ic-c" d="M23 13V8h2v5zM5 23.500c0-4 2-6 4.500-6S14 19.500 14 23.500zM34 23.500c0-4 2-6 4.500-6s4.500 2 4.500 6z" />
+    </>
+  ),
   police_station: (
     <>
       <path className="tow-ic-b" d="M24 4L8 10v14c0 10 7 17 16 20 9-3 16-10 16-20V10z" />
@@ -632,6 +656,19 @@ const UNITS: Record<string, ReactNode> = {
       <circle className="tow-ic-a" cx="24" cy="14.5" r="2" />
     </>
   ),
+  // A field gun: a slim barrel between two high wheels, and grapeshot flying (decision 0086).
+  field_gun: (
+    <>
+      <path className="tow-ic-b" d="M3 41l15-12 4 3-14 11z" />
+      <path className="tow-ic-a" d="M12 25l25-6 1.2 4.6-25 6z" />
+      <circle className="tow-ic-b" cx="22" cy="32" r="10" />
+      <path className="tow-ic-l" d="M22 22v20M12 32h20M15 25l14 14M29 25L15 39" />
+      <circle className="tow-ic-a" cx="22" cy="32" r="2.4" />
+      <circle className="tow-ic-c" cx="42" cy="13" r="2" />
+      <circle className="tow-ic-c" cx="44.5" cy="19.5" r="2" />
+      <circle className="tow-ic-c" cx="42" cy="26" r="2" />
+    </>
+  ),
   // A siege cannon: a long barrel on a wheeled carriage.
   siege_cannon: (
     <>
@@ -685,6 +722,21 @@ const ACTIONS: Record<string, ReactNode> = {
       <path d="M9 39L31 17" />
       <path d="M23 13h12v12" />
       <path d="M10 28l10 10M8 40l4-4" />
+    </>
+  ),
+  // Hold position (decision 0091): a shield planted on the ground.
+  hold: (
+    <>
+      <path d="M24 6l13 4v11c0 8-5 13-13 16-8-3-13-8-13-16V10z" />
+      <path d="M24 13v17M17 20h14" />
+      <path d="M10 43h28" />
+    </>
+  ),
+  // Patrol: there and back between two posts.
+  patrol: (
+    <>
+      <path d="M10 17h26M30 10l7 7-7 7" />
+      <path d="M38 33H12M18 26l-7 7 7 7" />
     </>
   ),
   // Two crossed swords.
@@ -924,7 +976,7 @@ const ACTIONS: Record<string, ReactNode> = {
 };
 
 export type ActionIconId =
-  | 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag' | 'attackMove' | 'attack' | 'explore' | 'peace' | 'alliance' | 'breakAlliance' | 'trade' | 'cancelTrade' | 'accept' | 'decline'
+  | 'close' | 'stop' | 'demolish' | 'cancelBuild' | 'flag' | 'attackMove' | 'hold' | 'patrol' | 'attack' | 'explore' | 'peace' | 'alliance' | 'breakAlliance' | 'trade' | 'cancelTrade' | 'accept' | 'decline'
   | 'upgrade' | 'archery' | 'bombard' | 'barricade' | 'wall' | 'watchPost' | 'harborWorks' | 'seaTrade' | 'unload' | 'fish' | 'siegeWorks' | 'templeWorks' | 'gatherIntel' | 'winOver' | 'lock'
   | 'formationStandard' | 'formationLine' | 'formationColumn' | 'load' | 'trash' | 'up' | 'down';
 

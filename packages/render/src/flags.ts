@@ -2,10 +2,11 @@
  * City flags: every finished city centre flies its owner's nation flag on a
  * pole beside the building, tall at a capital and smaller at other cities.
  * The cloth is a textured plane that ripples. Cosmetic only; the flag follows
- * the current owner, so a conquered city flies the conqueror's colours. The
+ * the current owner, so a conquered city flies the conqueror's colours; a
+ * city-state flies its own while it is free (decision 0093). The
  * Hall of Heroes flies it too, at the back of its court (decision 0076).
  */
-import { BUILDING_KINDS, FLAG_HEIGHT, FLAG_WIDTH, HERO_HALL_KIND, NATIONS, starPoints, type FlagLayer } from '@truce-or-war/content';
+import { BUILDING_KINDS, FLAG_HEIGHT, FLAG_WIDTH, HERO_HALL_KIND, NATIONS, peopleCityState, starPoints, type FlagLayer } from '@truce-or-war/content';
 import {
   ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_CAPITAL, META_FLAG_CONSTRUCTING, META_FLAG_SHIFT, metaKind, metaOwner,
 } from '@truce-or-war/protocol';
@@ -27,7 +28,7 @@ const OFFSET = 0.42;
 const TEXTURE_SCALE = 2;
 
 export interface CapitalFlags {
-  /** Nation index per side, from the digest. */
+  /** The people of each side: its nation, or a city-state after them (content cityStatePeople). */
   setNations(nations: readonly number[]): void;
   update(cur: Int32Array, count: number, time: number): void;
 }
@@ -80,7 +81,7 @@ export function paintFlag(ctx: CanvasRenderingContext2D, layers: readonly FlagLa
 }
 
 function flagTexture(nation: number): CanvasTexture | null {
-  const n = NATIONS[nation];
+  const n = NATIONS[nation] ?? peopleCityState(nation);
   const canvas = document.createElement('canvas');
   canvas.width = FLAG_WIDTH * TEXTURE_SCALE;
   canvas.height = FLAG_HEIGHT * TEXTURE_SCALE;

@@ -6,6 +6,7 @@ import { Dropdown } from './Dropdown.js';
 import { MenuGlyph } from './menu-icons.js';
 import { ActionIcon } from './icons.js';
 import { MusicList } from './MusicList.js';
+import { KeysSetting } from './KeysSetting.js';
 
 const TICKS_PER_SECOND = 20;
 
@@ -137,7 +138,7 @@ function SettingsGroup({ glyph, title, children }: { glyph: string; title: strin
   );
 }
 
-/** Every setting, in groups: language, sound, play and display. Shared by the main menu and the game menu. */
+/** Every setting, in groups: language, sound, play, keys and display. Shared by the main menu and the game menu. */
 export function SettingsSection() {
   const sound = useGame((s) => s.settings.sound);
   return (
@@ -156,6 +157,9 @@ export function SettingsSection() {
       <SettingsGroup glyph="map" title={t('settings.groupPlay')}>
         <Toggle id="setting-smart" label={t('hud.smartCitizens')} hint={t('settings.smartHint')} setting="smartCitizens" onChange={(on) => hudActions.setSmartCitizens?.(on)} />
         <Toggle id="setting-edge" label={t('settings.edgePan')} hint={t('settings.edgePanHint')} setting="edgePan" />
+      </SettingsGroup>
+      <SettingsGroup glyph="keys" title={t('keys.title')}>
+        <KeysSetting />
       </SettingsGroup>
       <SettingsGroup glyph="eye" title={t('settings.groupDisplay')}>
         <GraphicsSetting />

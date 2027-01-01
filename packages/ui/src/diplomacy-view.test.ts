@@ -11,6 +11,7 @@ function side(over: Partial<SideInfo> = {}): SideInfo {
     nation: 0,
     relation: 'neutral',
     teammate: false,
+    team: -1,
     relationScore: 0,
     trading: false,
     incoming: null,

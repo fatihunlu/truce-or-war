@@ -28,7 +28,7 @@ import { MILLI, addStockMilli, atWar } from '../sides.js';
 import { formOf, powerOf, unitArmor, unitAttack, unitRange } from '../units/stats.js';
 import { SHOT_DAMAGE, SHOT_KIND, SHOT_LAND, SHOT_OWNER, SHOT_STRIDE, SHOT_TARGET, SHOT_X, SHOT_Y, looseShot, packStep, setUpStep, siegeDamageOnBuilding } from './siege.js';
 import { buildingAttack, type EffectiveAttack } from './upgrades.js';
-import { despawn, type World } from '../world.js';
+import { despawn, isStateSide, type World } from '../world.js';
 import { isExplored, isVisible } from './fog.js';
 import { isSheltered } from './tasks.js';
 import { HARBOR_KIND, harborTowers } from './harbor.js';
@@ -45,6 +45,10 @@ export const ORDER_EXPLORE = 4;
 export const ORDER_BOARD = 5;
 /** A transport sailing to put its cargo ashore at (destX, destY) (systems/transport.ts). */
 export const ORDER_UNLOAD = 6;
+/** Standing its ground: strikes what comes within reach, never goes after it (decision 0091). */
+export const ORDER_HOLD = 7;
+/** Marching back and forth between (destX, destY) and the other end, kept in (wp0x, wp0y) with no waypoint counted (decision 0091). */
+export const ORDER_PATROL = 8;
 /** Units that reach no further than this cannot hit a ship on the water (per mille tiles). */
 const SHIP_REACH_MILLI = 2000;
 
@@ -64,8 +68,9 @@ const DIRECT_REPATH_TICKS = 4;
 const PATH_REPATH_TICKS = 20;
 const RESUME_TICKS = 40;
 const ARRIVE: Fx = FX_ONE + (FX_ONE >> 1);
-/** Buildings rank after units when choosing targets. */
-const BUILDING_PENALTY = 0x1000000000000; // 2^48, above any squared distance on the map
+/** Those who can fight back come first when choosing targets, then the other units, then buildings. */
+const UNARMED_PENALTY = 0x1000000000000; // 2^48, above any squared distance on the map
+const BUILDING_PENALTY = 0x2000000000000; // 2^49
 
 const WP_X = ['wp0x', 'wp1x', 'wp2x', 'wp3x'] as const;
 const WP_Y = ['wp0y', 'wp1y', 'wp2y', 'wp3y'] as const;
@@ -149,8 +154,51 @@ function pushWaypoint(w: World, slot: number, x: Fx, y: Fx, attackMove: boolean)
   c.wpCount[slot] = n + 1;
 }
 
+/** Whether a queued order waits its turn. Holding and patrolling have no end to wait for: the new order takes over. */
 function busy(w: World, slot: number): boolean {
-  return w.cols.order[slot] !== ORDER_IDLE || w.cols.wpCount[slot]! > 0;
+  const order = w.cols.order[slot];
+  return (order !== ORDER_IDLE && order !== ORDER_HOLD && order !== ORDER_PATROL) || w.cols.wpCount[slot]! > 0;
+}
+
+/** Whether the unit fights what it sees on the way to a point. */
+function marching(order: number): boolean {
+  return order === ORDER_ATTACK_MOVE || order === ORDER_PATROL;
+}
+
+function isSoldier(w: World, slot: number): boolean {
+  return UNIT_KINDS[w.cols.kind[slot]!]?.role === 'military';
+}
+
+/** Soldiers hold their ground where they stand; anyone else just stops. */
+export function commandHold(w: World, slot: number): void {
+  clearOrders(w, slot);
+  stopMoving(w, slot);
+  if (isSoldier(w, slot)) w.cols.order[slot] = ORDER_HOLD;
+}
+
+/** Sends the soldiers among `slots` back and forth between where each stands and its spot at the point. */
+export function commandPatrol(w: World, slots: readonly number[], x: Fx, y: Fx, formation: number): void {
+  const c = w.cols;
+  const soldiers = slots.filter((s) => isSoldier(w, s));
+  const from = soldiers.map((s): [Fx, Fx] => [c.posX[s]!, c.posY[s]!]);
+  commandMove(w, soldiers, x, y, true, false, formation);
+  soldiers.forEach((s, i) => {
+    c.order[s] = ORDER_PATROL;
+    [c.wp0x[s], c.wp0y[s]] = from[i]!;
+  });
+}
+
+/** At one end of its beat a unit sets off for the other. */
+function turnBack(w: World, s: number): void {
+  const c = w.cols;
+  const x = c.wp0x[s]!;
+  const y = c.wp0y[s]!;
+  c.wp0x[s] = c.destX[s]!;
+  c.wp0y[s] = c.destY[s]!;
+  c.destX[s] = x;
+  c.destY[s] = y;
+  orderMove(w, [s], x, y);
+  c.repath[s] = RESUME_TICKS;
 }
 
 /** Where a unit's orders end: its last queued waypoint, its move destination, or where it stands. */
@@ -237,9 +285,11 @@ function moveGroup(w: World, slots: readonly number[], x: Fx, y: Fx, attackMove:
  */
 export function commandFormation(w: World, slots: readonly number[], formation: number): void {
   const c = w.cols;
-  const soldiers = slots.filter((s) => UNIT_KINDS[c.kind[s]!]?.role === 'military');
+  // Those who hold their ground or patrol keep to that; the formation serves their next order (decision 0091).
+  const free = slots.filter((s) => c.order[s] !== ORDER_HOLD && c.order[s] !== ORDER_PATROL);
+  const soldiers = free.filter((s) => isSoldier(w, s));
   if (soldiers.length < 2 || !FORMATIONS[formation]) return;
-  const group = slots.filter((s) => UNIT_KINDS[c.kind[s]!]?.role === 'military' || marchesWithArmy(c.kind[s]!));
+  const group = free.filter((s) => isSoldier(w, s) || marchesWithArmy(c.kind[s]!));
   let sumX = 0;
   let sumY = 0;
   let attackMove = false;
@@ -331,6 +381,18 @@ export function commandAttack(w: World, player: number, slots: readonly number[]
   return true;
 }
 
+/** Whether a side is at war with any player. */
+function hasWar(w: World, side: number): boolean {
+  for (let p = 0; p < w.playerCount; p++) if (atWar(w.sides, side, p)) return true;
+  return false;
+}
+
+/** Whether the unit at `s` fights back: soldiers, heroes and officers do; citizens, scouts and the clergy do not. */
+function isArmed(w: World, s: number): boolean {
+  const role = UNIT_KINDS[w.cols.kind[s]!]?.role;
+  return isUnit(w, s) && (role === 'military' || role === 'police');
+}
+
 /** Whether a soldier of the same side close to the unit at `s` struck a moment ago. */
 function comradeFighting(w: World, s: number): boolean {
   const c = w.cols;
@@ -375,8 +437,9 @@ function buildGrid(w: World): Grid {
 }
 
 /**
- * Nearest enemy of `player` within `radius` of (x, y): units first, then
- * buildings (when allowed). Ties go to the lower slot. Returns -1 if none.
+ * Nearest enemy of `player` within `radius` of (x, y): those who fight back
+ * first, then other units, then buildings (when allowed). Ties go to the
+ * lower slot. Returns -1 if none.
  */
 function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: Fx, buildings: boolean, ships = true): number {
   const c = w.cols;
@@ -402,7 +465,7 @@ function nearestEnemy(w: World, g: Grid, player: number, x: Fx, y: Fx, radius: F
           d = e * e;
         } else d = dist2(x, y, c.posX[s]!, c.posY[s]!);
         if (d > r2) continue;
-        const score = building ? d + BUILDING_PENALTY : d;
+        const score = building ? d + BUILDING_PENALTY : isArmed(w, s) ? d : d + UNARMED_PENALTY;
         if (best < 0 || score < bestScore || (score === bestScore && s < best)) {
           best = s;
           bestScore = score;
@@ -427,7 +490,9 @@ function priceOf(cost: Cost): number {
 
 /**
  * Deals one hit from side `killer`. Returns true when the target died or
- * fell; the killer is credited with its price (score).
+ * fell; the killer is credited with its price (score). A city-state's loss
+ * earns nothing: its guards come back, so they would be points without end
+ * (decision 0093).
  */
 export function dealDamage(w: World, killer: number, attack: number, bonus: Partial<Record<TargetClass, number>>, t: number): boolean {
   const c = w.cols;
@@ -438,7 +503,7 @@ export function dealDamage(w: World, killer: number, attack: number, bonus: Part
   if ((c.mask[t]! & C_UNIT) !== 0) dmg = Math.max(1, dmg - unitArmor(w, c.owner[t]!, c.kind[t]!) - Math.max(inHeroAura(w, t) ? HERO.auraArmor : 0, clergyArmor(w, t)));
   c.hp[t] = c.hp[t]! - dmg;
   if (c.hp[t]! > 0) return false;
-  if (killer >= 0 && killer < w.playerCount) {
+  if (killer >= 0 && killer < w.playerCount && !isStateSide(w, c.owner[t]!)) {
     const k = (c.mask[t]! & C_UNIT) !== 0 ? UNIT_KINDS[c.kind[t]!] : BUILDING_KINDS[c.kind[t]!];
     w.sides.killValue[killer] = Math.min(0x7fffffff, w.sides.killValue[killer]! + priceOf(k?.cost ?? {}));
   }
@@ -542,8 +607,8 @@ function unitCombat(w: World, g: Grid, s: number): void {
     if (t >= 0) {
       if (order === ORDER_ATTACK) {
         if (!isVisible(w, owner, tileOfFx(c.posX[t]!), tileOfFx(c.posY[t]!))) t = -1;
-      } else if (engine && order === ORDER_IDLE) {
-        // Idle engines do not chase (decision 0072).
+      } else if (order === ORDER_HOLD || (engine && order === ORDER_IDLE)) {
+        // Nobody holding ground goes after a target, nor do idle engines (decisions 0091, 0072).
         if (!inReach(w, s, t, range)) t = -1;
       } else if (k.role !== 'police') {
         // Officers are kept inside their city by the police system instead.
@@ -565,19 +630,25 @@ function unitCombat(w: World, g: Grid, s: number): void {
   }
 
   // Look for a target.
-  const canFight = k.attack > 0;
-  if (t < 0 && canFight && (w.tick + s) % COMBAT.acquireEveryTicks === 0) {
-    const auto = (order === ORDER_IDLE && k.role === 'military') || order === ORDER_ATTACK_MOVE;
+  // A city-state's guards look for nobody in peace, and never for a building (decision 0093).
+  const guard = isStateSide(w, owner);
+  const canFight = k.attack > 0 && (!guard || hasWar(w, owner));
+  const march = marching(order);
+  const auto = ((order === ORDER_IDLE || order === ORDER_HOLD) && k.role === 'military') || march;
+  // A soldier at work on a building or after a citizen by its own choice turns to the enemy who can hurt it.
+  const distracted = t >= 0 && auto && !engine && !isArmed(w, t);
+  if ((t < 0 || distracted) && canFight && (w.tick + s) % COMBAT.acquireEveryTicks === 0) {
+    const reach = reachFx(range) + UNIT_RADIUS;
     if (auto) {
       if (engine) {
-        // Engines take buildings first, and when idle look only as far as they reach (decision 0072).
-        const radius = order === ORDER_ATTACK_MOVE ? k.sightTiles * FX_ONE : reachFx(range) + UNIT_RADIUS;
-        t = nearestSiegeTarget(w, g, s, radius, order === ORDER_IDLE ? range : 0);
+        // Engines take buildings first (a Field Gun troops), and when idle look only as far as they reach (decision 0072).
+        t = nearestSiegeTarget(w, g, s, march ? k.sightTiles * FX_ONE : reach, march ? 0 : range);
       } else {
         // Swords and spears cannot reach a ship on the water, so they do not go looking for one.
-        t = nearestEnemy(w, g, owner, c.posX[s]!, c.posY[s]!, k.sightTiles * FX_ONE, order === ORDER_ATTACK_MOVE, k.naval === true || k.rangeMilli >= SHIP_REACH_MILLI);
+        const found = nearestEnemy(w, g, owner, c.posX[s]!, c.posY[s]!, order === ORDER_HOLD ? reach : k.sightTiles * FX_ONE, march && !guard, k.naval === true || k.rangeMilli >= SHIP_REACH_MILLI);
+        if (!distracted || (found >= 0 && isArmed(w, found))) t = found;
       }
-      if (t >= 0) {
+      if (t >= 0 && c.target[s] !== handleOf(w.entities, t)) {
         c.target[s] = handleOf(w.entities, t);
         c.repath[s] = 0;
       }
@@ -606,7 +677,7 @@ function unitCombat(w: World, g: Grid, s: number): void {
         if (k.splashTenths && k.splashMilli) splash(w, g, owner, damage, { splashTenths: k.splashTenths, splashMilli: k.splashMilli, bonus: k.bonus }, c.posX[t]!, c.posY[t]!, t);
         if (dealDamage(w, owner, hit, k.bonus, t)) c.target[s] = 0;
       }
-    } else {
+    } else if (order !== ORDER_HOLD) {
       chase(w, s, t);
     }
     return;
@@ -623,14 +694,15 @@ function unitCombat(w: World, g: Grid, s: number): void {
   const moving = (c.mask[s]! & C_MOVING) !== 0;
   if (order === ORDER_MOVE) {
     if (!moving) nextWaypoint(w, s);
-  } else if (order === ORDER_ATTACK_MOVE && !moving) {
-    if (dist2(c.posX[s]!, c.posY[s]!, c.destX[s]!, c.destY[s]!) <= ARRIVE * ARRIVE) nextWaypoint(w, s);
+  } else if (marching(order) && !moving) {
+    const next = order === ORDER_PATROL ? turnBack : nextWaypoint;
+    if (dist2(c.posX[s]!, c.posY[s]!, c.destX[s]!, c.destY[s]!) <= ARRIVE * ARRIVE) next(w, s);
     else if (c.repath[s]! > 0) c.repath[s] = c.repath[s]! - 1;
     else {
       // Resume after a fight (or retry an unreachable leg now and then).
       orderMove(w, [s], c.destX[s]!, c.destY[s]!);
       c.repath[s] = RESUME_TICKS;
-      if ((c.mask[s]! & C_MOVING) === 0) nextWaypoint(w, s);
+      if ((c.mask[s]! & C_MOVING) === 0) next(w, s);
     }
   } else if (order === ORDER_ATTACK) {
     stopMoving(w, s);
@@ -654,7 +726,8 @@ function tooClose(w: World, s: number, t: number, minMilli: number | undefined):
 
 /**
  * The target an engine at `s` picks on its own (decision 0072): the nearest
- * building it sees within `radius`, else the nearest unit it may strike.
+ * building it sees within `radius`, else the nearest unit it may strike; a
+ * Field Gun the other way round (decision 0086).
  * Never anything inside its minimum reach, nor a unit for an engine that
  * strikes buildings only. With `reach` > 0, only what it can strike from
  * where it stands. Ties go to the lower slot. Returns -1 if none.
@@ -687,7 +760,7 @@ function nearestSiegeTarget(w: World, g: Grid, s: number, radius: Fx, reach: num
         if (tooClose(w, s, o, k.minRangeMilli) || (reach > 0 && !inReach(w, s, o, reach))) continue;
         // An engine reaches further than it sees: it shoots only at what its side can see.
         if (!isVisible(w, player, tileOfFx(c.posX[o]!), tileOfFx(c.posY[o]!))) continue;
-        const score = building ? d : d + BUILDING_PENALTY;
+        const score = building === (k.troopsFirst === true) ? d + BUILDING_PENALTY : d;
         if (best < 0 || score < bestScore || (score === bestScore && o < best)) {
           best = o;
           bestScore = score;

@@ -178,6 +178,60 @@ describe('combat', () => {
     expect(w.cols.order[slotOf(a)]).toBe(ORDER_IDLE);
   });
 
+  it('turns from a building or a citizen to the soldiers who come for it, unless it was told to attack (decision 0092)', () => {
+    const targetOf = (w: World, h: number): number => w.cols.target[slotOf(h)]!;
+    for (const first of ['farm', 'citizen'] as const) {
+      const w = world();
+      const a = unit(w, SPEAR, 0, 20, 30);
+      const prey = first === 'farm' ? spawnBuilding(w, 1, FARM, 24, 29, { complete: true }) : unit(w, CITIZEN, 1, 23, 30);
+      war(w, 0, 1);
+      submitCommand(w, 0, { kind: 'attackMove', units: [a], x: fxFromInt(50), y: fxFromInt(30) });
+      stepN(w, 20);
+      expect(targetOf(w, a), first).toBe(prey);
+      const foe = unit(w, SPEAR, 1, 24, 32);
+      stepN(w, 12);
+      expect(targetOf(w, a), first).toBe(foe);
+    }
+    // Told to attack the farm, it goes on with it.
+    const w = world();
+    const a = unit(w, SPEAR, 0, 20, 30);
+    const farm = spawnBuilding(w, 1, FARM, 24, 29, { complete: true });
+    war(w, 0, 1);
+    submitCommand(w, 0, { kind: 'attack', units: [a], target: farm });
+    stepN(w, 20);
+    unit(w, SPEAR, 1, 24, 32);
+    stepN(w, 12);
+    expect(targetOf(w, a)).toBe(farm);
+  });
+
+  it('picks those who fight back before nearer citizens, and citizens before buildings', () => {
+    const w = world();
+    const a = unit(w, SPEAR, 0, 20, 30);
+    const farm = spawnBuilding(w, 1, FARM, 21, 31, { complete: true });
+    const citizen = unit(w, CITIZEN, 1, 22, 29);
+    const foe = unit(w, SPEAR, 1, 25, 30);
+    war(w, 0, 1);
+    submitCommand(w, 0, { kind: 'attackMove', units: [a], x: fxFromInt(50), y: fxFromInt(30) });
+    for (const next of [foe, citizen, farm]) {
+      stepN(w, 12);
+      expect(w.cols.target[slotOf(a)]).toBe(next);
+      while (alive(w, next)) dealDamage(w, 0, 500, {}, slotOf(next));
+    }
+  });
+
+  it('wins a raid on a town only as well as its army: equal forces trade blows among the buildings', () => {
+    // Twelve march through farms at twelve who wait beyond them. Before, the marchers stood hacking at the farms and died without a blow.
+    const w = world();
+    const mine = Array.from({ length: 12 }, (_, i) => unit(w, SPEAR, 0, 10 + (i % 3), 24 + Math.floor(i / 3) * 2));
+    const theirs = Array.from({ length: 12 }, (_, i) => unit(w, SPEAR, 1, 34 + (i % 3), 24 + Math.floor(i / 3) * 2));
+    for (const y of [22, 27, 32]) spawnBuilding(w, 1, FARM, 26, y, { complete: true });
+    war(w, 0, 1);
+    submitCommand(w, 0, { kind: 'attackMove', units: mine, x: fxFromInt(36), y: fxFromInt(27) });
+    for (let i = 0; i < 3000 && mine.some((h) => alive(w, h)) && theirs.some((h) => alive(w, h)); i++) stepN(w, 1);
+    const fallen = theirs.filter((h) => !alive(w, h)).length;
+    expect(fallen).toBeGreaterThanOrEqual(7);
+  });
+
   it('keeps civilians out of fights unless ordered', () => {
     const w = world();
     const cit = unit(w, CITIZEN, 0, 20, 30);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { murmurBuffer } from '../synth.js';
-import { harpBuffer, luteBuffer, record, stringsBuffer, violBuffer, type Samples } from './instruments.js';
+import { dulcimerBuffer, harpBuffer, luteBuffer, record, stringsBuffer, violBuffer, type Samples } from './instruments.js';
 import type { Mood, Note, Song } from './notes.js';
 import { MusicPlayer, type MusicMemory } from './player.js';
 import { SONGS } from './songs.js';
@@ -57,6 +57,7 @@ describe('music (decision 0075)', () => {
     for (const pitch of [40, 52, 64, 76]) expect(Math.abs(offPitch(luteBuffer(ctx, pitch), 440 * 2 ** ((pitch - 69) / 12))), `lute ${pitch}`).toBeLessThan(4);
     for (const pitch of [46, 60]) expect(Math.abs(offPitch(stringsBuffer(ctx, pitch), 440 * 2 ** ((pitch - 69) / 12))), `strings ${pitch}`).toBeLessThan(4);
     for (const pitch of [47, 61, 75]) expect(Math.abs(offPitch(harpBuffer(ctx, pitch), 440 * 2 ** ((pitch - 69) / 12))), `harp ${pitch}`).toBeLessThan(6);
+    for (const pitch of [52, 66, 73]) expect(Math.abs(offPitch(dulcimerBuffer(ctx, pitch), 440 * 2 ** ((pitch - 69) / 12))), `dulcimer ${pitch}`).toBeLessThan(8);
     for (const pitch of [50, 62]) expect(Math.abs(offPitch(violBuffer(ctx, pitch), 440 * 2 ** ((pitch - 69) / 12))), `viol ${pitch}`).toBeLessThan(10);
   });
 

@@ -1,3 +1,4 @@
+import { useCameraKeys, useKeyLabel } from './keys-ui.js';
 import { useEffect } from 'react';
 import { formatNumber, t } from './i18n/index.js';
 import { gameStore, hudActions, useGame } from './game-store.js';
@@ -29,6 +30,8 @@ export function TutorialPanel() {
   const e = useGame((s) => s.economy);
   const selected = useGame((s) => s.selection.count);
   const index = useGame((s) => s.tutorialStep);
+  const camera = useCameraKeys();
+  const pause = useKeyLabel('pause');
   const step = TUTORIAL_STEPS[index];
   const finished = step?.done && e ? step.done({ e, selected }) : false;
   useEffect(() => {
@@ -44,7 +47,7 @@ export function TutorialPanel() {
   return (
     <div className="tow-panel tow-tutorial" data-testid="tutorial">
       <div className="tow-hint">{t('tutorial.progress', { step: formatNumber(index + 1), total: formatNumber(TUTORIAL_STEPS.length) })}</div>
-      <div data-testid={`tutorial-step-${step.id}`}>{t(`tutorial.${step.id}`)}</div>
+      <div data-testid={`tutorial-step-${step.id}`}>{t(`tutorial.${step.id}`, { camera, pause })}</div>
       <div className="tow-buttons">
         {step.citizens && (
           <button type="button" data-testid="tutorial-citizens" disabled={citizens.length === 0} onClick={() => hudActions.selectUnits?.(citizens)}>

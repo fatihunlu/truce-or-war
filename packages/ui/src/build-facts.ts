@@ -2,7 +2,7 @@
  * Facts about a building kind for the build bar tooltip.
  * Pure data from `content`, turned into translation keys and parameters; no sim rules live here.
  */
-import { BUILDING_KINDS, ECONOMY, HERO, heroAuraMilli, RESOURCES, UNIT_KINDS, resourceNameKey, type BuildingKind, type EntityKind } from '@truce-or-war/content';
+import { BUILDING_KINDS, ECONOMY, HERO, VICTORY, heroAuraMilli, RESOURCES, UNIT_KINDS, resourceNameKey, type BuildingKind, type EntityKind } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 
 export interface Fact {
@@ -11,6 +11,11 @@ export interface Fact {
 }
 
 export const BUILD_CATEGORIES = ['economy', 'civic', 'military', 'city'] as const;
+
+/** The tab a building is listed under: its category, but a Great Work stands with the cities (decision 0092). */
+export function tabOf(k: BuildingKind): BuildingKind['category'] {
+  return k.victory ? 'city' : k.category;
+}
 
 export function descriptionKey(k: BuildingKind): string {
   return `building.${k.id}.desc`;
@@ -56,8 +61,10 @@ export function buildingFacts(k: BuildingKind): Fact[] {
     out.push({ key: 'build.fact.capital' }, { key: 'build.fact.fallsWithCapital' });
     return out;
   }
+  if (k.victory) out.push({ key: 'build.fact.wins', params: { minutes: VICTORY.greatWorkHoldTicks / TICK_RATE / 60 } });
   out.push({ key: k.needsEconomicRadius ? 'build.fact.inCity' : 'build.fact.anywhere' });
-  if (k.perCity === 1) out.push({ key: 'build.fact.onePerCity' });
+  if (k.onePerSide) out.push({ key: 'build.fact.onePerSide' }, { key: 'build.fact.fallsWithCity' });
+  else if (k.perCity === 1) out.push({ key: 'build.fact.onePerCity' });
   else if (k.perCity > 1) out.push({ key: 'build.fact.perCity', params: { count: k.perCity } });
   return out;
 }
@@ -68,17 +75,18 @@ export function pricedResources(price: readonly number[]): number[] {
 }
 
 export function kindsInCategory(category: BuildingKind['category']): number[] {
-  return BUILDING_KINDS.map((k, i) => (k.category === category ? i : -1)).filter((i) => i >= 0);
+  return BUILDING_KINDS.map((k, i) => (tabOf(k) === category ? i : -1)).filter((i) => i >= 0);
 }
 
 /** The category whose tab holds a build tile, from its test id (`build-<id>`), or null for other controls. */
 export function categoryOfTarget(testId: string | undefined): BuildingKind['category'] | null {
   if (!testId?.startsWith('build-')) return null;
-  return BUILDING_KINDS.find((k) => k.id === testId.slice(6))?.category ?? null;
+  const k = BUILDING_KINDS.find((x) => x.id === testId.slice(6));
+  return k ? tabOf(k) : null;
 }
 
 export function unitDescriptionKey(u: EntityKind): string {
-  return `unit.${u.id}.desc`;
+  return u.form ? `form.${u.form}.desc` : `unit.${u.id}.desc`;
 }
 
 /** Target classes a unit hits for at least 1.5x damage. */

@@ -178,10 +178,10 @@ export function maxHp(w: World, slot: number): number {
   let base = k.hp;
   const path = BUILDING_UPGRADES[k.id]?.[w.cols.upPath[slot]! - 1];
   if (path) for (let i = 0; i < w.cols.upTier[slot]!; i++) base += path.levels[i]!.hp;
-  // Research raises it, and so does a nation of builders (decision 0083).
+  // Research raises it, and so do a nation of builders (decision 0083) and a walled city-state (decision 0093).
   const owner = w.cols.owner[slot]!;
   const nation = owner < w.playerCount ? nationPower(w.sides.nation[owner]!, 'buildingHp') : 0;
-  return base + floorDiv(base * (w.sides.buildingHp[owner]! + nation), 1000);
+  return base + floorDiv(base * (w.sides.buildingHp[owner]! + nation + w.sides.stateWalls[owner]!), 1000);
 }
 
 /** Hit points a building under construction has at a given progress. */

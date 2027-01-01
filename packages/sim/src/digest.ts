@@ -2,7 +2,7 @@
  * UI digest: a read-only summary of one side's economy and an inspected
  * building, built in the Worker for the HUD. Never mutates the world.
  */
-import { AGES, BUILDING_KINDS, CITY_WORKS, CLERGY_KIND, HERO_KIND, POLICE, SEA_TRADE, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState, buildingAge, upgradeAge } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, CITY_STATE, CITY_STATES, CITY_WORKS, CLERGY_KIND, EXPEDITIONS, EXPEDITION_GOALS, GUILD_KIND, HERO_KIND, POLICE, SEA_TRADE, RESOURCES, RESOURCE_COUNT, REVOLT, TECHS, UNIT_KINDS, VICTORY, stabilityState, buildingAge, upgradeAge } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { handleOf, isAlive, slotOf } from './ecs/entities.js';
 import { MISSION_SLOTS, RELATION_WIDTH, atWar } from './sides.js';
@@ -14,11 +14,16 @@ import {
 } from './systems/upgrades.js';
 import { activeResearch, checkAdvance, idleLibrary, libraries, techStatus, techTally } from './systems/research.js';
 import { territoryCounts } from './systems/territory.js';
-import { landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
-import type { AgeInfo, BuildingInfo, BuildingUpgradeInfo, HarborInfo, HeroInfo, SiegeWorkshopInfo, UnitUpgradeInfo, CityStatus, CityWorksInfo, DigestMessage, FaithInfo, IntelInfo, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption, WorkPlace } from '@truce-or-war/protocol';
-import { C_CAPITAL, C_CARRIED, C_COMPLETE, C_UNIT } from './ecs/columns.js';
+import { isExplored, isVisible } from './systems/fog.js';
+import { checkGift, giftPrice, guardSlots, guardsWanted, isBesieged } from './systems/city-states.js';
+import { standingWith, stateCitySlot, stateTie, tieAmount } from './systems/state-powers.js';
+import { ORDER_IDLE } from './systems/combat.js';
+import { tileOfFx } from './nav/grid.js';
+import { hasWon, isConquest, landTileCount, matchWinner, scoreOf, victoryReason } from './systems/victory.js';
+import type { AgeInfo, BuildingInfo, BuildingUpgradeInfo, CapturedCapital, CityStateInfo, ExpeditionNews, GreatWorkInfo, GuildInfo, HarborInfo, HeroInfo, SiegeWorkshopInfo, UnitUpgradeInfo, CityStatus, CityWorksInfo, DigestMessage, FaithInfo, IntelInfo, JobCount, MatchInfo, PoliceInfo, ProductionEntry, ResearchInfo, SideInfo, TrainOption, WorkPlace } from '@truce-or-war/protocol';
+import { C_CAPITAL, C_CARRIED, C_COMPLETE, C_MOVING, C_UNIT } from './ecs/columns.js';
 import { buildingPrice, buildingSlot, countBuildings, isBuilding, kindOf, maxHp } from './buildings/buildings.js';
-import { capitalSlot, citySlots, provinceSlots } from './buildings/cities.js';
+import { capitalSlot, citySlots, limitedCities, provinceSlots } from './buildings/cities.js';
 import { stockOf } from './sides.js';
 import { cappedRate, commerceLimit, idleCitizens, provinceIncome, rawRates } from './systems/economy.js';
 import { checkTrain, frontTicks, hasRally, popCap, popUsed, queueBatches, queueKinds, unitCount, unitPrice } from './systems/production.js';
@@ -27,12 +32,14 @@ import { POLICE_STATION, checkPoliceUpgrade, policeActive, stationOf, upgradePri
 import { rebelsOf } from './systems/revolt.js';
 import { hungerSecondsLeft, stabilityParts } from './systems/stability.js';
 import { TASK_GATHER, assignedWorkers, isCitizen } from './systems/tasks.js';
-import type { World } from './world.js';
+import { NO_TEAM, firstStateSide, type World } from './world.js';
 import { HARBOR_KIND, checkSeaTrade, harborBoats, harborCatchMilli, harborLevel, harborTowers, harborTrade, seaTradeMilli, seaTradePrice } from './systems/harbor.js';
 import { checkCityWork, workAgeFor, workGain, workInProgress, workQueue, workLevel, workPriceFor } from './systems/city-works.js';
 import { fishersAt } from './systems/fishing.js';
 import { inHeroAura } from './systems/hero.js';
 import { bestTempleLevel, clergyLimit } from './systems/religion.js';
+import { checkExpedition, expeditionWealth } from './systems/expeditions.js';
+import { partiesAway } from './systems/parties.js';
 import { intelCode, returnOdds } from './systems/missionary.js';
 import { SIEGE_WORKSHOP_KIND, priceOffAt, sideRepairMilli, sideSiegeDamageMilli, trainOffAt } from './systems/siege.js';
 
@@ -295,6 +302,29 @@ function harborInfo(w: World, player: number, handle: number, b: number): Harbor
   };
 }
 
+/** An Explorers' Guild, as its panel shows it (decision 0086). */
+function guildInfo(w: World, player: number, handle: number, b: number): GuildInfo {
+  const goal = w.cols.partyGoal[b]! - 1;
+  const trip = goal >= 0 ? w.cols.partyTrip[b]! : -1;
+  const left = w.cols.partyTimer[b]!;
+  const ticks = EXPEDITIONS.trips[trip]?.ticks ?? 1;
+  return {
+    goal,
+    trip,
+    secondsLeft: Math.ceil(left / TICK_RATE),
+    progressMilli: goal >= 0 ? progressMilli(left, ticks) : 0,
+    away: partiesAway(w, player, b),
+    options: EXPEDITION_GOALS.flatMap((_, g) => EXPEDITIONS.trips.map((_t, i) => ({ goal: g, trip: i, wealth: expeditionWealth(w, player, i, b), code: checkExpedition(w, player, handle, g, i) }))),
+  };
+}
+
+/** The last expedition of the side that ended. */
+function expeditionNews(w: World, player: number): ExpeditionNews {
+  const s = w.sides;
+  const tile = s.partyTile[player]!;
+  return { seq: s.partySeq[player]!, goal: s.partyGoal[player]!, trip: s.partyTrip[player]!, lost: s.partyLost[player] === 1, tileX: tile % w.map.width, tileY: floorDiv(tile, w.map.width) };
+}
+
 function inspect(w: World, player: number, handle: number): BuildingInfo | null {
   const b = buildingSlot(w, handle);
   if (b < 0) return null;
@@ -348,6 +378,8 @@ function inspect(w: World, player: number, handle: number): BuildingInfo | null 
     upgrades: own && (c.mask[b]! & C_COMPLETE) !== 0 ? buildingUpgradeInfo(w, player, handle, b) : null,
     harbor: own && c.kind[b] === HARBOR_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? harborInfo(w, player, handle, b) : null,
     siege: own && c.kind[b] === SIEGE_WORKSHOP_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? siegeInfo(w, player, b) : null,
+    guild: own && c.kind[b] === GUILD_KIND && (c.mask[b]! & C_COMPLETE) !== 0 ? guildInfo(w, player, handle, b) : null,
+    greatWork: c.greatWork[b]! > 0 ? { choice: c.greatWork[b]! - 1, seconds: Math.floor(c.holdTicks[b]! / TICK_RATE), needSeconds: Math.floor(VICTORY.greatWorkHoldTicks / TICK_RATE) } : null,
     works: own && k.category === 'city' && (c.mask[b]! & C_COMPLETE) !== 0 ? cityWorksInfo(w, player, handle, b) : null,
     rallyable: own && (k.trains?.length ?? 0) > 0,
     rally: own && hasRally(w, b)
@@ -401,6 +433,7 @@ function sideInfos(w: World, player: number): SideInfo[] {
     relation: p === player ? ('self' as const) : atWar(w.sides, player, p) ? ('war' as const) : allied(w.sides, player, p) ? ('alliance' as const) : ('neutral' as const),
     relationScore: p === player ? 0 : relationScore(w.sides, player, p),
     teammate: sameTeam(w, player, p),
+    team: w.teams[p] === NO_TEAM ? -1 : w.teams[p]!,
     trading: trading(w.sides, player, p),
     incoming: pendingProposal(w.sides, p, player),
     outgoing: pendingProposal(w.sides, player, p),
@@ -441,27 +474,96 @@ function faithInfo(w: World, player: number): FaithInfo {
   return { missions, caughtFrom: s.caughtFrom[player]! - 1, caughtSeq: s.caughtSeq[player]!, lostTo: s.lostTo[player]! - 1, lostSeq: s.lostSeq[player]!, wonOver: s.wonOver[player]!, wonAway: s.wonAway[player]! };
 }
 
+/** Soldiers, engines and warships standing about: no order, no enemy, not aboard a ship. Rebels are no side's. */
+function idleSoldiers(w: World, player: number): number[] {
+  const c = w.cols;
+  const out: number[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (w.entities.alive[s] !== 1 || (c.mask[s]! & (C_UNIT | C_CARRIED | C_MOVING)) !== C_UNIT || c.owner[s] !== player) continue;
+    if (UNIT_KINDS[c.kind[s]!]?.role === 'military' && c.order[s] === ORDER_IDLE && c.target[s] === 0) out.push(handleOf(w.entities, s));
+  }
+  return out;
+}
+
+/** One city-state as a side knows it (decision 0093). */
+function cityStateInfo(w: World, player: number, side: number): CityStateInfo {
+  const c = w.cols;
+  const kind = w.sides.cityState[side]! - 1;
+  const city = stateCitySlot(w, side);
+  const x = tileOfFx(c.posX[city]!);
+  const y = tileOfFx(c.posY[city]!);
+  const holder = c.owner[city]!;
+  const found = holder === player || isExplored(w, player, x, y);
+  const age = w.sides.age[side]!;
+  const war = atWar(w.sides, player, side);
+  const tie = stateTie(w, player, side);
+  return {
+    side, kind, holder,
+    besieged: isBesieged(w, side),
+    found,
+    handle: found ? handleOf(w.entities, city) : 0,
+    tileX: found ? x : -1,
+    tileY: found ? y : -1,
+    age,
+    guards: isVisible(w, player, x, y) ? guardSlots(w, side).length : -1,
+    guardsFull: guardsWanted(w, side),
+    towersFull: CITY_STATE.towers[age] ?? 0,
+    standing: standingWith(w, player, side),
+    war,
+    peaceSeconds: war ? Math.ceil((CITY_STATE.calmTicks - w.sides.calm[side * RELATION_WIDTH + player]!) / TICK_RATE) : 0,
+    tie,
+    friends: Array.from({ length: w.playerCount }, (_, p) => p).filter((p) => p !== player && stateTie(w, p, side) === 'friend'),
+    amount: tieAmount(tie, CITY_STATES[kind]?.power.amount ?? 0),
+    giftPrice: giftPrice(w, side),
+    giftCode: found ? checkGift(w, player, side) : 'gift.notFree',
+    giftWait: Math.ceil(w.sides.giftWait[player * RELATION_WIDTH + side]! / TICK_RATE),
+    warCode: found ? checkDeclareWar(w, player, side) : 'diplomacy.invalid',
+  };
+}
+
+/** Every Great Work, the closest to winning first (decision 0092). */
+function greatWorks(w: World, player: number): GreatWorkInfo[] {
+  const c = w.cols;
+  const out: GreatWorkInfo[] = [];
+  for (let s = 0; s < w.entities.highWater; s++) {
+    if (!isBuilding(w, s) || c.greatWork[s] === 0) continue;
+    const done = (c.mask[s]! & C_COMPLETE) !== 0;
+    const x = tileOfFx(c.posX[s]!);
+    const y = tileOfFx(c.posY[s]!);
+    const known = done || c.owner[s] === player || isExplored(w, player, x, y);
+    out.push({
+      handle: handleOf(w.entities, s), owner: c.owner[s]!, choice: c.greatWork[s]! - 1,
+      builtMilli: done ? 1000 : Math.min(999, Math.floor((c.progress[s]! * 1000) / kindOf(w, s).buildTicks)),
+      seconds: Math.floor(c.holdTicks[s]! / TICK_RATE), tileX: known ? x : -1, tileY: known ? y : -1,
+    });
+  }
+  return out.sort((a, b) => b.seconds - a.seconds || b.builtMilli - a.builtMilli || a.handle - b.handle);
+}
+
 function matchInfo(w: World, player: number): MatchInfo {
   const winner = matchWinner(w);
   const c = w.cols;
-  let held = 0;
-  let lost = 0;
+  const conquest = w.victories.includes('conquest');
+  const capitals: CapturedCapital[] = [];
   for (let s = 0; s < w.entities.highWater; s++) {
-    if (!isBuilding(w, s) || (c.mask[s]! & C_CAPITAL) === 0) continue;
-    if (c.owner[s] === player && c.origOwner[s] !== player) held = Math.max(held, c.holdTicks[s]!);
-    if (c.origOwner[s] === player && c.owner[s] !== player) lost = Math.max(lost, c.holdTicks[s]!);
+    if (!conquest || !isBuilding(w, s) || (c.mask[s]! & C_CAPITAL) === 0 || !isConquest(w, s)) continue;
+    const x = tileOfFx(c.posX[s]!);
+    const y = tileOfFx(c.posY[s]!);
+    const known = isExplored(w, player, x, y);
+    capitals.push({ holder: c.owner[s]!, founder: c.origOwner[s]!, seconds: Math.floor(c.holdTicks[s]! / TICK_RATE), tileX: known ? x : -1, tileY: known ? y : -1 });
   }
+  capitals.sort((a, b) => b.seconds - a.seconds || a.founder - b.founder);
   return {
     timeLimitTicks: VICTORY.timeLimitTicks,
+    victories: w.victories,
     winner,
+    winners: Array.from({ length: w.playerCount }, (_, p) => p).filter((p) => hasWon(w, p)),
     reason: winner >= 0 ? victoryReason(w, winner) : 'none',
     landTiles: landTileCount(w),
-    territoryShareMilli: VICTORY.territoryShareMilli,
-    territoryHeldSeconds: Math.floor(w.sides.territoryHold[player]! / TICK_RATE),
-    territoryNeedSeconds: Math.floor(VICTORY.territoryHoldTicks / TICK_RATE),
-    capitalHeldSeconds: Math.floor(held / TICK_RATE),
-    capitalLostSeconds: Math.floor(lost / TICK_RATE),
+    capitals,
     capitalNeedSeconds: Math.floor(VICTORY.capitalHoldTicks / TICK_RATE),
+    greatWorks: greatWorks(w, player),
+    greatWorkNeedSeconds: Math.floor(VICTORY.greatWorkHoldTicks / TICK_RATE),
   };
 }
 
@@ -507,7 +609,9 @@ function heroInfo(w: World, player: number): HeroInfo | null {
 /** Why a kind cannot be built anywhere now: its age, or for a building of the capital alone, no capital or one standing already. */
 function buildCode(w: World, player: number, kind: number): string {
   if (w.sides.age[player]! < buildingAge(kind)) return 'place.age';
-  if (!BUILDING_KINDS[kind]!.capitalOnly) return 'ok';
+  const k = BUILDING_KINDS[kind]!;
+  if (k.onePerSide) return countBuildings(w, player, kind) > 0 ? 'place.perCityLimit' : 'ok';
+  if (!k.capitalOnly) return 'ok';
   if (capitalSlot(w, player) < 0) return 'place.notCapital';
   return countBuildings(w, player, kind) > 0 ? 'place.perCityLimit' : 'ok';
 }
@@ -528,15 +632,17 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     pop: popUsed(w, player),
     popCap: popCap(w, player),
     idle: idleCitizens(w, player),
+    idleSoldiers: idleSoldiers(w, player),
     smartCitizens: w.sides.smartCitizens[player] === 1,
-    cities: citySlots(w, player).length,
+    cities: limitedCities(w, player),
     cityLimit: w.sides.cityLimit[player]!,
     placed: BUILDING_KINDS.map((_, kind) => countBuildings(w, player, kind)),
     built: BUILDING_KINDS.map((_, kind) => finishedBuildings(w, player, kind)),
     citizens: citizenHandles(w, player),
     cityStatus: citySlots(w, player).filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0).map((s) => cityStatus(w, s)),
     // A building that opens in a later age is listed, locked (decision 0072).
-    build: BUILDING_KINDS.map((_, building) => ({
+    // The building of a victory type this match is played without is not listed at all (decision 0092).
+    build: BUILDING_KINDS.map((_, building) => building).filter((building) => !BUILDING_KINDS[building]!.victory || w.victories.includes(BUILDING_KINDS[building]!.victory!)).map((building) => ({
       building,
       price: buildingPrice(w, player, building),
       code: buildCode(w, player, building),
@@ -551,7 +657,9 @@ export function buildDigest(w: World, player: number, inspected: number): Digest
     match: matchInfo(w, player),
     hero: heroInfo(w, player),
     faith: faithInfo(w, player),
+    expedition: expeditionNews(w, player),
     clergy: { count: unitCount(w, player, CLERGY_KIND), limit: clergyLimit(w, player), level: bestTempleLevel(w, player) },
     loot: w.sides.loot[player]!,
+    cityStates: Array.from({ length: w.stateCount }, (_, i) => cityStateInfo(w, player, firstStateSide(w) + i)),
   };
 }

@@ -5,7 +5,8 @@
  * plan, so it reads as the same building everywhere: a paved court open
  * toward the camera (+z), the side's carpet leading from a gilded hero on a
  * plinth to the door, and the hall at the back, whose walls and roof belong
- * to the nation and its age.
+ * to the nation and its age. The Age of Discovery's are in
+ * discovery-hall-recipes.ts.
  */
 import type { Part, Recipe } from './asset-recipes.js';
 import { BRICK, GLASS, GLOW, GREY, GREY_DARK, MARBLE, MARBLE_DARK, PLASTER, TIMBER, TRIM, archWindow, block, column, pointedWindow, portico } from './civic-parts.js';
@@ -44,7 +45,7 @@ export const COURT = 0.1;
 const BACK = -0.55;
 
 /** The paved court with its edge, the side's carpet and steps to the door. */
-function court(paving: string, edge: string): Part[] {
+export function court(paving: string, edge: string): Part[] {
   return [
     box(2.9, 0.07, 2.9, edge, 0, 0, 0), box(2.74, COURT, 2.74, paving, 0, 0, 0),
     box(0.62, 0.02, 1.5, GOLD, 0, COURT - 0.004, 0.62), box(0.52, 0.03, 1.48, '#ffffff', 0, COURT - 0.004, 0.62, { team: true }),
@@ -52,7 +53,7 @@ function court(paving: string, edge: string): Part[] {
 }
 
 /** A gilded hero on a plinth: one hand on the sword, the other raised. */
-function statue(x: number, z: number, base: string, s = 1): Part[] {
+export function statue(x: number, z: number, base: string, s = 1): Part[] {
   const y = COURT;
   const at = (w: number, h: number, d: number, px: number, py: number, pz: number, more: More = {}): Part => box(w * s, h * s, d * s, GOLD, x + px * s, y + py * s, z + pz * s, more);
   return [
@@ -105,7 +106,7 @@ const longhall = (w: number, h: number, d: number, pitch: number, wall: string, 
 export const torii = (z: number, color: string): Part[] => [...pair((s) => [box(0.07, 0.68, 0.07, color, s * 0.42, COURT, z)]), box(0.98, 0.06, 0.06, color, 0, COURT + 0.5, z), taper(1.02, 0.1, 1.24, 0.14, 0.08, color, 0, COURT + 0.68, z), box(1.26, 0.035, 0.15, BLACKWOOD, 0, COURT + 0.755, z)];
 export const pine = (x: number, z: number, s = 1): Part[] => [box(0.06, 0.2 * s, 0.06, LOG_DARK, x, COURT, z), ...[0, 1, 2].map((i) => turned([[(0.2 - i * 0.045) * s, 0], [0.02, 0.22 * s]], '#3f6b45', x, COURT + (0.14 + i * 0.13) * s, z, { sides: 7 }))];
 /** Chimney-like finials and a watch of lions: a stone beast on a block. */
-const beast = (x: number, z: number, color: string): Part[] => [box(0.2, 0.14, 0.24, GREY, x, COURT, z), box(0.13, 0.16, 0.18, color, x, COURT + 0.14, z - 0.01), box(0.14, 0.14, 0.13, color, x, COURT + 0.26, z + 0.06)];
+export const beast = (x: number, z: number, color: string): Part[] => [box(0.2, 0.14, 0.24, GREY, x, COURT, z), box(0.13, 0.16, 0.18, color, x, COURT + 0.14, z - 0.01), box(0.14, 0.14, 0.13, color, x, COURT + 0.26, z + 0.06)];
 
 const WOODEN: readonly [string, string] = ['#a48b66', '#7d6747'];
 const PALE: readonly [string, string] = [MARBLE, MARBLE_DARK];
@@ -203,15 +204,15 @@ function turned16Shields(y: number, z: number): Part[] {
   return [-0.5, -0.29, 0.29, 0.5].flatMap((x, i) => [turned([[0.1, 0], [0.1, 0.03]], i % 2 === 0 ? '#b3302b' : '#3f6b4a', x, COURT + y, z, { rx: 90 }), turned([[0.035, 0], [0.02, 0.05]], GOLD, x, COURT + y, z + 0.01, { rx: 90, sides: 6 })]);
 }
 /** A gilt crescent on a finial, seen from the front. */
-function crescent(x: number, y: number, z: number, r: number): Part[] {
+export function crescent(x: number, y: number, z: number, r: number): Part[] {
   return [75, 125, 180, 235, 285].map((deg) => box(r * 0.95, 0.035, 0.03, GOLD, x + Math.sin((deg * Math.PI) / 180) * r, y + r + Math.cos((deg * Math.PI) / 180) * r, z, { rz: -deg }));
 }
 /** Three gold lilies over a door. */
-function lilies(x: number, y: number, z: number): Part[] {
+export function lilies(x: number, y: number, z: number): Part[] {
   return ([[-0.1, 0.12], [0.1, 0.12], [0, 0]] as const).flatMap(([dx, dy]) => [taper(0.03, 0.03, 0.11, 0.02, 0.11, GOLD, x + dx, y + dy, z), box(0.08, 0.02, 0.035, GOLD, x + dx, y + dy + 0.03, z)]);
 }
 /** A horsetail standard: hair under a gilt ball, a ribbon of the side. */
-function tug(x: number, z: number, hair: string, h = 1.3): Part[] {
+export function tug(x: number, z: number, hair: string, h = 1.3): Part[] {
   return [box(0.04, h, 0.04, LOG_DARK, x, COURT, z), turned([[0.05, 0], [0.12, 0.05], [0.11, 0.24], [0.05, 0.38]], hair, x, COURT + h - 0.42, z, { sides: 8 }), turned([[0.08, 0], [0.08, 0.04], [0.02, 0.14]], GOLD, x, COURT + h - 0.04, z, { sides: 8 }), box(0.2, 0.26, 0.02, '#ffffff', x + (x < 0 ? 0.1 : -0.1), COURT + h - 0.74, z, { team: true })];
 }
 /** A bronze cauldron on three legs. */
@@ -219,11 +220,11 @@ function ding(x: number, z: number): Part[] {
   return [...[0, 120, 240].map((d) => box(0.05, 0.16, 0.05, '#7d6a3f', x + Math.sin((d * Math.PI) / 180) * 0.09, COURT, z + Math.cos((d * Math.PI) / 180) * 0.09)), turned([[0.1, 0], [0.16, 0.08], [0.15, 0.18]], '#8f7a48', x, COURT + 0.13, z, { sides: 10 }), turned([[0.11, 0], [0.02, 0.1]], '#f2a13a', x, COURT + 0.3, z, { sides: 6 })];
 }
 /** A hanging paper lantern. */
-function lantern(x: number, y: number, z: number): Part[] {
+export function lantern(x: number, y: number, z: number): Part[] {
   return [box(0.015, 0.14, 0.015, BLACKWOOD, x, y + 0.14, z), turned([[0.05, 0], [0.09, 0.05], [0.09, 0.11], [0.05, 0.16]], '#e0503a', x, y, z, { sides: 8 }), box(0.06, 0.02, 0.06, GOLD, x, y + 0.15, z)];
 }
 /** A stone garden lantern. */
-function lanternStone(x: number, z: number): Part[] {
+export function lanternStone(x: number, z: number): Part[] {
   return [box(0.16, 0.05, 0.16, GREY_DARK, x, COURT, z), box(0.08, 0.24, 0.08, GREY, x, COURT + 0.05, z), box(0.16, 0.12, 0.16, GLOW, x, COURT + 0.29, z), taper(0.28, 0.28, 0.05, 0.05, 0.12, GREY_DARK, x, COURT + 0.41, z)];
 }
 /** A cherry in blossom. */

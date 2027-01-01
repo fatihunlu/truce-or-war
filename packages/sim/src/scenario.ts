@@ -1,7 +1,7 @@
 /**
  * Match setup helpers shared by the Worker, the headless runner and tests.
  */
-import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_WORKS, CLERGY_KIND, ECONOMY, HERO_HALL_KIND, HERO_KIND, MISSIONARY_KIND, NATIONS, POLICE, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, unitKindIndex } from '@truce-or-war/content';
+import { AGES, BUILDING_KINDS, BUILDING_UPGRADES, CITY_STATE, CITY_WORKS, CLERGY_KIND, ECONOMY, EXPEDITION_GOALS, GREAT_WORK_CHOICES, GREAT_WORK_KIND, GUILD_KIND, HERO_HALL_KIND, HERO_KIND, MISSIONARY_KIND, NATIONS, POLICE, RESOURCES, RESOURCE_COUNT, UNIT_KINDS, VICTORY, unitKindIndex } from '@truce-or-war/content';
 import { TICK_RATE } from '@truce-or-war/protocol';
 import { FX_ONE, fxFromInt, fxFromRatio, type Fx } from './math/fixed.js';
 import { rngInt, rngRange } from './math/rng.js';
@@ -16,13 +16,15 @@ import { checkPlacement } from './buildings/placement.js';
 import { captureCity } from './systems/capture.js';
 import { MILLI, RELATION_WAR, setRelation } from './sides.js';
 import { unitAge, unitSpeed } from './units/stats.js';
-import { C_BUILDING, C_CAPITAL, C_CARRIED } from './ecs/columns.js';
+import { C_BUILDING, C_CAPITAL, C_CARRIED, C_COMPLETE } from './ecs/columns.js';
 import { handleOf, slotOf } from './ecs/entities.js';
 import { recomputeTerritory } from './systems/territory.js';
-import { spawnUnit, type World } from './world.js';
+import { firstStateSide, spawnUnit, type World } from './world.js';
+import { fillCityState } from './systems/city-states.js';
 import { commandExplore, commandMove } from './systems/combat.js';
 import { applyEffects } from './systems/research.js';
 import { unitLevelCount } from './systems/upgrades.js';
+import { sendExpedition } from './systems/expeditions.js';
 import { setWorkLevel, startCityWork } from './systems/city-works.js';
 
 /** Speed of a unit kind in Q16.16 tiles per tick. */
@@ -273,7 +275,9 @@ function harborSpot(w: World, p: number, x: number, y: number): [number, number]
  * The sea showcase (decision 0069), for a sea land such as Sapphire Isles:
  * every side gets a finished Harbor on its shore, side 0 at the top level and
  * each next side one level lower, with its fishing boats at work, two archer
- * galleys, a gunship and a transport with three soldiers aboard.
+ * galleys, a gunship and a transport with three soldiers aboard. A side is in
+ * the age its Harbor's level opens in, with every level its ships can have
+ * there: side 0's are the Age of Discovery's Sloops and Frigate (decision 0086).
  */
 export function setupHarborScenario(w: World): void {
   const CITY = buildingKindIndex('city_center');
@@ -283,6 +287,11 @@ export function setupHarborScenario(w: World): void {
     return slotOf(spawnUnit(w, { kind, owner: p, x: tileCenter(x), y: tileCenter((tile - x) / w.map.width), speed: unitSpeed(w, p, kind) }));
   };
   for (let p = 0; p < w.playerCount; p++) {
+    const age = Math.max(0, Math.min(levels - p, AGES.length) - 1);
+    for (let a = 1; a <= age; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    UNIT_KINDS.forEach((k, kind) => {
+      if (k.naval) buyAll(w, p, kind);
+    });
     RESOURCES.forEach((r, i) => (w.sides.stock[p * RESOURCES.length + i] = (SEA_STOCK[r] ?? 0) * MILLI));
     const home = w.terrain.starts[p];
     if (!home) continue;
@@ -317,6 +326,11 @@ export function setupHarborScenario(w: World): void {
   recomputeTerritory(w);
 }
 
+/** A side buys every level of a unit kind that its age allows. */
+function buyAll(w: World, p: number, kind: number): void {
+  w.sides.unitLevel[p * UNIT_KINDS.length + kind] = Math.max(0, Math.min(unitLevelCount(kind), w.sides.age[p]! - unitAge(kind) + 1));
+}
+
 /** Stock the siege showcase gives side 0, so more engines and the Workshop's levels can be had at once. */
 const SIEGE_STOCK: Readonly<Record<string, number>> = { food: 800, timber: 1500, metal: 900, knowledge: 300, wealth: 900, culture: 0 };
 
@@ -347,10 +361,10 @@ function placeNear(w: World, p: number, kind: number, x: number, y: number, city
 }
 
 /**
- * The siege showcase (decision 0072): side 0 is in the Gunpowder age with a
- * top-level Siege Workshop at home, and a siege column (two of each engine
- * but the cannon, one Siege Cannon, and an escort) halfway to side 1, at war
- * with it. Side 1 holds a tower and a barracks before its capital, and a few
+ * The siege showcase (decision 0072): side 0 is in the last age with a
+ * top-level Siege Workshop at home and every engine's levels bought, and a
+ * siege column (two of each engine but the guns, one Siege Cannon and one
+ * Field Gun, and an escort) halfway to side 1, at war with it. Side 1 holds a tower and a barracks before its capital, and a few
  * spearmen. The column marches on the field 13 tiles before side 1's capital:
  * on the way its engines bring down the outworks, then the capital, which waits
  * for the player's soldiers to take it. Returns the column's slots.
@@ -359,8 +373,10 @@ export function setupSiegeScenario(w: World): number[] {
   const home = w.terrain.starts[0];
   const foe = w.terrain.starts[1];
   if (!home || !foe) throw new Error('scenario: needs two starts');
-  const top = AGES.findIndex((a) => a.id === 'gunpowder');
-  for (let a = 1; a <= top; a++) applyEffects(w, 0, AGES[a]!.effects, () => (w.sides.age[0] = a));
+  for (let a = 1; a < AGES.length; a++) applyEffects(w, 0, AGES[a]!.effects, () => (w.sides.age[0] = a));
+  UNIT_KINDS.forEach((k, kind) => {
+    if (k.unitClass === 'siege') buyAll(w, 0, kind);
+  });
   RESOURCES.forEach((r, i) => (w.sides.stock[i] = (SIEGE_STOCK[r] ?? 0) * MILLI));
   setRelation(w.sides, 0, 1, RELATION_WAR);
   const capital = capitalOf(w, 0);
@@ -401,6 +417,7 @@ export function setupSiegeScenario(w: World): number[] {
     ...spawnGroup(w, 0, unitKindIndex('catapult'), mx - stepX * 2, my - stepY * 2, 2),
     ...spawnGroup(w, 0, unitKindIndex('trebuchet'), mx - stepX * 4, my - stepY * 4, 2),
     ...spawnGroup(w, 0, unitKindIndex('siege_cannon'), mx - stepX * 3, my - stepY * 3, 1),
+    ...spawnGroup(w, 0, unitKindIndex('field_gun'), mx - stepX, my - stepY, 1),
     ...spawnGroup(w, 0, unitKindIndex('musketeer'), mx + stepX * 2, my + stepY * 2, 6),
     ...spawnGroup(w, 0, unitKindIndex('swordsman'), mx + stepX * 2, my + stepY * 2, 4),
   ];
@@ -437,7 +454,7 @@ export function setupHeroesScenario(w: World): void {
 }
 
 /**
- * The religion showcase (decision 0084): every side is in the Gunpowder age
+ * The religion showcase (decision 0084): every side is in the last age
  * with a row of five temples at home, as built and at each level of their
  * works, in its religion's manner; the first has its four worshippers. Beside
  * them its clergy tend a company of wounded soldiers, back to full health
@@ -573,6 +590,193 @@ export function setupMarchScenario(w: World): void {
 /** Units of one kind side by side along x from (x, y), a tile and a half apart, each on the nearest free ground. */
 function spawnRow(w: World, owner: number, kind: number, x: number, y: number, n: number): void {
   for (let i = 0; i < n; i++) spawnGroup(w, owner, kind, x + i + (i >> 1), y, 1);
+}
+
+/** The player's side of the discovery showcase enters the Age of Discovery this long after the start. */
+export const DISCOVERY_TURN_SECONDS = 12;
+/** The gunnery ground: this many Field Guns, and the enemy lines before them. */
+const DISCOVERY_GUNS = 3;
+const DISCOVERY_ENEMY: readonly (readonly [string, number])[] = [['musketeer', 6], ['swordsman', 6], ['musketeer', 6]];
+
+/**
+ * The Age of Discovery showcase (decision 0086): every side has an Explorers'
+ * Guild and a Siege Workshop at home, a Hall of Heroes with its hero out, a
+ * Guardhouse with its officers and a row of every soldier on parade. The
+ * player's side is still an age short: a few seconds in its city, its people
+ * and its soldiers take their new form before the player's eyes and its Guild
+ * opens. Beside the parade three Field Guns meet lines of side 1's infantry.
+ * Best with `&noai`.
+ */
+export function setupDiscoveryScenario(w: World): void {
+  const soldiers = UNIT_KINDS.flatMap((k, i) => (k.role === 'military' && !k.naval && !k.hero && k.unitClass !== 'siege' && k.cost.food !== undefined ? [i] : []));
+  const last = AGES.length - 1;
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a <= (p === 0 ? last - 1 : last); a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = HEROES_STOCK * MILLI));
+    const home = w.terrain.starts[p];
+    const city = capitalOf(w, p);
+    if (!home || city < 0) continue;
+    const handle = handleOf(w.entities, city);
+    const guild = spawnGuild(w, p, home.x + 5, home.y - 4, handle);
+    placeNear(w, p, buildingKindIndex('siege_workshop'), home.x - 5, home.y - 4, handle);
+    placeNear(w, p, HERO_HALL_KIND, home.x - 6, home.y + 1, handle);
+    const guards = placeNear(w, p, buildingKindIndex('police_station'), home.x + 6, home.y + 1, handle);
+    if (guards >= 0) w.cols.policeLevel[guards] = POLICE.tiers.length - 1;
+    spawnGroup(w, p, HERO_KIND, home.x + 1, home.y + 4, 1);
+    // Another side's party is on the road from the start.
+    if (p !== 0 && guild >= 0) sendExpedition(w, p, handleOf(w.entities, guild), p % EXPEDITION_GOALS.length, 0);
+    soldiers.forEach((kind, row) => spawnRow(w, p, kind, home.x - 9, home.y + 5 + row * 2, ARMY_ROW));
+  }
+  w.sides.advancing[0] = 1;
+  w.sides.ageProgress[0] = Math.max(0, AGES[last]!.advance.ticks - DISCOVERY_TURN_SECONDS * TICK_RATE);
+  const home = w.terrain.starts[0];
+  if (!home || w.playerCount < 2) return;
+  setRelation(w.sides, 0, 1, RELATION_WAR);
+  spawnRow(w, 0, unitKindIndex('field_gun'), home.x + 4, home.y + 5, DISCOVERY_GUNS);
+  DISCOVERY_ENEMY.forEach(([id, n], i) => spawnRow(w, 1, unitKindIndex(id), home.x + 3, home.y + 13 + i, n));
+}
+
+/** A finished Guild near (x, y), though the side may not have reached its age yet; its slot or -1. */
+function spawnGuild(w: World, p: number, x: number, y: number, city: number): number {
+  const age = w.sides.age[p]!;
+  w.sides.age[p] = AGES.length - 1;
+  const s = placeNear(w, p, GUILD_KIND, x, y, city, 9);
+  w.sides.age[p] = age;
+  return s;
+}
+
+/** Stock of every side in the Great Work showcase: enough for any of them and an army besides. */
+const GREAT_WORK_STOCK = 5000;
+/** How long side 1's Great Work still has to stand when the showcase starts, in seconds. */
+export const GREAT_WORK_LEFT = 150;
+/** The player's column before it, and the few who guard it. */
+const GREAT_WORK_COLUMN: readonly (readonly [string, number])[] = [['siege_cannon', 3], ['field_gun', 2], ['musketeer', 8], ['swordsman', 6]];
+const GREAT_WORK_GUARDS: readonly (readonly [string, number])[] = [['musketeer', 4], ['spearman', 3]];
+
+/** The column stands this many steps from the Great Work, its nearest soldier no closer than the second number, by land all the way. */
+const COLUMN_STEPS = 15;
+const COLUMN_NEAR = 11;
+
+/** Open tiles of this land, with the number of steps from an open one beside (x, y), up to `most`. */
+function stepsFrom(w: World, x: number, y: number, most: number): Map<number, number> {
+  const width = w.map.width;
+  const first = spiralPassable(w.nav.grid, x, y, 1, 10)[0];
+  const steps = new Map<number, number>();
+  if (first === undefined) return steps;
+  steps.set(first, 0);
+  // A Map keeps the order of insertion, so it is its own queue.
+  for (const [t, d] of steps) {
+    if (d === most) continue;
+    const tx = t % width;
+    const ty = (t - tx) / width;
+    for (const [nx, ny] of [[tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]] as const) {
+      if (passable(w.nav.grid, nx, ny) && !steps.has(ny * width + nx)) steps.set(ny * width + nx, d + 1);
+    }
+  }
+  return steps;
+}
+
+/**
+ * The Great Work showcase (decision 0092): every side is in the last age with
+ * a stock for one. The player's builders stand at home and may raise any of
+ * its nation's three. Side 1, at war with the player, has a finished one and a
+ * few minutes left to win; the player's column stands before it. Side 2 is
+ * half way through building one, and side 3 has just begun. Best with `&noai`
+ * and `&nation=`.
+ */
+export function setupGreatWorkScenario(w: World): void {
+  const CITIZEN = unitKindIndex('citizen');
+  const works: number[] = [];
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a < AGES.length; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCES.length + i] = GREAT_WORK_STOCK * MILLI));
+    const home = w.terrain.starts[p];
+    const city = capitalOf(w, p);
+    if (!home || city < 0) continue;
+    if (p === 0) {
+      spawnGroup(w, 0, CITIZEN, home.x + 1, home.y + 5, ECONOMY.maxBuilders);
+      continue;
+    }
+    const s = placeNear(w, p, GREAT_WORK_KIND, home.x, home.y + (home.y * 2 < w.map.height ? 8 : -8), handleOf(w.entities, city), 9);
+    works[p] = s;
+    if (s < 0) continue;
+    w.cols.greatWork[s] = ((p - 1) % GREAT_WORK_CHOICES) + 1;
+    if (p === 1) {
+      w.cols.holdTicks[s] = Math.max(0, VICTORY.greatWorkHoldTicks - GREAT_WORK_LEFT * TICK_RATE);
+      continue;
+    }
+    const share = p === 2 ? 2 : 40;
+    w.cols.mask[s] = w.cols.mask[s]! & ~C_COMPLETE;
+    w.cols.progress[s] = Math.floor(BUILDING_KINDS[GREAT_WORK_KIND]!.buildTicks / share);
+    w.cols.hp[s] = Math.max(1, Math.floor(maxHp(w, s) / share));
+    assignWork(w, spawnGroup(w, p, CITIZEN, w.cols.tileX[s]!, w.cols.tileY[s]! - 1, p === 2 ? 3 : 1), handleOf(w.entities, s));
+  }
+  const target = works[1] ?? -1;
+  if (target < 0) return;
+  setRelation(w.sides, 0, 1, RELATION_WAR);
+  const x = w.cols.tileX[target]! + 2;
+  const y = w.cols.tileY[target]! + 2;
+  const side = y * 2 < w.map.height ? 1 : -1;
+  for (const [id, n] of GREAT_WORK_GUARDS) spawnGroup(w, 1, unitKindIndex(id), x, y + side * 4, n);
+  // The column: as near as the land allows to the open side of the work, and never across water from it.
+  const width = w.map.width;
+  const off = (t: number, cx: number, cy: number): number => (t % width - cx) * (t % width - cx) + (Math.floor(t / width) - cy) * (Math.floor(t / width) - cy);
+  const steps = [...stepsFrom(w, x, y + side * 4, COLUMN_STEPS * 2)];
+  const middle = steps.filter(([, d]) => d === COLUMN_STEPS).sort((a, b) => off(a[0], x, y + side * COLUMN_STEPS) - off(b[0], x, y + side * COLUMN_STEPS) || a[0] - b[0])[0]?.[0];
+  if (middle === undefined) return;
+  const mx = middle % width;
+  const my = Math.floor(middle / width);
+  const room = steps.filter(([, d]) => d >= COLUMN_NEAR).map(([t]) => t).sort((a, b) => off(a, mx, my) - off(b, mx, my) || a - b);
+  let next = 0;
+  for (const [id, n] of GREAT_WORK_COLUMN) {
+    const kind = unitKindIndex(id);
+    for (const t of room.slice(next, next + n)) spawnUnit(w, { kind, owner: 0, x: tileCenter(t % width), y: tileCenter(Math.floor(t / width)), speed: unitSpeed(w, 0, kind) });
+    next += n;
+  }
+}
+
+/** The age the city-state showcase begins in (0 = the first), and the player's stock. */
+const STATES_AGE = 2;
+const STATES_STOCK = 1500;
+/** The army before the nearest city-state, how many steps it stands from its centre, and how many a scout that watches each stands from it. */
+const STATES_ARMY: readonly (readonly [string, number])[] = [['ram', 3], ['swordsman', 14], ['archer', 10], ['spearman', 8]];
+const SCOUT = unitKindIndex('scout');
+const STATES_CAMP = 26;
+const STATES_WATCH = 7;
+
+/**
+ * The city-state showcase (decision 0093): every side and every city-state is
+ * in the Medieval Age. The player's army, engines with it, stands before the
+ * nearest city-state, near enough to storm it once war is declared. A scout
+ * watches each of them, the second nearest is one gift short of being a friend, and there is Wealth for gifts. Best with `&noai`; `&citystates=2`
+ * shows all eight with four sides.
+ */
+export function setupCityStatesScenario(w: World): void {
+  const width = w.map.width;
+  for (let p = 0; p < w.playerCount; p++) {
+    for (let a = 1; a <= STATES_AGE; a++) applyEffects(w, p, AGES[a]!.effects, () => (w.sides.age[p] = a));
+    RESOURCES.forEach((_, i) => (w.sides.stock[p * RESOURCE_COUNT + i] = STATES_STOCK * MILLI));
+  }
+  const home = w.terrain.starts[0]!;
+  const walks = stepsFrom(w, home.x, home.y + 5, w.map.width * w.map.height);
+  const far = (i: number): number => {
+    const { x, y } = w.stateSites[i]!;
+    return Math.min(...spiralPassable(w.nav.grid, x, y + 5, 1, 10).map((t) => walks.get(t) ?? Infinity));
+  };
+  const near = w.stateSites.map((_, i) => i).sort((a, b) => far(a) - far(b) || a - b);
+  near.forEach((i, rank) => {
+    const side = firstStateSide(w) + i;
+    w.sides.age[side] = STATES_AGE;
+    fillCityState(w, side);
+    const { x, y } = w.stateSites[i]!;
+    // On the way from home: of the places so many steps away, the one the player reaches first.
+    const at = (steps: number): number => [...stepsFrom(w, x, y + 5, steps)].filter(([, d]) => d === steps).map(([t]) => t).sort((a, b) => (walks.get(a) ?? Infinity) - (walks.get(b) ?? Infinity) || a - b)[0] ?? -1;
+    if (rank === 1) w.sides.relationScore[side] = CITY_STATE.friendAt - CITY_STATE.giftStanding / 2;
+    const watch = at(STATES_WATCH);
+    if (watch >= 0) spawnGroup(w, 0, SCOUT, watch % width, Math.floor(watch / width), 1);
+    const camp = rank === 0 ? at(STATES_CAMP) : -1;
+    if (camp >= 0) for (const [id, n] of STATES_ARMY) spawnGroup(w, 0, unitKindIndex(id), camp % width, Math.floor(camp / width), n);
+  });
 }
 
 /** Time left on the capital count when an ending showcase starts. */

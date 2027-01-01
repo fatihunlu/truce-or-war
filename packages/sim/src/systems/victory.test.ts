@@ -7,6 +7,7 @@ import { FX_ONE, fxFromInt } from '../math/fixed.js';
 import { MILLI } from '../sides.js';
 import { stepN } from '../step.js';
 import { buildingKindIndex, spawnBuilding } from '../buildings/buildings.js';
+import { buildDigest } from '../digest.js';
 import { createWorld, spawnUnit, type World } from '../world.js';
 import { unitSpeed } from '../units/stats.js';
 import { captureCity } from './capture.js';
@@ -27,7 +28,8 @@ function capital(w: World, owner: number, x: number, y: number): number {
 }
 
 describe('capital victory', () => {
-  it('goes to a side that holds an enemy capital for the hold time', () => {
+  it('takes two minutes of holding an enemy capital', () => {
+    expect(VICTORY.capitalHoldTicks).toBe(2 * 60 * 20);
     const w = world();
     capital(w, 0, 10, 10);
     const enemy = capital(w, 1, 70, 70);
@@ -56,26 +58,39 @@ describe('capital victory', () => {
   });
 });
 
-describe('territory victory', () => {
-  it('goes to a side holding the land share for the hold time without a break', () => {
+describe('land', () => {
+  it('wins nothing by itself, however much a side owns (decision 0088)', () => {
     const w = world(64);
     capital(w, 0, 30, 30);
     capital(w, 1, 2, 2);
-    w.sides.borderBonus[0] = 10; // a 26-tile radius covers well over 40% of a 64x64 map
+    w.sides.borderBonus[0] = 10; // a 26-tile radius covers well over half of a 64x64 map
     recomputeTerritory(w);
-    stepN(w, VICTORY.territoryHoldTicks / 2);
-    // Losing the share resets the hold.
-    w.sides.borderBonus[0] = 0;
-    recomputeTerritory(w);
-    stepN(w, 40);
-    expect(w.sides.territoryHold[0]).toBe(0);
-    w.sides.borderBonus[0] = 10;
-    recomputeTerritory(w);
-    stepN(w, VICTORY.territoryHoldTicks - 40);
+    stepN(w, VICTORY.capitalHoldTicks + 200);
     expect(matchWinner(w)).toBe(-1);
-    stepN(w, 80);
-    expect(matchWinner(w)).toBe(0);
-    expect(victoryReason(w, 0)).toBe('territory');
+  });
+});
+
+describe('captured capitals in the digest', () => {
+  it('tells every side who holds whose capital and for how long, a bystander too', () => {
+    const w = createWorld({ seed: 6, map: { width: 96, height: 96 }, playerCount: 3 });
+    capital(w, 0, 10, 10);
+    const taken = capital(w, 1, 70, 70);
+    capital(w, 2, 10, 70);
+    recomputeTerritory(w);
+    for (const p of [0, 1, 2]) expect(buildDigest(w, p, 0).match.capitals).toEqual([]);
+    captureCity(w, slotOf(taken), 0);
+    stepN(w, 200);
+    for (const p of [0, 1, 2]) {
+      const { capitals, capitalNeedSeconds } = buildDigest(w, p, 0).match;
+      expect(capitalNeedSeconds).toBe(VICTORY.capitalHoldTicks / 20);
+      expect(capitals).toHaveLength(1);
+      expect(capitals[0]).toMatchObject({ holder: 0, founder: 1, seconds: 10 });
+    }
+    // Where it stands is told only to a side that has explored the place.
+    expect(buildDigest(w, 0, 0).match.capitals[0]!.tileX).toBeGreaterThan(0);
+    expect(buildDigest(w, 2, 0).match.capitals[0]).toMatchObject({ tileX: -1, tileY: -1 });
+    captureCity(w, slotOf(taken), 1);
+    expect(buildDigest(w, 2, 0).match.capitals).toEqual([]);
   });
 });
 

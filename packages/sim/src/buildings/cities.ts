@@ -7,7 +7,7 @@ import { BUILDING_KINDS, ECONOMY, STABILITY, stabilityState } from '@truce-or-wa
 import { C_CAPITAL, C_COMPLETE } from '../ecs/columns.js';
 import { handleOf, isAlive, slotOf, type Handle } from '../ecs/entities.js';
 import { FX_ONE, FX_SHIFT, type Fx } from '../math/fixed.js';
-import type { World } from '../world.js';
+import { isStateSide, type World } from '../world.js';
 import { isBuilding, kindOf } from './buildings.js';
 import type { PlacementResult } from './placement.js';
 
@@ -22,6 +22,11 @@ export function citySlots(w: World, player: number): number[] {
   const out: number[] = [];
   for (let s = 0; s < w.entities.highWater; s++) if (isCityCentre(w, s) && w.cols.owner[s] === player) out.push(s);
   return out;
+}
+
+/** Cities that count toward a side's city limit: all it has but the city-states it took (decision 0093). */
+export function limitedCities(w: World, player: number): number {
+  return citySlots(w, player).filter((s) => !isStateSide(w, w.cols.origOwner[s]!)).length;
 }
 
 /** The side's own capital (one it founded and still holds), or -1. */
@@ -117,7 +122,7 @@ export function cityRulesFor(w: World, player: number, kind: number, tx: number,
   const cy = ty * FX_ONE + (k.size * FX_ONE) / 2;
 
   if (k.category === 'city') {
-    if (citySlots(w, player).length >= w.sides.cityLimit[player]!) return { code: 'place.cityLimit', city: 0 };
+    if (limitedCities(w, player) >= w.sides.cityLimit[player]!) return { code: 'place.cityLimit', city: 0 };
     const min = ECONOMY.minCityDistance * FX_ONE;
     for (let s = 0; s < w.entities.highWater; s++) {
       if (isCityCentre(w, s) && distSq(w.cols.posX[s]!, w.cols.posY[s]!, cx, cy) < min * min) return { code: 'place.tooCloseToCity', city: 0 };

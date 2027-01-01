@@ -12,16 +12,16 @@ import { copiesOf, showCopies } from './copies.js';
 import { noShadow } from './lighting.js';
 import {
   DEPLOY_SETTING_UP, DEPLOY_SET_UP, ENT_EXTRA, ENT_HANDLE, ENT_META, ENT_STRIDE, ENT_X, ENT_Y, FX_ONE, META_FLAG_BUILDING, META_FLAG_MOVING, META_FLAG_SHIFT, META_FLAG_WORKING, WORK_BUILD,
-  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraDeploy, extraEngaged, extraHpMilli, metaFacing, metaInFormation, metaInside, metaKind, metaOwner, metaWork,
+  WORK_CHOP, WORK_FARM, WORK_MINE, WORK_STUDY, extraAge, extraAttacking, extraDeploy, extraDress, extraEngaged, extraHpMilli, metaFacing, metaInFormation, metaInside, metaKind, metaOwner, metaWork,
 } from '@truce-or-war/protocol';
 import { MAX_CORPSES, type CombatFx, type Motion } from './combat.js';
-import { BUILDING_KINDS, HERO_KIND, NATIONS, UNIT_KINDS, heroAuraMilli, takesAura } from '@truce-or-war/content';
-import { ENGINE_SCALE, LOOK_KIND, UNIT_LOOKS, UNIT_SCALE, levelScale, soldierModel, unitLook } from './unit-looks.js';
+import { AGES, BUILDING_KINDS, HERO_KIND, NATIONS, UNIT_KINDS, heroAuraMilli, takesAura } from '@truce-or-war/content';
+import { ENGINE_SCALE, LOOK_KIND, UNIT_LOOKS, UNIT_SCALE, crewLook, levelScale, machineModel, soldierModel, unitLook } from './unit-looks.js';
 import { createHealthBars } from './healthbars.js';
 import { createMachines } from './machines.js';
 import { newRigPose } from './rig-pose.js';
 import { SHIP_CREW, sailorPose, shipPose, type ShipKind, type ShipMoment } from './ship-motion.js';
-import { CREW, crewPose, enginePose, wreckPose, type EngineKind, type EngineMoment, type Place } from './engine-motion.js';
+import { CREW, crewPose, enginePose, isGun, wreckPose, type EngineKind, type EngineMoment, type Place } from './engine-motion.js';
 import { createSoldiers } from './soldiers.js';
 import { FOOT_GAIT, HORSE_GAIT, LUNGE, fallenPose, fightPose, flinch, marchPose, mixPose, newSoldierPose, standPose, heroWeapon, weaponOf, type Moment, type Weapon } from './soldier-motion.js';
 import { LEVEL, followSlope, footing, newFooting, type Footing } from './footing.js';
@@ -141,8 +141,8 @@ const NAVAL = UNIT_LOOKS.map((k) => k.naval === true);
 const SHIP_RING = 2.1;
 /** A sunk ship settles this fast (tiles per second) after it heels over. */
 const SHIP_SINK_RATE = 0.22;
-/** Crest colour per age: none, bronze, iron, steel. */
-const AGE_CREST: readonly number[] = [0x000000, 0xb87333, 0x8a8f96, 0xdfe6ee];
+/** Crest colour per age: none, bronze, iron, steel, gold. */
+const AGE_CREST: readonly number[] = [0x000000, 0xb87333, 0x8a8f96, 0xdfe6ee, 0xf0c95a];
 
 interface Pose {
   /** Forward lean in radians. */
@@ -208,7 +208,7 @@ const FALL_S = 0.45;
 const SINK_AFTER_S = 3.4;
 const SINK_RATE = 0.4;
 
-export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield, models: Models | null, fx: CombatFx, watch: Watch | null = null, heroes: Heroes | null = null): Units {
+export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield, models: Models | null, fx: CombatFx, watch: Watch | null = null, heroes: Heroes | null = null, sides: readonly number[] = TEAM_COLORS): Units {
   // Room for the fallen as well as the living.
   const capacity = unitCapacity + MAX_CORPSES;
   const material = new MeshLambertNodeMaterial({ flatShading: true });
@@ -223,7 +223,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
     const team = model.team ? newMesh(model.team, modelMaterial, capacity, parent) : null;
     return { body, team, tint: team, height: model.height };
   });
-  const colors = TEAM_COLORS.map((hex) => new Color(hex));
+  const colors = sides.map((hex) => new Color(hex));
   // Ensure instanceColor exists before writing raw arrays.
   for (const m of meshes) m.tint?.setColorAt(0, colors[0]!);
 
@@ -271,31 +271,37 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
   const soldiers = createSoldiers(parent, models);
   // Siege engines and ships as rigs, each worked by a few figures (machines.ts).
   const machines = createMachines(parent, models);
-  const rigOf = (k: number, nation: number | undefined, level: number): string | null => soldierModel(UNIT_LOOKS[k]!.id, nation, level, (id) => soldiers?.has(id) === true || machines?.has(id) === true);
-  const RIGGED = UNIT_LOOKS.map((_, k) => rigOf(k, undefined, 0) !== null);
+  const isMachine = (l: (typeof UNIT_LOOKS)[number]): boolean => l.unitClass === 'siege' || l.naval === true;
+  const rigOf = (k: number, nation: number | undefined, age: number, level: number): string | null => {
+    const l = UNIT_LOOKS[k]!;
+    if (isMachine(l)) return machineModel(l.id, nation, age, level, (m) => machines?.has(m) === true);
+    return soldierModel(l.id, nation, age, l.hero ? 0 : level, (m) => soldiers?.has(m) === true);
+  };
+  const RIGGED = UNIT_LOOKS.map((_, k) => rigOf(k, undefined, 0, 0) !== null);
   const ENGINE = UNIT_LOOKS.map((l, k) => (machines && soldiers && l.unitClass === 'siege' && RIGGED[k] ? (l.id as EngineKind) : null));
   const SHIP = UNIT_LOOKS.map((l, k) => (machines && soldiers && l.naval && RIGGED[k] ? (l.id as ShipKind) : null));
-  /** The model each look, side and level wears, found once; cleared when the nations are told. */
+  /** The model each look, side, age and level wears, found once; cleared when the nations are told. */
   const worn = new Map<number, string>();
-  const rigFor = (k: number, owner: number, level: number): string => {
-    const key = (k * 256 + owner) * 16 + level;
+  const rigFor = (k: number, owner: number, age: number, level: number): string => {
+    const key = ((k * 256 + owner) * 8 + age) * 8 + level;
     let id = worn.get(key);
-    if (id === undefined) worn.set(key, (id = rigOf(k, nations[owner], level)!));
+    if (id === undefined) worn.set(key, (id = rigOf(k, nations[owner], age, level)!));
     return id;
   };
-  /** The people about an engine or aboard a ship, dressed for their nation and its level. */
+  /** The people about an engine or aboard a ship, dressed for their nation and its age. */
+  const crewOf = (k: number): 'crew' | 'archer' | 'gunner' => (SHIP[k] ? SHIP_CREW[SHIP[k]] : ENGINE[k] && isGun(ENGINE[k]) ? 'gunner' : 'crew');
   const crewWorn = new Map<number, string | null>();
-  const crewFor = (k: number, owner: number, level: number): string | null => {
-    const key = (k * 256 + owner) * 16 + level;
+  const crewFor = (k: number, owner: number, age: number): string | null => {
+    const key = (k * 256 + owner) * 8 + age;
     let id = crewWorn.get(key);
-    if (id === undefined) crewWorn.set(key, (id = soldierModel(SHIP[k] ? SHIP_CREW[SHIP[k]] : ENGINE[k] === 'siege_cannon' ? 'gunner' : 'crew', nations[owner], level, soldiers!.has)));
+    if (id === undefined) crewWorn.set(key, (id = soldierModel(crewLook(crewOf(k), nations[owner], age), nations[owner], age, 0, soldiers!.has)));
     return id;
   };
-  const WEAPON = UNIT_LOOKS.map((l) => weaponOf(l.id));
-  /** A hero's weapon and horse follow from its nation and age; anyone else's from the look. */
-  const weaponFor = (k: number, owner: number, age: number): Weapon => (k === HERO_KIND ? heroWeapon(NATIONS[nations[owner] ?? 0]?.id ?? '', age) : WEAPON[k]!);
+  /** What a unit fights with: a hero by its nation and age, anyone else by the look and age. */
+  const WEAPON = UNIT_LOOKS.map((l) => AGES.map((_, age) => weaponOf(l.id, age)));
+  const weaponFor = (k: number, owner: number, age: number): Weapon => (k === HERO_KIND ? heroWeapon(NATIONS[nations[owner] ?? 0]?.id ?? '', age) : (WEAPON[k]![age] ?? 'none'));
   /** A figure's size: soldiers grow a little with each level, a hero stands above them all. */
-  const sizeOf = (k: number, age: number): number => (k === HERO_KIND ? HERO_SCALE : military[k] ? levelScale(age) * (ENGINE[k] ? ENGINE_SCALE : 1) : UNIT_SCALE);
+  const sizeOf = (k: number, level: number): number => (k === HERO_KIND ? HERO_SCALE : military[k] ? levelScale(level) * (ENGINE[k] ? ENGINE_SCALE : 1) : UNIT_SCALE);
   const fightW = new Float32Array(capacity);
   /** Strides walked so far, and where the unit was drawn last. */
   const gait = new Float32Array(capacity);
@@ -531,8 +537,10 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           x += Math.sin(heading[i]!) * motion.lunge;
           z += Math.cos(heading[i]!) * motion.lunge;
         }
-        const age = extraAge(extra);
-        const scale = sizeOf(k, age);
+        // The age it is dressed for, and the level its kind was bought to (its side's age again for those who have none).
+        const age = extraDress(extra);
+        const level = extraAge(extra);
+        const scale = sizeOf(k, level);
         if (crew && k === CITIZEN) {
           // A citizen acts out its work with arms and a tool, eases between walking, working and standing, and turns smoothly.
           const flags = meta >>> META_FLAG_SHIFT;
@@ -605,10 +613,11 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           const p = shipPose(m, rigPose);
           const y = WATER_LEVEL + 0.03 * Math.sin(time * 1.7 + m.seed * TAU);
           const col = colors[owner % colors.length]!;
-          const rig = rigFor(k, owner, age);
+          const rig = rigFor(k, owner, age, level);
           machines!.draw(rig, sx, y, sz, yaw, scale, 0, p, col);
           const men = crewFor(k, owner, age);
           if (men) {
+            const arms = weaponOf(crewLook(crewOf(k), nations[owner], age), age);
             const [s, c, sp, cp, sr, cr] = [Math.sin(yaw), Math.cos(yaw), Math.sin(p.pitch), Math.cos(p.pitch), Math.sin(p.roll), Math.cos(p.roll)];
             machines!.spots(rig).forEach(([ax, ay, az], j) => {
               // The deck carries them as it heaves.
@@ -616,7 +625,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
               const up = ax * sr + ay * cr;
               const ly = up * cp - az * sp;
               const lz = up * sp + az * cp;
-              const turned = sailorPose(ship, j, m, inFight && !moving ? moment : null, facing - yaw, soldierPose);
+              const turned = sailorPose(ship, j, m, inFight && !moving ? moment : null, facing - yaw, arms, soldierPose);
               soldiers!.draw(men, sx + (c * lx + s * lz) * scale, y + ly * scale, sz + (c * lz - s * lx) * scale, yaw + turned, scale * SAILOR_SCALE, 0, col, soldierPose, LEVEL, true);
             });
           }
@@ -653,7 +662,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           const [ex, ez] = [sx + s * p.lunge, sz + c * p.lunge];
           const on = footing(hf, ex, ez, ENGINE_RADIUS * scale, ground);
           const col = colors[owner % colors.length]!;
-          const rig = rigFor(k, owner, age);
+          const rig = rigFor(k, owner, age, level);
           machines!.draw(rig, ex, on.y, ez, yaw, scale, rolled[i]!, p, col, 1, on);
           const men = crewFor(k, owner, age);
           if (men) {
@@ -676,7 +685,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           const sz = (pz + (cz - pz) * alpha) * inv;
           const seed = ((h * FULL_TURN) % 1 + 1) % 1;
           const moving = ((meta >>> META_FLAG_SHIFT) & META_FLAG_MOVING) !== 0;
-          const rig = rigFor(k, metaOwner(meta), age);
+          const rig = rigFor(k, metaOwner(meta), age, level);
           const mounted = soldiers.mounted(rig);
           const inFight = fx.moment(h, k, extra, time, moment) && !moving;
           walkW[i] = approach(walkW[i]!, moving ? 1 : 0, dt * WALK_BLEND_RATE);
@@ -754,14 +763,14 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           const p = shipPose({ sail: 0, way: 0, fishing: false, time: 0, seed: 0, since: 99, side: 0 }, rigPose);
           p.roll = c.side * 0.62 * k;
           p.pitch = -0.16 * Math.min(1, since / 2.5);
-          machines!.draw(rigFor(c.kind, c.owner, c.age), c.x, WATER_LEVEL - since * SHIP_SINK_RATE, c.z, c.heading, sizeOf(c.kind, c.age), 0, p, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), 0.7);
+          machines!.draw(rigFor(c.kind, c.owner, c.age, c.level), c.x, WATER_LEVEL - since * SHIP_SINK_RATE, c.z, c.heading, sizeOf(c.kind, c.level), 0, p, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), 0.7);
           continue;
         }
         const wreck = ENGINE[c.kind];
         if (wreck) {
-          const scale = sizeOf(c.kind, c.age);
+          const scale = sizeOf(c.kind, c.level);
           const col = fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55);
-          machines!.draw(rigFor(c.kind, c.owner, c.age), c.x, lieY - 0.1 * k * scale, c.z, c.heading, scale, 0, wreckPose(wreck, k, c.side, rigPose), col, 0.55, ground);
+          machines!.draw(rigFor(c.kind, c.owner, c.age, c.level), c.x, lieY - 0.1 * k * scale, c.z, c.heading, scale, 0, wreckPose(wreck, k, c.side, rigPose), col, 0.55, ground);
           const men = crewFor(c.kind, c.owner, c.age);
           const [s, co] = [Math.sin(c.heading) * scale, Math.cos(c.heading) * scale];
           if (men) {
@@ -775,7 +784,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           continue;
         }
         if (soldiers && RIGGED[c.kind]) {
-          soldiers.draw(rigFor(c.kind, c.owner, c.age), c.x, lieY, c.z, c.heading, sizeOf(c.kind, c.age), tilt, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), fallenPose(weaponFor(c.kind, c.owner, c.age), k, soldierPose), ground);
+          soldiers.draw(rigFor(c.kind, c.owner, c.age, c.level), c.x, lieY, c.z, c.heading, sizeOf(c.kind, c.level), tilt, fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55), fallenPose(weaponFor(c.kind, c.owner, c.age), k, soldierPose), ground);
           continue;
         }
         if (guard[c.kind]) {
@@ -783,7 +792,7 @@ export function createUnits(parent: Group, unitCapacity: number, hf: Heightfield
           watch!.draw(c.age, c.x, lieY, c.z, c.heading, UNIT_SCALE, c.owner, guardPose, ground);
           continue;
         }
-        const scale = sizeOf(c.kind, c.age);
+        const scale = sizeOf(c.kind, c.level);
         fallen.copy(colors[c.owner % colors.length]!).multiplyScalar(0.55);
         if (NAVAL[c.kind]) {
           // A ship heels over and goes down.

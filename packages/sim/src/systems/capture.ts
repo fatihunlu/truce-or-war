@@ -3,14 +3,14 @@
  *
  * - Attrition: a unit standing on territory owned by another side loses a
  *   share of its full hit points (allies are exempt). Unowned
- *   land is safe.
+ *   land is safe, and so is a city-state's (decision 0093).
  * - Capture: a city centre at zero hit points falls to the side at war with
  *   its owner that has the most military strength (sum of soldiers' hit
  *   points) within the capture radius, if that strength exceeds the
  *   owner's there. The city centre and every building of that city change
  *   hands; queues and city works in progress are cleared and the city
  *   assimilates. Finished city works stay (decision 0073); a Hall of Heroes
- *   falls (decision 0076).
+ *   falls (decision 0076), a Great Work too (decision 0092), and an Explorers' Guild loses the party it has away (decision 0086).
  * - Assimilation: for a while a captured city's buildings produce nothing.
  *   It also restarts with low stability, under conquest pressure.
  */
@@ -24,11 +24,12 @@ import { isCityCentre } from '../buildings/cities.js';
 import { maxHp, removeBuilding } from '../buildings/buildings.js';
 import { atWar } from '../sides.js';
 import { powerOf, unitMaxHp } from '../units/stats.js';
-import { NO_OWNER, despawn, type World } from '../world.js';
+import { NO_OWNER, despawn, isStateSide, sideCount, type World } from '../world.js';
 import { QUEUE_COLUMNS } from './production.js';
 import { clearOrders } from './combat.js';
 import { allied } from './diplomacy.js';
 import { dropCityWork } from './city-works.js';
+import { dropParty } from './parties.js';
 import { recomputeTerritory } from './territory.js';
 
 function attrition(w: World): void {
@@ -40,7 +41,7 @@ function attrition(w: World): void {
     const land = w.territory[tileOfFx(c.posY[s]!) * width + tileOfFx(c.posX[s]!)]!;
     const owner = c.owner[s]!;
     // Rebels live off the land.
-    if (land === NO_OWNER || land === owner || owner >= w.playerCount || allied(w.sides, owner, land)) continue;
+    if (land === NO_OWNER || land === owner || owner >= w.playerCount || isStateSide(w, land) || allied(w.sides, owner, land)) continue;
     const full = Math.max(1, floorDiv(unitMaxHp(w, owner, c.kind[s]!) * COMBAT.attritionPerSecMilli, 1000));
     // A loss is often a single point, so the share is kept over time, not by the second.
     // Hardy nations lose less; a land with a hard winter takes more (decision 0083).
@@ -53,7 +54,7 @@ function attrition(w: World): void {
 /** Military strength per side within the capture radius of a city centre. */
 function strengthAround(w: World, city: number): Int32Array {
   const c = w.cols;
-  const out = new Int32Array(w.playerCount + 1);
+  const out = new Int32Array(sideCount(w));
   const r = COMBAT.captureRadiusTiles * FX_ONE;
   const r2 = r * r;
   for (let s = 0; s < w.entities.highWater; s++) {
@@ -75,15 +76,19 @@ export function captureCity(w: World, city: number, to: number): void {
   const handle = handleOf(w.entities, city);
   for (let s = 0; s < w.entities.highWater; s++) {
     if (w.entities.alive[s] !== 1 || (c.mask[s]! & C_BUILDING) === 0 || c.city[s] !== handle) continue;
-    // The Hall of Heroes falls with its capital: the captor takes no hero from it (decision 0076).
-    if (BUILDING_KINDS[c.kind[s]!]!.capitalOnly) {
+    // The Hall of Heroes falls with its capital: the captor takes no hero from it (decision 0076). So does a Great Work with its city (decision 0092).
+    const k = BUILDING_KINDS[c.kind[s]!]!;
+    if (k.capitalOnly || k.onePerSide) {
       removeBuilding(w, handleOf(w.entities, s));
       continue;
     }
     c.owner[s] = to;
+    // Its new owner may build less firmly than the one before.
+    c.hp[s] = Math.min(c.hp[s]!, maxHp(w, s));
     for (const q of QUEUE_COLUMNS) c[q][s] = 0;
     c.qProgress[s] = 0;
     c.target[s] = 0;
+    dropParty(w, s);
   }
   // Workers of other sides lose their task at the city's buildings.
   for (let s = 0; s < w.entities.highWater; s++) {

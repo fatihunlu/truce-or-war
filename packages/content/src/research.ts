@@ -46,6 +46,12 @@ export const AGES: readonly AgeKind[] = [
     advance: { cost: { food: 1200, metal: 500, wealth: 500, knowledge: 400 }, ticks: 1200, minTechs: 9, minFields: 4, minFromPreviousAge: 2 },
     effects: [{ kind: 'popCap', add: 15 }, { kind: 'commerceAll', add: 100 }],
   },
+  // About 1650 to 1750 (decision 0086).
+  {
+    id: 'discovery', nameKey: 'age.discovery.name',
+    advance: { cost: { food: 1300, metal: 550, wealth: 600, knowledge: 400 }, ticks: 1500, minTechs: 13, minFields: 5, minFromPreviousAge: 1 },
+    effects: [{ kind: 'popCap', add: 15 }, { kind: 'commerceAll', add: 125 }],
+  },
 ];
 
 export const RESEARCH_FIELDS = ['military', 'civic', 'commerce', 'science', 'culture'] as const;
@@ -155,6 +161,22 @@ export const TECHS: readonly TechKind[] = [
   ]),
   tech('humanism', 'culture', 'gunpowder', ['theatre'], { wealth: 250, knowledge: 200 }, 1000, [
     { kind: 'commerce', resource: 'culture', add: 100 }, { kind: 'stability', add: 5 }, { kind: 'borderRange', add: 2 },
+  ]),
+  // Discovery
+  tech('volley_fire', 'military', 'discovery', ['powder_drill'], { metal: 400, wealth: 300, knowledge: 350 }, 1200, [
+    { kind: 'unitStat', unitClass: 'ranged', stat: 'attack', addMilli: 100 }, { kind: 'unitStat', unitClass: 'all', stat: 'hp', addMilli: 50 },
+  ]),
+  tech('land_registry', 'civic', 'discovery', ['civil_service'], { food: 400, wealth: 350, knowledge: 350 }, 1200, [
+    { kind: 'cityLimit', add: 1 }, { kind: 'borderRange', add: 2 },
+  ]),
+  tech('trading_houses', 'commerce', 'discovery', ['banking'], { timber: 300, wealth: 350, knowledge: 300 }, 1200, [
+    { kind: 'commerce', resource: 'wealth', add: 150 }, { kind: 'commerce', resource: 'metal', add: 100 },
+  ]),
+  tech('navigation', 'science', 'discovery', ['printing'], { timber: 300, wealth: 300, knowledge: 350 }, 1200, [
+    { kind: 'gatherRate', resource: 'knowledge', addMilli: 200 }, { kind: 'unitStat', unitClass: 'naval', stat: 'speed', addMilli: 100 },
+  ]),
+  tech('travellers_tales', 'culture', 'discovery', ['humanism'], { wealth: 350, knowledge: 300 }, 1200, [
+    { kind: 'gatherRate', resource: 'culture', addMilli: 200 }, { kind: 'stability', add: 5 },
   ]),
 ];
 

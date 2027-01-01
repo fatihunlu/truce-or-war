@@ -5,7 +5,7 @@
  * guns, a fisher hauls the net.
  */
 import { atRest, type RigPose } from './rig-pose.js';
-import { ARM_L, ARM_R, LEAN, LEG_L, LEG_R, TWIST, fightPose, standPose, type Moment, type SoldierPose } from './soldier-motion.js';
+import { ARM_L, ARM_R, LEAN, LEG_L, LEG_R, TWIST, fightPose, standPose, type Moment, type SoldierPose, type Weapon } from './soldier-motion.js';
 
 export type ShipKind = 'fishing_boat' | 'transport_ship' | 'archer_ship' | 'bombard_ship';
 /** Who is aboard, by the soldier's look they wear. */
@@ -45,14 +45,14 @@ export function shipPose(m: Readonly<ShipMoment>, out: RigPose): RigPose {
   return out;
 }
 
-/** What one of the people aboard does. `aim` is where the target lies from the ship's bow (radians); returns the way he faces. */
-export function sailorPose(kind: ShipKind, i: number, m: Readonly<ShipMoment>, fight: Readonly<Moment> | null, aim: number, out: SoldierPose): number {
+/** What one of the people aboard does. `aim` is where the target lies from the ship's bow (radians), `weapon` what the archers aboard shoot with; returns the way he faces. */
+export function sailorPose(kind: ShipKind, i: number, m: Readonly<ShipMoment>, fight: Readonly<Moment> | null, aim: number, weapon: Weapon, out: SoldierPose): number {
   const seed = (m.seed + i * 0.29) % 1;
   if (kind === 'archer_ship' && fight) {
-    fightPose('bow', fight, m.time, seed, out);
+    fightPose(weapon, fight, m.time, seed, out);
     return aim;
   }
-  standPose(kind === 'archer_ship' ? 'bow' : 'none', false, m.time, seed, out);
+  standPose(kind === 'archer_ship' ? weapon : 'none', false, m.time, seed, out);
   if (kind === 'fishing_boat') {
     if (m.fishing) {
       // Hauling the net in, hand over hand.
@@ -66,7 +66,7 @@ export function sailorPose(kind: ShipKind, i: number, m: Readonly<ShipMoment>, f
     }
     return 0;
   }
-  if (kind === 'bombard_ship' && i > 0) {
+  if (kind === 'bombard_ship' && (i === 1 || i === 2)) {
     // One to each battery; the one whose guns fire bends to them.
     const own = i === 1 ? 1 : -1;
     if (fight && m.side === own) {

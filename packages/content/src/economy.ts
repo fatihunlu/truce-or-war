@@ -71,6 +71,10 @@ export interface BuildingKind {
   readonly age?: string;
   /** Stands only in the side's own capital, and falls with it (decision 0076). */
   readonly capitalOnly?: boolean;
+  /** One at a time per side, in any of its cities; it falls when that city is taken (decision 0092). */
+  readonly onePerSide?: boolean;
+  /** Built only in matches played with this victory type (content VICTORY_TYPES; decision 0092). */
+  readonly victory?: 'culture';
 }
 
 export interface BuildingAttack {
@@ -169,7 +173,7 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'siege_workshop', nameKey: 'building.siege_workshop.name', category: 'military', size: 3,
     cost: { timber: 180, metal: 80, wealth: 40 }, buildTicks: 900, hp: 1500, sightTiles: 6, terraceMilli: 150,
     needsEconomicRadius: true, perCity: 1, age: 'classical',
-    trains: ['ram', 'catapult', 'trebuchet', 'siege_cannon'],
+    trains: ['ram', 'catapult', 'trebuchet', 'siege_cannon', 'field_gun'],
   },
   // The Hall of Heroes (decision 0076): the capital's only, one per side.
   {
@@ -183,6 +187,19 @@ export const BUILDING_KINDS: readonly BuildingKind[] = [
     id: 'temple', nameKey: 'building.temple.name', category: 'civic', size: 3,
     cost: { timber: 120, wealth: 30 }, buildTicks: 700, hp: 1000, sightTiles: 5, terraceMilli: 100,
     needsEconomicRadius: true, perCity: 1, workers: { max: 4, resource: 'faith', ratePerMin: 15 }, workersInside: true, trains: ['clergy', 'missionary'],
+  },
+  // The Explorers' Guild (decision 0086): one per city, from the Age of Discovery. It sends expeditions (expeditions.ts).
+  {
+    id: 'explorers_guild', nameKey: 'building.explorers_guild.name', category: 'civic', size: 3,
+    cost: { timber: 220, metal: 80, wealth: 120 }, buildTicks: 900, hp: 1200, sightTiles: 7, terraceMilli: 300,
+    needsEconomicRadius: true, perCity: 1, age: 'discovery',
+  },
+  // The Great Work (decision 0092): wins a match by Culture when it has stood long enough (VICTORY.greatWorkHoldTicks).
+  // Which of its nation's three it is, is chosen when it is placed (great-works.ts).
+  {
+    id: 'great_work', nameKey: 'building.great_work.name', category: 'civic', size: 5,
+    cost: { timber: 400, metal: 300, wealth: 400, culture: 1500, faith: 300 }, buildTicks: 10800, hp: 7500, sightTiles: 10, terraceMilli: 0,
+    needsEconomicRadius: true, perCity: 1, onePerSide: true, victory: 'culture', age: 'discovery',
   },
 ];
 
@@ -233,8 +250,8 @@ export const ECONOMY: EconomyConfig = {
   startingStock: { food: 200, timber: 250, metal: 50, knowledge: 0, wealth: 100, culture: 0, faith: 0 },
   commerceLimitPerMin: { food: 400, timber: 350, metal: 250, knowledge: 200, wealth: 200, culture: 150, faith: 120 },
   startingPopCap: 40,
-  // Raised from 135 for the temple's four worshippers (decision 0084).
-  maxPopCap: 160,
+  // 160 for the temple's four worshippers (decision 0084), and 15 with the Age of Discovery (decision 0086).
+  maxPopCap: 175,
   startingCityLimit: 2,
   province: {
     incomePerMin: { food: 30, timber: 30, metal: 15, knowledge: 10, wealth: 25, culture: 10, faith: 5 },

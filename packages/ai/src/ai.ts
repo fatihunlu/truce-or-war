@@ -6,13 +6,16 @@
  * side may know. Its small memory is not simulation state (replays do not run
  * the AI), so `saveMemory` and `loadMemory` carry it through a saved game.
  */
-import { DIFFICULTIES, STABILITY, type DifficultyId } from '@truce-or-war/content';
+import { DIFFICULTIES, GREAT_WORK_KIND, STABILITY, type DifficultyId } from '@truce-or-war/content';
 import type { Command } from '@truce-or-war/protocol';
-import { C_COMPLETE, agePrice, atWar, capitalSlot, cappedRate, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, rawRates, stationOf, stockOf, type World } from '@truce-or-war/sim';
+import { C_COMPLETE, agePrice, atWar, buildingPrice, canAfford, capitalSlot, cappedRate, checkAdvance, checkPoliceUpgrade, citySlots, handleOf, rawRates, stationOf, stockOf, type World } from '@truce-or-war/sim';
 import { buildManager } from './build.js';
 import { diplomacyManager } from './diplomacy.js';
 import type { AiOptions, Ctx, Memory } from './context.js';
+import { giftManager, preparesStorm } from './city-states.js';
 import { citizensManager, laborManager, scoutManager } from './economy.js';
+import { countdowns, greatWorkReserve, readyForGreatWork, rivalWorkUnderWay } from './great-work.js';
+import { guildManager } from './guild.js';
 import { armyManager, intruder, trainManager } from './military.js';
 import { clergyManager, trainClergy } from './clergy.js';
 import { researchManager } from './research.js';
@@ -39,6 +42,8 @@ export const DEFAULT_AI: AiOptions = {
   siegeShareMilli: 160,
   tradeFromTicks: 4200,
   tradeGapTicks: 2400,
+  stateFromTicks: 15600,
+  stateFriends: 1,
 };
 
 /** Delay between one opponent's war declaration and the next one's. */
@@ -61,7 +66,7 @@ function policeManager(c: Ctx): void {
 }
 
 export class AiPlayer {
-  private readonly memory: Memory = { lastWave: -1, siteSeen: new Map(), answerSeen: new Map(), offerRefusals: new Map(), offerHold: new Map() };
+  private readonly memory: Memory = { lastWave: -1, siteSeen: new Map(), answerSeen: new Map(), offerRefusals: new Map(), offerHold: new Map(), rivalSites: new Map(), storms: new Map() };
 
   constructor(
     readonly player: number,
@@ -81,7 +86,7 @@ export class AiPlayer {
     for (let e = 0; e < w.playerCount; e++) warNow ||= atWar(w.sides, p, e);
     const base = { w, p, options, memory, out, used: new Set<number>() };
     if (cities.length === 0) {
-      const lost: Ctx = { ...base, home: -1, cities, unsettled: [], warFooting: true, saving: false };
+      const lost: Ctx = { ...base, home: -1, cities, unsettled: [], warFooting: true, saving: false, reserve: null, rivalWork: false };
       diplomacyManager(lost);
       armyManager(lost);
       return out;
@@ -89,26 +94,35 @@ export class AiPlayer {
     const capital = capitalSlot(w, p);
     const finished = cities.filter((s) => (w.cols.mask[s]! & C_COMPLETE) !== 0);
     const unsettled = finished.filter((s) => w.cols.stability[s]! < STABILITY.calmAt);
-    const warFooting = warNow || w.tick >= options.warAtTick - WAR_NOTICE_TICKS;
+    // Someone counting down to victory, this side too, means a fight is coming (decision 0092).
     const home = capital >= 0 ? capital : cities[0]!;
+    const warFooting = warNow || w.tick >= options.warAtTick - WAR_NOTICE_TICKS || countdowns(w).length > 0 || preparesStorm({ ...base, home });
     // Entering the next age comes first; a city in trouble or an invasion outranks saving for it.
-    const ctxBase = { ...base, home, cities: finished, unsettled, warFooting };
+    const rivalWork = rivalWorkUnderWay(w, p, memory);
+    const ctxBase = { ...base, home, cities: finished, unsettled, warFooting, reserve: null, rivalWork };
     const advance = checkAdvance(w, p);
     if (advance === 'ok') out.push({ kind: 'advanceAge', units: [] });
     // Waiting for something that does not come in would be waiting for ever: the side builds on instead, a University first.
-    const saving = advance === 'age.cannotAfford' && agePriceComesIn(w, p) && unsettled.length === 0 && intruder({ ...ctxBase, saving: false }) === null;
-    const c: Ctx = { ...ctxBase, saving };
+    // A city just taken is uneasy for some minutes whatever is done: that is no trouble, unless it revolts.
+    const settling = (s: number): boolean => w.cols.conquest[s]! > 0 && w.cols.stability[s]! >= STABILITY.revoltBelow;
+    const quiet = unsettled.every(settling) && intruder({ ...ctxBase, saving: false }) === null;
+    const forAge = advance === 'age.cannotAfford' && agePriceComesIn(w, p) && quiet;
+    // With the Culture and Faith gathered, the materials for a Great Work come before other plans (decision 0092).
+    const forWork = quiet && !rivalWork && readyForGreatWork(w, p) && !canAfford(w.sides, p, buildingPrice(w, p, GREAT_WORK_KIND));
+    const c: Ctx = { ...ctxBase, saving: forAge || forWork, reserve: forAge ? agePrice(w.sides.age[p]! + 1) : greatWorkReserve(w, p, rivalWork) };
     citizensManager(c);
     scoutManager(c);
     buildManager(c);
     laborManager(c);
     navalManager(c);
+    guildManager(c);
     policeManager(c);
     researchManager(c);
     upgradeManager(c);
-    trainManager(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
-    trainClergy(c, saving ? agePrice(w.sides.age[p]! + 1) : null);
+    trainManager(c, c.reserve);
+    trainClergy(c, c.reserve);
     diplomacyManager(c);
+    giftManager(c);
     armyManager(c);
     clergyManager(c);
     return out;
@@ -117,7 +131,7 @@ export class AiPlayer {
   /** The AI's memory as integers, for a saved game. */
   saveMemory(): number[] {
     const { memory } = this;
-    const maps = [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold];
+    const maps = [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold, memory.rivalSites, memory.storms];
     return [memory.lastWave, ...maps.flatMap((m) => [m.size, ...[...m].sort((a, b) => a[0] - b[0]).flat()])];
   }
 
@@ -125,7 +139,7 @@ export class AiPlayer {
     const { memory } = this;
     memory.lastWave = data[0] ?? -1;
     let at = 1;
-    for (const m of [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold]) {
+    for (const m of [memory.siteSeen, memory.answerSeen, memory.offerRefusals, memory.offerHold, memory.rivalSites, memory.storms]) {
       m.clear();
       const n = data[at++] ?? 0;
       for (let i = 0; i < n; i++, at += 2) m.set(data[at]!, data[at + 1]!);
@@ -140,6 +154,7 @@ export function withDifficulty(options: AiOptions, difficulty: DifficultyId): Ai
     ...options, thinkEveryTicks: d.thinkEveryTicks, scouts: d.scouts, armyPeaceMilli: d.armyPeaceMilli, armyWarMilli: d.armyWarMilli,
     siegeFromAge: d.siegeFromAge, siegeWorkshops: d.siegeWorkshops, siegeShareMilli: d.siegeShareMilli,
     tradeFromTicks: d.tradeFromTicks, tradeGapTicks: d.tradeGapTicks,
+    stateFromTicks: d.stateFromTicks, stateFriends: d.stateFriends,
   };
 }
 

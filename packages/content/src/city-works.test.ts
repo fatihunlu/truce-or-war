@@ -25,9 +25,11 @@ describe('city works', () => {
   });
 
   it('raise the limit of a side with four cities by about what they raise its output', () => {
-    // The limit a side has in the last age, with every technology.
+    // The limit a side has in the age that opens them, with every technology up to it.
+    const opens = AGES.findIndex((a) => a.id === WORKS_AGE);
+    const upTo = (age: string): boolean => AGES.findIndex((a) => a.id === age) <= opens;
     for (const k of CITY_WORKS) {
-      const effects = [...AGES.flatMap((a) => a.effects), ...TECHS.flatMap((x) => x.effects)];
+      const effects = [...AGES.slice(0, opens + 1).flatMap((a) => a.effects), ...TECHS.filter((x) => upTo(x.age)).flatMap((x) => x.effects)];
       const limit = effects.reduce((sum, e) => sum + (e.kind === 'commerceAll' || (e.kind === 'commerce' && e.resource === k.resource) ? e.add : 0), ECONOMY.commerceLimitPerMin[k.resource]);
       const raised = (4 * k.levels[0]!.commerce * 1000) / limit;
       expect(raised / k.levels[0]!.outputMilli, k.id).toBeGreaterThan(0.75);

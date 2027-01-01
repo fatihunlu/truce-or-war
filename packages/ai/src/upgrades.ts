@@ -16,7 +16,8 @@ const MIN_SOLDIERS = 4;
 const MIN_ENGINES = 2;
 
 function spare(c: Ctx, price: readonly number[]): boolean {
-  return price.every((v, r) => stockOf(c.w.sides, c.p, r) * 1000 >= v * SPARE_MILLI);
+  // What is kept back for a Great Work is not to spare (decision 0092).
+  return price.every((v, r) => v === 0 || (stockOf(c.w.sides, c.p, r) - (c.reserve?.[r] ?? 0)) * 1000 >= v * SPARE_MILLI);
 }
 
 export function upgradeManager(c: Ctx): void {
